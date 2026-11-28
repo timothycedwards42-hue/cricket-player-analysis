@@ -3696,10 +3696,10 @@
         <h1>Cricket Player Analysis</h1>
         <span>Video Biomechanics, Coaching &amp; Tactical Matchup Lab</span>
       </div>
-      <button type="button" class="header-player-pill needs-player" id="headerPlayerPill" title="Click to select or change active player">⚠️ Select Player</button>
     </div>
 
     <div class="top-actions">
+      <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">👤 Players</button>
       <button type="button" class="status-pill" id="apiStatusBtn" title="Configure Gemini API key for real video analysis">
         <span class="status-dot"></span>
         <span id="apiStatusText">AI Key Not Set</span>
@@ -3744,34 +3744,21 @@
         </div>
 
         <div class="panel-body">
-          <!-- Active Player & Discipline Banner (No video-level tag — tagging is per clip in Step 2) -->
-          <div class="active-player-bar" id="activePlayerBar">
-            <div class="active-player-top">
-              <span class="badge badge-amber" id="activePlayerBadge">⚠️ Enter Player Name</span>
-              <button type="button" class="btn-sm btn-ghost" id="setTestPlayerBtn" title="Use Test mode — analysis will not be saved to storage">🧪 Test - Not Saved</button>
+          <!-- Discipline Selector (Player is assigned per clip in Step 2 Staging) -->
+          <div class="active-player-bar" id="activePlayerBar" style="padding:8px 10px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <span class="help-text" style="font-size:0.76rem;">Upload any video &amp; cut clips first — assign each clip's <strong>Player</strong> in Step 2 Staging.</span>
+              <span class="badge badge-green" id="activePlayerBadge" style="display:none;">🏏 Batting</span>
             </div>
             <div class="segmented" role="group" aria-label="Analysis discipline mode">
               <button type="button" id="roleBattingBtn" class="active">🏏 Batting</button>
               <button type="button" id="roleBowlingBtn">⚡ Bowling</button>
             </div>
-            <div class="active-player-inputs">
-              <select id="playerQuickSelect" aria-label="Choose saved player" style="flex:1; min-width:150px; font-size:0.88rem; font-weight:600; padding:9px 8px; border-color:var(--border-strong);">
-                <option value="">Select Player ▾</option>
-                <option value="Test - Not Saved">🧪 Test - Not Saved</option>
-                <option value="__new__">➕ New Player...</option>
-              </select>
-              <input type="text" id="playerNameInput" list="playerNameList" placeholder="Or type player name *" autocomplete="off" aria-label="Player Name (Required)" style="flex:1; min-width:150px;">
-            </div>
-            <datalist id="playerNameList">
-              <option value="Test - Not Saved"></option>
-            </datalist>
+            <input type="hidden" id="playerNameInput" value="">
+            <datalist id="playerNameList"></datalist>
           </div>
 
-          <div class="player-lock-banner active" id="playerLockBanner">
-            <span>🔒 Enter a Player Name above (or tap 🧪 Test - Not Saved) to unlock video upload &amp; clip cutting</span>
-          </div>
-
-          <div class="studio-work-area locked" id="studioWorkArea">
+          <div class="studio-work-area" id="studioWorkArea">
             <!-- Drop Zone -->
             <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload cricket batting or bowling videos">
               <div class="drop-zone-icon">📹</div>
@@ -4516,6 +4503,109 @@
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
   <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
+
+  <!-- PLAYER PROFILES DIALOG (Create & Edit Player Profiles) -->
+  <dialog id="playerProfilesDialog" aria-labelledby="playerProfilesTitle" style="width:min(760px, 95vw);">
+    <div class="dialog-header">
+      <div>
+        <h3 id="playerProfilesTitle">👤 Player Profiles</h3>
+        <span class="help-text">Record batting/bowling handedness, bowling style, age/level &amp; goals so they auto-attach to every clip and AI report.</span>
+      </div>
+      <button type="button" class="btn-sm btn-ghost" id="closePlayerProfilesBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="display:flex; flex-direction:column; gap:14px;">
+      <!-- Existing Profiles List -->
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <strong style="font-size:0.82rem; color:var(--pitch);">Saved Players (<span id="playerProfilesCount">0</span>)</strong>
+          <button type="button" class="btn-sm btn-primary" id="newPlayerProfileBtn">➕ New Player Profile</button>
+        </div>
+        <div id="playerProfilesList" style="display:flex; flex-direction:column; gap:6px; max-height:200px; overflow-y:auto;"></div>
+      </div>
+
+      <!-- Create / Edit Form -->
+      <div id="playerProfileFormBox" style="background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:12px; display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <strong id="playerProfileFormHeading" style="font-size:0.84rem; color:#b3e5fc;">➕ Create New Player Profile</strong>
+          <span class="help-text" id="playerProfileEditBadge"></span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="profNameInput">Player Name *</label>
+            <input type="text" id="profNameInput" placeholder="e.g. Roman Edwards" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="profRoleSelect">Primary Role</label>
+            <select id="profRoleSelect">
+              <option value="All-Rounder">All-Rounder</option>
+              <option value="Batter">Batter</option>
+              <option value="Bowler">Bowler</option>
+              <option value="Wicketkeeper-Batter">Wicketkeeper-Batter</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profLevelInput">Age Group / Playing Level</label>
+            <input type="text" id="profLevelInput" placeholder="e.g. U14, U16, Club 1st XI, Premier" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="profBatHandSelect">Batting Handedness</label>
+            <select id="profBatHandSelect">
+              <option value="Right-Handed">Right-Handed Batter (RHB)</option>
+              <option value="Left-Handed">Left-Handed Batter (LHB)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profBowlHandSelect">Bowling Handedness</label>
+            <select id="profBowlHandSelect">
+              <option value="Right-Arm">Right-Arm Bowler</option>
+              <option value="Left-Arm">Left-Arm Bowler</option>
+              <option value="N/A">Does Not Bowl</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profBowlStyleSelect">Bowling Type / Style</label>
+            <select id="profBowlStyleSelect">
+              <option value="Fast / Pace">Fast / Pace</option>
+              <option value="Medium-Fast / Seam">Medium-Fast / Seam</option>
+              <option value="Off-Spin (Finger Spin)">Off-Spin (Finger Spin)</option>
+              <option value="Leg-Spin (Wrist Spin)">Leg-Spin (Wrist Spin)</option>
+              <option value="Left-Arm Orthodox">Left-Arm Orthodox</option>
+              <option value="Left-Arm Wrist Spin">Left-Arm Wrist Spin</option>
+              <option value="N/A">N/A</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profFormatSelect">Primary Match Format</label>
+            <select id="profFormatSelect">
+              <option value="All Formats">All Formats</option>
+              <option value="T20">T20</option>
+              <option value="One-Day / 50-Over">One-Day / 50-Over</option>
+              <option value="Multi-Day / Test">Multi-Day / Test</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profPitchSelect">Default Pitch Length</label>
+            <select id="profPitchSelect">
+              <option value="20.12">20.12m (Senior / Standard)</option>
+              <option value="18.0">18.0m (Mid / U13–U14)</option>
+              <option value="16.0">16.0m (Junior)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="profGoalsInput">Key Coaching Goals, Focus Areas &amp; Physical Notes (optional)</label>
+          <textarea id="profGoalsInput" rows="2" placeholder="e.g. Working on head stillness at impact, front-knee brace, or managing mild left ankle soreness..."></textarea>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn-sm btn-ghost" id="resetPlayerProfileBtn">Clear Form</button>
+          <button type="button" class="btn-primary" id="savePlayerProfileBtn">💾 Save Player Profile</button>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="donePlayerProfilesBtn">Done</button>
+    </div>
+  </dialog>
 
   <!-- GEMINI API SETTINGS DIALOG -->
   <dialog id="apiDialog" aria-labelledby="apiDialogTitle">
@@ -5379,42 +5469,18 @@
       }
 
       function updateActivePlayerBadge() {
-        const name = (playerNameInput.value || '').trim();
         const modeTag = state.role === 'bowling' ? '⚡ Bowling' : '🏏 Batting';
         const modeCls = state.role === 'bowling' ? 'badge-blue' : 'badge-green';
-        const locked = !name;
 
-        if (studioWorkArea) studioWorkArea.classList.toggle('locked', locked);
-        if (playerLockBanner) playerLockBanner.classList.toggle('active', locked);
-        recordVideoBtn.disabled = locked;
-        changeVideoBtn.disabled = locked;
-
-        if (locked) {
-          activePlayerBadge.textContent = `${modeTag} · ⚠️ Enter Player Name`;
-          activePlayerBadge.className = 'badge badge-amber';
-          if (headerPlayerPill) {
-            headerPlayerPill.textContent = '⚠️ Select Player';
-            headerPlayerPill.className = 'header-player-pill needs-player';
-          }
-        } else if (isTestPlayerName(name)) {
-          activePlayerBadge.textContent = `${modeTag} · 🧪 Test (Not Saved)`;
-          activePlayerBadge.className = 'badge badge-pitch';
-          if (headerPlayerPill) {
-            headerPlayerPill.textContent = `🧪 Test Mode · ${modeTag}`;
-            headerPlayerPill.className = 'header-player-pill test-mode';
-          }
-        } else {
-          activePlayerBadge.textContent = `${modeTag} · 👤 ${name}`;
+        if (studioWorkArea) studioWorkArea.classList.remove('locked');
+        if (recordVideoBtn) recordVideoBtn.disabled = false;
+        if (changeVideoBtn) changeVideoBtn.disabled = false;
+        if (activePlayerBadge) {
+          activePlayerBadge.textContent = modeTag;
           activePlayerBadge.className = `badge ${modeCls}`;
-          if (headerPlayerPill) {
-            headerPlayerPill.textContent = `👤 ${name} · ${modeTag}`;
-            headerPlayerPill.className = 'header-player-pill';
-          }
         }
         if (stagingPlayerContext) {
-          stagingPlayerContext.textContent = locked
-            ? 'Select a player in Step 1 to tag, analyze, or store clips.'
-            : `${name} · ${modeTag} — Tag each clip, preview, analyze with AI, or store to folder.`;
+          stagingPlayerContext.textContent = 'Assign a Player to each clip below, then analyze with AI or save to storage.';
         }
       }
 
@@ -5596,43 +5662,10 @@
         });
         camFullscreenBtn.addEventListener('click', () => toggleElementFullscreen(cameraPreviewWrap, cameraPreview));
 
-        // Role toggle & Test Player shortcut
+        // Role toggle & Player Profiles button
         roleBattingBtn.addEventListener('click', () => setRole('batting'));
         roleBowlingBtn.addEventListener('click', () => setRole('bowling'));
-        headerPlayerPill.addEventListener('click', () => {
-          setStep('capture');
-          playerNameInput.focus();
-          playerNameInput.select();
-        });
-        setTestPlayerBtn.addEventListener('click', () => {
-          playerNameInput.value = 'Test - Not Saved';
-          if (playerQuickSelect) playerQuickSelect.value = 'Test - Not Saved';
-          updateActivePlayerBadge();
-          clearError();
-        });
-        playerQuickSelect.addEventListener('change', () => {
-          const val = playerQuickSelect.value;
-          if (val === '__new__') {
-            playerNameInput.value = '';
-            updateActivePlayerBadge();
-            playerNameInput.focus();
-            return;
-          }
-          if (val) {
-            playerNameInput.value = val;
-            updateActivePlayerBadge();
-            autoFillPlayerDefaults(val);
-            clearError();
-          }
-        });
-        playerNameInput.addEventListener('input', () => {
-          updateActivePlayerBadge();
-          autoFillPlayerDefaults(playerNameInput.value.trim());
-        });
-        playerNameInput.addEventListener('change', () => {
-          updateActivePlayerBadge();
-          autoFillPlayerDefaults(playerNameInput.value.trim());
-        });
+        document.getElementById('playersBtn')?.addEventListener('click', () => openPlayerProfilesDialog());
         document.getElementById('closeFramePreviewBtn').addEventListener('click', () => {
           stopSavedFramePlayback();
           savedFramePreviewBox.classList.remove('active');
@@ -8036,8 +8069,10 @@
             storedSavedAt: s.savedAt || '',
             storedFileStamp: s.fileStamp || formatFileTimestamp(new Date(s.savedAt || Date.now())),
             name: firstMeta.name || s.sessionTag || s.fileStamp || 'Stored Clip',
+            playerName: s.playerName || '',
+            role: (s.role === 'batting' || s.role === 'bowling') ? s.role : (state.role || 'batting'),
             tag: s.sessionTag || '',
-            note: s.note || '',
+            note: s.note || s.report?._meta?.coachNotes || firstMeta.notes || '',
             angle: firstMeta.angle || 'Auto-detect',
             duration: dur,
             trimStart: 0,
@@ -8102,13 +8137,17 @@
 
       async function storeClipToStorage(clip, { silent = false } = {}) {
         clearError();
-        const playerName = (playerNameInput.value || '').trim();
-        if (!playerName || isTestPlayerName(playerName)) {
+        const playerName = (clip.playerName || '').trim();
+        if (!playerName) {
           if (!silent) {
-            showError('Enter a real Player Name (not "Test - Not Saved") in Step 1 to save clips to storage.');
+            showError('Please select a Player on this clip in Step 2 Staging before saving to storage.');
           }
           return false;
         }
+        const clipRole = clip.role || state.role || 'batting';
+        const prof = applyPlayerProfileToControls(playerName, clipRole);
+        const effHand = (clipRole === 'bowling' ? prof?.bowlingHand : prof?.battingHand) || handednessSelect.value;
+        const effStyle = (clipRole === 'bowling' ? prof?.bowlingStyle : styleSelect.value) || styleSelect.value;
         try {
           if (!clip.frames || clip.frames.length === 0) {
             if (clip.url) {
@@ -8129,9 +8168,9 @@
               playerName,
               sessionTag: clipTag,
               note: clipNote,
-              role: state.role,
-              handedness: handednessSelect.value,
-              style: styleSelect.value,
+              role: clipRole,
+              handedness: effHand,
+              style: effStyle,
               clipsMeta: (existingRecord.clipsMeta && existingRecord.clipsMeta.length > 0)
                 ? existingRecord.clipsMeta.map((cm, i) => i === 0 ? { ...cm, name: clipTag || cm.name, angle: clip.angle || cm.angle, notes: clipNote } : cm)
                 : [{ name: clipTag || clip.name, angle: clip.angle || 'Auto-detect', duration: clip.duration || 0, notes: clipNote, frames: clip.frames }],
@@ -8173,9 +8212,9 @@
             fileStamp,
             playerName,
             sessionTag: clipTag,
-            role: state.role,
-            handedness: handednessSelect.value,
-            style: styleSelect.value,
+            role: clipRole,
+            handedness: effHand,
+            style: effStyle,
             measuredSpeed: speedInfo.valid ? `${speedInfo.kmh.toFixed(1)} km/h (${speedInfo.mph.toFixed(1)} mph)` : null,
             thumbnail: firstFrame,
             clipsMeta,
@@ -8215,11 +8254,13 @@
 
       async function storeJoinedClipsToStorage(clips, combinedNote = '', customTag = '') {
         clearError();
-        const playerName = (playerNameInput.value || '').trim();
-        if (!playerName || isTestPlayerName(playerName)) {
-          showError('Enter a real Player Name (not "Test - Not Saved") in Step 1 to save clips to storage.');
+        const playerName = (clips.find(c => (c.playerName || '').trim())?.playerName || playerNameInput.value || '').trim();
+        if (!playerName) {
+          showError('Please select a Player on at least one of the selected clips before saving to storage.');
           return false;
         }
+        const clipRole = clips[0]?.role || state.role || 'batting';
+        applyPlayerProfileToControls(playerName, clipRole);
         try {
           for (const clip of clips) {
             if ((!clip.frames || clip.frames.length === 0) && clip.url) {
@@ -8705,9 +8746,91 @@
             showFrameAt(activeFrameIdx, false);
           }
 
-          // 2. Body: Per-Clip Tag, Coaching Notes, Angle, Pins, Status Badges, Actions
+          // 2. Body: Per-Clip Player Assignment (Required), Tag, Coaching Notes, Angle, Pins, Actions
           const body = document.createElement('div');
           body.className = 'staged-clip-body';
+
+          // Per-Clip Player & Discipline Selector (Required before Save / AI)
+          const playerRow = document.createElement('div');
+          playerRow.style.cssText = 'display:flex; gap:6px; align-items:center; flex-wrap:wrap;';
+          const playerSel = document.createElement('select');
+          playerSel.setAttribute('aria-label', `Select Player for Clip ${idx + 1}`);
+          const hasPlayer = Boolean((clip.playerName || '').trim());
+          playerSel.style.cssText = `flex:1; min-width:140px; padding:6px 8px; font-size:0.8rem; font-weight:600; border-color:${hasPlayer ? 'var(--accent-bright)' : 'var(--warning)'};`;
+
+          const phOpt = document.createElement('option');
+          phOpt.value = '';
+          phOpt.textContent = '⚠️ Select Player (Required) ▾';
+          playerSel.appendChild(phOpt);
+
+          const knownPlayers = getKnownPlayerNames();
+          knownPlayers.forEach(pName => {
+            const opt = document.createElement('option');
+            opt.value = pName;
+            opt.textContent = `👤 ${pName}`;
+            if ((clip.playerName || '').trim().toLowerCase() === pName.toLowerCase()) opt.selected = true;
+            playerSel.appendChild(opt);
+          });
+          if (hasPlayer && !knownPlayers.some(n => n.toLowerCase() === clip.playerName.trim().toLowerCase())) {
+            const curOpt = document.createElement('option');
+            curOpt.value = clip.playerName.trim();
+            curOpt.textContent = `👤 ${clip.playerName.trim()}`;
+            curOpt.selected = true;
+            playerSel.appendChild(curOpt);
+          }
+          const newPlayerOpt = document.createElement('option');
+          newPlayerOpt.value = '__new_profile__';
+          newPlayerOpt.textContent = '➕ Create New Player Profile...';
+          playerSel.appendChild(newPlayerOpt);
+
+          playerSel.addEventListener('change', () => {
+            if (playerSel.value === '__new_profile__') {
+              playerSel.value = clip.playerName || '';
+              openPlayerProfilesDialog({ assignToClip: clip });
+              return;
+            }
+            clip.playerName = playerSel.value;
+            if (clip.playerName) {
+              playerNameInput.value = clip.playerName;
+              applyPlayerProfileToControls(clip.playerName, clip.role || state.role);
+            }
+            renderStagingArea();
+          });
+
+          const roleSel = document.createElement('select');
+          roleSel.setAttribute('aria-label', `Discipline for Clip ${idx + 1}`);
+          roleSel.style.cssText = 'width:auto; padding:6px 7px; font-size:0.76rem; font-weight:600;';
+          const curRole = clip.role || state.role || 'batting';
+          [
+            { v: 'batting', t: '🏏 Batting' },
+            { v: 'bowling', t: '⚡ Bowling' }
+          ].forEach(r => {
+            const o = document.createElement('option');
+            o.value = r.v;
+            o.textContent = r.t;
+            if (curRole === r.v) o.selected = true;
+            roleSel.appendChild(o);
+          });
+          roleSel.addEventListener('change', () => {
+            clip.role = roleSel.value;
+            setRole(clip.role);
+            if (clip.playerName) applyPlayerProfileToControls(clip.playerName, clip.role);
+          });
+
+          playerRow.append(playerSel, roleSel);
+          body.appendChild(playerRow);
+
+          const clipProfile = hasPlayer ? getPlayerProfile(clip.playerName) : null;
+          if (clipProfile) {
+            const profSummary = formatPlayerProfileSummary(clipProfile);
+            if (profSummary) {
+              const profHint = document.createElement('div');
+              profHint.className = 'help-text';
+              profHint.style.cssText = 'font-size:0.71rem; color:#b3e5fc; margin-top:-2px;';
+              profHint.textContent = `Profile: ${profSummary}`;
+              body.appendChild(profHint);
+            }
+          }
 
           // Per-Clip Tag Input
           const tagRow = document.createElement('div');
@@ -8794,7 +8917,16 @@
           const storeClipBtn = document.createElement('button');
           storeClipBtn.type = 'button';
           storeClipBtn.textContent = clip.storedSessionId ? '💾 Update in Storage' : '💾 Save to Storage';
+          if (!hasPlayer) {
+            storeClipBtn.title = 'Select a Player above first to save to storage';
+            storeClipBtn.style.opacity = '0.65';
+          }
           storeClipBtn.addEventListener('click', async () => {
+            if (!(clip.playerName || '').trim()) {
+              showToast('⚠️ Select a Player on this clip before saving to storage');
+              playerSel.focus();
+              return;
+            }
             storeClipBtn.disabled = true;
             storeClipBtn.textContent = '⏳ Saving...';
             await storeClipToStorage(clip);
@@ -9420,8 +9552,8 @@
       }
 
       // --- GEMINI AI ANALYSIS ---
-      function isTestPlayerName(name) {
-        return String(name || '').trim().toLowerCase() === 'test - not saved';
+      function isTestPlayerName() {
+        return false;
       }
 
       function formatFileTimestamp(date = new Date()) {
@@ -9443,13 +9575,18 @@
           : (targetClips.length === 0 && state.loadedStoredFrames.length > 0 ? state.loadedStoredFrames : null);
         const usingStoredFrames = Boolean(effectiveStoredFrames && effectiveStoredFrames.length > 0);
 
-        const playerName = playerNameInput.value.trim();
+        const clipAssignedPlayer = targetClips.find(c => (c.playerName || '').trim())?.playerName?.trim() || '';
+        const playerName = clipAssignedPlayer || (playerNameInput.value || '').trim();
         if (!playerName) {
-          showError('Player Name is required before running an analysis. Enter a player name in Step 1 (or tap "🧪 Test - Not Saved").');
-          setStep('capture');
-          playerNameInput.focus();
+          showError('Select a Player on the clip in Step 2 Staging before running AI analysis.');
+          setStep('staging');
           return;
         }
+        if (targetClips[0]?.role && (targetClips[0].role === 'batting' || targetClips[0].role === 'bowling')) {
+          setRole(targetClips[0].role);
+        }
+        playerNameInput.value = playerName;
+        applyPlayerProfileToControls(playerName, state.role);
 
         if (!usingStoredFrames && targetClips.length === 0) {
           showError('Please cut at least one clip into Staging first (or open 📁 Folders to send stored clips to Staging).');
@@ -9805,9 +9942,15 @@
           ? `You are being given ${targetClips.length} SEPARATE CLIPS / CAMERA ANGLES (${clipSummary}). Cross-reference and synthesize all clips together into ONE unified report, noting which clip confirmed key findings.`
           : `Analyze the uploaded ${state.role.toUpperCase()} video/frames carefully.`;
 
-        const focusInstruction = state.focusAreas.length > 0
-          ? `\nPriority Focus Areas requested: ${state.focusAreas.join(', ')}.\nSpecifically inspect the mechanics driving these priority areas, address them directly in Weaknesses, Improvements/Drills, and Avenues of Attack, while STILL reporting any other major observations clearly visible in the clip(s).`
+        const activePlayerForPrompt = (targetClips.find(c => (c.playerName || '').trim())?.playerName || playerNameInput.value || '').trim();
+        const savedProf = getPlayerProfile(activePlayerForPrompt);
+        const profilePromptNote = savedProf
+          ? `\nSaved Player Profile (${savedProf.playerName}): Role=${savedProf.primaryRole || 'N/A'}, Age/Level=${savedProf.level || 'N/A'}, Batting=${savedProf.battingHand || 'N/A'}, Bowling=${savedProf.bowlingHand || 'N/A'} (${savedProf.bowlingStyle || 'N/A'}), Format=${savedProf.format || 'All'}, Pitch=${savedProf.pitchLength || '20.12'}m.${savedProf.goals ? ` Development Goals / Physical Notes: ${savedProf.goals}` : ''}`
           : '';
+
+        const focusInstruction = (state.focusAreas.length > 0
+          ? `\nPriority Focus Areas requested: ${state.focusAreas.join(', ')}.\nSpecifically inspect the mechanics driving these priority areas, address them directly in Weaknesses, Improvements/Drills, and Avenues of Attack, while STILL reporting any other major observations clearly visible in the clip(s).`
+          : '') + profilePromptNote;
 
         const speedInfo = targetClips.map(c => computeClipSpeed(c)).find(s => s.valid);
         const speedContextLine = speedInfo
@@ -12649,6 +12792,8 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _customDrillsLib: true, items: record.customDrills || [] };
           } else if (record.role === 'training_plan') {
             cleanReport = { _trainingPlan: true, drills: record.planDrills || [] };
+          } else if (record.role === 'player_profile') {
+            cleanReport = { _playerProfile: true, profile: record.profile || {} };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
           } else {
@@ -12742,25 +12887,27 @@ create policy "Allow anon read/write for personal lab"
             const existing = cachedSessions.find(s => s.id === row.id);
             const isCustomDrills = row.discipline === 'custom_drills' || Boolean(row.report && row.report._customDrillsLib);
             const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && Boolean(row.report && row.report._framesOnly);
+            const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
+            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && Boolean(row.report && row.report._framesOnly);
             const merged = {
               id: row.id,
               savedAt: row.saved_at,
               fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
               playerName: row.player_name,
               sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : (row.discipline || 'batting'),
+              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : (row.discipline || 'batting'),
               handedness: row.handedness || '',
               style: row.style || '',
               thumbnail: row.thumbnail || null,
               clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
               includeVideo: existing?.includeVideo || false,
               videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills,
+              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile,
               planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
               customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
+              profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
               note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-              report: (isFramesOnly || isTrainingPlan || isCustomDrills) ? null : row.report,
+              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile) ? null : row.report,
               synced: true
             };
             await putSession(merged);
@@ -12814,18 +12961,17 @@ create policy "Allow anon read/write for personal lab"
         }
       }
 
-      function updatePlayerAutocomplete() {
-        playerNameList.textContent = '';
-        // Case-insensitive deduplicated map (preserves nicest capitalization)
+      function getKnownPlayerNames() {
         const namesByLower = new Map();
         const addName = (raw) => {
           const clean = (raw || '').trim();
-          if (!clean || clean === '__custom_drills__' || isTestPlayerName(clean)) return;
+          if (!clean || clean === '__custom_drills__' || clean.toLowerCase() === 'test - not saved') return;
           const key = clean.toLowerCase();
           if (!namesByLower.has(key)) namesByLower.set(key, clean);
         };
-
-        // Use local synced sessions as source of truth; only merge dbPlayerNames if local cache is empty
+        cachedSessions.forEach(s => {
+          if (s.role === 'player_profile') addName(s.playerName);
+        });
         cachedSessions.forEach(s => {
           if (s.role === 'custom_drills') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
@@ -12834,45 +12980,272 @@ create policy "Allow anon read/write for personal lab"
         if (cachedSessions.length === 0) {
           dbPlayerNames.forEach(addName);
         }
+        return Array.from(namesByLower.values()).sort((a, b) => a.localeCompare(b));
+      }
 
-        const sortedNames = ['Test - Not Saved', ...Array.from(namesByLower.values()).sort((a, b) => a.localeCompare(b))];
+      function getPlayerProfile(playerName) {
+        const clean = (playerName || '').trim().toLowerCase();
+        if (!clean) return null;
+        const rec = cachedSessions.find(s => s.role === 'player_profile' && (s.playerName || '').trim().toLowerCase() === clean);
+        return rec ? { id: rec.id, playerName: rec.playerName, ...(rec.profile || {}) } : null;
+      }
+
+      function formatPlayerProfileSummary(prof) {
+        if (!prof) return '';
+        const parts = [];
+        if (prof.primaryRole) parts.push(prof.primaryRole);
+        if (prof.level) parts.push(prof.level);
+        if (prof.battingHand) parts.push(prof.battingHand === 'Left-Handed' ? 'LHB' : 'RHB');
+        if (prof.bowlingHand && prof.bowlingHand !== 'N/A') {
+          parts.push(`${prof.bowlingHand}${prof.bowlingStyle && prof.bowlingStyle !== 'N/A' ? ' ' + prof.bowlingStyle : ''}`);
+        }
+        return parts.join(' · ');
+      }
+
+      function applyPlayerProfileToControls(playerName, discipline = state.role) {
+        const prof = getPlayerProfile(playerName);
+        if (prof) {
+          if (discipline === 'batting' && prof.battingHand) {
+            const matchOpt = Array.from(handednessSelect.options).find(o => o.value.toLowerCase().includes(prof.battingHand.toLowerCase().split('-')[0]));
+            if (matchOpt) handednessSelect.value = matchOpt.value;
+          } else if (discipline === 'bowling' && prof.bowlingHand && prof.bowlingHand !== 'N/A') {
+            const matchOpt = Array.from(handednessSelect.options).find(o => o.value.toLowerCase().includes(prof.bowlingHand.toLowerCase().split('-')[0]));
+            if (matchOpt) handednessSelect.value = matchOpt.value;
+          }
+          if (discipline === 'bowling' && prof.bowlingStyle && prof.bowlingStyle !== 'N/A') {
+            const styleMatch = Array.from(styleSelect.options).find(o => o.value.toLowerCase().includes(prof.bowlingStyle.toLowerCase().split(' ')[0]));
+            if (styleMatch) styleSelect.value = styleMatch.value;
+          }
+          if (prof.format) {
+            const fmtMatch = Array.from(formatSelect.options).find(o => o.value.toLowerCase().includes(prof.format.toLowerCase().split(' ')[0]));
+            if (fmtMatch) formatSelect.value = fmtMatch.value;
+          }
+          if (prof.pitchLength && Array.from(pitchLengthSelect.options).some(o => o.value === String(prof.pitchLength))) {
+            pitchLengthSelect.value = String(prof.pitchLength);
+          }
+          return prof;
+        }
+        autoFillPlayerDefaults(playerName);
+        return null;
+      }
+
+      function updatePlayerAutocomplete() {
+        if (playerNameList) playerNameList.textContent = '';
+        const sortedNames = getKnownPlayerNames();
         sortedNames.forEach(name => {
           const opt = document.createElement('option');
           opt.value = name;
-          playerNameList.appendChild(opt);
+          playerNameList?.appendChild(opt);
         });
-
-        // Also populate native <select> dropdown (works reliably on iPhone Safari & Android)
-        if (playerQuickSelect) {
-          const currentTyped = (playerNameInput.value || '').trim();
-          playerQuickSelect.textContent = '';
-          const placeholder = document.createElement('option');
-          placeholder.value = '';
-          placeholder.textContent = 'Select Player ▾';
-          playerQuickSelect.appendChild(placeholder);
-
-          sortedNames.forEach(name => {
-            const opt = document.createElement('option');
-            opt.value = name;
-            opt.textContent = name === 'Test - Not Saved' ? '🧪 Test - Not Saved' : `👤 ${name}`;
-            playerQuickSelect.appendChild(opt);
-          });
-
-          const newOpt = document.createElement('option');
-          newOpt.value = '__new__';
-          newOpt.textContent = '➕ New Player...';
-          playerQuickSelect.appendChild(newOpt);
-
-          if (currentTyped && sortedNames.includes(currentTyped)) {
-            playerQuickSelect.value = currentTyped;
-          }
+        if (state.step === 'staging' && state.clips.length > 0) {
+          renderStagingArea();
         }
       }
+
+      // --- PLAYER PROFILES DIALOG CONTROLLER ---
+      const playerProfilesDialog = document.getElementById('playerProfilesDialog');
+      const playerProfilesList = document.getElementById('playerProfilesList');
+      const playerProfilesCount = document.getElementById('playerProfilesCount');
+      const playerProfileFormHeading = document.getElementById('playerProfileFormHeading');
+      const playerProfileEditBadge = document.getElementById('playerProfileEditBadge');
+      const profNameInput = document.getElementById('profNameInput');
+      const profRoleSelect = document.getElementById('profRoleSelect');
+      const profLevelInput = document.getElementById('profLevelInput');
+      const profBatHandSelect = document.getElementById('profBatHandSelect');
+      const profBowlHandSelect = document.getElementById('profBowlHandSelect');
+      const profBowlStyleSelect = document.getElementById('profBowlStyleSelect');
+      const profFormatSelect = document.getElementById('profFormatSelect');
+      const profPitchSelect = document.getElementById('profPitchSelect');
+      const profGoalsInput = document.getElementById('profGoalsInput');
+      let editingProfileId = null;
+      let pendingClipAssignOnProfileSave = null;
+
+      function resetPlayerProfileForm(prefillName = '') {
+        editingProfileId = null;
+        if (playerProfileFormHeading) playerProfileFormHeading.textContent = '➕ Create New Player Profile';
+        if (playerProfileEditBadge) playerProfileEditBadge.textContent = '';
+        if (profNameInput) profNameInput.value = prefillName;
+        if (profRoleSelect) profRoleSelect.value = 'All-Rounder';
+        if (profLevelInput) profLevelInput.value = '';
+        if (profBatHandSelect) profBatHandSelect.value = 'Right-Handed';
+        if (profBowlHandSelect) profBowlHandSelect.value = 'Right-Arm';
+        if (profBowlStyleSelect) profBowlStyleSelect.value = 'Fast / Pace';
+        if (profFormatSelect) profFormatSelect.value = 'All Formats';
+        if (profPitchSelect) profPitchSelect.value = '20.12';
+        if (profGoalsInput) profGoalsInput.value = '';
+      }
+
+      function loadProfileIntoForm(name) {
+        const existing = getPlayerProfile(name);
+        editingProfileId = existing?.id || null;
+        if (playerProfileFormHeading) {
+          playerProfileFormHeading.textContent = existing ? `✏️ Edit Profile: ${existing.playerName}` : `➕ Create Profile: ${name}`;
+        }
+        if (playerProfileEditBadge) {
+          playerProfileEditBadge.textContent = existing ? 'Saved Profile' : 'From Folders (no profile details yet)';
+        }
+        if (profNameInput) profNameInput.value = existing?.playerName || name || '';
+        if (profRoleSelect) profRoleSelect.value = existing?.primaryRole || 'All-Rounder';
+        if (profLevelInput) profLevelInput.value = existing?.level || '';
+        if (profBatHandSelect) profBatHandSelect.value = existing?.battingHand || 'Right-Handed';
+        if (profBowlHandSelect) profBowlHandSelect.value = existing?.bowlingHand || 'Right-Arm';
+        if (profBowlStyleSelect) profBowlStyleSelect.value = existing?.bowlingStyle || 'Fast / Pace';
+        if (profFormatSelect) profFormatSelect.value = existing?.format || 'All Formats';
+        if (profPitchSelect) profPitchSelect.value = String(existing?.pitchLength || '20.12');
+        if (profGoalsInput) profGoalsInput.value = existing?.goals || '';
+        profNameInput?.focus();
+      }
+
+      function renderPlayerProfilesList() {
+        if (!playerProfilesList) return;
+        playerProfilesList.textContent = '';
+        const names = getKnownPlayerNames();
+        if (playerProfilesCount) playerProfilesCount.textContent = String(names.length);
+        if (names.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'help-text';
+          empty.textContent = 'No players yet — create your first Player Profile below!';
+          playerProfilesList.appendChild(empty);
+          return;
+        }
+        names.forEach(name => {
+          const prof = getPlayerProfile(name);
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--bg); border:1px solid var(--border); border-radius:6px; flex-wrap:wrap;';
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:160px; flex:1;';
+          const title = document.createElement('strong');
+          title.style.fontSize = '0.84rem';
+          title.textContent = `👤 ${name}`;
+          const sub = document.createElement('span');
+          sub.className = 'help-text';
+          sub.textContent = prof ? (formatPlayerProfileSummary(prof) || 'Profile saved') : 'Existing folder player — tap Edit to add handedness & bowling style';
+          left.append(title, sub);
+
+          const right = document.createElement('div');
+          right.className = 'btn-group';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn-sm';
+          editBtn.textContent = '✏️ Edit';
+          editBtn.addEventListener('click', () => loadProfileIntoForm(name));
+          right.appendChild(editBtn);
+
+          if (prof?.id) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-sm btn-ghost';
+            delBtn.style.color = 'var(--danger)';
+            delBtn.textContent = '🗑️';
+            delBtn.title = `Delete saved profile details for ${name} (does not delete their saved clips)`;
+            delBtn.addEventListener('click', async () => {
+              if (!confirm(`Remove profile details for "${name}"? (Saved clips/reports in Folders will not be deleted.)`)) return;
+              await deleteSessionById(prof.id);
+              if (supabaseClient) await deleteSessionFromSupabase(prof.id);
+              await refreshSavedCount();
+              renderPlayerProfilesList();
+              showToast(`Removed profile for ${name}`);
+            });
+            right.appendChild(delBtn);
+          }
+
+          row.append(left, right);
+          playerProfilesList.appendChild(row);
+        });
+      }
+
+      function openPlayerProfilesDialog({ assignToClip = null, editName = '' } = {}) {
+        pendingClipAssignOnProfileSave = assignToClip;
+        renderPlayerProfilesList();
+        if (editName) loadProfileIntoForm(editName);
+        else resetPlayerProfileForm('');
+        if (playerProfilesDialog && !playerProfilesDialog.open) {
+          playerProfilesDialog.showModal();
+        }
+        profNameInput?.focus();
+      }
+
+      document.getElementById('closePlayerProfilesBtn')?.addEventListener('click', () => {
+        pendingClipAssignOnProfileSave = null;
+        playerProfilesDialog?.close();
+      });
+      document.getElementById('donePlayerProfilesBtn')?.addEventListener('click', () => {
+        pendingClipAssignOnProfileSave = null;
+        playerProfilesDialog?.close();
+      });
+      playerProfilesDialog?.addEventListener('click', (e) => {
+        if (e.target === playerProfilesDialog) {
+          pendingClipAssignOnProfileSave = null;
+          playerProfilesDialog.close();
+        }
+      });
+      document.getElementById('newPlayerProfileBtn')?.addEventListener('click', () => {
+        resetPlayerProfileForm('');
+        profNameInput?.focus();
+      });
+      document.getElementById('resetPlayerProfileBtn')?.addEventListener('click', () => resetPlayerProfileForm(''));
+      document.getElementById('savePlayerProfileBtn')?.addEventListener('click', async () => {
+        const cleanName = (profNameInput?.value || '').trim();
+        if (!cleanName) {
+          showToast('Please enter a Player Name');
+          profNameInput?.focus();
+          return;
+        }
+        const existing = getPlayerProfile(cleanName);
+        const recId = editingProfileId || existing?.id || `profile_${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36).slice(-4)}`;
+        const nowIso = new Date().toISOString();
+        const profileData = {
+          primaryRole: profRoleSelect?.value || 'All-Rounder',
+          level: (profLevelInput?.value || '').trim(),
+          battingHand: profBatHandSelect?.value || 'Right-Handed',
+          bowlingHand: profBowlHandSelect?.value || 'Right-Arm',
+          bowlingStyle: profBowlStyleSelect?.value || 'Fast / Pace',
+          format: profFormatSelect?.value || 'All Formats',
+          pitchLength: profPitchSelect?.value || '20.12',
+          goals: (profGoalsInput?.value || '').trim()
+        };
+        const record = {
+          id: recId,
+          savedAt: nowIso,
+          fileStamp: formatFileTimestamp(new Date(nowIso)),
+          playerName: cleanName,
+          sessionTag: formatPlayerProfileSummary(profileData),
+          role: 'player_profile',
+          handedness: profileData.battingHand,
+          style: profileData.bowlingStyle,
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          profile: profileData,
+          report: { _playerProfile: true, profile: profileData },
+          synced: false
+        };
+        await putSession(record);
+        await refreshSavedCount();
+        if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+        renderPlayerProfilesList();
+
+        if (pendingClipAssignOnProfileSave) {
+          pendingClipAssignOnProfileSave.playerName = cleanName;
+          applyPlayerProfileToControls(cleanName, pendingClipAssignOnProfileSave.role || state.role);
+          pendingClipAssignOnProfileSave = null;
+          renderStagingArea();
+          playerProfilesDialog?.close();
+          showToast(`✓ Created profile for ${cleanName} & assigned to clip`);
+        } else {
+          resetPlayerProfileForm('');
+          renderStagingArea();
+          showToast(`✓ Saved Player Profile for ${cleanName}`);
+        }
+      });
 
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          savedCountEl.textContent = String(cachedSessions.length);
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan').length;
+          savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
         } catch {
           savedCountEl.textContent = '0';
@@ -13351,7 +13724,7 @@ create policy "Allow anon read/write for personal lab"
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -14739,7 +15112,7 @@ create policy "Allow anon read/write for personal lab"
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && getSessionFramesList(s).length > 0);
       }
 
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
