@@ -3365,6 +3365,71 @@
       border-top: 1px dashed var(--border);
     }
 
+    /* Coaching Session Brief, Outcomes & Optional AI Summary Card */
+    .session-overview-card {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      background: var(--bg);
+      border: 1px solid rgba(199, 176, 136, 0.38);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .session-overview-card.active { display: flex; }
+    .session-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    @media (max-width: 720px) {
+      .session-two-col { grid-template-columns: 1fr; }
+    }
+    .session-info-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+    }
+    .session-info-box .s-head {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--pitch);
+    }
+    .session-ai-box {
+      background: rgba(79, 195, 247, 0.06);
+      border: 1px solid rgba(79, 195, 247, 0.3);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .session-ai-box > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #b3e5fc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .session-ai-box > summary::-webkit-details-marker { display: none; }
+    .session-ai-body {
+      padding: 9px 10px;
+      border-top: 1px solid rgba(79, 195, 247, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+
     .supabase-box {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -4286,11 +4351,12 @@
             </details>
           </div>
 
-          <!-- Session (Date) Selector + Visual Clips Grid -->
+          <!-- Session (Date) Selector + Session Overview Card + Visual Clips Grid -->
           <div id="portalSessionsWrap" style="display:none; flex-direction:column; gap:8px; border-top:1px dashed var(--border); padding-top:8px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
               <div class="portal-date-pills" id="portalDatePills" role="tablist" aria-label="Player sessions by date"></div>
               <div class="btn-group">
+                <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">➕ New Session</button>
                 <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
                   <option value="all">All Clips</option>
                   <option value="batting">🏏 Batting</option>
@@ -4300,6 +4366,71 @@
                 <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Send checked clips to Step 2 Staging to join or analyze">📥 Stage Selected (0)</button>
               </div>
             </div>
+
+            <!-- First-Class Coaching Session Brief, Outcomes & Optional AI Summary -->
+            <div class="session-overview-card" id="portalSessionOverviewCard">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong id="portalSessionHeading" style="font-size:0.84rem; color:var(--pitch);">📋 Session</strong>
+                  <span id="portalSessionFocusChips" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></span>
+                </div>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="portalEditSessionBtn" title="Outline session focus, plan &amp; coaching outcomes">✏️ Plan &amp; Outcomes</button>
+                  <button type="button" class="btn-sm" id="portalAiSessionBtn" title="Optional: generate an overall AI debrief across all reports, notes &amp; plans in this session">✨ AI Summary</button>
+                  <button type="button" class="btn-sm btn-ghost" id="portalCopySessionBtn" title="Copy session plan, outcomes &amp; summary to clipboard">📋 Copy</button>
+                </div>
+              </div>
+
+              <!-- Inline Session Plan & Outcomes Editor -->
+              <div id="portalSessionEditor" style="display:none; flex-direction:column; gap:8px; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; padding:10px;">
+                <div class="form-grid">
+                  <div class="field" style="gap:3px;">
+                    <label for="sessTitleInput" style="font-size:0.72rem;">Session Title / Context</label>
+                    <input type="text" id="sessTitleInput" placeholder="e.g. Tuesday Nets — Front-Foot Drives &amp; Head Stillness" autocomplete="off">
+                  </div>
+                  <div class="field" style="gap:3px;">
+                    <label for="sessFocusInput" style="font-size:0.72rem;">Key Focus Areas (comma-separated)</label>
+                    <input type="text" id="sessFocusInput" placeholder="e.g. Front-knee brace, Head stillness, Backfoot balance" autocomplete="off">
+                  </div>
+                </div>
+                <div class="session-two-col">
+                  <div class="field" style="gap:3px;">
+                    <label for="sessPlanInput" style="font-size:0.72rem;">🎯 Session Plan / Goals</label>
+                    <textarea id="sessPlanInput" rows="3" placeholder="Outline what you plan to work on in this session..."></textarea>
+                  </div>
+                  <div class="field" style="gap:3px;">
+                    <label for="sessOutcomesInput" style="font-size:0.72rem;">✅ Coach Outcomes &amp; Takeaways</label>
+                    <textarea id="sessOutcomesInput" rows="3" placeholder="Summarize what clicked, what broke down, and next-session priorities..."></textarea>
+                  </div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:6px;">
+                  <button type="button" class="btn-sm btn-ghost" id="cancelSessEditBtn">Cancel</button>
+                  <button type="button" class="btn-sm btn-primary" id="saveSessEditBtn">💾 Save Session</button>
+                </div>
+              </div>
+
+              <!-- Read-Only Session Plan & Outcomes Summary -->
+              <div class="session-two-col" id="portalSessionDisplay">
+                <div class="session-info-box">
+                  <span class="s-head">🎯 Session Plan &amp; Focus</span>
+                  <div id="portalSessionPlanText" style="white-space:pre-wrap; color:var(--text);"></div>
+                </div>
+                <div class="session-info-box">
+                  <span class="s-head">✅ Coach Outcomes &amp; Takeaways</span>
+                  <div id="portalSessionOutcomesText" style="white-space:pre-wrap; color:var(--text);"></div>
+                </div>
+              </div>
+
+              <!-- Optional AI Session Summary Display (only shown once generated) -->
+              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;" open>
+                <summary>
+                  <span>✨ AI Overall Session Summary</span>
+                  <span class="help-text" id="portalSessionAiStamp"></span>
+                </summary>
+                <div class="session-ai-body" id="portalSessionAiBody"></div>
+              </details>
+            </div>
+
             <div class="portal-clips-grid" id="portalClipsGrid"></div>
           </div>
         </div>
@@ -13036,6 +13167,8 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _trainingPlan: true, drills: record.planDrills || [] };
           } else if (record.role === 'player_profile') {
             cleanReport = { _playerProfile: true, profile: record.profile || {} };
+          } else if (record.role === 'coaching_session') {
+            cleanReport = { _coachingSession: true, sessionMeta: record.sessionMeta || {} };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
           } else {
@@ -13130,26 +13263,28 @@ create policy "Allow anon read/write for personal lab"
             const isCustomDrills = row.discipline === 'custom_drills' || Boolean(row.report && row.report._customDrillsLib);
             const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
             const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && Boolean(row.report && row.report._framesOnly);
+            const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
+            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && Boolean(row.report && row.report._framesOnly);
             const merged = {
               id: row.id,
               savedAt: row.saved_at,
               fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
               playerName: row.player_name,
               sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : (row.discipline || 'batting'),
+              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : (row.discipline || 'batting'),
               handedness: row.handedness || '',
               style: row.style || '',
               thumbnail: row.thumbnail || null,
               clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
               includeVideo: existing?.includeVideo || false,
               videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile,
+              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession,
               planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
               customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
               profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
+              sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
               note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile) ? null : row.report,
+              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession) ? null : row.report,
               synced: true
             };
             await putSession(merged);
@@ -13670,6 +13805,480 @@ create policy "Allow anon read/write for personal lab"
         portalPlanBody.appendChild(btnRow);
       }
 
+      // --- FIRST-CLASS COACHING SESSIONS (PLAN, FOCUS, OUTCOMES & OPTIONAL AI SUMMARY) ---
+      const portalSessionOverviewCard = document.getElementById('portalSessionOverviewCard');
+      const portalSessionHeading = document.getElementById('portalSessionHeading');
+      const portalSessionFocusChips = document.getElementById('portalSessionFocusChips');
+      const portalEditSessionBtn = document.getElementById('portalEditSessionBtn');
+      const portalAiSessionBtn = document.getElementById('portalAiSessionBtn');
+      const portalCopySessionBtn = document.getElementById('portalCopySessionBtn');
+      const portalSessionEditor = document.getElementById('portalSessionEditor');
+      const portalSessionDisplay = document.getElementById('portalSessionDisplay');
+      const sessTitleInput = document.getElementById('sessTitleInput');
+      const sessFocusInput = document.getElementById('sessFocusInput');
+      const sessPlanInput = document.getElementById('sessPlanInput');
+      const sessOutcomesInput = document.getElementById('sessOutcomesInput');
+      const portalSessionPlanText = document.getElementById('portalSessionPlanText');
+      const portalSessionOutcomesText = document.getElementById('portalSessionOutcomesText');
+      const portalSessionAiBox = document.getElementById('portalSessionAiBox');
+      const portalSessionAiStamp = document.getElementById('portalSessionAiStamp');
+      const portalSessionAiBody = document.getElementById('portalSessionAiBody');
+
+      function getCoachingSessionRecord(playerName, dateKey) {
+        const pLow = (playerName || '').trim().toLowerCase();
+        return cachedSessions.find(s =>
+          s.role === 'coaching_session' &&
+          (s.playerName || '').trim().toLowerCase() === pLow &&
+          (s.sessionMeta?.dateKey || getPortalSessionDateKey(s)) === dateKey
+        ) || null;
+      }
+
+      async function saveCoachingSessionMeta(playerName, dateKey, partialMeta) {
+        const cleanName = (playerName || '').trim();
+        if (!cleanName || !dateKey || dateKey === 'all') return null;
+        const existing = getCoachingSessionRecord(cleanName, dateKey);
+        const mergedMeta = {
+          dateKey,
+          title: '',
+          focusAreas: [],
+          plan: '',
+          outcomes: '',
+          aiSummary: null,
+          ...(existing?.sessionMeta || {}),
+          ...partialMeta
+        };
+        const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const recId = existing?.id || `session_${slug}_${dateKey}`;
+        const savedAt = `${dateKey}T12:00:00.000Z`;
+        const record = {
+          id: recId,
+          savedAt,
+          fileStamp: `${dateKey} 12:00`,
+          playerName: cleanName,
+          sessionTag: mergedMeta.title || `Session ${dateKey}`,
+          role: 'coaching_session',
+          handedness: '',
+          style: '',
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          sessionMeta: mergedMeta,
+          report: { _coachingSession: true, sessionMeta: mergedMeta },
+          synced: false
+        };
+        await putSession(record);
+        await refreshSavedCount();
+        if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+        return record;
+      }
+
+      async function addSuggestedDrillToPlayerPlan(playerName, drillObj) {
+        const cleanName = (playerName || '').trim();
+        if (!cleanName || !drillObj) return;
+        const pLow = cleanName.toLowerCase();
+        let planRec = cachedSessions.find(s => s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pLow);
+        const newDrill = {
+          id: `drill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: drillObj.name || drillObj.drill || 'Coaching Drill',
+          category: drillObj.category || 'Session Follow-up',
+          description: drillObj.description || drillObj.purpose || '',
+          volume: drillObj.volume || drillObj.reps || '3 × 10 reps',
+          mastered: false,
+          addedAt: new Date().toISOString()
+        };
+        if (!planRec) {
+          const nowIso = new Date().toISOString();
+          planRec = {
+            id: `plan_${pLow.replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36).slice(-4)}`,
+            savedAt: nowIso,
+            fileStamp: formatFileTimestamp(new Date(nowIso)),
+            playerName: cleanName,
+            sessionTag: 'Training Plan',
+            role: 'training_plan',
+            handedness: '',
+            style: '',
+            thumbnail: null,
+            clipsMeta: [],
+            includeVideo: false,
+            videoBlobs: [],
+            hasAnalysis: false,
+            planDrills: [newDrill],
+            report: { _trainingPlan: true, drills: [newDrill] },
+            synced: false
+          };
+        } else {
+          if (!Array.isArray(planRec.planDrills)) planRec.planDrills = [];
+          planRec.planDrills.push(newDrill);
+          planRec.synced = false;
+        }
+        await putSession(planRec);
+        await refreshSavedCount();
+        if (supabaseClient) pushSessionToSupabase(planRec).catch(() => {});
+        renderPortalTrainingPlan(cleanName);
+        showToast(`✓ Added "${newDrill.name}" to ${cleanName}'s Training Plan`);
+      }
+
+      function renderPortalSessionOverview(pName, dateKey, clipsInSession = []) {
+        if (!portalSessionOverviewCard) return;
+        if (!dateKey || dateKey === 'all') {
+          portalSessionOverviewCard.classList.remove('active');
+          return;
+        }
+        portalSessionOverviewCard.classList.add('active');
+        if (portalSessionEditor) portalSessionEditor.style.display = 'none';
+        if (portalSessionDisplay) portalSessionDisplay.style.display = 'grid';
+        portalEditSessionBtn?.classList.remove('btn-active');
+
+        const rec = getCoachingSessionRecord(pName, dateKey);
+        const meta = rec?.sessionMeta || { dateKey, title: '', focusAreas: [], plan: '', outcomes: '', aiSummary: null };
+
+        if (portalSessionHeading) {
+          portalSessionHeading.textContent = meta.title
+            ? `📋 ${dateKey} — ${meta.title}`
+            : `📋 Session · ${dateKey} (${clipsInSession.length} clip${clipsInSession.length === 1 ? '' : 's'})`;
+        }
+        if (portalSessionFocusChips) {
+          portalSessionFocusChips.textContent = '';
+          (meta.focusAreas || []).forEach(fa => {
+            const chip = document.createElement('span');
+            chip.className = 'badge badge-blue';
+            chip.style.fontSize = '0.68rem';
+            chip.textContent = `🎯 ${fa}`;
+            portalSessionFocusChips.appendChild(chip);
+          });
+        }
+        if (portalSessionPlanText) {
+          if (meta.plan) {
+            portalSessionPlanText.textContent = meta.plan;
+            portalSessionPlanText.style.color = 'var(--text)';
+          } else {
+            portalSessionPlanText.textContent = 'No session plan yet — tap ✏️ Plan & Outcomes to outline focus & goals.';
+            portalSessionPlanText.style.color = 'var(--muted)';
+          }
+        }
+        if (portalSessionOutcomesText) {
+          if (meta.outcomes) {
+            portalSessionOutcomesText.textContent = meta.outcomes;
+            portalSessionOutcomesText.style.color = 'var(--text)';
+          } else {
+            portalSessionOutcomesText.textContent = 'No outcomes recorded yet — add takeaways after the session.';
+            portalSessionOutcomesText.style.color = 'var(--muted)';
+          }
+        }
+
+        // Optional AI Session Summary display
+        if (portalSessionAiBox && portalSessionAiBody) {
+          const ai = meta.aiSummary;
+          if (!ai) {
+            portalSessionAiBox.style.display = 'none';
+            if (portalAiSessionBtn) portalAiSessionBtn.textContent = '✨ AI Summary';
+          } else {
+            portalSessionAiBox.style.display = 'block';
+            if (portalAiSessionBtn) portalAiSessionBtn.textContent = '🔄 Refresh AI Summary';
+            if (portalSessionAiStamp) portalSessionAiStamp.textContent = ai.generatedAt ? `Generated ${ai.generatedAt}` : '';
+            portalSessionAiBody.textContent = '';
+
+            if (ai.verdict) {
+              const v = document.createElement('p');
+              v.style.cssText = 'margin:0; font-weight:600; color:#e7eaf4;';
+              v.textContent = ai.verdict;
+              portalSessionAiBody.appendChild(v);
+            }
+            if (ai.focusAlignment) {
+              const fa = document.createElement('div');
+              fa.style.cssText = 'color:#fde68a; font-size:0.76rem;';
+              fa.textContent = `🎯 Focus Alignment: ${ai.focusAlignment}`;
+              portalSessionAiBody.appendChild(fa);
+            }
+            if (Array.isArray(ai.crossClipPatterns) && ai.crossClipPatterns.length > 0) {
+              const h = document.createElement('strong');
+              h.style.color = '#b3e5fc';
+              h.textContent = '🔍 Cross-Clip Patterns:';
+              const ul = document.createElement('ul');
+              ul.style.cssText = 'margin:2px 0 0 16px; padding:0;';
+              ai.crossClipPatterns.forEach(item => {
+                const li = document.createElement('li');
+                li.textContent = item;
+                ul.appendChild(li);
+              });
+              portalSessionAiBody.append(h, ul);
+            }
+            const grid = document.createElement('div');
+            grid.className = 'session-two-col';
+            if (Array.isArray(ai.topWins) && ai.topWins.length > 0) {
+              const box = document.createElement('div');
+              box.className = 'session-info-box';
+              box.innerHTML = '<span class="s-head" style="color:var(--accent-bright);">✅ Key Wins</span>';
+              const ul = document.createElement('ul');
+              ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
+              ai.topWins.forEach(w => { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
+              box.appendChild(ul);
+              grid.appendChild(box);
+            }
+            if (Array.isArray(ai.nextPriorities) && ai.nextPriorities.length > 0) {
+              const box = document.createElement('div');
+              box.className = 'session-info-box';
+              box.innerHTML = '<span class="s-head" style="color:var(--warning);">🎯 Next-Session Priorities</span>';
+              const ul = document.createElement('ul');
+              ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
+              ai.nextPriorities.forEach(pr => { const li = document.createElement('li'); li.textContent = pr; ul.appendChild(li); });
+              box.appendChild(ul);
+              grid.appendChild(box);
+            }
+            if (grid.children.length > 0) portalSessionAiBody.appendChild(grid);
+
+            if (Array.isArray(ai.suggestedDrills) && ai.suggestedDrills.length > 0) {
+              const h = document.createElement('strong');
+              h.style.color = '#b3e5fc';
+              h.textContent = '🏋️ Suggested Training Plan Drills:';
+              portalSessionAiBody.appendChild(h);
+              ai.suggestedDrills.forEach(dr => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:5px 8px; flex-wrap:wrap;';
+                const txt = document.createElement('span');
+                txt.textContent = `${dr.name || dr.drill}${dr.volume ? ` (${dr.volume})` : ''}${dr.purpose ? ` — ${dr.purpose}` : ''}`;
+                const addBtn = document.createElement('button');
+                addBtn.type = 'button';
+                addBtn.className = 'btn-sm';
+                addBtn.textContent = '➕ Add to Plan';
+                addBtn.addEventListener('click', () => addSuggestedDrillToPlayerPlan(pName, dr));
+                row.append(txt, addBtn);
+                portalSessionAiBody.appendChild(row);
+              });
+            }
+
+            if (ai.playerMessage) {
+              const msgWrap = document.createElement('div');
+              msgWrap.style.cssText = 'background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; padding:8px 10px; display:flex; flex-direction:column; gap:6px;';
+              const top = document.createElement('div');
+              top.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px;';
+              const lbl = document.createElement('strong');
+              lbl.style.fontSize = '0.74rem';
+              lbl.textContent = '📱 Player / Parent Recap Message';
+              const copyBtn = document.createElement('button');
+              copyBtn.type = 'button';
+              copyBtn.className = 'btn-sm';
+              copyBtn.textContent = '📋 Copy Message';
+              copyBtn.addEventListener('click', async () => {
+                try {
+                  await navigator.clipboard.writeText(ai.playerMessage);
+                  showToast('📋 Copied player recap message!');
+                } catch {
+                  showToast('Could not copy automatically');
+                }
+              });
+              top.append(lbl, copyBtn);
+              const body = document.createElement('div');
+              body.style.cssText = 'white-space:pre-wrap; font-size:0.76rem; color:#e7eaf4;';
+              body.textContent = ai.playerMessage;
+              msgWrap.append(top, body);
+              portalSessionAiBody.appendChild(msgWrap);
+            }
+          }
+        }
+      }
+
+      async function runAiSessionSummary(pName, dateKey) {
+        if (!state.apiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings to generate an optional AI Session Summary.');
+          return;
+        }
+        const clipsInSession = cachedSessions.filter(s =>
+          s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' &&
+          (s.playerName || '').trim().toLowerCase() === pName.toLowerCase() &&
+          getPortalSessionDateKey(s) === dateKey
+        );
+        const rec = getCoachingSessionRecord(pName, dateKey);
+        const meta = rec?.sessionMeta || {};
+        const prof = getPlayerProfile(pName);
+        const planRec = cachedSessions.find(s => s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pName.toLowerCase());
+        const activeDrills = (planRec?.planDrills || []).filter(d => !d.mastered).map(d => d.name || d.drill);
+
+        if (clipsInSession.length === 0 && !meta.plan && !meta.outcomes) {
+          showToast('Add a session plan, outcomes, or at least one clip first before generating an AI summary.');
+          return;
+        }
+
+        const clipSummariesText = clipsInSession.map((c, idx) => {
+          const rep = c.report || {};
+          const m = rep._meta || {};
+          const frameNotes = rep._frameNotes ? Object.entries(rep._frameNotes).map(([k, v]) => `F${Number(k) + 1}: ${v}`).join('; ') : '';
+          const scores = Array.isArray(rep.scorecard) ? rep.scorecard.map(sc => `${sc.metric}: ${sc.score}/10`).join(', ') : '';
+          return [
+            `CLIP ${idx + 1}: ${c.sessionTag || c.fileStamp} (${c.role || 'batting'})`,
+            (c.note || m.coachNotes) ? `  Coach Note: ${c.note || m.coachNotes}` : '',
+            frameNotes ? `  Frame-Pinned Notes: ${frameNotes}` : '',
+            rep.overview ? `  AI Overview: ${rep.overview}` : '  (No individual AI clip report)',
+            scores ? `  Scores: ${scores}` : '',
+            Array.isArray(rep.strengths) && rep.strengths.length ? `  Strengths: ${rep.strengths.slice(0, 3).join('; ')}` : '',
+            Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).join('; ')}` : ''
+          ].filter(Boolean).join('\n');
+        }).join('\n\n');
+
+        const promptText = `You are an elite cricket head coach writing a concise overall coaching session debrief.
+Player: ${pName}
+Profile: ${prof ? JSON.stringify(prof) : 'Not set'}
+Session Date: ${dateKey}
+Session Title: ${meta.title || 'Training Session'}
+Planned Focus Areas: ${(meta.focusAreas || []).join(', ') || 'None specified'}
+Session Plan: ${meta.plan || 'None specified'}
+Coach Outcomes / Takeaways: ${meta.outcomes || 'None specified'}
+Current Active Training Plan Drills: ${activeDrills.join(', ') || 'None'}
+
+CLIPS & REPORTS FROM THIS SESSION (${clipsInSession.length}):
+${clipSummariesText || 'No clips attached yet.'}
+
+Return STRICT JSON matching this exact schema:
+{
+  "verdict": "2-3 sentence executive summary of the overall session",
+  "focusAlignment": "1-2 sentences evaluating how well the session achieved its planned focus areas",
+  "crossClipPatterns": ["pattern 1 observed across clips/notes", "pattern 2", "pattern 3"],
+  "topWins": ["win 1", "win 2"],
+  "nextPriorities": ["priority 1 for next session", "priority 2"],
+  "suggestedDrills": [
+    { "name": "Drill Name", "volume": "e.g. 3 x 12 balls", "purpose": "short why" }
+  ],
+  "playerMessage": "Encouraging 4-5 line WhatsApp/email recap message addressed directly to the player"
+}`;
+
+        const origText = portalAiSessionBtn?.textContent || '✨ AI Summary';
+        if (portalAiSessionBtn) {
+          portalAiSessionBtn.disabled = true;
+          portalAiSessionBtn.textContent = '⏳ Summarizing...';
+        }
+        try {
+          const cleanApiKey = (state.apiKey || '').trim();
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.model)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: promptText }] }],
+              generationConfig: { temperature: 0.35, responseMimeType: 'application/json' }
+            })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+          }
+          const data = await res.json();
+          const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
+            .trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+          if (!raw) throw new Error('Empty response from Gemini');
+          const parsed = JSON.parse(raw);
+          parsed.generatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          await saveCoachingSessionMeta(pName, dateKey, { aiSummary: parsed });
+          renderPortalSessions(pName);
+          showToast('✨ Generated & saved AI Session Summary');
+        } catch (err) {
+          console.error('AI Session Summary error:', err);
+          showToast(`AI Session Summary failed: ${err.message}`);
+        } finally {
+          if (portalAiSessionBtn) {
+            portalAiSessionBtn.disabled = false;
+            portalAiSessionBtn.textContent = origText;
+          }
+        }
+      }
+
+      document.getElementById('portalNewSessionBtn')?.addEventListener('click', async () => {
+        const pName = portalState.playerName;
+        if (!pName) {
+          showToast('Select a Player first');
+          return;
+        }
+        const today = formatFileTimestamp().slice(0, 10);
+        const dateIn = prompt(`Create/open a Coaching Session for ${pName} — enter Date (YYYY-MM-DD):`, today);
+        if (!dateIn) return;
+        const trimmed = dateIn.trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+          showToast('Please use YYYY-MM-DD format (e.g. 2026-11-29)');
+          return;
+        }
+        await saveCoachingSessionMeta(pName, trimmed, {});
+        portalState.selectedDate = trimmed;
+        renderPortalSessions(pName);
+        // Open inline editor immediately so coach can outline focus & plan
+        portalEditSessionBtn?.click();
+      });
+
+      portalEditSessionBtn?.addEventListener('click', () => {
+        const pName = portalState.playerName;
+        const dk = portalState.selectedDate;
+        if (!pName || !dk || dk === 'all' || !portalSessionEditor) return;
+        const isOpen = portalSessionEditor.style.display === 'flex';
+        if (isOpen) {
+          portalSessionEditor.style.display = 'none';
+          if (portalSessionDisplay) portalSessionDisplay.style.display = 'grid';
+          portalEditSessionBtn.classList.remove('btn-active');
+          return;
+        }
+        const rec = getCoachingSessionRecord(pName, dk);
+        const meta = rec?.sessionMeta || {};
+        if (sessTitleInput) sessTitleInput.value = meta.title || '';
+        if (sessFocusInput) sessFocusInput.value = (meta.focusAreas || []).join(', ');
+        if (sessPlanInput) sessPlanInput.value = meta.plan || '';
+        if (sessOutcomesInput) sessOutcomesInput.value = meta.outcomes || '';
+        portalSessionEditor.style.display = 'flex';
+        if (portalSessionDisplay) portalSessionDisplay.style.display = 'none';
+        portalEditSessionBtn.classList.add('btn-active');
+        sessTitleInput?.focus();
+      });
+
+      document.getElementById('cancelSessEditBtn')?.addEventListener('click', () => {
+        if (portalSessionEditor) portalSessionEditor.style.display = 'none';
+        if (portalSessionDisplay) portalSessionDisplay.style.display = 'grid';
+        portalEditSessionBtn?.classList.remove('btn-active');
+      });
+
+      document.getElementById('saveSessEditBtn')?.addEventListener('click', async () => {
+        const pName = portalState.playerName;
+        const dk = portalState.selectedDate;
+        if (!pName || !dk || dk === 'all') return;
+        const focusArr = (sessFocusInput?.value || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        await saveCoachingSessionMeta(pName, dk, {
+          title: (sessTitleInput?.value || '').trim(),
+          focusAreas: focusArr,
+          plan: (sessPlanInput?.value || '').trim(),
+          outcomes: (sessOutcomesInput?.value || '').trim()
+        });
+        renderPortalSessions(pName);
+        showToast(`✓ Saved Coaching Session (${dk})`);
+      });
+
+      portalAiSessionBtn?.addEventListener('click', () => {
+        if (portalState.playerName && portalState.selectedDate && portalState.selectedDate !== 'all') {
+          runAiSessionSummary(portalState.playerName, portalState.selectedDate);
+        }
+      });
+
+      portalCopySessionBtn?.addEventListener('click', async () => {
+        const pName = portalState.playerName;
+        const dk = portalState.selectedDate;
+        if (!pName || !dk || dk === 'all') return;
+        const rec = getCoachingSessionRecord(pName, dk);
+        const meta = rec?.sessionMeta || {};
+        const lines = [
+          `🏏 ${pName} — Coaching Session (${dk})${meta.title ? `: ${meta.title}` : ''}`,
+          meta.focusAreas?.length ? `🎯 Focus Areas: ${meta.focusAreas.join(', ')}` : '',
+          meta.plan ? `\nSession Plan:\n${meta.plan}` : '',
+          meta.outcomes ? `\nCoach Outcomes:\n${meta.outcomes}` : '',
+          meta.aiSummary?.playerMessage ? `\nSession Summary:\n${meta.aiSummary.playerMessage}` : ''
+        ].filter(Boolean).join('\n');
+        try {
+          await navigator.clipboard.writeText(lines);
+          showToast('📋 Copied session summary to clipboard!');
+        } catch {
+          showToast('Could not copy automatically');
+        }
+      });
+
       function renderPortalSessions(pName) {
         if (!portalSessionsWrap || !portalDatePills || !portalClipsGrid) return;
         const playerClips = cachedSessions
@@ -13677,35 +14286,51 @@ create policy "Allow anon read/write for personal lab"
             s.role !== 'player_profile' &&
             s.role !== 'training_plan' &&
             s.role !== 'custom_drills' &&
+            s.role !== 'coaching_session' &&
             (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
           )
           .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+
+        const plannedSessions = cachedSessions.filter(s =>
+          s.role === 'coaching_session' &&
+          (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
+        );
 
         portalSessionsWrap.style.display = 'flex';
         portalDatePills.textContent = '';
         portalClipsGrid.textContent = '';
 
-        if (playerClips.length === 0) {
-          if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
-          if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
-          const empty = document.createElement('p');
-          empty.className = 'help-text';
-          empty.style.padding = '8px 2px';
-          empty.textContent = `No saved videos or analyses for ${pName} yet. Cut clips in Step 1 and assign them to ${pName} in Step 2 Staging.`;
-          portalClipsGrid.appendChild(empty);
-          return;
-        }
-
-        // Group by filmed date (YYYY-MM-DD)
+        // Group clips AND planned-only sessions by date (YYYY-MM-DD)
         const byDate = new Map();
+        plannedSessions.forEach(ps => {
+          const dk = ps.sessionMeta?.dateKey || getPortalSessionDateKey(ps);
+          if (!byDate.has(dk)) byDate.set(dk, []);
+        });
         playerClips.forEach(s => {
           const dk = getPortalSessionDateKey(s);
           if (!byDate.has(dk)) byDate.set(dk, []);
           byDate.get(dk).push(s);
         });
+
+        if (byDate.size === 0) {
+          if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
+          if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
+          renderPortalSessionOverview(pName, 'all', []);
+          const empty = document.createElement('p');
+          empty.className = 'help-text';
+          empty.style.padding = '8px 2px';
+          empty.textContent = `No sessions or videos for ${pName} yet. Tap ➕ New Session to plan a session, or cut clips in Step 1.`;
+          portalClipsGrid.appendChild(empty);
+          return;
+        }
+
         const sortedDates = Array.from(byDate.keys()).sort((a, b) => b.localeCompare(a));
         if (portalState.selectedDate !== 'all' && !byDate.has(portalState.selectedDate)) {
           portalState.selectedDate = sortedDates[0] || 'all';
+        }
+        // Default to the latest session date if currently 'all' and a coaching session exists
+        if (portalState.selectedDate === 'all' && sortedDates.length > 0 && !portalState._explicitAll) {
+          portalState.selectedDate = sortedDates[0];
         }
 
         // Build Date Pills
@@ -13715,6 +14340,7 @@ create policy "Allow anon read/write for personal lab"
           btn.className = `portal-date-pill${portalState.selectedDate === key ? ' active' : ''}`;
           btn.textContent = label;
           btn.addEventListener('click', () => {
+            portalState._explicitAll = (key === 'all');
             portalState.selectedDate = key;
             renderPortalSessions(pName);
           });
@@ -13723,8 +14349,12 @@ create policy "Allow anon read/write for personal lab"
         portalDatePills.appendChild(makePill('all', `All Dates (${playerClips.length})`));
         sortedDates.forEach(dk => {
           const cnt = byDate.get(dk).length;
-          portalDatePills.appendChild(makePill(dk, `📅 ${dk} (${cnt})`));
+          const hasPlan = Boolean(getCoachingSessionRecord(pName, dk));
+          portalDatePills.appendChild(makePill(dk, `${hasPlan ? '📋' : '📅'} ${dk} (${cnt})`));
         });
+
+        // Render the Session Overview Card when a specific session date is selected
+        renderPortalSessionOverview(pName, portalState.selectedDate, byDate.get(portalState.selectedDate) || []);
 
         // Edit Date button for specific selected date
         if (portalEditDateBtn) {
@@ -13919,7 +14549,7 @@ create policy "Allow anon read/write for personal lab"
         const curMetaName = (state.currentReport?._meta?.playerName || '').trim().toLowerCase();
         if (!state.currentReport || curMetaName !== matched.toLowerCase()) {
           const latestClip = cachedSessions
-            .filter(s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && (s.playerName || '').trim().toLowerCase() === matched.toLowerCase())
+            .filter(s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && (s.playerName || '').trim().toLowerCase() === matched.toLowerCase())
             .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0))[0];
           if (latestClip) {
             loadSavedSession(latestClip, false);
@@ -13982,7 +14612,7 @@ create policy "Allow anon read/write for personal lab"
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan').length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
@@ -14463,7 +15093,7 @@ create policy "Allow anon read/write for personal lab"
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'player_profile') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -15851,7 +16481,7 @@ create policy "Allow anon read/write for personal lab"
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && getSessionFramesList(s).length > 0);
       }
 
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
