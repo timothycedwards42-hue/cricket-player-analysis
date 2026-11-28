@@ -6746,6 +6746,15 @@
                 dotEl.removeEventListener('pointermove', onMove);
                 dotEl.removeEventListener('pointerup', onEnd);
                 dotEl.removeEventListener('pointercancel', onEnd);
+                // If an Auto-Find candidate is currently active, sync its start/end with the dragged flags
+                if (autoFindState.activeCandidateId) {
+                  const activeCand = autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId);
+                  if (activeCand) {
+                    activeCand.start = curDraft.start;
+                    activeCand.end = curDraft.end;
+                    renderAutoFindResults();
+                  }
+                }
                 updateTrimUI();
               };
 
@@ -7624,6 +7633,7 @@
         scanning: false,
         cancelled: false,
         candidates: [], // { id, peakTime, start, end, score, mode, thumb, checked }
+        activeCandidateId: null,
         previewStopTime: null,
         previewCardId: null
       };
@@ -7835,10 +7845,12 @@
           editBtn.title = 'Load this window into the manual cutter to adjust start/end';
           editBtn.addEventListener('click', () => {
             autoFindState.previewStopTime = null;
+            autoFindState.activeCandidateId = cand.id;
             videoPlayer.pause();
             startDraftClip(cand.start, cand.end, null, [], true);
             videoStage?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — adjust Start/End then tap Save Clip to Staging`);
+            renderAutoFindResults();
+            showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — drag ◂ START / END ▸ flags to adjust`);
           });
 
           btnRow.append(prevBtn, editBtn);
@@ -7851,8 +7863,10 @@
 
       function previewAutoFindCandidate(cand) {
         if (!cand || !videoPlayer) return;
-        autoFindState.previewStopTime = cand.end;
+        autoFindState.activeCandidateId = cand.id;
         autoFindState.previewCardId = cand.id;
+        startDraftClip(cand.start, cand.end, null, [], true);
+        autoFindState.previewStopTime = cand.end;
         videoPlayer.currentTime = cand.start;
         videoPlayer.play().catch(() => {});
         renderAutoFindResults();
@@ -13857,23 +13871,16 @@ create policy "Allow anon read/write for personal lab"
           forcePlayerName ||
           portalState.playerName ||
           state.currentReport?._meta?.playerName ||
-          names[0] ||
           ''
         ).trim();
 
         portalPlayerSelect.textContent = '';
-        if (names.length === 0) {
-          const opt = document.createElement('option');
-          opt.value = '';
-          opt.textContent = 'No players yet — tap ➕ New Player';
-          portalPlayerSelect.appendChild(opt);
-          portalState.playerName = '';
-          if (portalTopCards) portalTopCards.style.display = 'none';
-          if (portalSessionsWrap) portalSessionsWrap.style.display = 'none';
-          if (portalEditProfileBtn) portalEditProfileBtn.disabled = true;
-          if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = true;
-          return;
-        }
+        const placeholderOpt = document.createElement('option');
+        placeholderOpt.value = '';
+        placeholderOpt.textContent = names.length === 0
+          ? 'No players yet — tap ➕ New Player'
+          : 'Select a Player ▾';
+        portalPlayerSelect.appendChild(placeholderOpt);
 
         names.forEach(n => {
           const opt = document.createElement('option');
@@ -13882,9 +13889,24 @@ create policy "Allow anon read/write for personal lab"
           portalPlayerSelect.appendChild(opt);
         });
 
-        const matched = names.find(n => n.toLowerCase() === preferred.toLowerCase()) || names[0];
+        const matched = preferred
+          ? (names.find(n => n.toLowerCase() === preferred.toLowerCase()) || '')
+          : '';
         portalState.playerName = matched;
         portalPlayerSelect.value = matched;
+
+        if (!matched) {
+          if (portalTopCards) portalTopCards.style.display = 'none';
+          if (portalSessionsWrap) portalSessionsWrap.style.display = 'none';
+          if (portalEditProfileBtn) portalEditProfileBtn.disabled = true;
+          if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = true;
+          state.activeLoadedSessionId = null;
+          state.currentReport = null;
+          reportContent.classList.remove('active');
+          reportEmpty.style.display = 'flex';
+          return;
+        }
+
         if (portalEditProfileBtn) portalEditProfileBtn.disabled = false;
         if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = false;
         if (portalTopCards) portalTopCards.style.display = 'grid';
