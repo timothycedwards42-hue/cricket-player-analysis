@@ -3197,6 +3197,174 @@
       display: block;
     }
 
+    /* Step 3: Player Portal Hub */
+    .portal-hub {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .portal-player-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .portal-top-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 780px) {
+      .portal-top-cards { grid-template-columns: 1fr; }
+    }
+    details.portal-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    details.portal-card > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    details.portal-card > summary::-webkit-details-marker { display: none; }
+    details.portal-card[open] > summary { border-bottom: 1px solid var(--border); }
+    .portal-card-body {
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.78rem;
+    }
+    .portal-profile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 6px;
+    }
+    .portal-profile-kv {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .portal-profile-kv .k { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .portal-profile-kv .v { font-size: 0.78rem; font-weight: 600; color: var(--text); }
+    .portal-date-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .portal-date-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .portal-date-pill.active {
+      background: rgba(76, 175, 80, 0.22);
+      border-color: var(--accent-bright);
+      color: #d8ffd9;
+    }
+    .portal-clips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 8px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .portal-clip-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+    }
+    .portal-clip-card:hover { border-color: var(--info); }
+    .portal-clip-card.active {
+      border-color: var(--accent-bright);
+      box-shadow: 0 0 0 1px rgba(76, 175, 80, 0.55);
+    }
+    .portal-clip-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #05070c;
+      overflow: hidden;
+    }
+    .portal-clip-thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .portal-clip-badges {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      right: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .portal-clip-badges input[type="checkbox"] {
+      pointer-events: auto;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-bright);
+      cursor: pointer;
+    }
+    .portal-clip-meta {
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.74rem;
+    }
+    .portal-clip-title {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .portal-clip-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding-top: 4px;
+      border-top: 1px dashed var(--border);
+    }
+
     .supabase-box {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -3704,7 +3872,8 @@
         <span class="status-dot"></span>
         <span id="apiStatusText">AI Key Not Set</span>
       </button>
-      <button type="button" id="historyBtn" title="View or manage saved player folders (Local &amp; Supabase)">📁 Folders<span id="savedCount" style="display:none;">0</span></button>
+      <button type="button" id="cloudSyncQuickBtn" title="Sync saved clips, profiles &amp; reports with Supabase Cloud">☁️ Sync</button>
+      <span id="savedCount" style="display:none;">0</span>
       <button type="button" id="hintsBtn" title="Filming, framing, and biomechanics hints for best AI results">💡 Hints</button>
     </div>
   </header>
@@ -3723,7 +3892,7 @@
       </button>
       <button type="button" class="step-tab" id="stepTabReport" data-step="report">
         <span class="step-tab-num">3</span>
-        <span>📊 Analysis &amp; Report</span>
+        <span>👤 Player Portal</span>
         <span class="mobile-report-dot" id="stepperReportDot"></span>
       </button>
     </div>
@@ -4064,28 +4233,79 @@
     </div><!-- /#stepStagingView -->
 
     <!-- ========================================================= -->
-    <!-- STEP 3: BIOMECHANICAL & TACTICAL REPORT + FRAME REVIEW    -->
+    <!-- STEP 3: PLAYER PORTAL (PROFILE, PLAN, SESSIONS & REPORT)  -->
     <!-- ========================================================= -->
     <div class="step-view" id="stepReportView">
-      <section class="panel right-panel" aria-label="Analysis and Tactical Matchup Report">
+      <section class="panel right-panel" aria-label="Player Portal">
         <div class="panel-header">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 id="reportTitle">📊 Coaching &amp; Tactical Matchup Report</h2>
+            <h2 id="reportTitle">👤 Player Portal</h2>
           </div>
         <div class="btn-group">
           <button type="button" class="btn-sm" id="sendReportToStagingBtn" disabled title="Send this loaded clip/report to Step 2 Staging to edit notes, join with other clips, or re-run AI">📥 Send to Staging</button>
-          <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side right inside the Report area (same player or different players)">🎞️ Split View</button>
+          <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side (same player or choose another player)">🪞 Split View</button>
           <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
           <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email coaching &amp; training plan">✉️ Email</button>
           <button type="button" class="btn-sm" id="exportReportBtn" disabled title="Download Markdown report">⬇️ Export</button>
-          <button type="button" class="btn-sm" id="saveSessionBtn" disabled title="Save or re-tag this session">💾 Save</button>
           <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
         </div>
       </div>
 
       <div class="panel-body" style="flex:1;">
-        <!-- Loaded Multi-Report Switcher Bar (toggle between multiple opened analyses) -->
-        <div class="loaded-reports-bar" id="loadedReportsBar" role="tablist" aria-label="Loaded analysis reports"></div>
+        <!-- PLAYER PORTAL HUB: Active Player, Rolled-Up Profile & Training Plan, Session Dates & Video Grid -->
+        <div class="portal-hub" id="playerPortalHub">
+          <div class="portal-player-bar">
+            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px; flex-wrap:wrap;">
+              <label for="portalPlayerSelect" style="font-size:0.78rem; font-weight:700; color:var(--pitch); white-space:nowrap;">👤 Active Player:</label>
+              <select id="portalPlayerSelect" aria-label="Select Player for Portal" style="flex:1; min-width:170px; max-width:300px; padding:6px 9px; font-size:0.86rem; font-weight:700; border-color:var(--border-strong);"></select>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="portalEditProfileBtn" title="Edit this player's profile">✏️ Edit Profile</button>
+              <button type="button" class="btn-sm" id="portalNewPlayerBtn" title="Create a new player profile">➕ New Player</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">🗑️</button>
+            </div>
+          </div>
+
+          <div class="portal-top-cards" id="portalTopCards" style="display:none;">
+            <!-- Rolled-up Player Profile Card -->
+            <details class="portal-card" id="portalProfileDetails">
+              <summary>
+                <span>👤 Player Profile</span>
+                <span class="help-text" id="portalProfileSummaryChip" style="font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+              </summary>
+              <div class="portal-card-body" id="portalProfileBody"></div>
+            </details>
+
+            <!-- Rolled-up Training Plan Card -->
+            <details class="portal-card" id="portalPlanDetails">
+              <summary>
+                <span>📋 Training Plan</span>
+                <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
+              </summary>
+              <div class="portal-card-body" id="portalPlanBody"></div>
+            </details>
+          </div>
+
+          <!-- Session (Date) Selector + Visual Clips Grid -->
+          <div id="portalSessionsWrap" style="display:none; flex-direction:column; gap:8px; border-top:1px dashed var(--border); padding-top:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="portal-date-pills" id="portalDatePills" role="tablist" aria-label="Player sessions by date"></div>
+              <div class="btn-group">
+                <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
+                  <option value="all">All Clips</option>
+                  <option value="batting">🏏 Batting</option>
+                  <option value="bowling">⚡ Bowling</option>
+                </select>
+                <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
+                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Send checked clips to Step 2 Staging to join or analyze">📥 Stage Selected (0)</button>
+              </div>
+            </div>
+            <div class="portal-clips-grid" id="portalClipsGrid"></div>
+          </div>
+        </div>
+
+        <!-- Loaded Multi-Report Switcher Bar (hidden/minimal since Portal clip grid handles switching) -->
+        <div class="loaded-reports-bar" id="loadedReportsBar" role="tablist" aria-label="Loaded analysis reports" style="display:none;"></div>
 
         <!-- Inline Side-by-Side 2-Video Viewer (Same Player or Multiple Players) -->
         <div class="inline-sbs-card" id="inlineSbsCard">
@@ -4495,10 +4715,10 @@
   </main>
 
   <!-- MOBILE / TABLET 3-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, and Report">
+  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, and Player Portal">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabStaging">🗂️ Clips <span class="step-tab-count empty" id="mobileClipsCount">0</span></button>
-    <button type="button" id="mobileTabReport">📊 Report <span class="mobile-report-dot" id="mobileReportDot"></span></button>
+    <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -5511,6 +5731,7 @@
         });
 
         if (validStep === 'report') {
+          if (typeof renderPlayerPortal === 'function') renderPlayerPortal();
           if (mobileReportDot) mobileReportDot.classList.remove('ready');
           if (stepperReportDot) stepperReportDot.classList.remove('ready');
         }
@@ -6279,8 +6500,25 @@
         document.getElementById('emptyBatterDemoBtn')?.addEventListener('click', () => loadDemo('batting'));
         document.getElementById('emptyBowlerDemoBtn')?.addEventListener('click', () => loadDemo('bowling'));
         speakReportBtn.addEventListener('click', toggleSpeakReport);
-        saveSessionBtn.addEventListener('click', () => openHistoryDialog(true));
-        historyBtn.addEventListener('click', () => openHistoryDialog(false));
+        saveSessionBtn?.addEventListener('click', () => openHistoryDialog(true));
+        historyBtn?.addEventListener('click', () => openHistoryDialog(false));
+        document.getElementById('cloudSyncQuickBtn')?.addEventListener('click', async () => {
+          const btn = document.getElementById('cloudSyncQuickBtn');
+          if (!supabaseClient) {
+            openHistoryDialog(false);
+            const det = document.getElementById('supabaseDetails');
+            if (det) det.open = true;
+            return;
+          }
+          if (btn) { btn.disabled = true; btn.textContent = '⏳ Syncing...'; }
+          try {
+            await syncWithSupabase();
+            renderPlayerPortal();
+            showToast('☁️ Cloud sync complete');
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '☁️ Sync'; }
+          }
+        });
         emailReportBtn.addEventListener('click', openEmailDialog);
         exportReportBtn.addEventListener('click', exportMarkdownReport);
 
@@ -10118,7 +10356,7 @@ For each improvement's diagram (top-down net/pitch view):
         reportContent.classList.add('active');
         exportReportBtn.disabled = false;
         emailReportBtn.disabled = false;
-        saveSessionBtn.disabled = false;
+        if (saveSessionBtn) saveSessionBtn.disabled = false;
         speakReportBtn.disabled = false;
         if (state.step !== 'report') {
           if (mobileReportDot) mobileReportDot.classList.add('ready');
@@ -13231,12 +13469,501 @@ create policy "Allow anon read/write for personal lab"
         }
       });
 
+      // --- STEP 3: PLAYER PORTAL CONTROLLER (ONE PLAYER AT A TIME) ---
+      const portalPlayerSelect = document.getElementById('portalPlayerSelect');
+      const portalTopCards = document.getElementById('portalTopCards');
+      const portalProfileSummaryChip = document.getElementById('portalProfileSummaryChip');
+      const portalProfileBody = document.getElementById('portalProfileBody');
+      const portalPlanCountBadge = document.getElementById('portalPlanCountBadge');
+      const portalPlanBody = document.getElementById('portalPlanBody');
+      const portalSessionsWrap = document.getElementById('portalSessionsWrap');
+      const portalDatePills = document.getElementById('portalDatePills');
+      const portalDiscFilter = document.getElementById('portalDiscFilter');
+      const portalEditDateBtn = document.getElementById('portalEditDateBtn');
+      const portalSendSelectedBtn = document.getElementById('portalSendSelectedBtn');
+      const portalClipsGrid = document.getElementById('portalClipsGrid');
+      const portalEditProfileBtn = document.getElementById('portalEditProfileBtn');
+      const portalNewPlayerBtn = document.getElementById('portalNewPlayerBtn');
+      const portalDeletePlayerBtn = document.getElementById('portalDeletePlayerBtn');
+
+      const portalState = {
+        playerName: '',
+        selectedDate: 'all',
+        discFilter: 'all',
+        selectedIds: new Set()
+      };
+
+      function getPortalSessionDateKey(s) {
+        const stampMatch = String(s.fileStamp || '').match(/^(\d{4}-\d{2}-\d{2})/);
+        if (stampMatch) return stampMatch[1];
+        if (s.savedAt) {
+          const d = new Date(s.savedAt);
+          if (!isNaN(d.getTime())) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          }
+        }
+        return 'Undated';
+      }
+
+      async function updatePortalSessionsDate(sessionsToUpdate, currentDateKey, promptLabel) {
+        const input = prompt(
+          `Enter original filmed date (YYYY-MM-DD) for ${promptLabel}:`,
+          /^\d{4}-\d{2}-\d{2}$/.test(currentDateKey) ? currentDateKey : formatFileTimestamp().slice(0, 10)
+        );
+        if (input === null) return;
+        const trimmed = input.trim();
+        const m = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) {
+          showToast('Please use YYYY-MM-DD format (e.g. 2026-11-28)');
+          return;
+        }
+        const yr = Number(m[1]), mo = Number(m[2]) - 1, dy = Number(m[3]);
+        for (const sess of sessionsToUpdate) {
+          const oldTimeMatch = String(sess.fileStamp || '').match(/(\d{2}):(\d{2})$/);
+          const hh = oldTimeMatch ? Number(oldTimeMatch[1]) : 12;
+          const mm = oldTimeMatch ? Number(oldTimeMatch[2]) : 0;
+          const newDateObj = new Date(yr, mo, dy, hh, mm, 0);
+          const newStamp = `${trimmed} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          sess.fileStamp = newStamp;
+          sess.savedAt = newDateObj.toISOString();
+          sess.synced = false;
+          if (sess.report?._meta) {
+            sess.report._meta.fileStamp = newStamp;
+            sess.report._meta.savedAt = sess.savedAt;
+          }
+          await putSession(sess);
+          if (supabaseClient) await pushSessionToSupabase(sess);
+        }
+        await refreshSavedCount();
+        portalState.selectedDate = trimmed;
+        renderPlayerPortal(portalState.playerName);
+        showToast(`✓ Updated date to ${trimmed} (${sessionsToUpdate.length} clip${sessionsToUpdate.length === 1 ? '' : 's'})`);
+      }
+
+      function renderPortalProfile(pName) {
+        if (!portalProfileBody || !portalProfileSummaryChip) return;
+        const prof = getPlayerProfile(pName);
+        portalProfileSummaryChip.textContent = prof
+          ? (formatPlayerProfileSummary(prof) || 'Profile saved')
+          : 'No profile details yet — click to add';
+        portalProfileBody.textContent = '';
+
+        if (!prof) {
+          const msg = document.createElement('p');
+          msg.className = 'help-text';
+          msg.textContent = `No detailed profile saved for ${pName} yet. Add batting/bowling handedness, bowling type, age/level & goals.`;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-sm btn-primary';
+          btn.style.alignSelf = 'flex-start';
+          btn.textContent = `➕ Add Profile for ${pName}`;
+          btn.addEventListener('click', () => openPlayerProfilesDialog({ editName: pName }));
+          portalProfileBody.append(msg, btn);
+          return;
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'portal-profile-grid';
+        const items = [
+          { k: 'Primary Role', v: prof.primaryRole || '—' },
+          { k: 'Age / Level', v: prof.level || '—' },
+          { k: 'Batting Hand', v: prof.battingHand || '—' },
+          { k: 'Bowling Arm', v: prof.bowlingHand || '—' },
+          { k: 'Bowling Type', v: prof.bowlingStyle || '—' },
+          { k: 'Format / Pitch', v: `${prof.format || 'All'} · ${prof.pitchLength || '20.12'}m` }
+        ];
+        items.forEach(it => {
+          const kv = document.createElement('div');
+          kv.className = 'portal-profile-kv';
+          kv.innerHTML = `<span class="k">${it.k}</span><span class="v"></span>`;
+          kv.querySelector('.v').textContent = it.v;
+          grid.appendChild(kv);
+        });
+        portalProfileBody.appendChild(grid);
+
+        if (prof.goals) {
+          const goalsBox = document.createElement('div');
+          goalsBox.style.cssText = 'background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.25); border-radius:5px; padding:6px 9px; font-size:0.76rem; color:#d8ecff;';
+          goalsBox.textContent = `🎯 Goals & Notes: ${prof.goals}`;
+          portalProfileBody.appendChild(goalsBox);
+        }
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn-sm';
+        editBtn.style.alignSelf = 'flex-start';
+        editBtn.textContent = '✏️ Edit Profile';
+        editBtn.addEventListener('click', () => openPlayerProfilesDialog({ editName: pName }));
+        portalProfileBody.appendChild(editBtn);
+      }
+
+      function renderPortalTrainingPlan(pName) {
+        if (!portalPlanBody || !portalPlanCountBadge) return;
+        const planRec = cachedSessions.find(s =>
+          s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
+        );
+        const drills = Array.isArray(planRec?.planDrills) ? planRec.planDrills : [];
+        const activeCount = drills.filter(d => !d.mastered).length;
+        portalPlanCountBadge.textContent = drills.length > 0 ? `${activeCount} active / ${drills.length}` : 'Empty';
+        portalPlanBody.textContent = '';
+
+        if (drills.length === 0) {
+          const msg = document.createElement('p');
+          msg.className = 'help-text';
+          msg.textContent = `No drills in ${pName}'s training plan yet.`;
+          portalPlanBody.appendChild(msg);
+        } else {
+          const list = document.createElement('div');
+          list.style.cssText = 'display:flex; flex-direction:column; gap:5px; max-height:170px; overflow-y:auto;';
+          drills.forEach((dr) => {
+            const row = document.createElement('label');
+            row.style.cssText = `display:flex; align-items:flex-start; gap:7px; padding:5px 8px; background:var(--surface); border:1px solid var(--border); border-radius:5px; cursor:pointer; font-size:0.75rem;${dr.mastered ? ' opacity:0.55; text-decoration:line-through;' : ''}`;
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = Boolean(dr.mastered);
+            chk.style.cssText = 'width:auto; margin-top:2px; accent-color:var(--accent-bright);';
+            chk.addEventListener('change', async () => {
+              dr.mastered = chk.checked;
+              planRec.synced = false;
+              await putSession(planRec);
+              if (supabaseClient) pushSessionToSupabase(planRec).catch(() => {});
+              renderPortalTrainingPlan(pName);
+            });
+            const txtWrap = document.createElement('div');
+            txtWrap.style.cssText = 'display:flex; flex-direction:column; gap:1px;';
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = dr.name || dr.drill || 'Drill';
+            const detailEl = document.createElement('span');
+            detailEl.className = 'help-text';
+            detailEl.textContent = [dr.category || '', dr.volume || dr.reps || ''].filter(Boolean).join(' · ');
+            txtWrap.append(nameEl);
+            if (detailEl.textContent) txtWrap.append(detailEl);
+            row.append(chk, txtWrap);
+            list.appendChild(row);
+          });
+          portalPlanBody.appendChild(list);
+        }
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'btn-group';
+        const manageBtn = document.createElement('button');
+        manageBtn.type = 'button';
+        manageBtn.className = 'btn-sm btn-primary';
+        manageBtn.textContent = '✏️ Manage / Add Drills';
+        manageBtn.addEventListener('click', () => openTrainingPlanDialog(pName));
+        btnRow.appendChild(manageBtn);
+        portalPlanBody.appendChild(btnRow);
+      }
+
+      function renderPortalSessions(pName) {
+        if (!portalSessionsWrap || !portalDatePills || !portalClipsGrid) return;
+        const playerClips = cachedSessions
+          .filter(s =>
+            s.role !== 'player_profile' &&
+            s.role !== 'training_plan' &&
+            s.role !== 'custom_drills' &&
+            (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
+          )
+          .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+
+        portalSessionsWrap.style.display = 'flex';
+        portalDatePills.textContent = '';
+        portalClipsGrid.textContent = '';
+
+        if (playerClips.length === 0) {
+          if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
+          if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
+          const empty = document.createElement('p');
+          empty.className = 'help-text';
+          empty.style.padding = '8px 2px';
+          empty.textContent = `No saved videos or analyses for ${pName} yet. Cut clips in Step 1 and assign them to ${pName} in Step 2 Staging.`;
+          portalClipsGrid.appendChild(empty);
+          return;
+        }
+
+        // Group by filmed date (YYYY-MM-DD)
+        const byDate = new Map();
+        playerClips.forEach(s => {
+          const dk = getPortalSessionDateKey(s);
+          if (!byDate.has(dk)) byDate.set(dk, []);
+          byDate.get(dk).push(s);
+        });
+        const sortedDates = Array.from(byDate.keys()).sort((a, b) => b.localeCompare(a));
+        if (portalState.selectedDate !== 'all' && !byDate.has(portalState.selectedDate)) {
+          portalState.selectedDate = sortedDates[0] || 'all';
+        }
+
+        // Build Date Pills
+        const makePill = (key, label) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `portal-date-pill${portalState.selectedDate === key ? ' active' : ''}`;
+          btn.textContent = label;
+          btn.addEventListener('click', () => {
+            portalState.selectedDate = key;
+            renderPortalSessions(pName);
+          });
+          return btn;
+        };
+        portalDatePills.appendChild(makePill('all', `All Dates (${playerClips.length})`));
+        sortedDates.forEach(dk => {
+          const cnt = byDate.get(dk).length;
+          portalDatePills.appendChild(makePill(dk, `📅 ${dk} (${cnt})`));
+        });
+
+        // Edit Date button for specific selected date
+        if (portalEditDateBtn) {
+          const showEditDate = portalState.selectedDate !== 'all' && byDate.has(portalState.selectedDate);
+          portalEditDateBtn.style.display = showEditDate ? 'inline-flex' : 'none';
+        }
+
+        // Filter clips for selected date & discipline
+        const visibleClips = (portalState.selectedDate === 'all' ? playerClips : (byDate.get(portalState.selectedDate) || []))
+          .filter(s => portalState.discFilter === 'all' || (s.role || 'batting') === portalState.discFilter);
+
+        // Update multi-select Send to Staging button
+        const updatePortalSelectBtn = () => {
+          if (!portalSendSelectedBtn) return;
+          const cnt = portalState.selectedIds.size;
+          portalSendSelectedBtn.style.display = cnt > 0 ? 'inline-flex' : 'none';
+          portalSendSelectedBtn.textContent = `📥 Stage Selected (${cnt})`;
+        };
+        updatePortalSelectBtn();
+
+        if (visibleClips.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'help-text';
+          empty.textContent = 'No clips match this discipline filter for the selected date.';
+          portalClipsGrid.appendChild(empty);
+          return;
+        }
+
+        visibleClips.forEach(sess => {
+          const isActive = state.activeLoadedSessionId === sess.id;
+          const isAnalyzed = sess.hasAnalysis !== false && Boolean(sess.report) && !sess.report._framesOnly;
+          const card = document.createElement('div');
+          card.className = `portal-clip-card${isActive ? ' active' : ''}`;
+
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'portal-clip-thumb-wrap';
+          const thumbSrc = sess.thumbnail || sess.clipsMeta?.[0]?.frames?.[0]?.dataUrl || sess.report?._referenceFrames?.[0]?.dataUrl || '';
+          if (thumbSrc) {
+            const img = document.createElement('img');
+            img.src = thumbSrc;
+            img.alt = sess.sessionTag || sess.fileStamp || 'Clip';
+            thumbWrap.appendChild(img);
+          }
+
+          const badges = document.createElement('div');
+          badges.className = 'portal-clip-badges';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = portalState.selectedIds.has(sess.id);
+          chk.title = 'Select clip to send to Staging';
+          chk.addEventListener('click', (e) => e.stopPropagation());
+          chk.addEventListener('change', () => {
+            if (chk.checked) portalState.selectedIds.add(sess.id);
+            else portalState.selectedIds.delete(sess.id);
+            updatePortalSelectBtn();
+          });
+
+          const typeBadge = document.createElement('span');
+          typeBadge.className = `badge ${isAnalyzed ? 'badge-blue' : 'badge-amber'}`;
+          typeBadge.style.fontSize = '0.62rem';
+          typeBadge.textContent = isAnalyzed ? '✨ Report' : '🎞️ Frames';
+          badges.append(chk, typeBadge);
+          thumbWrap.appendChild(badges);
+
+          const meta = document.createElement('div');
+          meta.className = 'portal-clip-meta';
+          const title = document.createElement('div');
+          title.className = 'portal-clip-title';
+          const discIcon = sess.role === 'bowling' ? '⚡' : '🏏';
+          title.textContent = `${discIcon} ${sess.sessionTag || sess.clipsMeta?.[0]?.name || 'Clip'}`;
+          const sub = document.createElement('div');
+          sub.className = 'help-text';
+          sub.style.fontSize = '0.68rem';
+          const fCount = getSessionFramesList(sess).length;
+          sub.textContent = `${sess.fileStamp || ''}${fCount ? ` · ${fCount}f` : ''}`;
+
+          const actRow = document.createElement('div');
+          actRow.className = 'portal-clip-actions';
+
+          const stageBtn = document.createElement('button');
+          stageBtn.type = 'button';
+          stageBtn.className = 'btn-sm';
+          stageBtn.style.cssText = 'padding:2px 6px; font-size:0.68rem;';
+          stageBtn.textContent = '📥 Stage';
+          stageBtn.title = 'Send this clip to Step 2 Staging';
+          stageBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            sendSessionsToStaging([sess], false);
+          });
+
+          const rightBtns = document.createElement('div');
+          rightBtns.className = 'btn-group';
+          const dateBtn = document.createElement('button');
+          dateBtn.type = 'button';
+          dateBtn.className = 'btn-sm btn-ghost';
+          dateBtn.style.cssText = 'padding:2px 5px; font-size:0.68rem;';
+          dateBtn.textContent = '📅';
+          dateBtn.title = 'Edit filmed date';
+          dateBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            updatePortalSessionsDate([sess], getPortalSessionDateKey(sess), `"${sess.sessionTag || sess.fileStamp}"`);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm btn-ghost';
+          delBtn.style.cssText = 'padding:2px 5px; font-size:0.68rem; color:var(--danger);';
+          delBtn.textContent = '🗑️';
+          delBtn.title = 'Delete clip from storage';
+          delBtn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            if (!confirm(`Delete "${sess.sessionTag || sess.fileStamp}" permanently?`)) return;
+            await deleteSessionById(sess.id);
+            if (supabaseClient) await deleteSessionFromSupabase(sess.id);
+            portalState.selectedIds.delete(sess.id);
+            if (state.activeLoadedSessionId === sess.id) {
+              state.activeLoadedSessionId = null;
+              state.currentReport = null;
+              reportContent.classList.remove('active');
+              reportEmpty.style.display = 'flex';
+            }
+            await refreshSavedCount();
+            renderPlayerPortal(pName);
+            showToast('🗑️ Deleted clip');
+          });
+          rightBtns.append(dateBtn, delBtn);
+          actRow.append(stageBtn, rightBtns);
+
+          meta.append(title, sub, actRow);
+          card.append(thumbWrap, meta);
+
+          card.addEventListener('click', () => {
+            loadSavedSession(sess, false);
+            renderPortalSessions(pName);
+          });
+          portalClipsGrid.appendChild(card);
+        });
+      }
+
+      function renderPlayerPortal(forcePlayerName = '') {
+        if (!portalPlayerSelect) return;
+        const names = getKnownPlayerNames();
+        const preferred = (
+          forcePlayerName ||
+          portalState.playerName ||
+          state.currentReport?._meta?.playerName ||
+          names[0] ||
+          ''
+        ).trim();
+
+        portalPlayerSelect.textContent = '';
+        if (names.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No players yet — tap ➕ New Player';
+          portalPlayerSelect.appendChild(opt);
+          portalState.playerName = '';
+          if (portalTopCards) portalTopCards.style.display = 'none';
+          if (portalSessionsWrap) portalSessionsWrap.style.display = 'none';
+          if (portalEditProfileBtn) portalEditProfileBtn.disabled = true;
+          if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = true;
+          return;
+        }
+
+        names.forEach(n => {
+          const opt = document.createElement('option');
+          opt.value = n;
+          opt.textContent = `👤 ${n}`;
+          portalPlayerSelect.appendChild(opt);
+        });
+
+        const matched = names.find(n => n.toLowerCase() === preferred.toLowerCase()) || names[0];
+        portalState.playerName = matched;
+        portalPlayerSelect.value = matched;
+        if (portalEditProfileBtn) portalEditProfileBtn.disabled = false;
+        if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = false;
+        if (portalTopCards) portalTopCards.style.display = 'grid';
+
+        renderPortalProfile(matched);
+        renderPortalTrainingPlan(matched);
+        renderPortalSessions(matched);
+
+        // If no clip is loaded yet (or the loaded clip belongs to another player), auto-open this player's latest clip
+        const curMetaName = (state.currentReport?._meta?.playerName || '').trim().toLowerCase();
+        if (!state.currentReport || curMetaName !== matched.toLowerCase()) {
+          const latestClip = cachedSessions
+            .filter(s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && (s.playerName || '').trim().toLowerCase() === matched.toLowerCase())
+            .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0))[0];
+          if (latestClip) {
+            loadSavedSession(latestClip, false);
+            renderPortalSessions(matched);
+          } else {
+            state.activeLoadedSessionId = null;
+            state.currentReport = null;
+            reportContent.classList.remove('active');
+            reportEmpty.style.display = 'flex';
+          }
+        }
+      }
+
+      portalPlayerSelect?.addEventListener('change', () => {
+        portalState.playerName = portalPlayerSelect.value;
+        portalState.selectedDate = 'all';
+        portalState.selectedIds.clear();
+        renderPlayerPortal(portalState.playerName);
+      });
+      portalDiscFilter?.addEventListener('change', () => {
+        portalState.discFilter = portalDiscFilter.value || 'all';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalEditProfileBtn?.addEventListener('click', () => {
+        if (portalState.playerName) openPlayerProfilesDialog({ editName: portalState.playerName });
+      });
+      portalNewPlayerBtn?.addEventListener('click', () => openPlayerProfilesDialog());
+      portalDeletePlayerBtn?.addEventListener('click', async () => {
+        const pName = portalState.playerName;
+        if (!pName) return;
+        const ok = confirm(`Delete player "${pName}" permanently?\n\nThis will remove all saved clips, reports, profile, and training plan for ${pName} from both this device and Supabase.`);
+        if (!ok) return;
+        await deletePlayerInStorage(pName);
+        portalState.playerName = '';
+        portalState.selectedIds.clear();
+        state.activeLoadedSessionId = null;
+        state.currentReport = null;
+        renderPlayerPortal();
+      });
+      portalEditDateBtn?.addEventListener('click', async () => {
+        const pName = portalState.playerName;
+        const dk = portalState.selectedDate;
+        if (!pName || dk === 'all') return;
+        const clipsInDate = cachedSessions.filter(s =>
+          s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' &&
+          (s.playerName || '').trim().toLowerCase() === pName.toLowerCase() &&
+          getPortalSessionDateKey(s) === dk
+        );
+        if (clipsInDate.length > 0) {
+          await updatePortalSessionsDate(clipsInDate, dk, `all ${clipsInDate.length} clip(s) on ${dk} for ${pName}`);
+        }
+      });
+      portalSendSelectedBtn?.addEventListener('click', () => {
+        const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
+        if (selected.length === 0) return;
+        portalState.selectedIds.clear();
+        sendSessionsToStaging(selected, selected.length >= 2);
+      });
+
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
           const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
+          if (state.step === 'report') renderPlayerPortal();
         } catch {
           savedCountEl.textContent = '0';
         }
