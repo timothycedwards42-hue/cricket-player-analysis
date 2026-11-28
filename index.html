@@ -5728,29 +5728,19 @@
           e.preventDefault();
           dropZone.classList.remove('drag-over');
           leftPanel.classList.remove('drag-over-panel');
-          if (!hasSelectedPlayer()) {
-            showToast('Select or enter a Player Name first');
-            playerNameInput.focus();
-            return;
-          }
           const files = Array.from(e.dataTransfer.files || []).filter(isVideoFile);
           if (files.length > 0) {
             addVideoFiles(files);
           } else {
-            showError('No video file detected. On Mac, Apple Photos blocks direct drag-and-drop to browsers — click "+ Add Angle / Clip" (or the drop zone) and choose Media → Photos in the left sidebar of the Open dialog.');
+            showError('No video file detected. On Mac, Apple Photos blocks direct drag-and-drop to browsers — click "+ Add Video" (or the drop zone) and choose Media → Photos in the left sidebar of the Open dialog.');
           }
         });
         videoInput.addEventListener('change', () => {
-          if (!hasSelectedPlayer()) {
-            videoInput.value = '';
-            return;
-          }
           const files = Array.from(videoInput.files || []).filter(isVideoFile);
           if (files.length > 0) addVideoFiles(files);
           videoInput.value = '';
         });
         window.addEventListener('paste', (e) => {
-          if (!hasSelectedPlayer()) return;
           const items = Array.from(e.clipboardData?.files || []).filter(isVideoFile);
           if (items.length > 0) {
             e.preventDefault();
