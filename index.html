@@ -448,7 +448,7 @@
       max-width: 1480px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 6px;
     }
 
@@ -544,6 +544,122 @@
     body.step-staging #stepStagingView { display: flex; max-width: 1360px; margin: 0 auto; }
     body.step-report #stepReportView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-coach #stepCoachView { display: flex; max-width: 1480px; margin: 0 auto; }
+    body.step-explorer #stepExplorerView { display: flex; max-width: 1480px; margin: 0 auto; }
+
+    /* Step 5: Match Explorer (AI Stateful/Stateless Ball-by-Ball Query Lab) */
+    .explorer-layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .explorer-layout { grid-template-columns: 1fr; }
+    }
+    .explorer-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+    }
+    .explorer-side-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .explorer-side-btn {
+      width: 100%;
+      text-align: left;
+      justify-content: space-between;
+      padding: 5px 8px;
+      font-size: 0.72rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+    .explorer-side-btn.active {
+      border-color: var(--accent-bright);
+      background: rgba(76, 175, 80, 0.14);
+    }
+    .explorer-main {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .explorer-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 300px;
+      max-height: 58vh;
+      overflow-y: auto;
+      padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .explorer-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .explorer-msg.user {
+      background: rgba(76, 175, 80, 0.14);
+      border: 1px solid rgba(76, 175, 80, 0.35);
+      align-self: flex-end;
+      max-width: 88%;
+    }
+    .explorer-msg.assistant {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      width: 100%;
+    }
+    .explorer-sql-pre {
+      background: #0a0d14;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.71rem;
+      color: #b3e5fc;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+    .explorer-table-wrap {
+      overflow-x: auto;
+      max-height: 260px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: #0b0f17;
+    }
+    .explorer-input-bar {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+    }
+    .explorer-input-bar textarea {
+      flex: 1;
+      min-height: 40px;
+      max-height: 130px;
+      resize: vertical;
+      font-size: 0.8rem;
+    }
 
     /* Step 4: Coach Portal (Teams, Results & Player Session Jump Grid) */
     .coach-layout {
@@ -3873,13 +3989,13 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border-top: 1px solid var(--border-strong);
-      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      grid-template-columns: repeat(5, 1fr);
+      gap: 3px;
     }
     nav.mobile-nav button {
-      padding: 7px 4px;
-      font-size: 0.72rem;
+      padding: 6px 2px;
+      font-size: 0.68rem;
       justify-content: center;
       white-space: nowrap;
     }
@@ -4122,6 +4238,10 @@
       <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
         <span class="step-tab-num">4</span>
         <span>🏆 Coach Portal</span>
+      </button>
+      <button type="button" class="step-tab" id="stepTabExplorer" data-step="explorer">
+        <span class="step-tab-num">5</span>
+        <span>🔎 Match Explorer</span>
       </button>
     </div>
   </nav>
@@ -5125,14 +5245,74 @@
         </div>
       </section>
     </div><!-- /#stepCoachView -->
+
+    <!-- ========================================================= -->
+    <!-- STEP 5: MATCH EXPLORER (AI BALL-BY-BALL QUERY LAB)        -->
+    <!-- ========================================================= -->
+    <div class="step-view" id="stepExplorerView">
+      <section class="panel" style="width:100%;" aria-label="Match Explorer">
+        <div class="panel-header">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2>🔎 Match Explorer — Ball-by-Ball &amp; Match AI Query Lab</h2>
+            <span class="badge badge-blue" id="explorerDbCountsBadge">Loading library...</span>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn-sm btn-active" id="explorerModeStatefulBtn" title="Stateful: remembers chat history, follow-up refinements &amp; discovered markers">🧠 Stateful</button>
+            <button type="button" class="btn-sm" id="explorerModeStatelessBtn" title="Stateless: runs each question fresh with zero prior conversation context">⚡ Stateless</button>
+            <button type="button" class="btn-sm" id="explorerRawSqlToggleBtn" title="Switch input to run read-only SQL directly against Supabase">&lt;/&gt; Raw SQL</button>
+            <button type="button" class="btn-sm" id="explorerNewChatBtn" title="Start a fresh exploration thread">➕ New Chat</button>
+            <button type="button" class="btn-sm btn-ghost" id="explorerCopyRpcSqlBtn" title="Copy SQL to allow anon execute on run_readonly_query()">📋 RPC SQL</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <div class="explorer-layout">
+            <!-- LEFT SIDEBAR: SESSIONS, SAVED QUERIES, MATCH TAGS -->
+            <aside class="explorer-sidebar">
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                <strong style="font-size:0.72rem; color:var(--pitch); text-transform:uppercase;">💬 Explorations</strong>
+                <div class="explorer-side-list" id="explorerSessionsList"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:5px; border-top:1px dashed var(--border); padding-top:8px;">
+                <strong style="font-size:0.72rem; color:#b3e5fc; text-transform:uppercase;">⭐ Saved Queries</strong>
+                <div class="explorer-side-list" id="explorerSavedQueriesList"></div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:5px; border-top:1px dashed var(--border); padding-top:8px;">
+                <strong style="font-size:0.72rem; color:var(--warning); text-transform:uppercase;">🏷️ Match Tags</strong>
+                <div class="explorer-side-list" id="explorerTagsList"></div>
+              </div>
+            </aside>
+
+            <!-- RIGHT MAIN PANE: CHAT FEED + STARTER PROMPTS + INPUT -->
+            <div class="explorer-main">
+              <div style="display:flex; gap:5px; flex-wrap:wrap;" id="explorerStarterChips">
+                <button type="button" class="btn-sm btn-ghost explorer-starter" data-q="How many matches, innings, and ball-by-ball deliveries are currently loaded by season?">📊 Library overview</button>
+                <button type="button" class="btn-sm btn-ghost explorer-starter" data-q="Find dramatic batting collapses where a team lost 4+ wickets for 20 runs or fewer in an innings">💥 Find batting collapses</button>
+                <button type="button" class="btn-sm btn-ghost explorer-starter" data-q="Who are the top death-overs bowlers (overs 16 to 20, min 18 balls) by economy and wickets?">⚡ Best death bowlers</button>
+                <button type="button" class="btn-sm btn-ghost explorer-starter" data-q="Explore distinct grades, team naming variations, and raw_scorecard markers to see what match formats exist">🔍 Explore fuzzy markers</button>
+                <button type="button" class="btn-sm btn-ghost explorer-starter" data-q="Find the closest nail-biter finishes or biggest successful run chases in the database">🔥 Closest finishes</button>
+              </div>
+
+              <div class="explorer-feed" id="explorerChatFeed"></div>
+
+              <div class="explorer-input-bar">
+                <textarea id="explorerPromptInput" rows="2" placeholder="Ask anything across your 2,000+ games (e.g. 'Find games where North Shore was 3 down for <25 and still won', or follow up to refine)..."></textarea>
+                <button type="button" class="btn-primary" id="explorerSendBtn" style="min-height:40px;">Ask ↵</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#stepExplorerView -->
   </main>
 
-  <!-- MOBILE / TABLET 4-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, and Coach Portal">
+  <!-- MOBILE / TABLET 5-STEP BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, Coach Portal, and Match Explorer">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabStaging">🗂️ Clips <span class="step-tab-count empty" id="mobileClipsCount">0</span></button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
     <button type="button" id="mobileTabCoach">🏆 Coach</button>
+    <button type="button" id="mobileTabExplorer">🔎 Explore</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -5972,11 +6152,13 @@
       const stepTabStaging = document.getElementById('stepTabStaging');
       const stepTabReport = document.getElementById('stepTabReport');
       const stepTabCoach = document.getElementById('stepTabCoach');
+      const stepTabExplorer = document.getElementById('stepTabExplorer');
       const stepperClipsCount = document.getElementById('stepperClipsCount');
       const stepperReportDot = document.getElementById('stepperReportDot');
       const mobileTabCapture = document.getElementById('mobileTabCapture');
       const mobileTabStaging = document.getElementById('mobileTabStaging');
       const mobileTabCoach = document.getElementById('mobileTabCoach');
+      const mobileTabExplorer = document.getElementById('mobileTabExplorer');
       const mobileClipsCount = document.getElementById('mobileClipsCount');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
@@ -6121,7 +6303,7 @@
       }
 
       function setStep(step) {
-        const validStep = ['capture', 'staging', 'report', 'coach'].includes(step) ? step : 'capture';
+        const validStep = ['capture', 'staging', 'report', 'coach', 'explorer'].includes(step) ? step : 'capture';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -6132,7 +6314,7 @@
           stopAllStagingPreviews();
         }
         state.step = validStep;
-        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach');
+        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer');
         document.body.classList.add(`step-${validStep}`);
 
         [
@@ -6140,10 +6322,12 @@
           [stepTabStaging, validStep === 'staging'],
           [stepTabReport, validStep === 'report'],
           [stepTabCoach, validStep === 'coach'],
+          [stepTabExplorer, validStep === 'explorer'],
           [mobileTabCapture, validStep === 'capture'],
           [mobileTabStaging, validStep === 'staging'],
           [mobileTabReport, validStep === 'report'],
-          [mobileTabCoach, validStep === 'coach']
+          [mobileTabCoach, validStep === 'coach'],
+          [mobileTabExplorer, validStep === 'explorer']
         ].forEach(([el, active]) => {
           if (el) el.classList.toggle('active', active);
         });
@@ -6155,6 +6339,9 @@
         }
         if (validStep === 'coach') {
           if (typeof renderCoachPortal === 'function') renderCoachPortal();
+        }
+        if (validStep === 'explorer') {
+          if (typeof initMatchExplorer === 'function') initMatchExplorer();
         }
         if (validStep === 'staging') {
           renderStagingArea();
@@ -6288,10 +6475,12 @@
         stepTabStaging?.addEventListener('click', () => setStep('staging'));
         stepTabReport?.addEventListener('click', () => setStep('report'));
         stepTabCoach?.addEventListener('click', () => setStep('coach'));
+        stepTabExplorer?.addEventListener('click', () => setStep('explorer'));
         mobileTabCapture?.addEventListener('click', () => setStep('capture'));
         mobileTabStaging?.addEventListener('click', () => setStep('staging'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
+        mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
         backToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         emptyGoToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         goToStagingQuickBtn?.addEventListener('click', () => setStep('staging'));
@@ -16012,6 +16201,557 @@ Return STRICT JSON matching this exact schema:
         coachState.selectedTeamKey = `custom|${recId}`;
         renderCoachPortal();
         showToast(`✓ Saved custom team "${cleanName}"`);
+      });
+
+      // --- STEP 5: MATCH EXPLORER (STATEFUL / STATELESS AI BALL-BY-BALL QUERY LAB) ---
+      const explorerDbCountsBadge = document.getElementById('explorerDbCountsBadge');
+      const explorerModeStatefulBtn = document.getElementById('explorerModeStatefulBtn');
+      const explorerModeStatelessBtn = document.getElementById('explorerModeStatelessBtn');
+      const explorerRawSqlToggleBtn = document.getElementById('explorerRawSqlToggleBtn');
+      const explorerNewChatBtn = document.getElementById('explorerNewChatBtn');
+      const explorerCopyRpcSqlBtn = document.getElementById('explorerCopyRpcSqlBtn');
+      const explorerSessionsList = document.getElementById('explorerSessionsList');
+      const explorerSavedQueriesList = document.getElementById('explorerSavedQueriesList');
+      const explorerTagsList = document.getElementById('explorerTagsList');
+      const explorerChatFeed = document.getElementById('explorerChatFeed');
+      const explorerPromptInput = document.getElementById('explorerPromptInput');
+      const explorerSendBtn = document.getElementById('explorerSendBtn');
+
+      const EXPLORER_RPC_GRANT_SQL = `-- Allow Match Explorer (anon key) to run locked-down read-only SELECT/WITH queries (8s timeout, max 1000 rows):
+grant execute on function public.run_readonly_query(text, integer) to anon, authenticated;`;
+
+      const EXPLORER_SCHEMA_GUIDE = `POSTGRESQL / SUPABASE CRICKET DATABASE SCHEMA (pg_trgm extension enabled for similarity(), %, and fast ILIKE):
+1. public.matches (id text PK, match_id, season, team, opponent, grade, round int, match_date date, date_display, result, venue)
+2. public.innings (match_key FK->matches.id, innings_number 1|2, season, batting_team, bowling_team, total_score, total_wickets, total_overs numeric, byes, leg_byes, wides, no_balls, penalty_extras, total_extras, is_stage_1 bool, raw_scorecard text)
+3. public.deliveries (match_key, innings_number 1|2, seq int, season, batting_team, bowling_team, over_number smallint, ball_label, score_after, bowler_name, batter_name, batter_runs, wide_runs, no_ball_runs, bye_runs, leg_bye_runs, extras, is_legal bool, is_wicket bool, outcome_text)
+4. public.player_match_stats (match_key, match_id, season, team, opponent, round, match_date, player_name, batted bool, batting_order, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, not_out bool, bowled bool, overs, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail jsonb, wides, no_balls, catches, catches_wk, run_outs, stumpings)
+5. public.player_season_stats (view: season, team, player_name, matches_played, innings_batted, not_outs, runs, balls_faced, high_score, fours, sixes, batting_average, strike_rate, innings_bowled, balls_bowled, overs_bowled, maidens, runs_conceded, wickets, wides, no_balls, bowling_average, economy, dot_ball_pct_batting, dot_ball_pct_bowling, wickets_bowled, wickets_lbw, wickets_caught_field, wickets_caught_behind, wickets_caught_and_bowled, wickets_stumped, wickets_hit_wicket)
+6. public.match_tags (match_key, tag, confidence, reason, source)
+
+RULES:
+- Only write valid PostgreSQL SELECT or WITH read-only queries (NO semicolons, NO DDL/DML).
+- Use ILIKE or pg_trgm similarity(col, 'term') > 0.3 for fuzzy team/player/grade names.
+- For exploratory marker discovery (e.g. non-trivial match types, formats, rain/retirements/stage-1), run an exploratory SELECT first (e.g. DISTINCT grades, sample raw_scorecard snippets, or distribution counts) before your final query!
+- Always keep queries fast (<8s) by aggregating cleanly and using LIMIT.`;
+
+      const explorerState = {
+        initialized: false,
+        mode: 'stateful', // 'stateful' | 'stateless'
+        rawSqlMode: false,
+        busy: false,
+        activeSessionId: null,
+        sessions: (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem('cpa_explorer_sessions') || '[]');
+            return Array.isArray(raw) ? raw : [];
+          } catch { return []; }
+        })(),
+        localSavedQueries: (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem('cpa_explorer_saved_queries') || '[]');
+            return Array.isArray(raw) ? raw : [];
+          } catch { return []; }
+        })(),
+        cloudSavedQueries: [],
+        cloudTags: []
+      };
+
+      function persistExplorerLocal() {
+        try {
+          // Store last 20 sessions with capped row previews so localStorage stays lean
+          const slim = explorerState.sessions.slice(0, 20).map(s => ({
+            ...s,
+            messages: (s.messages || []).slice(-30).map(m => ({
+              ...m,
+              rows: Array.isArray(m.rows) ? m.rows.slice(0, 30) : undefined
+            }))
+          }));
+          localStorage.setItem('cpa_explorer_sessions', JSON.stringify(slim));
+          localStorage.setItem('cpa_explorer_saved_queries', JSON.stringify(explorerState.localSavedQueries.slice(0, 50)));
+        } catch {}
+      }
+
+      function getActiveExplorerSession() {
+        let sess = explorerState.sessions.find(s => s.id === explorerState.activeSessionId);
+        if (!sess) {
+          sess = {
+            id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            title: 'New Exploration',
+            mode: explorerState.mode,
+            messages: [],
+            updatedAt: new Date().toISOString()
+          };
+          explorerState.sessions.unshift(sess);
+          explorerState.activeSessionId = sess.id;
+        }
+        return sess;
+      }
+
+      async function runExplorerReadonlySql(sql, maxRows = 300) {
+        if (!supabaseClient) throw new Error('Supabase is not connected.');
+        const cleaned = String(sql || '').trim().replace(/;+\s*$/, '');
+        if (!cleaned) throw new Error('Empty SQL query');
+        const { data, error } = await supabaseClient.rpc('run_readonly_query', {
+          query_sql: cleaned,
+          max_rows: maxRows
+        });
+        if (error) {
+          if (/permission denied|does not exist|not found/i.test(error.message || '')) {
+            throw new Error(`RPC permission needed (${error.message}). Tap "📋 RPC SQL" in the top bar and run that 1-line SQL in Supabase SQL Editor.`);
+          }
+          throw new Error(error.message || 'Query error');
+        }
+        return Array.isArray(data) ? data : [];
+      }
+
+      function downloadRowsAsCsv(rows, filename = 'match-explorer-results.csv') {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const cols = Object.keys(rows[0]);
+        const esc = (v) => {
+          const s = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+          return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const csv = [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      async function refreshExplorerMeta() {
+        if (!supabaseClient) {
+          if (explorerDbCountsBadge) explorerDbCountsBadge.textContent = 'Supabase Offline';
+          return;
+        }
+        try {
+          const [mCnt, iCnt, dCnt, sqRes, tagRes] = await Promise.all([
+            supabaseClient.from('matches').select('id', { count: 'exact', head: true }),
+            supabaseClient.from('innings').select('match_key', { count: 'exact', head: true }),
+            supabaseClient.from('deliveries').select('match_key', { count: 'exact', head: true }),
+            supabaseClient.from('saved_queries').select('*').order('updated_at', { ascending: false }).limit(30),
+            supabaseClient.from('match_tags').select('tag, match_key').limit(1000)
+          ]);
+          const mc = mCnt.count ?? 0;
+          const ic = iCnt.count ?? 0;
+          const dc = dCnt.count ?? 0;
+          if (explorerDbCountsBadge) {
+            explorerDbCountsBadge.textContent = `${mc.toLocaleString()} games · ${ic.toLocaleString()} inns · ${dc.toLocaleString()} balls`;
+          }
+          explorerState.cloudSavedQueries = Array.isArray(sqRes.data) ? sqRes.data : [];
+          const tagCounts = new Map();
+          (tagRes.data || []).forEach(r => {
+            if (r.tag) tagCounts.set(r.tag, (tagCounts.get(r.tag) || 0) + 1);
+          });
+          explorerState.cloudTags = Array.from(tagCounts.entries())
+            .map(([tag, count]) => ({ tag, count }))
+            .sort((a, b) => b.count - a.count);
+          renderExplorerSidebar();
+        } catch (err) {
+          if (explorerDbCountsBadge) explorerDbCountsBadge.textContent = 'Explorer Ready';
+        }
+      }
+
+      function renderExplorerSidebar() {
+        // 1. Sessions list
+        if (explorerSessionsList) {
+          explorerSessionsList.textContent = '';
+          if (explorerState.sessions.length === 0) {
+            explorerSessionsList.innerHTML = '<span class="help-text">Ask a question to start.</span>';
+          } else {
+            explorerState.sessions.forEach(s => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = `explorer-side-btn${s.id === explorerState.activeSessionId ? ' active' : ''}`;
+              const t = document.createElement('span');
+              t.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+              t.textContent = `${s.mode === 'stateless' ? '⚡' : '🧠'} ${s.title || 'Exploration'}`;
+              const cnt = document.createElement('span');
+              cnt.className = 'help-text';
+              cnt.textContent = String(Math.ceil((s.messages || []).length / 2));
+              btn.append(t, cnt);
+              btn.addEventListener('click', () => {
+                explorerState.activeSessionId = s.id;
+                renderExplorerSidebar();
+                renderExplorerFeed();
+              });
+              explorerSessionsList.appendChild(btn);
+            });
+          }
+        }
+
+        // 2. Saved Queries (Cloud + Local)
+        if (explorerSavedQueriesList) {
+          explorerSavedQueriesList.textContent = '';
+          const allSaved = [
+            ...explorerState.cloudSavedQueries.map(q => ({ name: q.name, sql: q.sql_query, source: 'cloud' })),
+            ...explorerState.localSavedQueries.map(q => ({ name: q.name, sql: q.sql, source: 'local' }))
+          ];
+          if (allSaved.length === 0) {
+            explorerSavedQueriesList.innerHTML = '<span class="help-text">Save any query from results below.</span>';
+          } else {
+            allSaved.forEach(q => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'explorer-side-btn';
+              btn.title = q.sql;
+              const t = document.createElement('span');
+              t.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+              t.textContent = `⭐ ${q.name}`;
+              btn.appendChild(t);
+              btn.addEventListener('click', () => executeDirectSqlInExplorer(q.sql, `Saved Query: ${q.name}`));
+              explorerSavedQueriesList.appendChild(btn);
+            });
+          }
+        }
+
+        // 3. Match Tags
+        if (explorerTagsList) {
+          explorerTagsList.textContent = '';
+          if (explorerState.cloudTags.length === 0) {
+            explorerTagsList.innerHTML = '<span class="help-text">No match_tags populated yet.</span>';
+          } else {
+            explorerState.cloudTags.forEach(tg => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'explorer-side-btn';
+              btn.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏷️ ${tg.tag}</span><span class="badge badge-amber" style="font-size:0.64rem;">${tg.count}</span>`;
+              btn.addEventListener('click', () => {
+                const safeTag = tg.tag.replace(/'/g, "''");
+                executeDirectSqlInExplorer(
+                  `select m.match_date, m.season, m.team, m.opponent, m.result, mt.confidence, mt.reason from match_tags mt join matches m on m.id = mt.match_key where mt.tag = '${safeTag}' order by m.match_date desc limit 100`,
+                  `Tag: ${tg.tag}`
+                );
+              });
+              explorerTagsList.appendChild(btn);
+            });
+          }
+        }
+      }
+
+      function renderExplorerFeed() {
+        if (!explorerChatFeed) return;
+        const sess = getActiveExplorerSession();
+        explorerChatFeed.textContent = '';
+        if (!sess.messages || sess.messages.length === 0) {
+          explorerChatFeed.innerHTML = `
+            <div style="text-align:center; padding:32px 14px; color:var(--muted);">
+              <div style="font-size:2rem; margin-bottom:6px;">🔎</div>
+              <strong style="color:var(--text);">Ask Anything Across Your Ball-by-Ball Cricket Library</strong>
+              <p class="help-text" style="max-width:520px; margin:6px auto 0;">
+                Use <strong>🧠 Stateful</strong> mode for iterative multi-turn exploration (fuzzy matching, discovering markers in <code>raw_scorecard</code>, refining definitions) or <strong>⚡ Stateless</strong> for crisp one-off queries.
+              </p>
+            </div>`;
+          return;
+        }
+
+        sess.messages.forEach(msg => {
+          const box = document.createElement('div');
+          box.className = `explorer-msg ${msg.role}`;
+
+          if (msg.role === 'user') {
+            box.textContent = msg.text;
+            explorerChatFeed.appendChild(box);
+            return;
+          }
+
+          if (msg.steps && msg.steps.length > 0) {
+            const stepsNote = document.createElement('div');
+            stepsNote.className = 'help-text';
+            stepsNote.style.fontSize = '0.7rem';
+            stepsNote.textContent = `🔍 Explored in ${msg.steps.length} SQL step${msg.steps.length === 1 ? '' : 's'}`;
+            box.appendChild(stepsNote);
+          }
+
+          const txt = document.createElement('div');
+          txt.style.whiteSpace = 'pre-wrap';
+          txt.textContent = msg.text || '';
+          box.appendChild(txt);
+
+          if (msg.sql) {
+            const det = document.createElement('details');
+            det.style.cssText = 'border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--bg);';
+            const sum = document.createElement('summary');
+            sum.style.cssText = 'cursor:pointer; padding:5px 8px; font-size:0.72rem; color:#b3e5fc; display:flex; justify-content:space-between; align-items:center;';
+            sum.textContent = `🔍 SQL Query (${Array.isArray(msg.rows) ? msg.rows.length : 0} rows)`;
+            const inner = document.createElement('div');
+            inner.style.cssText = 'padding:8px; display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--border);';
+            const pre = document.createElement('pre');
+            pre.className = 'explorer-sql-pre';
+            pre.textContent = msg.sql;
+            const actRow = document.createElement('div');
+            actRow.className = 'btn-group';
+            const rerunBtn = document.createElement('button');
+            rerunBtn.type = 'button';
+            rerunBtn.className = 'btn-sm';
+            rerunBtn.textContent = '▶ Re-Run';
+            rerunBtn.addEventListener('click', () => executeDirectSqlInExplorer(msg.sql, 'Re-run SQL'));
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'btn-sm';
+            saveBtn.textContent = '⭐ Save Query';
+            saveBtn.addEventListener('click', () => {
+              const nm = prompt('Name this saved query:', (sess.title || 'Custom Query').slice(0, 40));
+              if (!nm || !nm.trim()) return;
+              explorerState.localSavedQueries.unshift({ name: nm.trim(), sql: msg.sql });
+              persistExplorerLocal();
+              renderExplorerSidebar();
+              showToast(`⭐ Saved query "${nm.trim()}"`);
+            });
+            actRow.append(rerunBtn, saveBtn);
+            if (Array.isArray(msg.rows) && msg.rows.length > 0) {
+              const csvBtn = document.createElement('button');
+              csvBtn.type = 'button';
+              csvBtn.className = 'btn-sm';
+              csvBtn.textContent = '⬇️ CSV';
+              csvBtn.addEventListener('click', () => downloadRowsAsCsv(msg.rows));
+              actRow.appendChild(csvBtn);
+            }
+            inner.append(pre, actRow);
+            det.append(sum, inner);
+            box.appendChild(det);
+          }
+
+          if (Array.isArray(msg.rows) && msg.rows.length > 0) {
+            const cols = Object.keys(msg.rows[0]);
+            const wrap = document.createElement('div');
+            wrap.className = 'explorer-table-wrap';
+            const tbl = document.createElement('table');
+            tbl.className = 'match-stats-table';
+            const thead = document.createElement('thead');
+            const htr = document.createElement('tr');
+            cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; htr.appendChild(th); });
+            thead.appendChild(htr);
+            const tbody = document.createElement('tbody');
+            msg.rows.slice(0, 50).forEach(r => {
+              const tr = document.createElement('tr');
+              cols.forEach(c => {
+                const td = document.createElement('td');
+                const v = r[c];
+                td.textContent = v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)).slice(0, 110);
+                tr.appendChild(td);
+              });
+              tbody.appendChild(tr);
+            });
+            tbl.append(thead, tbody);
+            wrap.appendChild(tbl);
+            box.appendChild(wrap);
+            if (msg.rows.length > 50) {
+              const more = document.createElement('span');
+              more.className = 'help-text';
+              more.style.fontSize = '0.68rem';
+              more.textContent = `Showing first 50 of ${msg.rows.length} rows — open SQL block to export full CSV.`;
+              box.appendChild(more);
+            }
+          }
+
+          explorerChatFeed.appendChild(box);
+        });
+        explorerChatFeed.scrollTop = explorerChatFeed.scrollHeight;
+      }
+
+      async function executeDirectSqlInExplorer(sql, label = 'Direct SQL') {
+        if (explorerState.busy) return;
+        const sess = getActiveExplorerSession();
+        if (sess.messages.length === 0) sess.title = label.slice(0, 38);
+        sess.messages.push({ role: 'user', text: `${label}:\n${sql}` });
+        renderExplorerFeed();
+        explorerState.busy = true;
+        if (explorerSendBtn) { explorerSendBtn.disabled = true; explorerSendBtn.textContent = '⏳...'; }
+        try {
+          const rows = await runExplorerReadonlySql(sql, 500);
+          sess.messages.push({
+            role: 'assistant',
+            text: `Returned ${rows.length} row${rows.length === 1 ? '' : 's'}.`,
+            sql,
+            rows
+          });
+        } catch (err) {
+          sess.messages.push({ role: 'assistant', text: `⚠️ ${err.message}`, sql });
+        } finally {
+          explorerState.busy = false;
+          if (explorerSendBtn) { explorerSendBtn.disabled = false; explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵'; }
+          persistExplorerLocal();
+          renderExplorerSidebar();
+          renderExplorerFeed();
+        }
+      }
+
+      async function askMatchExplorer(question) {
+        const q = (question || '').trim();
+        if (!q || explorerState.busy) return;
+        if (explorerState.rawSqlMode) {
+          await executeDirectSqlInExplorer(q, 'Raw SQL');
+          return;
+        }
+        if (!state.apiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings to use the AI Match Explorer (or toggle </> Raw SQL).');
+          return;
+        }
+
+        if (explorerState.mode === 'stateless') {
+          explorerState.activeSessionId = null;
+        }
+        const sess = getActiveExplorerSession();
+        sess.mode = explorerState.mode;
+        if (sess.messages.length === 0) sess.title = q.slice(0, 42);
+        sess.messages.push({ role: 'user', text: q });
+        renderExplorerFeed();
+
+        explorerState.busy = true;
+        if (explorerSendBtn) { explorerSendBtn.disabled = true; explorerSendBtn.textContent = '⏳ Thinking...'; }
+
+        try {
+          const cleanApiKey = (state.apiKey || '').trim();
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.model)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+
+          // Build stateful history context (or empty if stateless)
+          const priorContext = explorerState.mode === 'stateful'
+            ? sess.messages.slice(-10, -1).map(m => `${m.role.toUpperCase()}: ${m.text}${m.sql ? `\n[SQL used: ${m.sql}]` : ''}`).join('\n\n')
+            : '';
+
+          const scratchpad = [];
+          let finalAnswer = '';
+          let lastSql = '';
+          let lastRows = [];
+
+          // Multi-step exploratory SQL agent loop (up to 4 tool steps for fuzzy discovery & refinement)
+          for (let step = 1; step <= 4; step++) {
+            const prompt = `${EXPLORER_SCHEMA_GUIDE}
+
+${priorContext ? `PREVIOUS CONVERSATION CONTEXT:\n${priorContext}\n\n` : ''}USER QUESTION:
+${q}
+
+${scratchpad.length > 0 ? `EXPLORATION STEPS ALREADY RUN THIS TURN:\n${scratchpad.map((s, i) => `Step ${i + 1} (${s.reason}):\nSQL: ${s.sql}\nResult (${s.error ? 'ERROR: ' + s.error : s.rows.length + ' rows, sample: ' + JSON.stringify(s.rows.slice(0, 15))})`).join('\n\n')}\n\n` : ''}
+Respond in STRICT JSON matching ONE of these two shapes:
+1. To run a read-only SQL query (for exploratory marker discovery, fuzzy matching, or final data fetch):
+   { "action": "query", "reason": "short explanation of what you're checking", "sql": "SELECT ..." }
+2. Once you have the real data needed to answer clearly:
+   { "action": "answer", "summary": "Clear, insightful cricket coaching/analytics answer based strictly on the returned rows" }`;
+
+            if (explorerSendBtn) explorerSendBtn.textContent = step === 1 ? '⏳ Querying...' : `⏳ Step ${step}...`;
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+              })
+            });
+            if (!res.ok) {
+              const errData = await res.json().catch(() => ({}));
+              throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+            }
+            const data = await res.json();
+            const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
+              .trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+            const parsed = JSON.parse(raw);
+
+            if (parsed.action === 'query' && parsed.sql) {
+              lastSql = parsed.sql;
+              try {
+                const rows = await runExplorerReadonlySql(parsed.sql, 300);
+                lastRows = rows;
+                scratchpad.push({ reason: parsed.reason || 'Query', sql: parsed.sql, rows });
+                if (step === 4) {
+                  finalAnswer = `Ran ${scratchpad.length} SQL steps. Latest query returned ${rows.length} rows.`;
+                }
+              } catch (sqlErr) {
+                scratchpad.push({ reason: parsed.reason || 'Query', sql: parsed.sql, rows: [], error: sqlErr.message });
+                if (/RPC permission needed/i.test(sqlErr.message)) {
+                  throw sqlErr;
+                }
+              }
+            } else {
+              finalAnswer = parsed.summary || 'Done.';
+              break;
+            }
+          }
+
+          sess.messages.push({
+            role: 'assistant',
+            text: finalAnswer || `Returned ${lastRows.length} rows.`,
+            sql: lastSql,
+            rows: lastRows,
+            steps: scratchpad.map(s => s.reason)
+          });
+        } catch (err) {
+          sess.messages.push({ role: 'assistant', text: `⚠️ ${err.message}` });
+        } finally {
+          explorerState.busy = false;
+          if (explorerSendBtn) { explorerSendBtn.disabled = false; explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵'; }
+          persistExplorerLocal();
+          renderExplorerSidebar();
+          renderExplorerFeed();
+        }
+      }
+
+      function initMatchExplorer() {
+        renderExplorerSidebar();
+        renderExplorerFeed();
+        if (!explorerState.initialized) {
+          explorerState.initialized = true;
+          refreshExplorerMeta();
+        }
+      }
+
+      explorerModeStatefulBtn?.addEventListener('click', () => {
+        explorerState.mode = 'stateful';
+        explorerModeStatefulBtn.classList.add('btn-active');
+        explorerModeStatelessBtn?.classList.remove('btn-active');
+        showToast('🧠 Stateful mode ON — remembers follow-up questions & discovered markers');
+      });
+      explorerModeStatelessBtn?.addEventListener('click', () => {
+        explorerState.mode = 'stateless';
+        explorerModeStatelessBtn.classList.add('btn-active');
+        explorerModeStatefulBtn?.classList.remove('btn-active');
+        showToast('⚡ Stateless mode ON — each question runs fresh');
+      });
+      explorerRawSqlToggleBtn?.addEventListener('click', () => {
+        explorerState.rawSqlMode = !explorerState.rawSqlMode;
+        explorerRawSqlToggleBtn.classList.toggle('btn-active', explorerState.rawSqlMode);
+        if (explorerPromptInput) {
+          explorerPromptInput.placeholder = explorerState.rawSqlMode
+            ? 'Enter a read-only PostgreSQL SELECT or WITH query (no semicolons)...'
+            : "Ask anything across your 2,000+ games (e.g. 'Find games where North Shore was 3 down for <25 and still won', or follow up to refine)...";
+        }
+        if (explorerSendBtn) explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵';
+      });
+      explorerNewChatBtn?.addEventListener('click', () => {
+        explorerState.activeSessionId = null;
+        getActiveExplorerSession();
+        renderExplorerSidebar();
+        renderExplorerFeed();
+        explorerPromptInput?.focus();
+      });
+      explorerCopyRpcSqlBtn?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(EXPLORER_RPC_GRANT_SQL);
+          showToast('✓ Copied RPC Grant SQL — paste into Supabase SQL Editor');
+        } catch {
+          showToast('Could not copy SQL');
+        }
+      });
+      document.querySelectorAll('.explorer-starter').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const q = btn.dataset.q || '';
+          if (explorerPromptInput) explorerPromptInput.value = q;
+          askMatchExplorer(q);
+        });
+      });
+      explorerSendBtn?.addEventListener('click', () => {
+        const q = explorerPromptInput?.value || '';
+        if (explorerPromptInput) explorerPromptInput.value = '';
+        askMatchExplorer(q);
+      });
+      explorerPromptInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          explorerSendBtn?.click();
+        }
       });
 
       async function refreshSavedCount() {
