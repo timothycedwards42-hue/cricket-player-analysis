@@ -542,6 +542,109 @@
     body.step-capture #stepCaptureView { display: flex; max-width: 1080px; margin: 0 auto; }
     body.step-staging #stepStagingView { display: flex; max-width: 1360px; margin: 0 auto; }
     body.step-report #stepReportView { display: flex; max-width: 1480px; margin: 0 auto; }
+    body.step-coach #stepCoachView { display: flex; max-width: 1480px; margin: 0 auto; }
+
+    /* Step 4: Coach Portal (Teams, Results & Player Session Jump Grid) */
+    .coach-layout {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .coach-layout { grid-template-columns: 1fr; }
+    }
+    .coach-team-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .coach-team-item {
+      width: 100%;
+      text-align: left;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .coach-team-item:hover { border-color: var(--info); }
+    .coach-team-item.active {
+      border-color: var(--accent-bright);
+      background: rgba(76, 175, 80, 0.12);
+    }
+    .coach-roster-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      flex-wrap: wrap;
+    }
+    .coach-player-link {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .coach-player-link:hover { color: var(--accent-bright); text-decoration: underline; }
+    .coach-sessions-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .coach-session-pill {
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .coach-session-pill:hover {
+      border-color: var(--accent-bright);
+      background: rgba(76, 175, 80, 0.18);
+      color: #d8ffd9;
+    }
+    .coach-results-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .coach-result-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.74rem;
+    }
 
     /* --- CLIP CUTTER FULLSCREEN & FLOATING TOOLS --- */
     .cutter-top-float {
@@ -4009,6 +4112,10 @@
         <span>👤 Player Portal</span>
         <span class="mobile-report-dot" id="stepperReportDot"></span>
       </button>
+      <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
+        <span class="step-tab-num">4</span>
+        <span>🏆 Coach Portal</span>
+      </button>
     </div>
   </nav>
 
@@ -4904,13 +5011,121 @@
       </div>
       </section>
     </div><!-- /#stepReportView -->
+
+    <!-- ========================================================= -->
+    <!-- STEP 4: COACH PORTAL (TEAMS, RESULTS & PLAYER SESSIONS)   -->
+    <!-- ========================================================= -->
+    <div class="step-view" id="stepCoachView">
+      <section class="panel" style="width:100%;" aria-label="Coach Portal">
+        <div class="panel-header">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h2>🏆 Coach Portal — Teams, Results &amp; Player Sessions</h2>
+          </div>
+          <div class="btn-group">
+            <select id="coachSeasonSelect" aria-label="Filter PlayCricket Season" style="width:auto; padding:4px 8px; font-size:0.76rem;"></select>
+            <button type="button" class="btn-sm" id="coachRefreshTeamsBtn" title="Reload PlayCricket teams &amp; match results from Supabase">🔄 Refresh</button>
+            <button type="button" class="btn-sm btn-primary" id="coachNewTeamBtn" title="Create a custom team or training group (e.g. Thursday Casual Net Session)">➕ Custom Team</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <!-- Inline Custom Team / Group Creator & Editor -->
+          <div id="coachCustomTeamEditor" style="display:none; flex-direction:column; gap:10px; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:12px; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <strong id="coachTeamEditorHeading" style="font-size:0.86rem; color:#b3e5fc;">➕ Create Custom Team / Training Group</strong>
+              <button type="button" class="btn-sm btn-ghost" id="closeCoachTeamEditorBtn">✕</button>
+            </div>
+            <div class="form-grid">
+              <div class="field" style="gap:3px;">
+                <label for="coachTeamNameInput" style="font-size:0.74rem;">Team / Group Name *</label>
+                <input type="text" id="coachTeamNameInput" placeholder="e.g. Thursday Casual Net Session, U14 Pace Squad" autocomplete="off">
+              </div>
+              <div class="field" style="gap:3px;">
+                <label for="coachTeamDescInput" style="font-size:0.74rem;">Schedule / Description (optional)</label>
+                <input type="text" id="coachTeamDescInput" placeholder="e.g. Thursdays 5:30pm · North Shore Nets" autocomplete="off">
+              </div>
+            </div>
+            <div class="field" style="gap:5px;">
+              <label style="font-size:0.74rem;">Select Players in This Group</label>
+              <div id="coachTeamPlayerCheckboxes" style="display:flex; gap:8px; flex-wrap:wrap; max-height:150px; overflow-y:auto; padding:8px; background:var(--surface); border:1px solid var(--border); border-radius:6px;"></div>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="coachTeamAddPlayerInput" placeholder="Or type another player name and press Add..." style="flex:1; min-width:180px; padding:5px 8px; font-size:0.76rem;" autocomplete="off">
+                <button type="button" class="btn-sm" id="coachTeamAddPlayerBtn">➕ Add Player</button>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn-sm btn-ghost" id="cancelCoachTeamBtn">Cancel</button>
+              <button type="button" class="btn-primary" id="saveCoachTeamBtn">💾 Save Team</button>
+            </div>
+          </div>
+
+          <div class="coach-layout">
+            <!-- LEFT SIDEBAR: TEAMS LIST (PlayCricket + Custom Groups) -->
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.04em;">🏏 PlayCricket Teams</strong>
+                <div class="coach-team-list" id="coachPlayCricketTeamsList">
+                  <span class="help-text">Loading teams...</span>
+                </div>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px; border-top:1px dashed var(--border); padding-top:10px;">
+                <strong style="font-size:0.76rem; color:#b3e5fc; text-transform:uppercase; letter-spacing:0.04em;">📋 Custom Teams &amp; Groups</strong>
+                <div class="coach-team-list" id="coachCustomTeamsList">
+                  <span class="help-text">No custom teams yet — tap ➕ Custom Team.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- RIGHT DETAIL PANE: TEAM RESULTS + PLAYER ROSTER WITH SESSIONS -->
+            <div id="coachTeamDetailPane" style="display:flex; flex-direction:column; gap:12px;">
+              <div id="coachTeamEmptyState" style="background:var(--bg); border:1px dashed var(--border-strong); border-radius:var(--radius-sm); padding:28px 16px; text-align:center;">
+                <div style="font-size:2rem; margin-bottom:6px;">🏆</div>
+                <strong style="font-size:0.92rem;">Select a Team or Create a Custom Group</strong>
+                <p class="help-text" style="margin-top:4px;">View match results, see every player's coaching sessions at a glance, and click any player or session to jump straight into their Player Portal.</p>
+              </div>
+
+              <div id="coachTeamDetailContent" style="display:none; flex-direction:column; gap:12px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:10px 12px;">
+                  <div>
+                    <h3 id="coachSelectedTeamTitle" style="font-size:0.98rem; color:var(--pitch); margin:0;"></h3>
+                    <span class="help-text" id="coachSelectedTeamSub"></span>
+                  </div>
+                  <div class="btn-group" id="coachSelectedTeamActions"></div>
+                </div>
+
+                <!-- Team Match Results (Collapsible, shown for PlayCricket teams) -->
+                <details class="portal-card" id="coachTeamResultsDetails" open style="display:none;">
+                  <summary>
+                    <span>📊 Team Match Results</span>
+                    <span class="badge badge-blue" id="coachTeamResultsCount">0 matches</span>
+                  </summary>
+                  <div class="portal-card-body">
+                    <div class="coach-results-strip" id="coachTeamResultsStrip"></div>
+                  </div>
+                </details>
+
+                <!-- Team Roster & Player Sessions -->
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <strong style="font-size:0.84rem; color:var(--pitch);">👥 Players &amp; Coaching Sessions (<span id="coachRosterCount">0</span>)</strong>
+                    <span class="help-text">Click a player name or any session pill to jump straight to their Player Portal</span>
+                  </div>
+                  <div id="coachRosterList" style="display:flex; flex-direction:column; gap:7px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#stepCoachView -->
   </main>
 
-  <!-- MOBILE / TABLET 3-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, and Player Portal">
+  <!-- MOBILE / TABLET 4-STEP BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, and Coach Portal">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabStaging">🗂️ Clips <span class="step-tab-count empty" id="mobileClipsCount">0</span></button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
+    <button type="button" id="mobileTabCoach">🏆 Coach</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -5749,10 +5964,12 @@
       const stepTabCapture = document.getElementById('stepTabCapture');
       const stepTabStaging = document.getElementById('stepTabStaging');
       const stepTabReport = document.getElementById('stepTabReport');
+      const stepTabCoach = document.getElementById('stepTabCoach');
       const stepperClipsCount = document.getElementById('stepperClipsCount');
       const stepperReportDot = document.getElementById('stepperReportDot');
       const mobileTabCapture = document.getElementById('mobileTabCapture');
       const mobileTabStaging = document.getElementById('mobileTabStaging');
+      const mobileTabCoach = document.getElementById('mobileTabCoach');
       const mobileClipsCount = document.getElementById('mobileClipsCount');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
@@ -5897,7 +6114,7 @@
       }
 
       function setStep(step) {
-        const validStep = ['capture', 'staging', 'report'].includes(step) ? step : 'capture';
+        const validStep = ['capture', 'staging', 'report', 'coach'].includes(step) ? step : 'capture';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -5908,16 +6125,18 @@
           stopAllStagingPreviews();
         }
         state.step = validStep;
-        document.body.classList.remove('step-capture', 'step-staging', 'step-report');
+        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach');
         document.body.classList.add(`step-${validStep}`);
 
         [
           [stepTabCapture, validStep === 'capture'],
           [stepTabStaging, validStep === 'staging'],
           [stepTabReport, validStep === 'report'],
+          [stepTabCoach, validStep === 'coach'],
           [mobileTabCapture, validStep === 'capture'],
           [mobileTabStaging, validStep === 'staging'],
-          [mobileTabReport, validStep === 'report']
+          [mobileTabReport, validStep === 'report'],
+          [mobileTabCoach, validStep === 'coach']
         ].forEach(([el, active]) => {
           if (el) el.classList.toggle('active', active);
         });
@@ -5926,6 +6145,9 @@
           if (typeof renderPlayerPortal === 'function') renderPlayerPortal();
           if (mobileReportDot) mobileReportDot.classList.remove('ready');
           if (stepperReportDot) stepperReportDot.classList.remove('ready');
+        }
+        if (validStep === 'coach') {
+          if (typeof renderCoachPortal === 'function') renderCoachPortal();
         }
         if (validStep === 'staging') {
           renderStagingArea();
@@ -6058,9 +6280,11 @@
         stepTabCapture?.addEventListener('click', () => setStep('capture'));
         stepTabStaging?.addEventListener('click', () => setStep('staging'));
         stepTabReport?.addEventListener('click', () => setStep('report'));
+        stepTabCoach?.addEventListener('click', () => setStep('coach'));
         mobileTabCapture?.addEventListener('click', () => setStep('capture'));
         mobileTabStaging?.addEventListener('click', () => setStep('staging'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
+        mobileTabCoach?.addEventListener('click', () => setStep('coach'));
         backToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         emptyGoToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         goToStagingQuickBtn?.addEventListener('click', () => setStep('staging'));
@@ -13237,6 +13461,8 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _playerProfile: true, profile: record.profile || {} };
           } else if (record.role === 'coaching_session') {
             cleanReport = { _coachingSession: true, sessionMeta: record.sessionMeta || {} };
+          } else if (record.role === 'coach_team') {
+            cleanReport = { _coachTeam: true, teamMeta: record.teamMeta || {} };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
           } else {
@@ -13332,27 +13558,29 @@ create policy "Allow anon read/write for personal lab"
             const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
             const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
             const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && Boolean(row.report && row.report._framesOnly);
+            const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
+            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && Boolean(row.report && row.report._framesOnly);
             const merged = {
               id: row.id,
               savedAt: row.saved_at,
               fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
               playerName: row.player_name,
               sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : (row.discipline || 'batting'),
+              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : (row.discipline || 'batting'),
               handedness: row.handedness || '',
               style: row.style || '',
               thumbnail: row.thumbnail || null,
               clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
               includeVideo: existing?.includeVideo || false,
               videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession,
+              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam,
               planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
               customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
               profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
               sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
+              teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
               note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession) ? null : row.report,
+              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
               synced: true
             };
             await putSession(merged);
@@ -13418,7 +13646,7 @@ create policy "Allow anon read/write for personal lab"
           if (s.role === 'player_profile') addName(s.playerName);
         });
         cachedSessions.forEach(s => {
-          if (s.role === 'custom_drills') return;
+          if (s.role === 'custom_drills' || s.role === 'coach_team') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
           addName(s.playerName);
         });
@@ -15156,9 +15384,17 @@ Return STRICT JSON matching this exact schema:
           portalPlayerSelect.appendChild(opt);
         });
 
-        const matched = preferred
+        let matched = preferred
           ? (names.find(n => n.toLowerCase() === preferred.toLowerCase()) || '')
           : '';
+        if (!matched && preferred) {
+          // Allow jumping from Coach Portal to a PlayCricket squad player who has no local clips/profile yet
+          const extraOpt = document.createElement('option');
+          extraOpt.value = preferred;
+          extraOpt.textContent = `👤 ${preferred}`;
+          portalPlayerSelect.appendChild(extraOpt);
+          matched = preferred;
+        }
         portalState.playerName = matched;
         portalPlayerSelect.value = matched;
 
@@ -15248,13 +15484,537 @@ Return STRICT JSON matching this exact schema:
         sendSessionsToStaging(selected, selected.length >= 2);
       });
 
+      // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
+      const coachSeasonSelect = document.getElementById('coachSeasonSelect');
+      const coachRefreshTeamsBtn = document.getElementById('coachRefreshTeamsBtn');
+      const coachNewTeamBtn = document.getElementById('coachNewTeamBtn');
+      const coachCustomTeamEditor = document.getElementById('coachCustomTeamEditor');
+      const coachTeamEditorHeading = document.getElementById('coachTeamEditorHeading');
+      const coachTeamNameInput = document.getElementById('coachTeamNameInput');
+      const coachTeamDescInput = document.getElementById('coachTeamDescInput');
+      const coachTeamPlayerCheckboxes = document.getElementById('coachTeamPlayerCheckboxes');
+      const coachTeamAddPlayerInput = document.getElementById('coachTeamAddPlayerInput');
+      const coachTeamAddPlayerBtn = document.getElementById('coachTeamAddPlayerBtn');
+      const coachPlayCricketTeamsList = document.getElementById('coachPlayCricketTeamsList');
+      const coachCustomTeamsList = document.getElementById('coachCustomTeamsList');
+      const coachTeamEmptyState = document.getElementById('coachTeamEmptyState');
+      const coachTeamDetailContent = document.getElementById('coachTeamDetailContent');
+      const coachSelectedTeamTitle = document.getElementById('coachSelectedTeamTitle');
+      const coachSelectedTeamSub = document.getElementById('coachSelectedTeamSub');
+      const coachSelectedTeamActions = document.getElementById('coachSelectedTeamActions');
+      const coachTeamResultsDetails = document.getElementById('coachTeamResultsDetails');
+      const coachTeamResultsCount = document.getElementById('coachTeamResultsCount');
+      const coachTeamResultsStrip = document.getElementById('coachTeamResultsStrip');
+      const coachRosterCount = document.getElementById('coachRosterCount');
+      const coachRosterList = document.getElementById('coachRosterList');
+
+      const coachState = {
+        loaded: false,
+        loading: false,
+        matches: [],
+        seasonStats: [],
+        selectedSeason: 'latest',
+        selectedTeamKey: '', // 'pc|<season>|<team>' or 'custom|<id>'
+        editingCustomTeamId: null,
+        draftRosterSet: new Set()
+      };
+
+      function getCustomTeamsList() {
+        return cachedSessions
+          .filter(s => s.role === 'coach_team')
+          .sort((a, b) => String(a.teamMeta?.name || a.playerName || '').localeCompare(String(b.teamMeta?.name || b.playerName || '')));
+      }
+
+      function getAllPlayerSessionsForCoach(playerName) {
+        const pLow = (playerName || '').trim().toLowerCase();
+        const byDate = new Map(); // dateKey -> { clipCount, hasPlan, title }
+        cachedSessions.forEach(s => {
+          if ((s.playerName || '').trim().toLowerCase() !== pLow) return;
+          if (s.role === 'coaching_session') {
+            const dk = s.sessionMeta?.dateKey || getPortalSessionDateKey(s);
+            const cur = byDate.get(dk) || { clipCount: 0, hasPlan: false, title: '' };
+            cur.hasPlan = true;
+            cur.title = s.sessionMeta?.title || cur.title;
+            byDate.set(dk, cur);
+          } else if (s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coach_team') {
+            const dk = getPortalSessionDateKey(s);
+            const cur = byDate.get(dk) || { clipCount: 0, hasPlan: false, title: '' };
+            cur.clipCount += 1;
+            byDate.set(dk, cur);
+          }
+        });
+        return Array.from(byDate.entries())
+          .map(([dateKey, info]) => ({ dateKey, ...info }))
+          .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+      }
+
+      function jumpToPlayerPortal(playerName, dateKey = 'all') {
+        const clean = (playerName || '').trim();
+        if (!clean) return;
+        portalState.playerName = clean;
+        portalState.selectedDate = dateKey || 'all';
+        portalState._explicitAll = (dateKey === 'all');
+        portalState.selectedIds.clear();
+        // Reset active report so Portal opens the right clip/session cleanly
+        state.activeLoadedSessionId = null;
+        state.currentReport = null;
+        setStep('report');
+        renderPlayerPortal(clean);
+        if (dateKey && dateKey !== 'all') {
+          const clipsInDate = cachedSessions
+            .filter(s =>
+              s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' &&
+              (s.playerName || '').trim().toLowerCase() === clean.toLowerCase() &&
+              getPortalSessionDateKey(s) === dateKey
+            )
+            .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+          if (clipsInDate[0]) {
+            loadSavedSession(clipsInDate[0], false);
+            renderPortalSessions(clean);
+          }
+        }
+      }
+
+      async function fetchPlayCricketTeamsData({ force = false } = {}) {
+        if (!supabaseClient) {
+          coachState.loaded = true;
+          return;
+        }
+        if (coachState.loading || (coachState.loaded && !force)) return;
+        coachState.loading = true;
+        if (coachPlayCricketTeamsList) coachPlayCricketTeamsList.innerHTML = '<span class="help-text">Loading PlayCricket teams...</span>';
+        try {
+          const [mRes, ssRes] = await Promise.all([
+            supabaseClient.from('matches').select('*').order('match_date', { ascending: false }).limit(500),
+            supabaseClient.from('player_season_stats').select('*').order('season', { ascending: false }).limit(1000)
+          ]);
+          coachState.matches = Array.isArray(mRes.data) ? mRes.data : [];
+          coachState.seasonStats = Array.isArray(ssRes.data) ? ssRes.data : [];
+          coachState.loaded = true;
+        } catch (err) {
+          console.warn('Coach Portal fetch error:', err);
+          coachState.loaded = true;
+        } finally {
+          coachState.loading = false;
+        }
+      }
+
+      function renderCoachTeamEditorCheckboxes() {
+        if (!coachTeamPlayerCheckboxes) return;
+        coachTeamPlayerCheckboxes.textContent = '';
+        const allNames = new Set(getKnownPlayerNames());
+        coachState.seasonStats.forEach(ss => { if (ss.player_name) allNames.add(ss.player_name.trim()); });
+        coachState.draftRosterSet.forEach(n => allNames.add(n));
+        const sorted = Array.from(allNames).filter(Boolean).sort((a, b) => a.localeCompare(b));
+        if (sorted.length === 0) {
+          coachTeamPlayerCheckboxes.innerHTML = '<span class="help-text">Type a player name below and tap Add Player.</span>';
+          return;
+        }
+        sorted.forEach(name => {
+          const lbl = document.createElement('label');
+          lbl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:4px 8px; background:var(--bg); border:1px solid var(--border); border-radius:999px; font-size:0.74rem; cursor:pointer;';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = coachState.draftRosterSet.has(name);
+          chk.style.cssText = 'width:auto; accent-color:var(--accent-bright);';
+          chk.addEventListener('change', () => {
+            if (chk.checked) coachState.draftRosterSet.add(name);
+            else coachState.draftRosterSet.delete(name);
+          });
+          lbl.append(chk, document.createTextNode(name));
+          coachTeamPlayerCheckboxes.appendChild(lbl);
+        });
+      }
+
+      function openCoachCustomTeamEditor(existingRec = null) {
+        if (!coachCustomTeamEditor) return;
+        coachState.editingCustomTeamId = existingRec?.id || null;
+        const meta = existingRec?.teamMeta || {};
+        coachState.draftRosterSet = new Set(Array.isArray(meta.players) ? meta.players : []);
+        if (coachTeamEditorHeading) {
+          coachTeamEditorHeading.textContent = existingRec
+            ? `✏️ Edit Custom Team: ${meta.name || existingRec.playerName}`
+            : '➕ Create Custom Team / Training Group';
+        }
+        if (coachTeamNameInput) coachTeamNameInput.value = meta.name || existingRec?.playerName || '';
+        if (coachTeamDescInput) coachTeamDescInput.value = meta.description || '';
+        renderCoachTeamEditorCheckboxes();
+        coachCustomTeamEditor.style.display = 'flex';
+        coachTeamNameInput?.focus();
+      }
+
+      async function renderCoachPortal({ forceRefresh = false } = {}) {
+        if (!coachPlayCricketTeamsList || !coachCustomTeamsList) return;
+        if (!coachState.loaded || forceRefresh) {
+          await fetchPlayCricketTeamsData({ force: forceRefresh });
+        }
+
+        // Populate Season Filter
+        const seasonsSet = new Set();
+        coachState.seasonStats.forEach(ss => { if (ss.season) seasonsSet.add(ss.season); });
+        coachState.matches.forEach(m => { if (m.season) seasonsSet.add(m.season); });
+        const seasons = Array.from(seasonsSet).sort().reverse();
+        const activeSeason = (coachState.selectedSeason === 'latest' || (coachState.selectedSeason !== 'all' && !seasons.includes(coachState.selectedSeason)))
+          ? (seasons[0] || 'all')
+          : coachState.selectedSeason;
+
+        if (coachSeasonSelect) {
+          coachSeasonSelect.textContent = '';
+          const opts = seasons.length > 0
+            ? [...seasons.map(s => ({ v: s, t: `Season ${s}` })), { v: 'all', t: 'All Seasons' }]
+            : [{ v: 'all', t: 'All Seasons' }];
+          opts.forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = o.v; opt.textContent = o.t;
+            if (activeSeason === o.v) opt.selected = true;
+            coachSeasonSelect.appendChild(opt);
+          });
+        }
+
+        // Build PlayCricket Teams Map
+        const pcTeams = new Map(); // teamName -> { team, season, players: Set, statsByPlayer: Map, matches: [] }
+        coachState.seasonStats.forEach(ss => {
+          if (activeSeason !== 'all' && ss.season !== activeSeason) return;
+          if (!ss.team) return;
+          if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, players: new Set(), statsByPlayer: new Map(), matches: [] });
+          const entry = pcTeams.get(ss.team);
+          if (ss.player_name) {
+            entry.players.add(ss.player_name.trim());
+            entry.statsByPlayer.set(ss.player_name.trim().toLowerCase(), ss);
+          }
+        });
+        coachState.matches.forEach(m => {
+          if (activeSeason !== 'all' && m.season !== activeSeason) return;
+          if (!m.team) return;
+          if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, players: new Set(), statsByPlayer: new Map(), matches: [] });
+          pcTeams.get(m.team).matches.push(m);
+        });
+
+        const sortedPcTeams = Array.from(pcTeams.values()).sort((a, b) => a.team.localeCompare(b.team));
+        const customTeams = getCustomTeamsList();
+
+        // Render PlayCricket Teams sidebar
+        coachPlayCricketTeamsList.textContent = '';
+        if (sortedPcTeams.length === 0) {
+          coachPlayCricketTeamsList.innerHTML = '<span class="help-text">No PlayCricket teams loaded (check Supabase anon read policy).</span>';
+        } else {
+          sortedPcTeams.forEach(t => {
+            const key = `pc|${activeSeason}|${t.team}`;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `coach-team-item${coachState.selectedTeamKey === key ? ' active' : ''}`;
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; flex-direction:column; gap:1px; min-width:0;';
+            const nm = document.createElement('strong');
+            nm.style.cssText = 'font-size:0.8rem; color:var(--text);';
+            nm.textContent = t.team;
+            const sub = document.createElement('span');
+            sub.className = 'help-text';
+            sub.style.fontSize = '0.68rem';
+            sub.textContent = `${t.players.size} players · ${t.matches.length} matches`;
+            left.append(nm, sub);
+            const bdg = document.createElement('span');
+            bdg.className = 'badge badge-pitch';
+            bdg.textContent = `${t.players.size}`;
+            btn.append(left, bdg);
+            btn.addEventListener('click', () => {
+              coachState.selectedTeamKey = key;
+              renderCoachPortal();
+            });
+            coachPlayCricketTeamsList.appendChild(btn);
+          });
+        }
+
+        // Render Custom Teams sidebar
+        coachCustomTeamsList.textContent = '';
+        if (customTeams.length === 0) {
+          coachCustomTeamsList.innerHTML = '<span class="help-text">No custom teams yet — tap ➕ Custom Team (e.g. Thursday Casual Net Session).</span>';
+        } else {
+          customTeams.forEach(rec => {
+            const meta = rec.teamMeta || {};
+            const key = `custom|${rec.id}`;
+            const pList = Array.isArray(meta.players) ? meta.players : [];
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `coach-team-item${coachState.selectedTeamKey === key ? ' active' : ''}`;
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; flex-direction:column; gap:1px; min-width:0;';
+            const nm = document.createElement('strong');
+            nm.style.cssText = 'font-size:0.8rem; color:#d8ecff;';
+            nm.textContent = meta.name || rec.playerName || 'Custom Group';
+            const sub = document.createElement('span');
+            sub.className = 'help-text';
+            sub.style.fontSize = '0.68rem';
+            sub.textContent = meta.description || `${pList.length} player${pList.length === 1 ? '' : 's'}`;
+            left.append(nm, sub);
+            const bdg = document.createElement('span');
+            bdg.className = 'badge badge-blue';
+            bdg.textContent = `${pList.length}`;
+            btn.append(left, bdg);
+            btn.addEventListener('click', () => {
+              coachState.selectedTeamKey = key;
+              renderCoachPortal();
+            });
+            coachCustomTeamsList.appendChild(btn);
+          });
+        }
+
+        // Auto-select first team if none selected
+        if (!coachState.selectedTeamKey) {
+          if (sortedPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${sortedPcTeams[0].team}`;
+          else if (customTeams.length > 0) coachState.selectedTeamKey = `custom|${customTeams[0].id}`;
+        }
+
+        renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason);
+      }
+
+      function renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason) {
+        if (!coachTeamEmptyState || !coachTeamDetailContent) return;
+        const key = coachState.selectedTeamKey;
+        if (!key) {
+          coachTeamEmptyState.style.display = 'block';
+          coachTeamDetailContent.style.display = 'none';
+          return;
+        }
+
+        let teamTitle = '';
+        let teamSub = '';
+        let playersList = [];
+        let statsByPlayer = new Map();
+        let teamMatches = [];
+        let customRec = null;
+
+        if (key.startsWith('pc|')) {
+          const teamName = key.split('|').slice(2).join('|');
+          const entry = pcTeams.get(teamName);
+          if (!entry) {
+            coachTeamEmptyState.style.display = 'block';
+            coachTeamDetailContent.style.display = 'none';
+            return;
+          }
+          teamTitle = `🏏 ${entry.team}`;
+          teamSub = `PlayCricket Squad · ${activeSeason === 'all' ? 'All Seasons' : `Season ${activeSeason}`} · ${entry.players.size} players · ${entry.matches.length} matches`;
+          playersList = Array.from(entry.players).sort((a, b) => a.localeCompare(b));
+          statsByPlayer = entry.statsByPlayer;
+          teamMatches = entry.matches;
+        } else if (key.startsWith('custom|')) {
+          const recId = key.slice(7);
+          customRec = customTeams.find(r => r.id === recId) || null;
+          if (!customRec) {
+            coachTeamEmptyState.style.display = 'block';
+            coachTeamDetailContent.style.display = 'none';
+            return;
+          }
+          const meta = customRec.teamMeta || {};
+          teamTitle = `📋 ${meta.name || customRec.playerName}`;
+          teamSub = meta.description ? `Custom Group · ${meta.description}` : 'Custom Coaching Group';
+          playersList = Array.isArray(meta.players) ? [...meta.players].sort((a, b) => a.localeCompare(b)) : [];
+        }
+
+        coachTeamEmptyState.style.display = 'none';
+        coachTeamDetailContent.style.display = 'flex';
+        if (coachSelectedTeamTitle) coachSelectedTeamTitle.textContent = teamTitle;
+        if (coachSelectedTeamSub) coachSelectedTeamSub.textContent = teamSub;
+
+        if (coachSelectedTeamActions) {
+          coachSelectedTeamActions.textContent = '';
+          if (customRec) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'btn-sm';
+            editBtn.textContent = '✏️ Edit Roster';
+            editBtn.addEventListener('click', () => openCoachCustomTeamEditor(customRec));
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-sm btn-ghost';
+            delBtn.style.color = 'var(--danger)';
+            delBtn.textContent = '🗑️ Delete';
+            delBtn.addEventListener('click', async () => {
+              if (!confirm(`Delete custom team "${customRec.teamMeta?.name || customRec.playerName}"? (Player profiles & clips are not deleted.)`)) return;
+              await deleteSessionById(customRec.id);
+              if (supabaseClient) await deleteSessionFromSupabase(customRec.id);
+              coachState.selectedTeamKey = '';
+              await refreshSavedCount();
+              renderCoachPortal();
+              showToast('🗑️ Deleted custom team');
+            });
+            coachSelectedTeamActions.append(editBtn, delBtn);
+          }
+        }
+
+        // Team Match Results Strip (PlayCricket teams)
+        if (coachTeamResultsDetails && coachTeamResultsStrip && coachTeamResultsCount) {
+          if (teamMatches.length > 0) {
+            coachTeamResultsDetails.style.display = 'block';
+            coachTeamResultsCount.textContent = `${teamMatches.length} match${teamMatches.length === 1 ? '' : 'es'}`;
+            coachTeamResultsStrip.textContent = '';
+            teamMatches.slice(0, 12).forEach(m => {
+              const card = document.createElement('div');
+              card.className = 'coach-result-card';
+              const top = document.createElement('strong');
+              top.style.color = 'var(--pitch)';
+              top.textContent = `${m.round ? `Rd ${m.round} · ` : ''}${m.match_date || m.date_display || ''} vs ${m.opponent || 'Opponent'}`;
+              const res = document.createElement('span');
+              res.style.color = '#e7eaf4';
+              res.textContent = m.result || 'Result pending';
+              const ven = document.createElement('span');
+              ven.className = 'help-text';
+              ven.style.fontSize = '0.67rem';
+              ven.textContent = [m.grade, m.venue].filter(Boolean).join(' · ');
+              card.append(top, res);
+              if (ven.textContent) card.appendChild(ven);
+              coachTeamResultsStrip.appendChild(card);
+            });
+          } else {
+            coachTeamResultsDetails.style.display = 'none';
+          }
+        }
+
+        // Roster List with Every Player's Sessions Next to Their Name
+        if (coachRosterCount) coachRosterCount.textContent = String(playersList.length);
+        if (coachRosterList) {
+          coachRosterList.textContent = '';
+          if (playersList.length === 0) {
+            coachRosterList.innerHTML = '<span class="help-text">No players in this team yet.</span>';
+            return;
+          }
+          playersList.forEach(pName => {
+            const row = document.createElement('div');
+            row.className = 'coach-roster-row';
+
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:190px;';
+            const pBtn = document.createElement('button');
+            pBtn.type = 'button';
+            pBtn.className = 'coach-player-link';
+            pBtn.textContent = `👤 ${pName}`;
+            pBtn.title = `Open ${pName} in Player Portal`;
+            pBtn.addEventListener('click', () => jumpToPlayerPortal(pName, 'all'));
+
+            const subParts = [];
+            const prof = getPlayerProfile(pName);
+            if (prof) {
+              const ps = formatPlayerProfileSummary(prof);
+              if (ps) subParts.push(ps);
+            }
+            const ss = statsByPlayer.get(pName.toLowerCase());
+            if (ss) {
+              if (Number(ss.innings_batted || 0) > 0) subParts.push(`${ss.runs}r @ ${ss.batting_average ?? '—'}`);
+              if (Number(ss.innings_bowled || 0) > 0) subParts.push(`${ss.wickets}w @ ${ss.bowling_average ?? '—'}`);
+            }
+            left.appendChild(pBtn);
+            if (subParts.length > 0) {
+              const subEl = document.createElement('span');
+              subEl.className = 'help-text';
+              subEl.style.fontSize = '0.7rem';
+              subEl.textContent = subParts.join(' · ');
+              left.appendChild(subEl);
+            }
+
+            const sessionsStrip = document.createElement('div');
+            sessionsStrip.className = 'coach-sessions-strip';
+            const sessions = getAllPlayerSessionsForCoach(pName);
+            if (sessions.length === 0) {
+              const none = document.createElement('span');
+              none.className = 'help-text';
+              none.style.fontSize = '0.72rem';
+              none.textContent = 'No sessions yet';
+              sessionsStrip.appendChild(none);
+            } else {
+              sessions.forEach(sess => {
+                const pill = document.createElement('button');
+                pill.type = 'button';
+                pill.className = 'coach-session-pill';
+                pill.textContent = `${sess.hasPlan ? '📋' : '📅'} ${sess.dateKey}${sess.clipCount ? ` (${sess.clipCount})` : ''}`;
+                pill.title = `${sess.title ? sess.title + ' — ' : ''}Open ${pName}'s ${sess.dateKey} session in Player Portal`;
+                pill.addEventListener('click', () => jumpToPlayerPortal(pName, sess.dateKey));
+                sessionsStrip.appendChild(pill);
+              });
+            }
+
+            row.append(left, sessionsStrip);
+            coachRosterList.appendChild(row);
+          });
+        }
+      }
+
+      coachSeasonSelect?.addEventListener('change', () => {
+        coachState.selectedSeason = coachSeasonSelect.value || 'latest';
+        coachState.selectedTeamKey = '';
+        renderCoachPortal();
+      });
+      coachRefreshTeamsBtn?.addEventListener('click', () => renderCoachPortal({ forceRefresh: true }));
+      coachNewTeamBtn?.addEventListener('click', () => openCoachCustomTeamEditor(null));
+      document.getElementById('closeCoachTeamEditorBtn')?.addEventListener('click', () => {
+        if (coachCustomTeamEditor) coachCustomTeamEditor.style.display = 'none';
+      });
+      document.getElementById('cancelCoachTeamBtn')?.addEventListener('click', () => {
+        if (coachCustomTeamEditor) coachCustomTeamEditor.style.display = 'none';
+      });
+      coachTeamAddPlayerBtn?.addEventListener('click', () => {
+        const val = (coachTeamAddPlayerInput?.value || '').trim();
+        if (!val) return;
+        coachState.draftRosterSet.add(val);
+        coachTeamAddPlayerInput.value = '';
+        renderCoachTeamEditorCheckboxes();
+      });
+      coachTeamAddPlayerInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          coachTeamAddPlayerBtn?.click();
+        }
+      });
+      document.getElementById('saveCoachTeamBtn')?.addEventListener('click', async () => {
+        const cleanName = (coachTeamNameInput?.value || '').trim();
+        if (!cleanName) {
+          showToast('Please enter a Team / Group Name');
+          coachTeamNameInput?.focus();
+          return;
+        }
+        const nowIso = new Date().toISOString();
+        const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const recId = coachState.editingCustomTeamId || `team_${slug}_${Date.now().toString(36).slice(-4)}`;
+        const teamMeta = {
+          name: cleanName,
+          description: (coachTeamDescInput?.value || '').trim(),
+          players: Array.from(coachState.draftRosterSet).sort((a, b) => a.localeCompare(b))
+        };
+        const record = {
+          id: recId,
+          savedAt: nowIso,
+          fileStamp: formatFileTimestamp(new Date(nowIso)),
+          playerName: cleanName,
+          sessionTag: teamMeta.description || 'Custom Team',
+          role: 'coach_team',
+          handedness: '',
+          style: '',
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          teamMeta,
+          report: { _coachTeam: true, teamMeta },
+          synced: false
+        };
+        await putSession(record);
+        await refreshSavedCount();
+        if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+        if (coachCustomTeamEditor) coachCustomTeamEditor.style.display = 'none';
+        coachState.selectedTeamKey = `custom|${recId}`;
+        renderCoachPortal();
+        showToast(`✓ Saved custom team "${cleanName}"`);
+      });
+
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session').length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
+          if (state.step === 'coach' && typeof renderCoachPortal === 'function') renderCoachPortal();
         } catch {
           savedCountEl.textContent = '0';
         }
@@ -15732,7 +16492,7 @@ Return STRICT JSON matching this exact schema:
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -17120,7 +17880,7 @@ Return STRICT JSON matching this exact schema:
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && getSessionFramesList(s).length > 0);
       }
 
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
