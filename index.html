@@ -13913,17 +13913,35 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         }
       }
 
+      function formatWicketKeyLabel(k) {
+        const map = {
+          bowled: 'Bowled',
+          lbw: 'LBW',
+          caught_field: 'Caught Field',
+          caught_behind: 'Caught Behind',
+          caught_and_bowled: 'C & B',
+          caught: 'Caught',
+          stumped: 'Stumped',
+          hit_wicket: 'Hit Wicket',
+          run_out: 'Run Out'
+        };
+        const low = String(k || '').trim().toLowerCase().replace(/\s+/g, '_');
+        return map[low] || String(k || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      }
+
       function aggregateMatchStats(matchLog, seasonFilter = 'all', teamFilter = 'all') {
         const filtered = (matchLog || []).filter(m =>
           (seasonFilter === 'all' || m.season === seasonFilter) &&
           (teamFilter === 'all' || m.team === teamFilter)
         );
         let matches = filtered.length;
-        let inns = 0, notOuts = 0, runs = 0, balls = 0, highScore = 0, highNotOut = false, fours = 0, sixes = 0;
-        let innsBowled = 0, ballsBowled = 0, maidens = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0;
+        let inns = 0, notOuts = 0, runs = 0, balls = 0, dotBallsFaced = 0, highScore = 0, highNotOut = false, fours = 0, sixes = 0;
+        let innsBowled = 0, ballsBowled = 0, dotBallsBowled = 0, maidens = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0;
         let catches = 0, catchesWk = 0, runOuts = 0, stumpings = 0;
         const dismissalCounts = new Map();
+        const wicketTypeCounts = new Map();
         let totalDismissals = 0;
+        let totalWicketsTyped = 0;
 
         filtered.forEach(m => {
           if (m.batted) {
@@ -13932,6 +13950,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             if (m.not_out) notOuts++;
             runs += r;
             balls += Number(m.balls || 0);
+            dotBallsFaced += Number(m.dot_balls_faced || 0);
             fours += Number(m.fours || 0);
             sixes += Number(m.sixes || 0);
             if (r > highScore || (r === highScore && m.not_out && !highNotOut)) {
@@ -13939,7 +13958,9 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
               highNotOut = Boolean(m.not_out);
             }
             if (!m.not_out) {
-              const dt = classifyDismissalType(m.dismissal);
+              const dt = (m.dismissal_type && String(m.dismissal_type).trim())
+                ? formatWicketKeyLabel(m.dismissal_type)
+                : classifyDismissalType(m.dismissal);
               if (dt) {
                 dismissalCounts.set(dt, (dismissalCounts.get(dt) || 0) + 1);
                 totalDismissals++;
@@ -13949,11 +13970,22 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           if (m.bowled) {
             innsBowled++;
             ballsBowled += Number(m.balls_bowled || 0);
+            dotBallsBowled += Number(m.dot_balls_bowled || 0);
             maidens += Number(m.maidens || 0);
             runsConceded += Number(m.runs_conceded || 0);
             wickets += Number(m.wickets || 0);
             wides += Number(m.wides || 0);
             noBalls += Number(m.no_balls || 0);
+            if (m.wickets_detail && typeof m.wickets_detail === 'object') {
+              Object.entries(m.wickets_detail).forEach(([wk, cnt]) => {
+                const n = Number(cnt || 0);
+                if (n > 0) {
+                  const lbl = formatWicketKeyLabel(wk);
+                  wicketTypeCounts.set(lbl, (wicketTypeCounts.get(lbl) || 0) + n);
+                  totalWicketsTyped += n;
+                }
+              });
+            }
           }
           catches += Number(m.catches || 0);
           catchesWk += Number(m.catches_wk || 0);
@@ -13964,18 +13996,24 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         const outs = Math.max(0, inns - notOuts);
         const batAvg = outs > 0 ? (runs / outs).toFixed(1) : (inns > 0 ? `${runs}.0*` : '—');
         const batSr = balls > 0 ? ((runs / balls) * 100).toFixed(1) : '—';
+        const batDotPct = balls > 0 ? `${Math.round((dotBallsFaced / balls) * 100)}%` : '—';
         const oversText = ballsToOversText(ballsBowled);
         const bowlAvg = wickets > 0 ? (runsConceded / wickets).toFixed(1) : '—';
         const bowlEcon = ballsBowled > 0 ? ((runsConceded / ballsBowled) * 6).toFixed(2) : '—';
+        const bowlDotPct = ballsBowled > 0 ? `${Math.round((dotBallsBowled / ballsBowled) * 100)}%` : '—';
 
         const dismissals = Array.from(dismissalCounts.entries())
           .map(([type, count]) => ({ type, count, pct: totalDismissals ? Math.round((count / totalDismissals) * 100) : 0 }))
           .sort((a, b) => b.count - a.count);
 
+        const wicketsTaken = Array.from(wicketTypeCounts.entries())
+          .map(([type, count]) => ({ type, count, pct: totalWicketsTyped ? Math.round((count / totalWicketsTyped) * 100) : 0 }))
+          .sort((a, b) => b.count - a.count);
+
         return {
-          filtered, matches, inns, notOuts, runs, balls, highScore, highNotOut, fours, sixes, batAvg, batSr,
-          innsBowled, ballsBowled, oversText, maidens, runsConceded, wickets, wides, noBalls, bowlAvg, bowlEcon,
-          catches, catchesWk, runOuts, stumpings, dismissals, totalDismissals
+          filtered, matches, inns, notOuts, runs, balls, dotBallsFaced, batDotPct, highScore, highNotOut, fours, sixes, batAvg, batSr,
+          innsBowled, ballsBowled, dotBallsBowled, bowlDotPct, oversText, maidens, runsConceded, wickets, wides, noBalls, bowlAvg, bowlEcon,
+          catches, catchesWk, runOuts, stumpings, dismissals, totalDismissals, wicketsTaken, totalWicketsTyped
         };
       }
 
@@ -13987,16 +14025,19 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         const agg = aggregateMatchStats(cached.matchLog, latestSeason, 'all');
         const parts = [`\nPlayCricket Real Match Stats (${latestSeason === 'all' ? 'All Seasons' : latestSeason}, ${agg.matches} matches):`];
         if (agg.inns > 0) {
-          parts.push(`- Batting: ${agg.inns} inns (${agg.notOuts} NO), ${agg.runs} runs, Avg ${agg.batAvg}, SR ${agg.batSr}, HS ${agg.highScore}${agg.highNotOut ? '*' : ''}, 4s/6s: ${agg.fours}/${agg.sixes}`);
+          parts.push(`- Batting: ${agg.inns} inns (${agg.notOuts} NO), ${agg.runs} runs, Avg ${agg.batAvg}, SR ${agg.batSr}, Dot Ball % ${agg.batDotPct}, HS ${agg.highScore}${agg.highNotOut ? '*' : ''}, 4s/6s: ${agg.fours}/${agg.sixes}`);
           if (agg.dismissals.length > 0) {
             parts.push(`- How They Get Out (${agg.totalDismissals} dismissals): ${agg.dismissals.map(d => `${d.type} ${d.count} (${d.pct}%)`).join(', ')}`);
           }
         }
         if (agg.innsBowled > 0) {
-          parts.push(`- Bowling: ${agg.oversText} overs, ${agg.wickets} wkts, ${agg.runsConceded} runs, Avg ${agg.bowlAvg}, Econ ${agg.bowlEcon}, Maidens ${agg.maidens}, Wides/NB: ${agg.wides}/${agg.noBalls}`);
+          parts.push(`- Bowling: ${agg.oversText} overs, ${agg.wickets} wkts, ${agg.runsConceded} runs, Avg ${agg.bowlAvg}, Econ ${agg.bowlEcon}, Dot Ball % ${agg.bowlDotPct}, Maidens ${agg.maidens}, Wides/NB: ${agg.wides}/${agg.noBalls}`);
+          if (agg.wicketsTaken.length > 0) {
+            parts.push(`- How They Take Wickets (${agg.totalWicketsTyped} wkts): ${agg.wicketsTaken.map(w => `${w.type} ${w.count} (${w.pct}%)`).join(', ')}`);
+          }
         }
         const recent5 = agg.filtered.slice(0, 5).map(m => {
-          const batStr = m.batted ? `Bat ${m.runs}${m.not_out ? '*' : ''}(${m.balls || 0}${!m.not_out && m.dismissal ? ', ' + m.dismissal : ''})` : '';
+          const batStr = m.batted ? `Bat ${m.runs}${m.not_out ? '*' : ''}(${m.balls || 0}${!m.not_out && (m.dismissal_type || m.dismissal) ? ', ' + (m.dismissal_type || m.dismissal) : ''})` : '';
           const bowlStr = m.bowled ? `Bowl ${m.wickets}/${m.runs_conceded} (${m.overs || ballsToOversText(m.balls_bowled)}ov)` : '';
           return `  · ${m.match_date || ''} vs ${m.opponent || 'Opponent'}: ${[batStr, bowlStr].filter(Boolean).join(' | ')}`;
         });
@@ -14180,11 +14221,13 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         if (agg.inns > 0) {
           addKpi('Batting', `${agg.runs} (${agg.inns}i, ${agg.notOuts}no)`);
           addKpi('Bat Avg / SR', `${agg.batAvg} / ${agg.batSr}`);
-          addKpi('High / 4s·6s', `${agg.highScore}${agg.highNotOut ? '*' : ''} · ${agg.fours}/${agg.sixes}`);
+          addKpi('HS / Dot %', `${agg.highScore}${agg.highNotOut ? '*' : ''} · ${agg.batDotPct}`);
+          addKpi('4s / 6s', `${agg.fours} / ${agg.sixes}`);
         }
         if (agg.innsBowled > 0) {
           addKpi('Bowling', `${agg.wickets}/${agg.runsConceded} (${agg.oversText}ov)`);
           addKpi('Bowl Avg / Econ', `${agg.bowlAvg} / ${agg.bowlEcon}`);
+          addKpi('Bowl Dot %', `${agg.bowlDotPct}`);
           addKpi('Extras (Wd/NB)', `${agg.wides} / ${agg.noBalls}`);
         }
         const fldTotal = agg.catches + agg.catchesWk + agg.runOuts + agg.stumpings;
@@ -14199,7 +14242,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           dWrap.style.cssText = 'display:flex; flex-direction:column; gap:4px;';
           const dLbl = document.createElement('span');
           dLbl.style.cssText = 'font-size:0.7rem; font-weight:700; color:var(--warning); text-transform:uppercase;';
-          dLbl.textContent = `Dismissal Breakdown (${agg.totalDismissals} outs)`;
+          dLbl.textContent = `Dismissals Suffered (${agg.totalDismissals} outs)`;
           const dRow = document.createElement('div');
           dRow.className = 'dismissal-chip-row';
           agg.dismissals.forEach(d => {
@@ -14211,6 +14254,26 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           });
           dWrap.append(dLbl, dRow);
           portalMatchStatsBody.appendChild(dWrap);
+        }
+
+        // Wicket Types Taken Breakdown (As a Bowler)
+        if (agg.wicketsTaken.length > 0) {
+          const wWrap = document.createElement('div');
+          wWrap.style.cssText = 'display:flex; flex-direction:column; gap:4px;';
+          const wLbl = document.createElement('span');
+          wLbl.style.cssText = 'font-size:0.7rem; font-weight:700; color:var(--accent-bright); text-transform:uppercase;';
+          wLbl.textContent = `Wickets Taken Breakdown (${agg.totalWicketsTyped} wkts)`;
+          const wRow = document.createElement('div');
+          wRow.className = 'dismissal-chip-row';
+          agg.wicketsTaken.forEach(w => {
+            const chip = document.createElement('span');
+            chip.className = 'badge badge-green';
+            chip.style.fontSize = '0.68rem';
+            chip.textContent = `${w.type}: ${w.count} (${w.pct}%)`;
+            wRow.appendChild(chip);
+          });
+          wWrap.append(wLbl, wRow);
+          portalMatchStatsBody.appendChild(wWrap);
         }
 
         // Recent Games Log (Last 8)
