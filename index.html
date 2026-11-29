@@ -13808,32 +13808,81 @@ create policy "Allow anon read/write for personal lab"
           portalPlanBody.appendChild(msg);
         } else {
           const list = document.createElement('div');
-          list.style.cssText = 'display:flex; flex-direction:column; gap:5px; max-height:170px; overflow-y:auto;';
+          list.style.cssText = 'display:flex; flex-direction:column; gap:6px; max-height:290px; overflow-y:auto;';
           drills.forEach((dr) => {
-            const row = document.createElement('label');
-            row.style.cssText = `display:flex; align-items:flex-start; gap:7px; padding:5px 8px; background:var(--surface); border:1px solid var(--border); border-radius:5px; cursor:pointer; font-size:0.75rem;${dr.mastered ? ' opacity:0.55; text-decoration:line-through;' : ''}`;
-            const chk = document.createElement('input');
-            chk.type = 'checkbox';
-            chk.checked = Boolean(dr.mastered);
-            chk.style.cssText = 'width:auto; margin-top:2px; accent-color:var(--accent-bright);';
-            chk.addEventListener('change', async () => {
-              dr.mastered = chk.checked;
-              planRec.synced = false;
-              await putSession(planRec);
-              if (supabaseClient) pushSessionToSupabase(planRec).catch(() => {});
-              renderPortalTrainingPlan(pName);
-            });
-            const txtWrap = document.createElement('div');
-            txtWrap.style.cssText = 'display:flex; flex-direction:column; gap:1px;';
-            const nameEl = document.createElement('strong');
-            nameEl.textContent = dr.name || dr.drill || 'Drill';
-            const detailEl = document.createElement('span');
-            detailEl.className = 'help-text';
-            detailEl.textContent = [dr.category || '', dr.volume || dr.reps || ''].filter(Boolean).join(' · ');
-            txtWrap.append(nameEl);
-            if (detailEl.textContent) txtWrap.append(detailEl);
-            row.append(chk, txtWrap);
-            list.appendChild(row);
+            const det = document.createElement('details');
+            det.style.cssText = `background:var(--surface); border:1px solid var(--border); border-radius:6px; overflow:hidden;${dr.mastered ? ' opacity:0.65;' : ''}`;
+
+            const sum = document.createElement('summary');
+            sum.style.cssText = 'list-style:none; cursor:pointer; padding:7px 9px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.76rem;';
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;';
+            const titleEl = document.createElement('strong');
+            titleEl.style.cssText = `${dr.mastered ? 'text-decoration:line-through; color:var(--muted);' : 'color:var(--text);'}`;
+            titleEl.textContent = `${dr.mastered ? '✅' : '🎯'} ${dr.title || dr.name || dr.drill || 'Drill'}`;
+            const subEl = document.createElement('span');
+            subEl.className = 'help-text';
+            subEl.style.fontSize = '0.69rem';
+            subEl.textContent = [dr.category, dr.subCategory, dr.reps || dr.volume].filter(Boolean).join(' · ');
+            left.append(titleEl);
+            if (subEl.textContent) left.append(subEl);
+
+            const chev = document.createElement('span');
+            chev.className = 'help-text';
+            chev.style.cssText = 'font-size:0.7rem; white-space:nowrap;';
+            chev.textContent = 'Details ▾';
+            sum.append(left, chev);
+
+            const body = document.createElement('div');
+            body.style.cssText = 'padding:7px 9px 9px; border-top:1px dashed var(--border); display:flex; flex-direction:column; gap:5px; font-size:0.74rem; line-height:1.4; background:rgba(0,0,0,0.16);';
+
+            if (dr.cue) {
+              const cueEl = document.createElement('div');
+              cueEl.style.color = '#fde68a';
+              cueEl.innerHTML = '<strong>Cue:</strong> ';
+              cueEl.appendChild(document.createTextNode(dr.cue));
+              body.appendChild(cueEl);
+            }
+            if (dr.why || dr.description) {
+              const whyEl = document.createElement('div');
+              whyEl.style.color = '#d8ecff';
+              whyEl.innerHTML = '<strong>Focus / Why:</strong> ';
+              whyEl.appendChild(document.createTextNode(dr.why || dr.description));
+              body.appendChild(whyEl);
+            }
+            if (Array.isArray(dr.equipment) && dr.equipment.length > 0) {
+              const eqEl = document.createElement('div');
+              eqEl.className = 'help-text';
+              eqEl.innerHTML = '<strong>Equipment:</strong> ';
+              eqEl.appendChild(document.createTextNode(dr.equipment.join(', ')));
+              body.appendChild(eqEl);
+            }
+            if (Array.isArray(dr.steps) && dr.steps.length > 0) {
+              const ol = document.createElement('ol');
+              ol.style.cssText = 'margin:2px 0 0 16px; padding:0; color:var(--text);';
+              dr.steps.forEach(st => {
+                const li = document.createElement('li');
+                li.textContent = st;
+                ol.appendChild(li);
+              });
+              body.appendChild(ol);
+            }
+            if (dr.checkpoint) {
+              const chkEl = document.createElement('div');
+              chkEl.style.color = '#a7f3d0';
+              chkEl.innerHTML = '<strong>✓ Checkpoint:</strong> ';
+              chkEl.appendChild(document.createTextNode(dr.checkpoint));
+              body.appendChild(chkEl);
+            }
+            if (body.children.length === 0) {
+              const noDet = document.createElement('span');
+              noDet.className = 'help-text';
+              noDet.textContent = 'No extra drill notes recorded yet — tap Manage / Add Drills to edit.';
+              body.appendChild(noDet);
+            }
+
+            det.append(sum, body);
+            list.appendChild(det);
           });
           portalPlanBody.appendChild(list);
         }
@@ -13843,7 +13892,7 @@ create policy "Allow anon read/write for personal lab"
         const manageBtn = document.createElement('button');
         manageBtn.type = 'button';
         manageBtn.className = 'btn-sm btn-primary';
-        manageBtn.textContent = '✏️ Manage / Add Drills';
+        manageBtn.textContent = '✏️ Manage / Mark Drills';
         manageBtn.addEventListener('click', () => openTrainingPlanDialog(pName));
         btnRow.appendChild(manageBtn);
         portalPlanBody.appendChild(btnRow);
