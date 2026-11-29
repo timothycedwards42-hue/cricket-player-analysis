@@ -5257,6 +5257,10 @@
             <span class="badge badge-blue" id="explorerDbCountsBadge">Loading library...</span>
           </div>
           <div class="btn-group">
+            <select id="explorerModelSpeedSelect" title="Flash is recommended for Match Explorer (3-5x faster SQL generation). Video Analysis keeps your Settings model." style="width:auto; min-height:28px; padding:4px 8px; font-size:0.72rem; border-radius:6px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); cursor:pointer;">
+              <option value="fast">⚡ Fast (Flash · Recommended)</option>
+              <option value="deep">🧠 Deep (Video Model)</option>
+            </select>
             <button type="button" class="btn-sm btn-active" id="explorerModeStatefulBtn" title="Stateful: remembers chat history, follow-up refinements &amp; discovered markers">🧠 Stateful</button>
             <button type="button" class="btn-sm" id="explorerModeStatelessBtn" title="Stateless: runs each question fresh with zero prior conversation context">⚡ Stateless</button>
             <button type="button" class="btn-sm" id="explorerRawSqlToggleBtn" title="Switch input to run read-only SQL directly against Supabase">&lt;/&gt; Raw SQL</button>
@@ -16205,6 +16209,7 @@ Return STRICT JSON matching this exact schema:
 
       // --- STEP 5: MATCH EXPLORER (STATEFUL / STATELESS AI BALL-BY-BALL QUERY LAB) ---
       const explorerDbCountsBadge = document.getElementById('explorerDbCountsBadge');
+      const explorerModelSpeedSelect = document.getElementById('explorerModelSpeedSelect');
       const explorerModeStatefulBtn = document.getElementById('explorerModeStatefulBtn');
       const explorerModeStatelessBtn = document.getElementById('explorerModeStatelessBtn');
       const explorerRawSqlToggleBtn = document.getElementById('explorerRawSqlToggleBtn');
@@ -16237,8 +16242,16 @@ RULES:
       const explorerState = {
         initialized: false,
         mode: 'stateful', // 'stateful' | 'stateless'
+        speed: (() => {
+          try {
+            const saved = localStorage.getItem('cpa_explorer_speed');
+            return saved === 'deep' ? 'deep' : 'fast';
+          } catch { return 'fast'; }
+        })(),
         rawSqlMode: false,
         busy: false,
+        catalogText: '',
+        catalogSummary: '',
         activeSessionId: null,
         sessions: (() => {
           try {
@@ -16255,6 +16268,23 @@ RULES:
         cloudSavedQueries: [],
         cloudTags: []
       };
+
+      function getExplorerModelChoice() {
+        if (explorerState.speed === 'deep') {
+          const m = state.model || 'gemini-2.5-pro';
+          return { model: m, badge: `🧠 Deep (${m})` };
+        }
+        // Pick the best available Flash model from the user's loaded Gemini model list
+        const opts = Array.from(modelSelect?.options || []).map(o => o.value).filter(Boolean);
+        const cleanFlash = opts.find(id =>
+          /flash/i.test(id) &&
+          !/(lite|live|exp|image|audio|thinking|-\d{3}$|-\d{2}-\d{4}|-\d{4}-\d{2}|-\d{2}-\d{2}$)/i.test(id)
+        );
+        const nonLiteFlash = opts.find(id => /flash/i.test(id) && !/(lite|live|image|audio)/i.test(id));
+        const anyFlash = opts.find(id => /flash/i.test(id));
+        const chosen = cleanFlash || nonLiteFlash || anyFlash || 'gemini-2.5-flash';
+        return { model: chosen, badge: `⚡ Fast (${chosen})` };
+      }
 
       function persistExplorerLocal() {
         try {
@@ -16321,6 +16351,48 @@ RULES:
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
+      async function loadExplorerCatalog() {
+        if (!supabaseClient) return;
+        const catalogSql = `with
+          seasons as (select distinct season from matches where season is not null order by season desc limit 20),
+          grades as (select grade, count(*)::int as n from matches where grade is not null group by grade order by n desc limit 45),
+          teams as (select team, count(*)::int as n from matches where team is not null group by team order by n desc limit 60),
+          opponents as (select opponent, count(*)::int as n from matches where opponent is not null group by opponent order by n desc limit 60),
+          dismissals as (select dismissal_type, count(*)::int as n from player_match_stats where dismissal_type is not null group by dismissal_type order by n desc limit 20),
+          tags as (select tag, count(*)::int as n from match_tags group by tag order by n desc limit 30)
+        select
+          (select coalesce(json_agg(season), '[]'::json) from seasons) as seasons,
+          (select coalesce(json_agg(grade), '[]'::json) from grades) as grades,
+          (select coalesce(json_agg(team), '[]'::json) from teams) as teams,
+          (select coalesce(json_agg(opponent), '[]'::json) from opponents) as opponents,
+          (select coalesce(json_agg(dismissal_type), '[]'::json) from dismissals) as dismissals,
+          (select coalesce(json_agg(tag), '[]'::json) from tags) as tags`;
+        try {
+          const rows = await runExplorerReadonlySql(catalogSql, 1);
+          const r = rows?.[0];
+          if (!r) return;
+          const seasons = Array.isArray(r.seasons) ? r.seasons : [];
+          const grades = Array.isArray(r.grades) ? r.grades : [];
+          const teams = Array.isArray(r.teams) ? r.teams : [];
+          const opponents = Array.isArray(r.opponents) ? r.opponents : [];
+          const dismissals = Array.isArray(r.dismissals) ? r.dismissals : [];
+          const tags = Array.isArray(r.tags) ? r.tags : [];
+          const lines = [
+            'LIVE DATABASE CHEAT-SHEET (pre-loaded in memory — use these EXACT spellings directly in Step 1 instead of wasting an exploratory SQL step):',
+            seasons.length ? `- Seasons (${seasons.length}): ${seasons.join(', ')}` : null,
+            grades.length ? `- Top Grades (${grades.length}): ${grades.join(' | ')}` : null,
+            teams.length ? `- Top Teams (${teams.length}): ${teams.join(' | ')}` : null,
+            opponents.length ? `- Top Opponents (${opponents.length}): ${opponents.join(' | ')}` : null,
+            dismissals.length ? `- Dismissal types: ${dismissals.join(', ')}` : null,
+            tags.length ? `- Existing match_tags: ${tags.join(', ')}` : null
+          ].filter(Boolean);
+          explorerState.catalogText = lines.join('\n');
+          explorerState.catalogSummary = `${seasons.length} seasons, ${grades.length} grades, ${teams.length} teams cached in memory`;
+        } catch {
+          // Silently ignore if RPC grant not yet applied
+        }
+      }
+
       async function refreshExplorerMeta() {
         if (!supabaseClient) {
           if (explorerDbCountsBadge) explorerDbCountsBadge.textContent = 'Supabase Offline';
@@ -16332,13 +16404,18 @@ RULES:
             supabaseClient.from('innings').select('match_key', { count: 'exact', head: true }),
             supabaseClient.from('deliveries').select('match_key', { count: 'exact', head: true }),
             supabaseClient.from('saved_queries').select('*').order('updated_at', { ascending: false }).limit(30),
-            supabaseClient.from('match_tags').select('tag, match_key').limit(1000)
+            supabaseClient.from('match_tags').select('tag, match_key').limit(1000),
+            loadExplorerCatalog()
           ]);
           const mc = mCnt.count ?? 0;
           const ic = iCnt.count ?? 0;
           const dc = dCnt.count ?? 0;
           if (explorerDbCountsBadge) {
-            explorerDbCountsBadge.textContent = `${mc.toLocaleString()} games · ${ic.toLocaleString()} inns · ${dc.toLocaleString()} balls`;
+            const cacheTag = explorerState.catalogText ? ' · ⚡ Catalog Cached' : '';
+            explorerDbCountsBadge.textContent = `${mc.toLocaleString()} games · ${ic.toLocaleString()} inns · ${dc.toLocaleString()} balls${cacheTag}`;
+            if (explorerState.catalogSummary) {
+              explorerDbCountsBadge.title = `In-memory cheat-sheet ready: ${explorerState.catalogSummary} (saves 1-2 AI round-trips per query)`;
+            }
           }
           explorerState.cloudSavedQueries = Array.isArray(sqRes.data) ? sqRes.data : [];
           const tagCounts = new Map();
@@ -16443,6 +16520,9 @@ RULES:
               <p class="help-text" style="max-width:520px; margin:6px auto 0;">
                 Use <strong>🧠 Stateful</strong> mode for iterative multi-turn exploration (fuzzy matching, discovering markers in <code>raw_scorecard</code>, refining definitions) or <strong>⚡ Stateless</strong> for crisp one-off queries.
               </p>
+              <p class="help-text" style="max-width:520px; margin:6px auto 0; color:#b3e5fc;">
+                💡 <strong>⚡ Fast (Flash)</strong> is recommended &amp; enabled by default for 3–5× faster SQL queries, paired with an in-memory catalog of your seasons, grades &amp; teams. Video Analysis still uses your Settings model.
+              </p>
             </div>`;
           return;
         }
@@ -16457,11 +16537,17 @@ RULES:
             return;
           }
 
-          if (msg.steps && msg.steps.length > 0) {
+          if ((msg.steps && msg.steps.length > 0) || msg.modelBadge) {
             const stepsNote = document.createElement('div');
             stepsNote.className = 'help-text';
             stepsNote.style.fontSize = '0.7rem';
-            stepsNote.textContent = `🔍 Explored in ${msg.steps.length} SQL step${msg.steps.length === 1 ? '' : 's'}`;
+            const parts = [];
+            if (msg.modelBadge) parts.push(msg.modelBadge);
+            if (msg.steps && msg.steps.length > 0) {
+              parts.push(`${msg.steps.length} SQL step${msg.steps.length === 1 ? '' : 's'}`);
+            }
+            if (msg.elapsedSec) parts.push(`${msg.elapsedSec}s`);
+            stepsNote.textContent = `🔍 ${parts.join(' · ')}`;
             box.appendChild(stepsNote);
           }
 
@@ -16612,12 +16698,18 @@ RULES:
         if (explorerSendBtn) { explorerSendBtn.disabled = true; explorerSendBtn.textContent = '⏳ Thinking...'; }
 
         try {
+          const t0 = Date.now();
           const cleanApiKey = (state.apiKey || '').trim();
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.model)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const { model: explorerModel, badge: modelBadge } = getExplorerModelChoice();
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(explorerModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
 
           // Build stateful history context (or empty if stateless)
           const priorContext = explorerState.mode === 'stateful'
             ? sess.messages.slice(-10, -1).map(m => `${m.role.toUpperCase()}: ${m.text}${m.sql ? `\n[SQL used: ${m.sql}]` : ''}`).join('\n\n')
+            : '';
+
+          const catalogSection = explorerState.catalogText
+            ? `${explorerState.catalogText}\n\nFAST-PATH RULE: Because the live seasons, grades, teams, opponents, dismissal types, and tags are already listed above, write the final answer SQL directly in Step 1 whenever possible instead of running a separate discovery step.\n\n`
             : '';
 
           const scratchpad = [];
@@ -16629,7 +16721,7 @@ RULES:
           for (let step = 1; step <= 4; step++) {
             const prompt = `${EXPLORER_SCHEMA_GUIDE}
 
-${priorContext ? `PREVIOUS CONVERSATION CONTEXT:\n${priorContext}\n\n` : ''}USER QUESTION:
+${catalogSection}${priorContext ? `PREVIOUS CONVERSATION CONTEXT:\n${priorContext}\n\n` : ''}USER QUESTION:
 ${q}
 
 ${scratchpad.length > 0 ? `EXPLORATION STEPS ALREADY RUN THIS TURN:\n${scratchpad.map((s, i) => `Step ${i + 1} (${s.reason}):\nSQL: ${s.sql}\nResult (${s.error ? 'ERROR: ' + s.error : s.rows.length + ' rows, sample: ' + JSON.stringify(s.rows.slice(0, 15))})`).join('\n\n')}\n\n` : ''}
@@ -16679,12 +16771,15 @@ Respond in STRICT JSON matching ONE of these two shapes:
             }
           }
 
+          const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
           sess.messages.push({
             role: 'assistant',
             text: finalAnswer || `Returned ${lastRows.length} rows.`,
             sql: lastSql,
             rows: lastRows,
-            steps: scratchpad.map(s => s.reason)
+            steps: scratchpad.map(s => s.reason),
+            modelBadge,
+            elapsedSec
           });
         } catch (err) {
           sess.messages.push({ role: 'assistant', text: `⚠️ ${err.message}` });
@@ -16698,6 +16793,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       }
 
       function initMatchExplorer() {
+        if (explorerModelSpeedSelect) explorerModelSpeedSelect.value = explorerState.speed;
         renderExplorerSidebar();
         renderExplorerFeed();
         if (!explorerState.initialized) {
@@ -16705,6 +16801,17 @@ Respond in STRICT JSON matching ONE of these two shapes:
           refreshExplorerMeta();
         }
       }
+
+      explorerModelSpeedSelect?.addEventListener('change', () => {
+        explorerState.speed = explorerModelSpeedSelect.value === 'deep' ? 'deep' : 'fast';
+        try { localStorage.setItem('cpa_explorer_speed', explorerState.speed); } catch {}
+        const choice = getExplorerModelChoice();
+        showToast(
+          explorerState.speed === 'fast'
+            ? `⚡ Match Explorer set to Fast (${choice.model}) — recommended for speed`
+            : `🧠 Match Explorer set to Deep (${choice.model}) — slower, deeper reasoning`
+        );
+      });
 
       explorerModeStatefulBtn?.addEventListener('click', () => {
         explorerState.mode = 'stateful';
