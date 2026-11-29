@@ -3251,6 +3251,27 @@
       gap: 6px;
       flex-wrap: wrap;
     }
+    .portal-recent-games {
+      display: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .portal-recent-games.active { display: grid; }
+    @media (max-width: 720px) {
+      .portal-recent-games { grid-template-columns: 1fr; }
+    }
+    .portal-recent-game-pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.74rem;
+      flex-wrap: wrap;
+    }
     details.portal-card {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -4358,6 +4379,9 @@
               <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">🗑️</button>
             </div>
           </div>
+
+          <!-- Last 2 PlayCricket Match Results Strip -->
+          <div class="portal-recent-games" id="portalRecentGamesBar" aria-label="Last 2 games"></div>
 
           <div class="portal-top-cards" id="portalTopCards" style="display:none;">
             <!-- Rolled-up Player Profile Card -->
@@ -13901,8 +13925,68 @@ create policy "Allow anon read/write for personal lab"
       // --- READ-ONLY PLAYCRICKET MATCH STATS (SUPABASE: player_season_stats, player_match_stats, matches) ---
       const portalMatchStatsChip = document.getElementById('portalMatchStatsChip');
       const portalMatchStatsBody = document.getElementById('portalMatchStatsBody');
+      const portalRecentGamesBar = document.getElementById('portalRecentGamesBar');
       const playerMatchStatsCache = new Map(); // playerLower -> { seasonStats, matchLog, error, fetchedAt }
       const portalStatsFilter = { season: 'latest', team: 'all' };
+
+      function renderPortalRecentGamesBanner(matchLog = []) {
+        if (!portalRecentGamesBar) return;
+        portalRecentGamesBar.textContent = '';
+        const last2 = (matchLog || []).slice(0, 2);
+        if (last2.length === 0) {
+          portalRecentGamesBar.classList.remove('active');
+          return;
+        }
+        portalRecentGamesBar.classList.add('active');
+        last2.forEach((m, i) => {
+          const pill = document.createElement('div');
+          pill.className = 'portal-recent-game-pill';
+
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; flex-direction:column; gap:1px; min-width:0;';
+          const top = document.createElement('strong');
+          top.style.cssText = 'color:var(--pitch); font-size:0.74rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+          const dt = m.match_date || m.matches?.date_display || '';
+          top.textContent = `${i === 0 ? 'Last Game' : 'Prev Game'} · ${dt} vs ${m.opponent || 'Opponent'}`;
+          left.appendChild(top);
+          if (m.matches?.result) {
+            const resEl = document.createElement('span');
+            resEl.className = 'help-text';
+            resEl.style.fontSize = '0.67rem';
+            resEl.textContent = m.matches.result;
+            left.appendChild(resEl);
+          }
+
+          const right = document.createElement('div');
+          right.style.cssText = 'display:flex; gap:5px; align-items:center; flex-wrap:wrap;';
+          if (m.batted) {
+            const batBadge = document.createElement('span');
+            batBadge.className = 'badge badge-green';
+            batBadge.style.fontSize = '0.68rem';
+            const dism = !m.not_out && (m.dismissal_type || m.dismissal)
+              ? ` (${formatWicketKeyLabel(m.dismissal_type) || classifyDismissalType(m.dismissal) || m.dismissal})`
+              : '';
+            batBadge.textContent = `🏏 ${m.runs}${m.not_out ? '*' : ''} (${m.balls || 0})${dism}`;
+            right.appendChild(batBadge);
+          }
+          if (m.bowled) {
+            const bowlBadge = document.createElement('span');
+            bowlBadge.className = 'badge badge-blue';
+            bowlBadge.style.fontSize = '0.68rem';
+            bowlBadge.textContent = `⚡ ${m.wickets}/${m.runs_conceded} (${m.overs || ballsToOversText(m.balls_bowled)}ov)`;
+            right.appendChild(bowlBadge);
+          }
+          if (!m.batted && !m.bowled) {
+            const dnb = document.createElement('span');
+            dnb.className = 'help-text';
+            dnb.textContent = 'Did not bat/bowl';
+            right.appendChild(dnb);
+          }
+
+          pill.append(left, right);
+          portalRecentGamesBar.appendChild(pill);
+        });
+      }
 
       const MATCH_STATS_RLS_SQL = `create policy "Allow anon read matches" on public.matches for select to anon using (true);
 create policy "Allow anon read player_match_stats" on public.player_match_stats for select to anon using (true);`;
@@ -14108,6 +14192,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
 
         const data = await fetchPlayerMatchStats(pName, { force });
         if (portalState.playerName.toLowerCase() !== pName.toLowerCase()) return;
+        renderPortalRecentGamesBanner(data?.matchLog || []);
 
         portalMatchStatsBody.textContent = '';
         if (!data || data.error || (data.matchLog.length === 0 && data.seasonStats.length === 0)) {
@@ -15080,6 +15165,7 @@ Return STRICT JSON matching this exact schema:
         if (!matched) {
           if (portalTopCards) portalTopCards.style.display = 'none';
           if (portalSessionsWrap) portalSessionsWrap.style.display = 'none';
+          renderPortalRecentGamesBanner([]);
           if (portalEditProfileBtn) portalEditProfileBtn.disabled = true;
           if (portalDeletePlayerBtn) portalDeletePlayerBtn.disabled = true;
           state.activeLoadedSessionId = null;
