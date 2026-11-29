@@ -14025,13 +14025,13 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           const p = document.createElement('p');
           p.className = 'help-text';
           p.textContent = data?.error
-            ? `Could not read PlayCricket stats (${data.error}). Make sure anon SELECT policies are enabled on matches & player_match_stats.`
-            : `No PlayCricket match records found for "${pName}". (Check spelling matches PlayCricket canonical name, or ensure anon SELECT RLS policies are enabled.)`;
+            ? `Could not read PlayCricket stats (${data.error}). Enable anon SELECT policies on matches & player_match_stats.`
+            : `No PlayCricket match records found for "${pName}". (Check spelling matches PlayCricket canonical name, or run the RLS SQL below so this app can read stats.)`;
           const btnRow = document.createElement('div');
           btnRow.className = 'btn-group';
           const copySqlBtn = document.createElement('button');
           copySqlBtn.type = 'button';
-          copySqlBtn.className = 'btn-sm';
+          copySqlBtn.className = 'btn-sm btn-primary';
           copySqlBtn.textContent = '📋 Copy RLS SQL';
           copySqlBtn.addEventListener('click', async () => {
             try {
@@ -14048,6 +14048,60 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           retryBtn.addEventListener('click', () => renderPortalMatchStats(pName, { force: true }));
           btnRow.append(copySqlBtn, retryBtn);
           portalMatchStatsBody.append(p, btnRow);
+          return;
+        }
+
+        // Fallback: if SQL view player_season_stats returned rows but player_match_stats returned 0 (RLS on table)
+        if (data.matchLog.length === 0 && data.seasonStats.length > 0) {
+          const latest = data.seasonStats[0];
+          const chipParts = [];
+          if (latest.season) chipParts.push(latest.season);
+          if (Number(latest.innings_batted || 0) > 0) chipParts.push(`${latest.runs}r @ ${latest.batting_average ?? '—'}`);
+          if (Number(latest.innings_bowled || 0) > 0) chipParts.push(`${latest.wickets}w @ ${latest.bowling_average ?? '—'}`);
+          portalMatchStatsChip.textContent = chipParts.join(' · ') || `${latest.matches_played || 0} matches`;
+
+          data.seasonStats.forEach(ss => {
+            const hdr = document.createElement('div');
+            hdr.style.cssText = 'font-size:0.74rem; font-weight:700; color:var(--pitch); margin-top:4px;';
+            hdr.textContent = `${ss.season || ''} · ${ss.team || ''} (${ss.matches_played || 0} matches)`;
+            const kpiGrid = document.createElement('div');
+            kpiGrid.className = 'match-stats-kpis';
+            const addKpi = (k, v) => {
+              const el = document.createElement('div');
+              el.className = 'portal-profile-kv';
+              el.innerHTML = `<span class="k">${k}</span><span class="v"></span>`;
+              el.querySelector('.v').textContent = v;
+              kpiGrid.appendChild(el);
+            };
+            if (Number(ss.innings_batted || 0) > 0) {
+              addKpi('Batting', `${ss.runs} (${ss.innings_batted}i, ${ss.not_outs || 0}no)`);
+              addKpi('Bat Avg / SR', `${ss.batting_average ?? '—'} / ${ss.strike_rate ?? '—'}`);
+              addKpi('HS / 4s·6s', `${ss.high_score ?? '—'} · ${ss.fours || 0}/${ss.sixes || 0}`);
+            }
+            if (Number(ss.innings_bowled || 0) > 0) {
+              addKpi('Bowling', `${ss.wickets}/${ss.runs_conceded} (${ss.overs_bowled || '0'}ov)`);
+              addKpi('Bowl Avg / Econ', `${ss.bowling_average ?? '—'} / ${ss.economy ?? '—'}`);
+              addKpi('Extras (Wd/NB)', `${ss.wides || 0} / ${ss.no_balls || 0}`);
+            }
+            portalMatchStatsBody.append(hdr, kpiGrid);
+          });
+
+          const rlsNote = document.createElement('div');
+          rlsNote.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.35); border-radius:6px; padding:6px 9px; font-size:0.73rem; color:#fde68a;';
+          const rlsTxt = document.createElement('span');
+          rlsTxt.textContent = 'Run anon SELECT RLS SQL on matches & player_match_stats to unlock Dismissal Breakdown & Recent Games.';
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn-sm';
+          copyBtn.textContent = '📋 Copy RLS SQL';
+          copyBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(MATCH_STATS_RLS_SQL);
+              showToast('✓ Copied RLS SQL — paste into Supabase SQL Editor');
+            } catch {}
+          });
+          rlsNote.append(rlsTxt, copyBtn);
+          portalMatchStatsBody.appendChild(rlsNote);
           return;
         }
 
