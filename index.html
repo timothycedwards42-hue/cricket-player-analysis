@@ -16471,26 +16471,14 @@ RULES:
           box.appendChild(txt);
 
           if (msg.sql) {
-            const det = document.createElement('details');
-            det.style.cssText = 'border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--bg);';
-            const sum = document.createElement('summary');
-            sum.style.cssText = 'cursor:pointer; padding:5px 8px; font-size:0.72rem; color:#b3e5fc; display:flex; justify-content:space-between; align-items:center;';
-            sum.textContent = `🔍 SQL Query (${Array.isArray(msg.rows) ? msg.rows.length : 0} rows)`;
-            const inner = document.createElement('div');
-            inner.style.cssText = 'padding:8px; display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--border);';
-            const pre = document.createElement('pre');
-            pre.className = 'explorer-sql-pre';
-            pre.textContent = msg.sql;
+            // Always-visible action bar right under the answer (Save Query, Re-Run, CSV, View SQL)
             const actRow = document.createElement('div');
             actRow.className = 'btn-group';
-            const rerunBtn = document.createElement('button');
-            rerunBtn.type = 'button';
-            rerunBtn.className = 'btn-sm';
-            rerunBtn.textContent = '▶ Re-Run';
-            rerunBtn.addEventListener('click', () => executeDirectSqlInExplorer(msg.sql, 'Re-run SQL'));
+            actRow.style.marginTop = '2px';
+
             const saveBtn = document.createElement('button');
             saveBtn.type = 'button';
-            saveBtn.className = 'btn-sm';
+            saveBtn.className = 'btn-sm btn-primary';
             saveBtn.textContent = '⭐ Save Query';
             saveBtn.addEventListener('click', () => {
               const nm = prompt('Name this saved query:', (sess.title || 'Custom Query').slice(0, 40));
@@ -16500,16 +16488,35 @@ RULES:
               renderExplorerSidebar();
               showToast(`⭐ Saved query "${nm.trim()}"`);
             });
-            actRow.append(rerunBtn, saveBtn);
+
+            const rerunBtn = document.createElement('button');
+            rerunBtn.type = 'button';
+            rerunBtn.className = 'btn-sm';
+            rerunBtn.textContent = '▶ Re-Run';
+            rerunBtn.addEventListener('click', () => executeDirectSqlInExplorer(msg.sql, 'Re-run SQL'));
+
+            actRow.append(saveBtn, rerunBtn);
             if (Array.isArray(msg.rows) && msg.rows.length > 0) {
               const csvBtn = document.createElement('button');
               csvBtn.type = 'button';
               csvBtn.className = 'btn-sm';
-              csvBtn.textContent = '⬇️ CSV';
+              csvBtn.textContent = `⬇️ CSV (${msg.rows.length})`;
               csvBtn.addEventListener('click', () => downloadRowsAsCsv(msg.rows));
               actRow.appendChild(csvBtn);
             }
-            inner.append(pre, actRow);
+            box.appendChild(actRow);
+
+            const det = document.createElement('details');
+            det.style.cssText = 'border:1px solid var(--border); border-radius:6px; overflow:hidden; background:var(--bg);';
+            const sum = document.createElement('summary');
+            sum.style.cssText = 'cursor:pointer; padding:5px 8px; font-size:0.72rem; color:#b3e5fc; display:flex; justify-content:space-between; align-items:center;';
+            sum.textContent = `🔍 View SQL (${Array.isArray(msg.rows) ? msg.rows.length : 0} rows)`;
+            const inner = document.createElement('div');
+            inner.style.cssText = 'padding:8px; display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--border);';
+            const pre = document.createElement('pre');
+            pre.className = 'explorer-sql-pre';
+            pre.textContent = msg.sql;
+            inner.append(pre);
             det.append(sum, inner);
             box.appendChild(det);
           }
@@ -16666,6 +16673,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
                 }
               }
             } else {
+              if (!lastSql && parsed.sql) lastSql = parsed.sql;
               finalAnswer = parsed.summary || 'Done.';
               break;
             }
