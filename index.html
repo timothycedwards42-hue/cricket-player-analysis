@@ -3217,11 +3217,39 @@
     }
     .portal-top-cards {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
     }
-    @media (max-width: 780px) {
+    @media (max-width: 980px) {
       .portal-top-cards { grid-template-columns: 1fr; }
+    }
+    .match-stats-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 6px;
+    }
+    .match-stats-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.72rem;
+    }
+    .match-stats-table th,
+    .match-stats-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    .match-stats-table th {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.66rem;
+      text-transform: uppercase;
+    }
+    .dismissal-chip-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     details.portal-card {
       background: var(--bg);
@@ -4348,6 +4376,15 @@
                 <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
               </summary>
               <div class="portal-card-body" id="portalPlanBody"></div>
+            </details>
+
+            <!-- Rolled-up Match Stats Card (Read-Only from PlayCricket / Supabase) -->
+            <details class="portal-card" id="portalMatchStatsDetails">
+              <summary>
+                <span>📊 Match Stats</span>
+                <span class="help-text" id="portalMatchStatsChip" style="font-weight:600; color:#b3e5fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">PlayCricket</span>
+              </summary>
+              <div class="portal-card-body" id="portalMatchStatsBody"></div>
             </details>
           </div>
 
@@ -9978,6 +10015,10 @@
           : `Preparing biomechanical sequences across ${targetClips.length} clip${targetClips.length > 1 ? 's' : ''}.`);
 
         try {
+          // Ensure PlayCricket match stats are cached for this player before building the AI prompt (fast read-only lookup)
+          if (playerName && typeof fetchPlayerMatchStats === 'function') {
+            try { await fetchPlayerMatchStats(playerName); } catch {}
+          }
           const isMultiClip = !usingStoredFrames && targetClips.length > 1;
           const parts = [{ text: buildPrompt(targetClips, notesOverride) }];
           let budgetedPerClip = null;
@@ -10320,10 +10361,13 @@
         const profilePromptNote = savedProf
           ? `\nSaved Player Profile (${savedProf.playerName}): Role=${savedProf.primaryRole || 'N/A'}, Age/Level=${savedProf.level || 'N/A'}, Batting=${savedProf.battingHand || 'N/A'}, Bowling=${savedProf.bowlingHand || 'N/A'} (${savedProf.bowlingStyle || 'N/A'}), Format=${savedProf.format || 'All'}, Pitch=${savedProf.pitchLength || '20.12'}m.${savedProf.goals ? ` Development Goals / Physical Notes: ${savedProf.goals}` : ''}`
           : '';
+        const matchStatsPromptNote = (typeof formatMatchStatsForPrompt === 'function' && activePlayerForPrompt)
+          ? formatMatchStatsForPrompt(activePlayerForPrompt)
+          : '';
 
         const focusInstruction = (state.focusAreas.length > 0
           ? `\nPriority Focus Areas requested: ${state.focusAreas.join(', ')}.\nSpecifically inspect the mechanics driving these priority areas, address them directly in Weaknesses, Improvements/Drills, and Avenues of Attack, while STILL reporting any other major observations clearly visible in the clip(s).`
-          : '') + profilePromptNote;
+          : '') + profilePromptNote + matchStatsPromptNote;
 
         const speedInfo = targetClips.map(c => computeClipSpeed(c)).find(s => s.valid);
         const speedContextLine = speedInfo
@@ -13805,6 +13849,346 @@ create policy "Allow anon read/write for personal lab"
         portalPlanBody.appendChild(btnRow);
       }
 
+      // --- READ-ONLY PLAYCRICKET MATCH STATS (SUPABASE: player_season_stats, player_match_stats, matches) ---
+      const portalMatchStatsChip = document.getElementById('portalMatchStatsChip');
+      const portalMatchStatsBody = document.getElementById('portalMatchStatsBody');
+      const playerMatchStatsCache = new Map(); // playerLower -> { seasonStats, matchLog, error, fetchedAt }
+      const portalStatsFilter = { season: 'latest', team: 'all' };
+
+      const MATCH_STATS_RLS_SQL = `create policy "Allow anon read matches" on public.matches for select to anon using (true);
+create policy "Allow anon read player_match_stats" on public.player_match_stats for select to anon using (true);`;
+
+      function classifyDismissalType(raw) {
+        const s = String(raw || '').trim().toLowerCase();
+        if (!s || s === 'not out' || s === 'dnb' || s === 'retired hurt' || s === 'retired not out') return null;
+        if (s.includes('lbw')) return 'LBW';
+        if (s.includes('run out')) return 'Run Out';
+        if (s.includes('stumped') || /^st\b/.test(s)) return 'Stumped';
+        if (s.includes('hit wicket')) return 'Hit Wicket';
+        if (s.includes('c & b') || s.includes('c&b') || s.includes('caught & bowled')) return 'Caught & Bowled';
+        if (s.includes('c †') || s.includes('wk') || s.includes('caught behind')) return 'Caught Behind';
+        if (s.includes('caught') || /^c\s/.test(s)) return 'Caught';
+        if (s.includes('bowled') || /^b\s/.test(s)) return 'Bowled';
+        return 'Other';
+      }
+
+      function ballsToOversText(totalBalls) {
+        const b = Math.max(0, Math.round(Number(totalBalls) || 0));
+        return `${Math.floor(b / 6)}.${b % 6}`;
+      }
+
+      async function fetchPlayerMatchStats(playerName, { force = false } = {}) {
+        const clean = (playerName || '').trim();
+        if (!clean || !supabaseClient) return null;
+        const key = clean.toLowerCase();
+        if (!force && playerMatchStatsCache.has(key)) {
+          return playerMatchStatsCache.get(key);
+        }
+        try {
+          const [seasonRes, matchRes] = await Promise.all([
+            supabaseClient
+              .from('player_season_stats')
+              .select('*')
+              .ilike('player_name', clean)
+              .order('season', { ascending: false }),
+            supabaseClient
+              .from('player_match_stats')
+              .select('*, matches(result, venue, grade, date_display)')
+              .ilike('player_name', clean)
+              .order('match_date', { ascending: false })
+          ]);
+          const err = seasonRes.error || matchRes.error;
+          const payload = {
+            seasonStats: Array.isArray(seasonRes.data) ? seasonRes.data : [],
+            matchLog: Array.isArray(matchRes.data) ? matchRes.data : [],
+            error: err ? err.message : null,
+            fetchedAt: Date.now()
+          };
+          playerMatchStatsCache.set(key, payload);
+          return payload;
+        } catch (err) {
+          const payload = { seasonStats: [], matchLog: [], error: err.message, fetchedAt: Date.now() };
+          playerMatchStatsCache.set(key, payload);
+          return payload;
+        }
+      }
+
+      function aggregateMatchStats(matchLog, seasonFilter = 'all', teamFilter = 'all') {
+        const filtered = (matchLog || []).filter(m =>
+          (seasonFilter === 'all' || m.season === seasonFilter) &&
+          (teamFilter === 'all' || m.team === teamFilter)
+        );
+        let matches = filtered.length;
+        let inns = 0, notOuts = 0, runs = 0, balls = 0, highScore = 0, highNotOut = false, fours = 0, sixes = 0;
+        let innsBowled = 0, ballsBowled = 0, maidens = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0;
+        let catches = 0, catchesWk = 0, runOuts = 0, stumpings = 0;
+        const dismissalCounts = new Map();
+        let totalDismissals = 0;
+
+        filtered.forEach(m => {
+          if (m.batted) {
+            inns++;
+            const r = Number(m.runs || 0);
+            if (m.not_out) notOuts++;
+            runs += r;
+            balls += Number(m.balls || 0);
+            fours += Number(m.fours || 0);
+            sixes += Number(m.sixes || 0);
+            if (r > highScore || (r === highScore && m.not_out && !highNotOut)) {
+              highScore = r;
+              highNotOut = Boolean(m.not_out);
+            }
+            if (!m.not_out) {
+              const dt = classifyDismissalType(m.dismissal);
+              if (dt) {
+                dismissalCounts.set(dt, (dismissalCounts.get(dt) || 0) + 1);
+                totalDismissals++;
+              }
+            }
+          }
+          if (m.bowled) {
+            innsBowled++;
+            ballsBowled += Number(m.balls_bowled || 0);
+            maidens += Number(m.maidens || 0);
+            runsConceded += Number(m.runs_conceded || 0);
+            wickets += Number(m.wickets || 0);
+            wides += Number(m.wides || 0);
+            noBalls += Number(m.no_balls || 0);
+          }
+          catches += Number(m.catches || 0);
+          catchesWk += Number(m.catches_wk || 0);
+          runOuts += Number(m.run_outs || 0);
+          stumpings += Number(m.stumpings || 0);
+        });
+
+        const outs = Math.max(0, inns - notOuts);
+        const batAvg = outs > 0 ? (runs / outs).toFixed(1) : (inns > 0 ? `${runs}.0*` : '—');
+        const batSr = balls > 0 ? ((runs / balls) * 100).toFixed(1) : '—';
+        const oversText = ballsToOversText(ballsBowled);
+        const bowlAvg = wickets > 0 ? (runsConceded / wickets).toFixed(1) : '—';
+        const bowlEcon = ballsBowled > 0 ? ((runsConceded / ballsBowled) * 6).toFixed(2) : '—';
+
+        const dismissals = Array.from(dismissalCounts.entries())
+          .map(([type, count]) => ({ type, count, pct: totalDismissals ? Math.round((count / totalDismissals) * 100) : 0 }))
+          .sort((a, b) => b.count - a.count);
+
+        return {
+          filtered, matches, inns, notOuts, runs, balls, highScore, highNotOut, fours, sixes, batAvg, batSr,
+          innsBowled, ballsBowled, oversText, maidens, runsConceded, wickets, wides, noBalls, bowlAvg, bowlEcon,
+          catches, catchesWk, runOuts, stumpings, dismissals, totalDismissals
+        };
+      }
+
+      function formatMatchStatsForPrompt(playerName) {
+        const cached = playerMatchStatsCache.get((playerName || '').trim().toLowerCase());
+        if (!cached || !cached.matchLog || cached.matchLog.length === 0) return '';
+        const seasons = Array.from(new Set(cached.matchLog.map(m => m.season).filter(Boolean))).sort().reverse();
+        const latestSeason = seasons[0] || 'all';
+        const agg = aggregateMatchStats(cached.matchLog, latestSeason, 'all');
+        const parts = [`\nPlayCricket Real Match Stats (${latestSeason === 'all' ? 'All Seasons' : latestSeason}, ${agg.matches} matches):`];
+        if (agg.inns > 0) {
+          parts.push(`- Batting: ${agg.inns} inns (${agg.notOuts} NO), ${agg.runs} runs, Avg ${agg.batAvg}, SR ${agg.batSr}, HS ${agg.highScore}${agg.highNotOut ? '*' : ''}, 4s/6s: ${agg.fours}/${agg.sixes}`);
+          if (agg.dismissals.length > 0) {
+            parts.push(`- How They Get Out (${agg.totalDismissals} dismissals): ${agg.dismissals.map(d => `${d.type} ${d.count} (${d.pct}%)`).join(', ')}`);
+          }
+        }
+        if (agg.innsBowled > 0) {
+          parts.push(`- Bowling: ${agg.oversText} overs, ${agg.wickets} wkts, ${agg.runsConceded} runs, Avg ${agg.bowlAvg}, Econ ${agg.bowlEcon}, Maidens ${agg.maidens}, Wides/NB: ${agg.wides}/${agg.noBalls}`);
+        }
+        const recent5 = agg.filtered.slice(0, 5).map(m => {
+          const batStr = m.batted ? `Bat ${m.runs}${m.not_out ? '*' : ''}(${m.balls || 0}${!m.not_out && m.dismissal ? ', ' + m.dismissal : ''})` : '';
+          const bowlStr = m.bowled ? `Bowl ${m.wickets}/${m.runs_conceded} (${m.overs || ballsToOversText(m.balls_bowled)}ov)` : '';
+          return `  · ${m.match_date || ''} vs ${m.opponent || 'Opponent'}: ${[batStr, bowlStr].filter(Boolean).join(' | ')}`;
+        });
+        if (recent5.length > 0) {
+          parts.push(`- Recent Matches:\n${recent5.join('\n')}`);
+        }
+        return parts.join('\n');
+      }
+
+      async function renderPortalMatchStats(pName, { force = false } = {}) {
+        if (!portalMatchStatsBody || !portalMatchStatsChip) return;
+        if (!supabaseClient) {
+          portalMatchStatsChip.textContent = 'Cloud sync off';
+          portalMatchStatsBody.innerHTML = '<p class="help-text">Connect Supabase Cloud Sync (☁️ Sync) to load PlayCricket match stats.</p>';
+          return;
+        }
+        portalMatchStatsChip.textContent = 'Loading...';
+        portalMatchStatsBody.innerHTML = '<p class="help-text">Loading PlayCricket match statistics...</p>';
+
+        const data = await fetchPlayerMatchStats(pName, { force });
+        if (portalState.playerName.toLowerCase() !== pName.toLowerCase()) return;
+
+        portalMatchStatsBody.textContent = '';
+        if (!data || data.error || (data.matchLog.length === 0 && data.seasonStats.length === 0)) {
+          portalMatchStatsChip.textContent = data?.error ? 'Permission / RLS needed' : 'No PlayCricket stats';
+          const p = document.createElement('p');
+          p.className = 'help-text';
+          p.textContent = data?.error
+            ? `Could not read PlayCricket stats (${data.error}). Make sure anon SELECT policies are enabled on matches & player_match_stats.`
+            : `No PlayCricket match records found for "${pName}". (Check spelling matches PlayCricket canonical name, or ensure anon SELECT RLS policies are enabled.)`;
+          const btnRow = document.createElement('div');
+          btnRow.className = 'btn-group';
+          const copySqlBtn = document.createElement('button');
+          copySqlBtn.type = 'button';
+          copySqlBtn.className = 'btn-sm';
+          copySqlBtn.textContent = '📋 Copy RLS SQL';
+          copySqlBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(MATCH_STATS_RLS_SQL);
+              showToast('✓ Copied anon SELECT RLS SQL — paste into Supabase SQL Editor');
+            } catch {
+              showToast('Could not copy SQL');
+            }
+          });
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'btn-sm btn-ghost';
+          retryBtn.textContent = '🔄 Retry';
+          retryBtn.addEventListener('click', () => renderPortalMatchStats(pName, { force: true }));
+          btnRow.append(copySqlBtn, retryBtn);
+          portalMatchStatsBody.append(p, btnRow);
+          return;
+        }
+
+        const seasons = Array.from(new Set(data.matchLog.map(m => m.season).filter(Boolean))).sort().reverse();
+        const teams = Array.from(new Set(data.matchLog.map(m => m.team).filter(Boolean))).sort();
+        const activeSeason = (portalStatsFilter.season === 'latest' || (portalStatsFilter.season !== 'all' && !seasons.includes(portalStatsFilter.season)))
+          ? (seasons[0] || 'all')
+          : portalStatsFilter.season;
+        const activeTeam = (portalStatsFilter.team !== 'all' && !teams.includes(portalStatsFilter.team))
+          ? 'all'
+          : portalStatsFilter.team;
+
+        const agg = aggregateMatchStats(data.matchLog, activeSeason, activeTeam);
+
+        // Concise summary chip when rolled up
+        const chipParts = [];
+        if (activeSeason !== 'all') chipParts.push(activeSeason);
+        if (agg.inns > 0) chipParts.push(`${agg.runs}r @ ${agg.batAvg}`);
+        if (agg.innsBowled > 0) chipParts.push(`${agg.wickets}w @ ${agg.bowlAvg}`);
+        portalMatchStatsChip.textContent = chipParts.join(' · ') || `${agg.matches} matches`;
+
+        // Filter row (Season + Team + Refresh)
+        const filterRow = document.createElement('div');
+        filterRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;';
+        const leftSel = document.createElement('div');
+        leftSel.className = 'btn-group';
+        const sSel = document.createElement('select');
+        sSel.style.cssText = 'width:auto; padding:3px 6px; font-size:0.72rem;';
+        [{ v: 'all', t: 'All Seasons' }, ...seasons.map(s => ({ v: s, t: s }))].forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o.v; opt.textContent = o.t;
+          if (activeSeason === o.v) opt.selected = true;
+          sSel.appendChild(opt);
+        });
+        sSel.addEventListener('change', () => {
+          portalStatsFilter.season = sSel.value;
+          renderPortalMatchStats(pName);
+        });
+        leftSel.appendChild(sSel);
+
+        if (teams.length > 1) {
+          const tSel = document.createElement('select');
+          tSel.style.cssText = 'width:auto; max-width:170px; padding:3px 6px; font-size:0.72rem;';
+          [{ v: 'all', t: `All Teams (${teams.length})` }, ...teams.map(t => ({ v: t, t }))].forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = o.v; opt.textContent = o.t;
+            if (activeTeam === o.v) opt.selected = true;
+            tSel.appendChild(opt);
+          });
+          tSel.addEventListener('change', () => {
+            portalStatsFilter.team = tSel.value;
+            renderPortalMatchStats(pName);
+          });
+          leftSel.appendChild(tSel);
+        }
+
+        const refBtn = document.createElement('button');
+        refBtn.type = 'button';
+        refBtn.className = 'btn-sm btn-ghost';
+        refBtn.textContent = '🔄 Refresh';
+        refBtn.addEventListener('click', () => renderPortalMatchStats(pName, { force: true }));
+        filterRow.append(leftSel, refBtn);
+        portalMatchStatsBody.appendChild(filterRow);
+
+        // KPI Grid
+        const kpiGrid = document.createElement('div');
+        kpiGrid.className = 'match-stats-kpis';
+        const addKpi = (k, v) => {
+          const el = document.createElement('div');
+          el.className = 'portal-profile-kv';
+          el.innerHTML = `<span class="k">${k}</span><span class="v"></span>`;
+          el.querySelector('.v').textContent = v;
+          kpiGrid.appendChild(el);
+        };
+        addKpi('Matches', `${agg.matches}`);
+        if (agg.inns > 0) {
+          addKpi('Batting', `${agg.runs} (${agg.inns}i, ${agg.notOuts}no)`);
+          addKpi('Bat Avg / SR', `${agg.batAvg} / ${agg.batSr}`);
+          addKpi('High / 4s·6s', `${agg.highScore}${agg.highNotOut ? '*' : ''} · ${agg.fours}/${agg.sixes}`);
+        }
+        if (agg.innsBowled > 0) {
+          addKpi('Bowling', `${agg.wickets}/${agg.runsConceded} (${agg.oversText}ov)`);
+          addKpi('Bowl Avg / Econ', `${agg.bowlAvg} / ${agg.bowlEcon}`);
+          addKpi('Extras (Wd/NB)', `${agg.wides} / ${agg.noBalls}`);
+        }
+        const fldTotal = agg.catches + agg.catchesWk + agg.runOuts + agg.stumpings;
+        if (fldTotal > 0) {
+          addKpi('Fielding', `${agg.catches + agg.catchesWk}c · ${agg.runOuts}ro${agg.stumpings ? ` · ${agg.stumpings}st` : ''}`);
+        }
+        portalMatchStatsBody.appendChild(kpiGrid);
+
+        // Dismissal Breakdown (How They Get Out)
+        if (agg.dismissals.length > 0) {
+          const dWrap = document.createElement('div');
+          dWrap.style.cssText = 'display:flex; flex-direction:column; gap:4px;';
+          const dLbl = document.createElement('span');
+          dLbl.style.cssText = 'font-size:0.7rem; font-weight:700; color:var(--warning); text-transform:uppercase;';
+          dLbl.textContent = `Dismissal Breakdown (${agg.totalDismissals} outs)`;
+          const dRow = document.createElement('div');
+          dRow.className = 'dismissal-chip-row';
+          agg.dismissals.forEach(d => {
+            const chip = document.createElement('span');
+            chip.className = 'badge badge-amber';
+            chip.style.fontSize = '0.68rem';
+            chip.textContent = `${d.type}: ${d.count} (${d.pct}%)`;
+            dRow.appendChild(chip);
+          });
+          dWrap.append(dLbl, dRow);
+          portalMatchStatsBody.appendChild(dWrap);
+        }
+
+        // Recent Games Log (Last 8)
+        if (agg.filtered.length > 0) {
+          const tableWrap = document.createElement('div');
+          tableWrap.style.cssText = 'overflow-x:auto; max-height:175px; overflow-y:auto; border:1px solid var(--border); border-radius:5px;';
+          const tbl = document.createElement('table');
+          tbl.className = 'match-stats-table';
+          tbl.innerHTML = '<thead><tr><th>Date</th><th>Opponent</th><th>Bat</th><th>Bowl</th></tr></thead><tbody></tbody>';
+          const tbody = tbl.querySelector('tbody');
+          agg.filtered.slice(0, 10).forEach(m => {
+            const tr = document.createElement('tr');
+            const dt = m.match_date || m.matches?.date_display || '';
+            const opp = m.opponent || '—';
+            const bat = m.batted
+              ? `${m.runs}${m.not_out ? '*' : ''} (${m.balls || 0})${!m.not_out && m.dismissal ? ` · ${classifyDismissalType(m.dismissal) || m.dismissal}` : ''}`
+              : '—';
+            const bowl = m.bowled
+              ? `${m.wickets}/${m.runs_conceded} (${m.overs || ballsToOversText(m.balls_bowled)})`
+              : '—';
+            [dt, opp, bat, bowl].forEach(val => {
+              const td = document.createElement('td');
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+          tableWrap.appendChild(tbl);
+          portalMatchStatsBody.appendChild(tableWrap);
+        }
+      }
+
       // --- FIRST-CLASS COACHING SESSIONS (PLAN, FOCUS, OUTCOMES & OPTIONAL AI SUMMARY) ---
       const portalSessionOverviewCard = document.getElementById('portalSessionOverviewCard');
       const portalSessionHeading = document.getElementById('portalSessionHeading');
@@ -14094,6 +14478,8 @@ create policy "Allow anon read/write for personal lab"
         const rec = getCoachingSessionRecord(pName, dateKey);
         const meta = rec?.sessionMeta || {};
         const prof = getPlayerProfile(pName);
+        try { await fetchPlayerMatchStats(pName); } catch {}
+        const matchStatsBlock = formatMatchStatsForPrompt(pName);
         const planRec = cachedSessions.find(s => s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pName.toLowerCase());
         const activeDrills = (planRec?.planDrills || []).filter(d => !d.mastered).map(d => d.name || d.drill);
 
@@ -14120,7 +14506,7 @@ create policy "Allow anon read/write for personal lab"
 
         const promptText = `You are an elite cricket head coach writing a concise overall coaching session debrief.
 Player: ${pName}
-Profile: ${prof ? JSON.stringify(prof) : 'Not set'}
+Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
 Session Date: ${dateKey}
 Session Title: ${meta.title || 'Training Session'}
 Planned Focus Areas: ${(meta.focusAreas || []).join(', ') || 'None specified'}
@@ -14543,6 +14929,7 @@ Return STRICT JSON matching this exact schema:
 
         renderPortalProfile(matched);
         renderPortalTrainingPlan(matched);
+        renderPortalMatchStats(matched);
         renderPortalSessions(matched);
 
         // If no clip is loaded yet (or the loaded clip belongs to another player), auto-open this player's latest clip
