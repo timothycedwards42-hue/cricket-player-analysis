@@ -1455,6 +1455,25 @@
       border: 1px solid rgba(79, 195, 247, 0.35);
       color: #80deea;
     }
+    .coach-pos-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .coach-pos-chip.bat {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      color: #6ee7b7;
+    }
+    .coach-pos-chip.bowl {
+      background: rgba(139, 92, 246, 0.15);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      color: #ddd6fe;
+    }
     .coach-rank-badge {
       display: inline-flex;
       align-items: center;
@@ -17879,12 +17898,202 @@ Return STRICT JSON matching this exact schema:
         }
       }
 
+      async function fetchCoachTeamBowlingOrder(teamName, matchKeys) {
+        if (!supabaseClient || typeof runExplorerReadonlySql !== 'function') return [];
+        const keys = Array.from(new Set((matchKeys || []).map(k => String(k || '').trim()).filter(Boolean))).slice(0, 60);
+        if (keys.length === 0) return [];
+        const inList = keys.map(k => `'${k.replace(/'/g, "''")}'`).join(',');
+        const sql = `WITH first_overs AS (
+          SELECT
+            match_key,
+            innings_number,
+            bowling_team,
+            trim(bowler_name) AS bowler_name,
+            MIN(seq) AS first_seq,
+            MIN(over_number)::int AS first_over,
+            MAX(over_number)::int AS last_over,
+            COUNT(DISTINCT over_number)::int AS overs_in_inn
+          FROM public.deliveries
+          WHERE match_key IN (${inList})
+            AND bowler_name IS NOT NULL
+            AND trim(bowler_name) <> ''
+          GROUP BY match_key, innings_number, bowling_team, trim(bowler_name)
+        )
+        SELECT
+          match_key,
+          innings_number,
+          bowling_team,
+          bowler_name,
+          first_over,
+          last_over,
+          overs_in_inn,
+          ROW_NUMBER() OVER (PARTITION BY match_key, innings_number, lower(trim(coalesce(bowling_team, ''))) ORDER BY first_seq ASC)::int AS bowl_order
+        FROM first_overs
+        LIMIT 1000`;
+        try {
+          const rows = await runExplorerReadonlySql(sql, 1000);
+          return Array.isArray(rows) ? rows : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function classifyBattingRoleFromOrders(orders) {
+        const clean = (orders || []).map(Number).filter(n => Number.isFinite(n) && n >= 1 && n <= 11);
+        if (clean.length === 0) return null;
+        const sorted = [...clean].sort((a, b) => a - b);
+        const medianOrder = sorted[Math.floor((sorted.length - 1) / 2)];
+        const minOrd = sorted[0], maxOrd = sorted[sorted.length - 1];
+        const bucketFor = (ord) => {
+          if (ord <= 2) return 'Opener';
+          if (ord === 3) return 'Top Order';
+          if (ord <= 6) return 'Middle Order';
+          if (ord <= 8) return 'Lower-Middle';
+          return 'Tail';
+        };
+        const bucketCenter = { 'Opener': 1.5, 'Top Order': 3, 'Middle Order': 5, 'Lower-Middle': 7.5, 'Tail': 10 };
+        const counts = new Map();
+        clean.forEach(o => {
+          const b = bucketFor(o);
+          counts.set(b, (counts.get(b) || 0) + 1);
+        });
+        const bestRole = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1] || Math.abs(bucketCenter[a[0]] - medianOrder) - Math.abs(bucketCenter[b[0]] - medianOrder))[0][0];
+        const label = `${bestRole} (#${medianOrder})`;
+        const rangeTxt = minOrd === maxOrd ? `#${minOrd}` : `#${minOrd}–#${maxOrd}`;
+        return {
+          role: bestRole,
+          label,
+          shortLabel: bestRole,
+          typicalSlot: medianOrder,
+          medianOrder,
+          count: clean.length,
+          tooltip: `Most likely batting role: ${label} (batted ${rangeTxt} across ${clean.length} inn${clean.length === 1 ? '' : 's'})`
+        };
+      }
+
+      function classifyBowlingRoleFromEntries(entries) {
+        const clean = (entries || []).filter(e => Number.isFinite(Number(e.bowlOrder)) && Number(e.bowlOrder) >= 1);
+        if (clean.length === 0) return null;
+        const orders = clean.map(e => Number(e.bowlOrder)).sort((a, b) => a - b);
+        const firstOvers = clean.map(e => Number(e.firstOver)).filter(n => Number.isFinite(n) && n >= 1).sort((a, b) => a - b);
+        const medianOrder = orders[Math.floor((orders.length - 1) / 2)];
+        const medianFirstOver = firstOvers.length > 0 ? firstOvers[Math.floor((firstOvers.length - 1) / 2)] : null;
+        const bucketFor = (ord, firstOv) => {
+          if (ord <= 2 || (Number.isFinite(firstOv) && firstOv <= 2)) return 'Opening Bowler';
+          if (ord === 3) return '1st Change';
+          if (ord === 4) return '2nd Change';
+          if (ord === 5) return '3rd Change';
+          return 'Late Change';
+        };
+        const bucketCenter = { 'Opening Bowler': 1.5, '1st Change': 3, '2nd Change': 4, '3rd Change': 5, 'Late Change': 6.5 };
+        const counts = new Map();
+        clean.forEach(e => {
+          const b = bucketFor(Number(e.bowlOrder), Number(e.firstOver));
+          counts.set(b, (counts.get(b) || 0) + 1);
+        });
+        const bestRole = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1] || Math.abs(bucketCenter[a[0]] - medianOrder) - Math.abs(bucketCenter[b[0]] - medianOrder))[0][0];
+        const shortLabel = bestRole === 'Opening Bowler' ? 'Opener' : bestRole;
+        const ovHint = medianFirstOver != null ? ` (~Ov ${medianFirstOver})` : '';
+        return {
+          role: bestRole,
+          label: bestRole,
+          shortLabel,
+          medianOrder,
+          medianFirstOver,
+          count: clean.length,
+          tooltip: `Most likely bowling role: ${bestRole}${ovHint} across ${clean.length} inn${clean.length === 1 ? '' : 's'} (median #${medianOrder} bowler used)`
+        };
+      }
+
+      function coachTeamNameMatches(candidateTeam, targetTeam) {
+        const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        const a = norm(candidateTeam), b = norm(targetTeam);
+        if (!a || !b) return false;
+        if (a === b || a.includes(b) || b.includes(a)) return true;
+        const tokA = new Set(a.split(' ').filter(t => t.length >= 2));
+        const tokB = new Set(b.split(' ').filter(t => t.length >= 2));
+        if (tokA.size === 0 || tokB.size === 0) return false;
+        let hits = 0;
+        tokA.forEach(t => { if (tokB.has(t)) hits++; });
+        return hits / Math.min(tokA.size, tokB.size) >= 0.6;
+      }
+
+      function buildCoachPlayerPositions(teamName, matchStatsRows, bowlingOrderRows, appKnownPlayers, teamSquadNames, globalFullNames) {
+        const positions = new Map(); // canonicalLower -> { batPos, bowlPos }
+        const combinedPool = Array.from(new Set([
+          ...(teamSquadNames || []),
+          ...(matchStatsRows || []).map(r => (r.player_name || '').trim()).filter(Boolean)
+        ]));
+        const squadCanonSet = new Set();
+
+        // 1. Batting orders from deduplicated player_match_stats
+        const groupedBat = new Map();
+        (matchStatsRows || []).forEach(r => {
+          const rn = (r.player_name || '').trim();
+          if (!rn) return;
+          const canon = resolveCanonicalCoachPlayerName(rn, appKnownPlayers, combinedPool, globalFullNames) || rn;
+          const k = canon.toLowerCase();
+          squadCanonSet.add(k);
+          if (!groupedBat.has(k)) groupedBat.set(k, []);
+          groupedBat.get(k).push(r);
+        });
+        (teamSquadNames || []).forEach(rn => {
+          const canon = resolveCanonicalCoachPlayerName(rn, appKnownPlayers, combinedPool, globalFullNames) || rn;
+          if (canon) squadCanonSet.add(canon.toLowerCase());
+        });
+
+        groupedBat.forEach((rows, k) => {
+          const deduped = dedupePlayerMatchLog(rows);
+          const orders = deduped.filter(m => m.batted).map(m => Number(m.batting_order || 0)).filter(n => n >= 1 && n <= 11);
+          const batPos = classifyBattingRoleFromOrders(orders);
+          if (batPos) {
+            positions.set(k, { batPos, bowlPos: null });
+          }
+        });
+
+        // 2. Bowling introduction orders from deliveries
+        const groupedBowl = new Map(); // canonicalLower -> Map('match|inn' -> entry)
+        (bowlingOrderRows || []).forEach(r => {
+          const rn = String(r.bowler_name || '').trim();
+          if (!rn) return;
+          const teamMatch = coachTeamNameMatches(r.bowling_team, teamName);
+          const canon = resolveCanonicalCoachPlayerName(rn, appKnownPlayers, combinedPool, globalFullNames) || rn;
+          const k = canon.toLowerCase();
+          if (!teamMatch && !squadCanonSet.has(k)) return;
+          if (!groupedBowl.has(k)) groupedBowl.set(k, new Map());
+          const innKey = `${r.match_key || ''}|${r.innings_number || 1}`;
+          const prev = groupedBowl.get(k).get(innKey);
+          const curOrder = Number(r.bowl_order || 0);
+          if (!prev || (curOrder > 0 && curOrder < prev.bowlOrder)) {
+            groupedBowl.get(k).set(innKey, {
+              bowlOrder: curOrder,
+              firstOver: Number(r.first_over || 0),
+              lastOver: Number(r.last_over || 0),
+              oversInInn: Number(r.overs_in_inn || 0)
+            });
+          }
+        });
+
+        groupedBowl.forEach((innMap, k) => {
+          const bowlPos = classifyBowlingRoleFromEntries(Array.from(innMap.values()));
+          if (bowlPos) {
+            const cur = positions.get(k) || { batPos: null, bowlPos: null };
+            cur.bowlPos = bowlPos;
+            positions.set(k, cur);
+          }
+        });
+
+        return positions;
+      }
+
       async function fetchCoachTeamDetail(teamName, activeSeason) {
         const cacheKey = `${activeSeason}|${teamName}`;
         if (coachState.teamDetailCache.has(cacheKey)) {
           return coachState.teamDetailCache.get(cacheKey);
         }
-        if (!supabaseClient) return { rawRows: [], matches: [], matchStatsRows: [] };
+        if (!supabaseClient) return { rawRows: [], matches: [], matchStatsRows: [], bowlingOrderRows: [] };
         try {
           let ssQ = supabaseClient.from('player_season_stats').select('*').eq('team', teamName).limit(500);
           let mQ = supabaseClient.from('matches').select('*').eq('team', teamName).order('match_date', { ascending: false }).limit(250);
@@ -17899,16 +18108,24 @@ Return STRICT JSON matching this exact schema:
             pmQ = pmQ.eq('season', activeSeason);
           }
           const [ssRes, mRes, pmRes] = await Promise.all([ssQ, mQ, pmQ]);
+          const matchesData = Array.isArray(mRes.data) ? mRes.data : [];
+          const matchStatsData = Array.isArray(pmRes.data) ? pmRes.data : [];
+          const matchKeys = Array.from(new Set([
+            ...matchesData.map(m => m.id),
+            ...matchStatsData.map(r => r.match_key)
+          ].filter(Boolean)));
+          const bowlingOrderRows = await fetchCoachTeamBowlingOrder(teamName, matchKeys);
           const detail = {
             rawRows: Array.isArray(ssRes.data) ? ssRes.data : [],
-            matches: Array.isArray(mRes.data) ? mRes.data : [],
-            matchStatsRows: Array.isArray(pmRes.data) ? pmRes.data : []
+            matches: matchesData,
+            matchStatsRows: matchStatsData,
+            bowlingOrderRows
           };
           coachState.teamDetailCache.set(cacheKey, detail);
           return detail;
         } catch (err) {
           console.warn('Coach team detail fetch error:', err);
-          return { rawRows: [], matches: [], matchStatsRows: [] };
+          return { rawRows: [], matches: [], matchStatsRows: [], bowlingOrderRows: [] };
         }
       }
 
@@ -18065,6 +18282,14 @@ Return STRICT JSON matching this exact schema:
         });
 
         const allPlayerKeys = new Set([...seasonStatsByPlayer.keys(), ...matchRowsByPlayer.keys()]);
+        const positionsByPlayer = buildCoachPlayerPositions(
+          teamName,
+          matchStatsRows,
+          Array.isArray(detail?.bowlingOrderRows) ? detail.bowlingOrderRows : [],
+          appKnown,
+          combinedPool,
+          coachState.allFullNames
+        );
         const players = [];
         const teamBatDismissalMap = new Map();
         const teamBowlWicketMap = new Map();
@@ -18191,11 +18416,12 @@ Return STRICT JSON matching this exact schema:
             .map(([type, count]) => ({ type, count, pct: pWktsTyped > 0 ? Math.round((count / pWktsTyped) * 100) : 0 }))
             .sort((a, b) => b.count - a.count);
 
+          const posInfo = positionsByPlayer.get(k) || { batPos: null, bowlPos: null };
           players.push({
             name, innsBat, notOuts, runs, balls, batDots, fours, sixes, highScore, highNotOut,
-            batAvg, batSr, batDotPct, avgOrder, dismissals,
+            batAvg, batSr, batDotPct, avgOrder, batPos: posInfo.batPos, dismissals,
             innsBowl, ballsBowled, oversText: ballsToOversText(ballsBowled), bowlDots, runsConceded,
-            wickets, wides, noBalls, maidens, bowlAvg, bowlEcon, bowlDotPct, bowlWickets
+            wickets, wides, noBalls, maidens, bowlAvg, bowlEcon, bowlDotPct, bowlPos: posInfo.bowlPos, bowlWickets
           });
         });
 
@@ -18276,6 +18502,15 @@ Return STRICT JSON matching this exact schema:
           })
           .sort((a, b) => (b.bowlEcon ?? 0) - (a.bowlEcon ?? 0))
           .slice(0, 3);
+
+        const projectedBattingOrder = players
+          .filter(p => p.batPos && p.innsBat > 0)
+          .sort((a, b) => a.batPos.medianOrder - b.batPos.medianOrder || b.innsBat - a.innsBat || b.runs - a.runs)
+          .slice(0, 11);
+        const projectedBowlingRotation = players
+          .filter(p => p.bowlPos && p.innsBowl > 0)
+          .sort((a, b) => a.bowlPos.medianOrder - b.bowlPos.medianOrder || (a.bowlPos.medianFirstOver ?? 99) - (b.bowlPos.medianFirstOver ?? 99) || b.innsBowl - a.innsBowl || b.wickets - a.wickets)
+          .slice(0, 8);
 
         const teamBatDismissals = Array.from(teamBatDismissalMap.entries())
           .map(([type, count]) => ({ type, count, pct: totalTeamOuts > 0 ? Math.round((count / totalTeamOuts) * 100) : 0 }))
@@ -18397,10 +18632,11 @@ Return STRICT JSON matching this exact schema:
           `Bowling: ${teamEcon != null ? `Econ ${teamEcon.toFixed(2)}` : 'Econ —'}${teamBowlDotPct != null ? ` | Dots ${Math.round(teamBowlDotPct)}%` : ''}${widesNbPerMatch != null ? ` | Wides+NB ${widesNbPerMatch.toFixed(1)}/gm` : ''}`,
           '',
           'KEY BATTERS:',
-          ...(keyBatters.length ? keyBatters.map(b => `- ${b.name}: ${b.runs}r (${b.innsBat} inn, Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'}, SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'})${b.dismissals[0] ? ` | Top Out: ${b.dismissals[0].type} ${b.dismissals[0].pct}%` : ''}`) : ['- None logged']),
+          ...(keyBatters.length ? keyBatters.map(b => `- ${b.name}${b.batPos ? ` [${b.batPos.label}]` : ''}: ${b.runs}r (${b.innsBat} inn, Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'}, SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'})${b.dismissals[0] ? ` | Top Out: ${b.dismissals[0].type} ${b.dismissals[0].pct}%` : ''}`) : ['- None logged']),
           '',
           'STRIKE BOWLERS:',
-          ...(strikeBowlers.length ? strikeBowlers.map(w => `- ${w.name}: ${w.wickets}w (${w.oversText} ov, Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})${w.bowlWickets[0] ? ` | Top Wkt: ${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%` : ''}`) : ['- None logged']),
+          ...(strikeBowlers.length ? strikeBowlers.map(w => `- ${w.name}${w.bowlPos ? ` [${w.bowlPos.label}]` : ''}: ${w.wickets}w (${w.oversText} ov, Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})${w.bowlWickets[0] ? ` | Top Wkt: ${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%` : ''}`) : ['- None logged']),
+          ...(projectedBowlingRotation.length ? ['', 'LIKELY BOWLING ROTATION:', ...projectedBowlingRotation.map(w => `- ${w.bowlPos.label}${w.bowlPos.medianFirstOver != null ? ` (~Ov ${w.bowlPos.medianFirstOver})` : ''}: ${w.name} (${w.wickets}w @ Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})`)] : []),
           '',
           'STRENGTHS:',
           ...strengths.map(s => `+ ${s}`),
@@ -18421,6 +18657,7 @@ Return STRICT JSON matching this exact schema:
           top2RunsShare, top2WktsShare, topOrderShare,
           teamBatDismissals, totalTeamOuts, teamBowlWickets, totalTeamWktsTyped,
           keyBatters, strikeBowlers, attackableBowlers,
+          projectedBattingOrder, projectedBowlingRotation,
           strengths, weaknesses,
           plainTextBrief: briefLines.join('\n')
         };
@@ -18634,22 +18871,32 @@ Return STRICT JSON matching this exact schema:
             row.className = 'coach-scout-player-row';
             const info = document.createElement('div');
             info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0;';
+            const nameRow = document.createElement('div');
+            nameRow.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'coach-player-link';
             btn.style.fontSize = '0.8rem';
             const sharePct = dossier.teamBatRuns > 0 ? Math.round((b.runs * 100) / dossier.teamBatRuns) : 0;
-            btn.textContent = `${b.name}${b.avgOrder ? ` (#${b.avgOrder})` : ''}`;
+            btn.textContent = b.name;
             btn.title = `Open ${b.name} in Player Portal`;
             btn.addEventListener('click', () => {
               if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
               jumpToPlayerPortal(b.name, 'all');
             });
+            nameRow.appendChild(btn);
+            if (b.batPos) {
+              const posChip = document.createElement('span');
+              posChip.className = 'coach-pos-chip bat';
+              posChip.textContent = b.batPos.label;
+              posChip.title = b.batPos.tooltip;
+              nameRow.appendChild(posChip);
+            }
             const meta = document.createElement('span');
             meta.className = 'help-text';
             meta.style.fontSize = '0.69rem';
             meta.textContent = `${b.runs}r (${b.innsBat} inn · ${sharePct}% of team) · Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'} · SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'}${b.batDotPct != null ? ` · Dots ${Math.round(b.batDotPct)}%` : ''}`;
-            info.append(btn, meta);
+            info.append(nameRow, meta);
             row.appendChild(info);
             if (b.dismissals[0]) {
               const chip = document.createElement('span');
@@ -18672,6 +18919,8 @@ Return STRICT JSON matching this exact schema:
             row.className = 'coach-scout-player-row';
             const info = document.createElement('div');
             info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0;';
+            const nameRow = document.createElement('div');
+            nameRow.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'coach-player-link';
@@ -18682,11 +18931,19 @@ Return STRICT JSON matching this exact schema:
               if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
               jumpToPlayerPortal(w.name, 'all');
             });
+            nameRow.appendChild(btn);
+            if (w.bowlPos) {
+              const posChip = document.createElement('span');
+              posChip.className = 'coach-pos-chip bowl';
+              posChip.textContent = w.bowlPos.label;
+              posChip.title = w.bowlPos.tooltip;
+              nameRow.appendChild(posChip);
+            }
             const meta = document.createElement('span');
             meta.className = 'help-text';
             meta.style.fontSize = '0.69rem';
             meta.textContent = `${w.wickets}w (${w.oversText} ov) · Avg ${w.bowlAvg != null ? w.bowlAvg.toFixed(1) : '—'} · Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'}${w.bowlDotPct != null ? ` · Dots ${Math.round(w.bowlDotPct)}%` : ''}`;
-            info.append(btn, meta);
+            info.append(nameRow, meta);
             row.appendChild(info);
             if (w.bowlWickets[0]) {
               const chip = document.createElement('span');
@@ -18701,7 +18958,75 @@ Return STRICT JSON matching this exact schema:
         kpGrid.append(batBox, bowlBox);
         coachScoutModalBody.appendChild(kpGrid);
 
-        // 6. Targetable / Attackable Bowlers (if any)
+        // 6. Projected Batting Order & Bowling Attack Rotation
+        if ((dossier.projectedBattingOrder && dossier.projectedBattingOrder.length > 0) || (dossier.projectedBowlingRotation && dossier.projectedBowlingRotation.length > 0)) {
+          const rotGrid = document.createElement('div');
+          rotGrid.className = 'coach-scout-2col';
+
+          const orderBox = document.createElement('div');
+          orderBox.className = 'coach-scout-box';
+          orderBox.innerHTML = '<h4 style="color:#6ee7b7;">📋 Likely Batting Order</h4>';
+          if (dossier.projectedBattingOrder && dossier.projectedBattingOrder.length > 0) {
+            dossier.projectedBattingOrder.forEach(p => {
+              const r = document.createElement('div');
+              r.className = 'coach-scout-player-row';
+              r.style.padding = '4px 8px';
+              const leftGrp = document.createElement('div');
+              leftGrp.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+              const tag = document.createElement('span');
+              tag.className = 'coach-pos-chip bat';
+              tag.textContent = p.batPos.label;
+              tag.title = p.batPos.tooltip;
+              const nm = document.createElement('strong');
+              nm.style.cssText = 'font-size:0.76rem; color:#f1f5f9;';
+              nm.textContent = p.name;
+              leftGrp.append(tag, nm);
+              const stat = document.createElement('span');
+              stat.className = 'help-text';
+              stat.style.fontSize = '0.68rem';
+              stat.textContent = `${p.runs}r · SR ${p.batSr != null ? p.batSr.toFixed(0) : '—'} (${p.innsBat} inn)`;
+              r.append(leftGrp, stat);
+              orderBox.appendChild(r);
+            });
+          } else {
+            orderBox.innerHTML += '<span class="help-text" style="font-size:0.72rem;">Batting order slots not logged for these matches.</span>';
+          }
+
+          const bowlRotBox = document.createElement('div');
+          bowlRotBox.className = 'coach-scout-box';
+          bowlRotBox.innerHTML = '<h4 style="color:#ddd6fe;">🔄 Likely Bowling Rotation</h4>';
+          if (dossier.projectedBowlingRotation && dossier.projectedBowlingRotation.length > 0) {
+            dossier.projectedBowlingRotation.forEach(p => {
+              const r = document.createElement('div');
+              r.className = 'coach-scout-player-row';
+              r.style.padding = '4px 8px';
+              const leftGrp = document.createElement('div');
+              leftGrp.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+              const tag = document.createElement('span');
+              tag.className = 'coach-pos-chip bowl';
+              tag.textContent = p.bowlPos.label;
+              tag.title = p.bowlPos.tooltip;
+              const nm = document.createElement('strong');
+              nm.style.cssText = 'font-size:0.76rem; color:#f1f5f9;';
+              nm.textContent = p.name;
+              leftGrp.append(tag, nm);
+              const stat = document.createElement('span');
+              stat.className = 'help-text';
+              stat.style.fontSize = '0.68rem';
+              const ovNote = p.bowlPos.medianFirstOver != null ? `~Ov ${p.bowlPos.medianFirstOver} · ` : '';
+              stat.textContent = `${ovNote}${p.wickets}w @ ${p.bowlEcon != null ? p.bowlEcon.toFixed(2) : '—'} RPO`;
+              r.append(leftGrp, stat);
+              bowlRotBox.appendChild(r);
+            });
+          } else {
+            bowlRotBox.innerHTML += '<span class="help-text" style="font-size:0.72rem;">Ball-by-ball bowling order not available for these matches.</span>';
+          }
+
+          rotGrid.append(orderBox, bowlRotBox);
+          coachScoutModalBody.appendChild(rotGrid);
+        }
+
+        // 7. Targetable / Attackable Bowlers (if any)
         if (dossier.attackableBowlers.length > 0) {
           const tgtBox = document.createElement('div');
           tgtBox.className = 'coach-scout-box weaknesses';
@@ -18713,7 +19038,8 @@ Return STRICT JSON matching this exact schema:
             pill.className = 'coach-stat-pill bowl';
             pill.style.cssText = 'border-color:rgba(255,183,77,0.45); background:rgba(255,183,77,0.1); color:#ffe082;';
             const ex = b.wides + b.noBalls;
-            pill.textContent = `${b.name}: Econ ${b.bowlEcon.toFixed(2)} (${b.oversText} ov${ex > 0 ? ` · ${ex} Wd/NB` : ''})`;
+            const roleTag = b.bowlPos ? ` [${b.bowlPos.shortLabel}]` : '';
+            pill.textContent = `${b.name}${roleTag}: Econ ${b.bowlEcon.toFixed(2)} (${b.oversText} ov${ex > 0 ? ` · ${ex} Wd/NB` : ''})`;
             wrap.appendChild(pill);
           });
           tgtBox.appendChild(wrap);
@@ -18786,9 +19112,10 @@ Return STRICT JSON matching this exact schema:
             record: `${d.wins}W-${d.losses}L-${d.tiesDraws}D/T (${d.matchCount} games)`,
             batting: { sr: d.teamBatSr, rpo: d.teamBatRpo, avgScore: d.avgTeamScore, dotPct: d.teamBatDotPct, boundaryPct: d.teamBoundaryPct, top2RunsShare: d.top2RunsShare, topOrderShare: d.topOrderShare, dismissals: d.teamBatDismissals.slice(0, 5) },
             bowling: { econ: d.teamEcon, avg: d.teamBowlAvg, dotPct: d.teamBowlDotPct, widesNbPerMatch: d.widesNbPerMatch, top2WktsShare: d.top2WktsShare, wicketTypes: d.teamBowlWickets.slice(0, 5) },
-            keyBatters: d.keyBatters.map(b => ({ name: b.name, runs: b.runs, avg: b.batAvg, sr: b.batSr, dotPct: b.batDotPct, topOut: b.dismissals[0] || null })),
-            strikeBowlers: d.strikeBowlers.map(w => ({ name: w.name, wkts: w.wickets, econ: w.bowlEcon, topWkt: w.bowlWickets[0] || null })),
-            attackableBowlers: d.attackableBowlers.map(b => ({ name: b.name, econ: b.bowlEcon, overs: b.oversText, extras: b.wides + b.noBalls }))
+            keyBatters: d.keyBatters.map(b => ({ name: b.name, position: b.batPos?.label || null, runs: b.runs, avg: b.batAvg, sr: b.batSr, dotPct: b.batDotPct, topOut: b.dismissals[0] || null })),
+            strikeBowlers: d.strikeBowlers.map(w => ({ name: w.name, role: w.bowlPos?.label || null, typicalEntryOver: w.bowlPos?.medianFirstOver ?? null, wkts: w.wickets, econ: w.bowlEcon, topWkt: w.bowlWickets[0] || null })),
+            attackableBowlers: d.attackableBowlers.map(b => ({ name: b.name, role: b.bowlPos?.label || null, econ: b.bowlEcon, overs: b.oversText, extras: b.wides + b.noBalls })),
+            bowlingRotation: (d.projectedBowlingRotation || []).map(w => ({ name: w.name, role: w.bowlPos?.label, entryOver: w.bowlPos?.medianFirstOver, econ: w.bowlEcon, wkts: w.wickets }))
           };
           const prompt = `You are a sharp junior/club cricket head coach preparing a concise, actionable pre-match scouting briefing against "${d.teamName}".
 Use ONLY these real season statistics:
@@ -18918,13 +19245,13 @@ Return strict JSON with keys:
 
         // Build PlayCricket Teams Map (complete team list from catalog + fallback)
         const appKnownPlayers = getKnownPlayerNames();
-        const pcTeams = new Map(); // teamName -> { team, season, rawRows: [], matchStatsRows: [], players: Set, statsByPlayer: Map, wicketBreakdowns: Map, matches: [], matchCount, playerCount }
+        const pcTeams = new Map(); // teamName -> { team, season, rawRows: [], matchStatsRows: [], bowlingOrderRows: [], players: Set, statsByPlayer: Map, wicketBreakdowns: Map, playerPositions: Map, matches: [], matchCount, playerCount }
         if (coachState.teamCatalog.length > 0) {
           coachState.teamCatalog.forEach(c => {
             if (activeSeason !== 'all' && c.season !== activeSeason) return;
             if (!c.team) return;
             if (!pcTeams.has(c.team)) {
-              pcTeams.set(c.team, { team: c.team, season: activeSeason, rawRows: [], matchStatsRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+              pcTeams.set(c.team, { team: c.team, season: activeSeason, rawRows: [], matchStatsRows: [], bowlingOrderRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), playerPositions: new Map(), matches: [], matchCount: 0, playerCount: 0 });
             }
             const entry = pcTeams.get(c.team);
             entry.matchCount += Number(c.match_count || 0);
@@ -18934,13 +19261,13 @@ Return strict JSON with keys:
           coachState.seasonStats.forEach(ss => {
             if (activeSeason !== 'all' && ss.season !== activeSeason) return;
             if (!ss.team) return;
-            if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, rawRows: [], matchStatsRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+            if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, rawRows: [], matchStatsRows: [], bowlingOrderRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), playerPositions: new Map(), matches: [], matchCount: 0, playerCount: 0 });
             if (ss.player_name) pcTeams.get(ss.team).rawRows.push(ss);
           });
           coachState.matches.forEach(m => {
             if (activeSeason !== 'all' && m.season !== activeSeason) return;
             if (!m.team) return;
-            if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, rawRows: [], matchStatsRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+            if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, rawRows: [], matchStatsRows: [], bowlingOrderRows: [], players: new Set(), statsByPlayer: new Map(), wicketBreakdowns: new Map(), playerPositions: new Map(), matches: [], matchCount: 0, playerCount: 0 });
             pcTeams.get(m.team).matches.push(m);
           });
         }
@@ -18951,6 +19278,7 @@ Return strict JSON with keys:
             entry.rawRows = cached.rawRows;
             entry.matches = cached.matches;
             entry.matchStatsRows = cached.matchStatsRows || [];
+            entry.bowlingOrderRows = cached.bowlingOrderRows || [];
           }
           const teamSquadNames = entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean);
           entry.rawRows.forEach(ss => {
@@ -18962,6 +19290,9 @@ Return strict JSON with keys:
           });
           if (entry.matchStatsRows.length > 0) {
             entry.wicketBreakdowns = buildCoachWicketBreakdowns(entry.matchStatsRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
+          }
+          if (entry.matchStatsRows.length > 0 || entry.bowlingOrderRows.length > 0) {
+            entry.playerPositions = buildCoachPlayerPositions(entry.team, entry.matchStatsRows, entry.bowlingOrderRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
           }
           if (entry.players.size > 0) entry.playerCount = entry.players.size;
           if (entry.matches.length > 0) entry.matchCount = entry.matches.length;
@@ -19092,6 +19423,7 @@ Return strict JSON with keys:
         let playersList = [];
         let statsByPlayer = new Map();
         let wicketBreakdowns = new Map();
+        let playerPositions = new Map();
         let teamMatches = [];
         let customRec = null;
 
@@ -19116,6 +19448,7 @@ Return strict JSON with keys:
             entry.rawRows = detail.rawRows;
             entry.matches = detail.matches;
             entry.matchStatsRows = detail.matchStatsRows || [];
+            entry.bowlingOrderRows = detail.bowlingOrderRows || [];
             entry.players.clear();
             entry.statsByPlayer.clear();
             const appKnownPlayers = getKnownPlayerNames();
@@ -19128,6 +19461,7 @@ Return strict JSON with keys:
               entry.statsByPlayer.set(k, mergeCoachSeasonStats(entry.statsByPlayer.get(k), ss));
             });
             entry.wicketBreakdowns = buildCoachWicketBreakdowns(entry.matchStatsRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
+            entry.playerPositions = buildCoachPlayerPositions(entry.team, entry.matchStatsRows, entry.bowlingOrderRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
             entry.playerCount = entry.players.size;
             entry.matchCount = entry.matches.length;
           }
@@ -19136,6 +19470,7 @@ Return strict JSON with keys:
           playersList = Array.from(entry.players);
           statsByPlayer = entry.statsByPlayer;
           wicketBreakdowns = entry.wicketBreakdowns || new Map();
+          playerPositions = entry.playerPositions || new Map();
           teamMatches = entry.matches;
         } else if (key.startsWith('custom|')) {
           const recId = key.slice(7);
@@ -19393,6 +19728,23 @@ Return strict JSON with keys:
               nameLine.appendChild(linkBtn);
             }
 
+            const pKey = pName.toLowerCase();
+            const posEntry = playerPositions.get(pKey);
+            if (posEntry?.batPos) {
+              const bChip = document.createElement('span');
+              bChip.className = 'coach-pos-chip bat';
+              bChip.textContent = `🏏 ${posEntry.batPos.label}`;
+              bChip.title = posEntry.batPos.tooltip;
+              nameLine.appendChild(bChip);
+            }
+            if (posEntry?.bowlPos) {
+              const bwChip = document.createElement('span');
+              bwChip.className = 'coach-pos-chip bowl';
+              bwChip.textContent = `⚡ ${posEntry.bowlPos.label}`;
+              bwChip.title = posEntry.bowlPos.tooltip;
+              nameLine.appendChild(bwChip);
+            }
+
             const prof = getPlayerProfile(pName);
             const profSummary = prof ? formatPlayerProfileSummary(prof) : '';
             if (profSummary) {
@@ -19404,7 +19756,6 @@ Return strict JSON with keys:
             }
             left.appendChild(nameLine);
 
-            const pKey = pName.toLowerCase();
             const ss = statsByPlayer.get(pKey);
             if (ss) {
               const hasBat = Number(ss.innings_batted || 0) > 0;
@@ -25682,7 +26033,7 @@ Return ONLY valid JSON matching this exact schema:
                 const deduped = dedupePlayerMatchLog(pRows);
                 let inns = 0, notOuts = 0, runs = 0, balls = 0, dots = 0, fours = 0, sixes = 0;
                 let highScore = 0, highNotOut = false;
-                let orderSum = 0, orderCount = 0;
+                const battingOrders = [];
                 const dismissalMap = new Map();
                 let totalOuts = 0;
 
@@ -25701,7 +26052,7 @@ Return ONLY valid JSON matching this exact schema:
                     highNotOut = Boolean(m.not_out);
                   }
                   const ord = Number(m.batting_order || 0);
-                  if (ord > 0) { orderSum += ord; orderCount++; }
+                  if (ord >= 1 && ord <= 11) battingOrders.push(ord);
                   if (!m.not_out) {
                     const dt = (m.dismissal_type && String(m.dismissal_type).trim())
                       ? formatWicketKeyLabel(m.dismissal_type)
@@ -25719,14 +26070,15 @@ Return ONLY valid JSON matching this exact schema:
                 const sr = balls > 0 ? (runs / balls) * 100 : 0;
                 const dotPct = balls > 0 ? (dots / balls) * 100 : 0;
                 const boundaryPct = runs > 0 ? ((fours * 4 + sixes * 6) / runs) * 100 : 0;
-                const avgOrder = orderCount > 0 ? Math.round(orderSum / orderCount) : null;
+                const batPos = typeof classifyBattingRoleFromOrders === 'function' ? classifyBattingRoleFromOrders(battingOrders) : null;
+                const avgOrder = batPos ? batPos.typicalSlot : null;
                 const dismissals = Array.from(dismissalMap.entries())
                   .map(([type, count]) => ({ type, count, pct: totalOuts > 0 ? Math.round((count / totalOuts) * 100) : 0 }))
                   .sort((a, b) => b.count - a.count);
 
                 const batterObj = {
                   name, team: teamName, season, inns, notOuts, runs, balls, dots, fours, sixes,
-                  highScore, highNotOut, avgText, sr, dotPct, boundaryPct, avgOrder, dismissals
+                  highScore, highNotOut, avgText, sr, dotPct, boundaryPct, avgOrder, batPos, dismissals
                 };
                 batterObj.suggestedTrap = buildSuggestedScoutTrap(batterObj);
                 batters.push(batterObj);
@@ -25764,10 +26116,11 @@ Return ONLY valid JSON matching this exact schema:
             nameEl.style.cssText = 'font-size:0.84rem; color:#f1f5f9;';
             nameEl.textContent = b.name;
             titleLine.appendChild(nameEl);
-            if (b.avgOrder) {
+            if (b.batPos || b.avgOrder) {
               const ordBadge = document.createElement('span');
-              ordBadge.style.cssText = 'font-size:0.65rem; padding:1px 6px; border-radius:999px; background:rgba(79,195,247,0.14); color:#b3e5fc; font-weight:700;';
-              ordBadge.textContent = `Bat #${b.avgOrder}`;
+              ordBadge.className = 'coach-pos-chip bat';
+              ordBadge.textContent = b.batPos ? b.batPos.label : `Bat #${b.avgOrder}`;
+              if (b.batPos?.tooltip) ordBadge.title = b.batPos.tooltip;
               titleLine.appendChild(ordBadge);
             }
 
