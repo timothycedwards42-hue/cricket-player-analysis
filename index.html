@@ -4498,6 +4498,21 @@
         </div>
       </div>
 
+      <!-- Live AI Analysis Status Banner in Staging (keeps Player Portal usable while AI runs) -->
+      <div id="stagingAnalysisStatusBar" style="display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:rgba(79,195,247,0.1); border:1px solid rgba(79,195,247,0.4); border-radius:var(--radius-sm); padding:9px 12px;">
+        <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:220px;">
+          <span id="stagingAnalysisSpinner" class="spinner" style="width:18px; height:18px; border-width:2px; flex-shrink:0;"></span>
+          <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+            <strong id="stagingAnalysisTitle" style="font-size:0.84rem; color:#d4f0fd;">Analyzing clip...</strong>
+            <span id="stagingAnalysisSub" class="help-text" style="color:#b3e5fc;"></span>
+          </div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-sm btn-primary" id="stagingViewInPortalBtn" style="display:none;">👤 View in Player Portal ↗</button>
+          <button type="button" class="btn-sm btn-ghost" id="stagingDismissStatusBtn" style="display:none;" title="Dismiss">✕</button>
+        </div>
+      </div>
+
       <!-- Analysis & Player Profile Settings (applies when running AI on any clip) -->
       <details class="collapsible-card" id="stagingSettingsDetails">
         <summary>
@@ -6165,8 +6180,55 @@
       const bulkAssignPlayerBtn = document.getElementById('bulkAssignPlayerBtn');
       const analyzeAllIndividuallyBtn = document.getElementById('analyzeAllIndividuallyBtn');
       const stopBatchAnalyzeBtn = document.getElementById('stopBatchAnalyzeBtn');
+      const stagingAnalysisStatusBar = document.getElementById('stagingAnalysisStatusBar');
+      const stagingAnalysisSpinner = document.getElementById('stagingAnalysisSpinner');
+      const stagingAnalysisTitle = document.getElementById('stagingAnalysisTitle');
+      const stagingAnalysisSub = document.getElementById('stagingAnalysisSub');
+      const stagingViewInPortalBtn = document.getElementById('stagingViewInPortalBtn');
+      const stagingDismissStatusBtn = document.getElementById('stagingDismissStatusBtn');
+      let stagingLastAnalyzedPlayer = '';
       let batchAnalyzeRunning = false;
       let batchAnalyzeStopRequested = false;
+
+      function setStagingAnalysisStatus(mode, title = '', subtitle = '', { playerName = '' } = {}) {
+        if (!stagingAnalysisStatusBar) return;
+        if (mode === 'hide') {
+          stagingAnalysisStatusBar.style.display = 'none';
+          return;
+        }
+        stagingAnalysisStatusBar.style.display = 'flex';
+        if (stagingAnalysisTitle) stagingAnalysisTitle.textContent = title;
+        if (stagingAnalysisSub) stagingAnalysisSub.textContent = subtitle;
+        if (playerName) stagingLastAnalyzedPlayer = playerName;
+
+        if (mode === 'running') {
+          stagingAnalysisStatusBar.style.background = 'rgba(79,195,247,0.1)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(79,195,247,0.4)';
+          if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#d4f0fd';
+          if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'inline-block';
+          if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
+          if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'none';
+        } else if (mode === 'done') {
+          stagingAnalysisStatusBar.style.background = 'rgba(46,184,114,0.12)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(46,184,114,0.45)';
+          if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#a7f3d0';
+          if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
+          if (stagingViewInPortalBtn) {
+            stagingViewInPortalBtn.style.display = stagingLastAnalyzedPlayer ? 'inline-flex' : 'none';
+            stagingViewInPortalBtn.textContent = stagingLastAnalyzedPlayer
+              ? `👤 Open ${stagingLastAnalyzedPlayer} in Portal ↗`
+              : '👤 View in Player Portal ↗';
+          }
+          if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
+        } else if (mode === 'error') {
+          stagingAnalysisStatusBar.style.background = 'rgba(239,68,68,0.12)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(239,68,68,0.45)';
+          if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#fecaca';
+          if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
+          if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
+          if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
+        }
+      }
       const emptyGoToCaptureBtn = document.getElementById('emptyGoToCaptureBtn');
       const analyzeSelectedClipsBtn = document.getElementById('analyzeSelectedClipsBtn');
       const joinedClipsBar = document.getElementById('joinedClipsBar');
@@ -7061,13 +7123,21 @@
           renderStagingArea();
           showToast(`✓ Assigned "${chosenPlayer}" to all ${state.clips.length} staged clip${state.clips.length === 1 ? '' : 's'}`);
         });
-        storeAllClipsBtn?.addEventListener('click', async () => {
-          const unsaved = state.clips.filter(c => !c.storedSessionId);
-          if (unsaved.length === 0) {
-            showToast('All staged clips are already saved to storage.');
-            return;
+        stagingViewInPortalBtn?.addEventListener('click', () => {
+          if (stagingLastAnalyzedPlayer) {
+            openPlayerInPortal(stagingLastAnalyzedPlayer);
+          } else {
+            setStep('report');
           }
-          const unassigned = unsaved.filter(c => !(c.playerName || '').trim());
+          setStagingAnalysisStatus('hide');
+        });
+        stagingDismissStatusBtn?.addEventListener('click', () => {
+          setStagingAnalysisStatus('hide');
+        });
+        storeAllClipsBtn?.addEventListener('click', async () => {
+          const toSave = [...state.clips];
+          if (toSave.length === 0) return;
+          const unassigned = toSave.filter(c => !(c.playerName || '').trim());
           if (unassigned.length > 0) {
             showError(`${unassigned.length} clip${unassigned.length === 1 ? '' : 's'} have no player assigned. Use "👤 Bulk Assign" above or select a player on each clip first.`);
             return;
@@ -7075,14 +7145,14 @@
           clearError();
           storeAllClipsBtn.disabled = true;
           let saved = 0;
-          for (let i = 0; i < unsaved.length; i++) {
-            storeAllClipsBtn.textContent = `⏳ Saving ${i + 1}/${unsaved.length}...`;
-            const ok = await storeClipToStorage(unsaved[i], { silent: true });
+          for (let i = 0; i < toSave.length; i++) {
+            storeAllClipsBtn.textContent = `⏳ Saving ${i + 1}/${toSave.length}...`;
+            const ok = await storeClipToStorage(toSave[i], { silent: true });
             if (ok) saved++;
           }
           storeAllClipsBtn.disabled = false;
           renderStagingArea();
-          showToast(`✓ Saved ${saved}/${unsaved.length} clip${unsaved.length === 1 ? '' : 's'} to storage`);
+          showToast(`✓ Saved ${saved}/${toSave.length} clip${toSave.length === 1 ? '' : 's'} to storage & cleared from Staging`);
         });
         stopBatchAnalyzeBtn?.addEventListener('click', () => {
           batchAnalyzeStopRequested = true;
@@ -7127,7 +7197,10 @@
               if (batchAnalyzeStopRequested) break;
               const clip = targets[i];
               analyzeAllIndividuallyBtn.textContent = `⏳ Analyzing ${i + 1}/${targets.length}...`;
-              const ok = await runAnalysis(null, [clip], null, null, { stayInStaging: true });
+              const ok = await runAnalysis(null, [clip], null, null, {
+                stayInStaging: true,
+                batchLabel: `Clip ${i + 1}/${targets.length}`
+              });
               if (ok) okCount++;
               else failCount++;
               renderStagingArea();
@@ -8939,7 +9012,7 @@
         });
       }
 
-      function removeStagedClip(clipId) {
+      function removeStagedClip(clipId, { silent = false } = {}) {
         const idx = state.clips.findIndex(c => c.id === clipId);
         if (idx === -1) return;
         const removedUrl = state.clips[idx].url;
@@ -8951,7 +9024,7 @@
         renderMiniStagingBar();
         renderStagingArea();
         updateTrimUI();
-        showToast('Removed clip from staging');
+        if (!silent) showToast('Removed clip from staging');
       }
 
       function recutStagedClip(clip) {
@@ -9170,9 +9243,9 @@
             if (supabaseClient) {
               await pushSessionToSupabase(updatedRecord);
             }
+            removeStagedClip(clip.id, { silent: true });
             if (!silent) {
-              renderStagingArea();
-              showToast(`✓ Updated "${clipTag || existingRecord.fileStamp || 'Clip'}" in storage (no duplicate)`);
+              showToast(`✓ Updated "${clipTag || existingRecord.fileStamp || 'Clip'}" in storage — cleared from Staging`);
             }
             return true;
           }
@@ -9223,9 +9296,9 @@
           clip.storedSessionId = record.id;
           clip.storedSavedAt = clipDateIso;
           clip.storedFileStamp = fileStamp;
+          removeStagedClip(clip.id, { silent: true });
           if (!silent) {
-            renderStagingArea();
-            showToast(`✓ Saved "${clipTag || 'Clip'}" to storage (${playerName} / ${state.role})`);
+            showToast(`✓ Saved "${clipTag || 'Clip'}" to ${playerName} — cleared from Staging`);
           }
           return true;
         } catch (err) {
@@ -9282,8 +9355,8 @@
           if (supabaseClient) {
             await pushSessionToSupabase(record);
           }
-          renderStagingArea();
-          showToast(`✓ Saved ${clips.length} joined clips as new entry "${combinedTag}"`);
+          [...clips].forEach(c => removeStagedClip(c.id, { silent: true }));
+          showToast(`✓ Saved ${clips.length} joined clips as "${combinedTag}" — cleared from Staging`);
           return true;
         } catch (err) {
           showError(`Could not save joined clips: ${err.message}`);
@@ -9532,8 +9605,8 @@
           bulkAssignPlayerSelect.appendChild(newOpt);
         }
         if (storeAllClipsBtn && !batchAnalyzeRunning) {
-          storeAllClipsBtn.style.display = unsavedCount > 0 ? 'inline-flex' : 'none';
-          storeAllClipsBtn.textContent = `💾 Save All to Storage (${unsavedCount})`;
+          storeAllClipsBtn.style.display = clips.length > 0 ? 'inline-flex' : 'none';
+          storeAllClipsBtn.textContent = `💾 Save All to Storage (${clips.length})`;
         }
         if (analyzeAllIndividuallyBtn && !batchAnalyzeRunning) {
           analyzeAllIndividuallyBtn.style.display = clips.length > 0 ? 'inline-flex' : 'none';
@@ -10574,7 +10647,6 @@
       }
 
       async function runAnalysis(storedFramesOverride = null, clipsOverride = null, notesOverride = null, customTagOverride = null, options = {}) {
-        const stayInStaging = Boolean(options && options.stayInStaging);
         clearError();
         const rawTargetClips = Array.isArray(clipsOverride) && clipsOverride.length > 0
           ? clipsOverride
@@ -10587,13 +10659,18 @@
           ? storedFramesOverride
           : (targetClips.length === 0 && state.loadedStoredFrames.length > 0 ? state.loadedStoredFrames : null);
         const usingStoredFrames = Boolean(effectiveStoredFrames && effectiveStoredFrames.length > 0);
+        // Always stay in Staging when analyzing staged clips so the Player Portal remains usable!
+        const stayInStaging = options && options.stayInStaging !== undefined
+          ? Boolean(options.stayInStaging)
+          : !usingStoredFrames;
+        const batchPrefix = options && options.batchLabel ? `[${options.batchLabel}] ` : '';
 
         const clipAssignedPlayer = targetClips.find(c => (c.playerName || '').trim())?.playerName?.trim() || '';
         const playerName = clipAssignedPlayer || (playerNameInput.value || '').trim();
         if (!playerName) {
           showError('Select a Player on the clip in Step 2 Staging before running AI analysis.');
           setStep('staging');
-          return;
+          return false;
         }
         if (targetClips[0]?.role && (targetClips[0].role === 'batting' || targetClips[0].role === 'bowling')) {
           setRole(targetClips[0].role);
@@ -10602,22 +10679,36 @@
         applyPlayerProfileToControls(playerName, state.role);
 
         if (!usingStoredFrames && targetClips.length === 0) {
-          showError('Please cut at least one clip into Staging first (or open 📁 Folders to send stored clips to Staging).');
-          return;
+          showError('Please cut at least one clip into Staging first (or open Player Portal to send stored clips to Staging).');
+          return false;
         }
 
         if (!state.apiKey) {
           openApiDialog();
           showError('Add your Gemini API key in Settings to analyze your clips with multimodal AI.');
-          return;
+          return false;
         }
+
+        const clipDisplayName = usingStoredFrames
+          ? (state.loadedStoredLabel || 'Stored Clip')
+          : (targetClips.length > 1
+              ? `${targetClips.length} joined clips`
+              : (targetClips[0].tag || targetClips[0].name || 'Clip'));
+
+        const updateProgress = (title, subtitle = '') => {
+          if (stayInStaging) {
+            setStagingAnalysisStatus('running', `${batchPrefix}${title} (${playerName} · ${clipDisplayName})`, subtitle, { playerName });
+          } else {
+            setLoading(true, title, subtitle);
+          }
+        };
 
         if (!stayInStaging) {
           setStep('report');
-          setLoading(true, 'Preparing video frames...', usingStoredFrames
-            ? `Sending ${effectiveStoredFrames.length} stored video frames to ${state.model}.`
-            : `Preparing biomechanical sequences across ${targetClips.length} clip${targetClips.length > 1 ? 's' : ''}.`);
         }
+        updateProgress('Preparing video frames...', usingStoredFrames
+          ? `Sending ${effectiveStoredFrames.length} stored video frames to ${state.model}.`
+          : `Preparing biomechanical sequences across ${targetClips.length} clip${targetClips.length > 1 ? 's' : ''}.`);
 
         try {
           // Ensure PlayCricket match stats are cached for this player before building the AI prompt (fast read-only lookup)
@@ -10657,7 +10748,7 @@
             for (let i = 0; i < targetClips.length; i++) {
               const clip = targetClips[i];
               if ((!clip.frames || clip.frames.length === 0) && clip.url) {
-                setLoading(true, `Sampling Clip ${i + 1} of ${targetClips.length}...`, `Extracting ${clip.sampleCount || state.sampleCount} frames from ${clip.tag || clip.name}.`);
+                updateProgress(`Sampling Clip ${i + 1} of ${targetClips.length}...`, `Extracting ${clip.sampleCount || state.sampleCount} frames from ${clip.tag || clip.name}.`);
                 await extractKeyframesOffscreen(clip, clip.sampleCount || state.sampleCount);
               }
             }
@@ -10668,7 +10759,7 @@
             const subtitle = isMultiClip
               ? `Sending ${totalFrames} frames across ${targetClips.length} clips${budget.downsampled ? ' (smart frame budget + all pins)' : ''} to ${state.model}.`
               : `Sending ${totalFrames} timestamped frames to ${state.model}.`;
-            setLoading(true, 'Analyzing biomechanical sequences...', subtitle);
+            updateProgress('Analyzing biomechanical sequences...', subtitle);
 
             targetClips.forEach((clip, cIdx) => {
               const framesToSend = budgetedPerClip[cIdx] || clip.frames || [];
@@ -10707,7 +10798,7 @@
           let requestBody = buildRequestBody();
           let payloadMb = requestBody.length / (1024 * 1024);
           if (payloadMb > 5.5) {
-            setLoading(true, `Optimizing frames for fast upload (${payloadMb.toFixed(1)} MB)...`, 'Compressing frames to keep Gemini API request fast and reliable.');
+            updateProgress(`Optimizing frames for fast upload (${payloadMb.toFixed(1)} MB)...`, 'Compressing frames to keep Gemini API request fast and reliable.');
             const targetW = payloadMb > 12 ? 480 : 560;
             const targetQ = payloadMb > 12 ? 0.66 : 0.72;
             for (const p of parts) {
@@ -10742,7 +10833,7 @@
             for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
               lastFetchErr = null;
               try {
-                setLoading(true, `Uploading ${payloadMb.toFixed(1)} MB to ${state.model}...`, 'Using live SSE stream to prevent mobile connection timeouts.');
+                updateProgress(`Uploading ${payloadMb.toFixed(1)} MB to ${state.model}...`, 'Using live SSE stream to prevent mobile connection timeouts.');
                 res = await fetch(endpoint, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -10752,13 +10843,13 @@
                   break;
                 }
                 const waitMs = retryDelays[attempt];
-                setLoading(true, `Gemini busy (${res.status}) — retrying...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
+                updateProgress(`Gemini busy (${res.status}) — retrying...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
                 await new Promise(r => setTimeout(r, waitMs));
               } catch (fetchErr) {
                 lastFetchErr = fetchErr;
                 if (attempt === retryDelays.length) break;
                 const waitMs = retryDelays[attempt];
-                setLoading(true, `Network hiccup — retrying (${payloadMb.toFixed(1)} MB)...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
+                updateProgress(`Network hiccup — retrying (${payloadMb.toFixed(1)} MB)...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
                 await new Promise(r => setTimeout(r, waitMs));
               }
             }
@@ -10814,7 +10905,7 @@
                     rawText += piece;
                     chunkCount++;
                     if (chunkCount === 1 || chunkCount % 6 === 0) {
-                      setLoading(true, `Streaming coaching report from ${state.model}...`, `Received ${(rawText.length / 1024).toFixed(1)} KB so far...`);
+                      updateProgress(`Streaming coaching report from ${state.model}...`, `Received ${(rawText.length / 1024).toFixed(1)} KB so far...`);
                     }
                   }
                 }
@@ -10897,7 +10988,9 @@
               );
           parsed._referenceFrames = currentFramesSnapshot;
 
-          renderReport(parsed);
+          if (!stayInStaging) {
+            renderReport(parsed);
+          }
 
           if (!isTestMode) {
             // Upgrade in-place ONLY if analyzing a single frames-only clip loaded from storage (never overwrite existing reports or multi-clip originals!)
@@ -10916,8 +11009,27 @@
               if (savedId && !c.storedSessionId) c.storedSessionId = savedId;
               c.storedHasAnalysis = true;
             });
-            renderStagingArea();
-            if (!stayInStaging) {
+            // Remove analyzed clip(s) from Staging now that they are safely saved in storage
+            if (!usingStoredFrames) {
+              [...targetClips].forEach(c => removeStagedClip(c.id, { silent: true }));
+            } else {
+              renderStagingArea();
+            }
+            // Refresh Player Portal list silently if the user is viewing this player
+            if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+              renderPlayerPortal();
+            }
+            if (stayInStaging) {
+              setStagingAnalysisStatus(
+                'done',
+                `✓ ${batchPrefix}Analyzed & saved "${clipDisplayName}" for ${playerName}`,
+                `Clip marked analyzed, saved to storage & cleared from Staging. Bring it back anytime from the Player Portal.`,
+                { playerName }
+              );
+              if (!options.batchLabel) {
+                showToast(`✓ Analyzed & saved "${clipDisplayName}" for ${playerName} — cleared from Staging`);
+              }
+            } else {
               showToast(upgradeExistingId
                 ? `✓ Attached AI report to existing stored clip (${playerName})`
                 : `✓ Auto-saved to ${playerName} / ${state.role}`);
@@ -10925,14 +11037,21 @@
           } else {
             targetClips.forEach(c => { c.analyzedSessionId = 'test'; });
             renderStagingArea();
+            if (stayInStaging) {
+              setStagingAnalysisStatus('done', `✓ Test analysis finished for ${clipDisplayName}`, 'Test mode (not saved).', { playerName });
+            }
           }
           return true;
         } catch (err) {
           console.error(err);
           showError(`Analysis failed: ${err.message}`);
           showToast(`Analysis failed: ${err.message}`);
-          setLoading(false);
-          if (!stayInStaging) setStep('staging');
+          if (stayInStaging) {
+            setStagingAnalysisStatus('error', `⚠️ Analysis failed for ${clipDisplayName}`, err.message);
+          } else {
+            setLoading(false);
+            setStep('staging');
+          }
           return false;
         }
       }
