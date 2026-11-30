@@ -3558,12 +3558,29 @@
       color: #d8ffd9;
     }
     .portal-clips-grid {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 2px 2px 6px;
+      scroll-behavior: smooth;
+      scroll-snap-type: x proximity;
+    }
+    .portal-clips-grid .portal-clip-card {
+      flex: 0 0 185px;
+      scroll-snap-align: start;
+    }
+    .portal-clips-grid.grid-mode {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      gap: 8px;
-      max-height: 290px;
+      max-height: 360px;
       overflow-y: auto;
+      overflow-x: hidden;
       padding-right: 2px;
+    }
+    .portal-clips-grid.grid-mode .portal-clip-card {
+      flex: unset;
     }
     .portal-clip-card {
       background: var(--bg);
@@ -4690,6 +4707,7 @@
                   <option value="batting">🏏 Batting</option>
                   <option value="bowling">⚡ Bowling</option>
                 </select>
+                <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
                 <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
                 <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Send checked clips to Step 2 Staging to join or analyze">📥 Stage Selected (0)</button>
               </div>
@@ -4953,6 +4971,11 @@
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
               <strong style="font-size:0.84rem;">🎞️ Stored Video Reference Frames (<span id="savedFramesCount">0</span>)</strong>
               <div class="btn-group">
+                <span id="portalClipStepperWrap" style="display:none; align-items:center; gap:4px; padding-right:4px; border-right:1px solid var(--border);">
+                  <button type="button" class="btn-sm" id="portalPrevClipBtn" title="Load previous clip in this session">◀ Prev Clip</button>
+                  <span class="help-text" id="portalClipPosBadge" style="font-variant-numeric:tabular-nums; font-size:0.72rem; padding:0 3px;">1/1</span>
+                  <button type="button" class="btn-sm" id="portalNextClipBtn" title="Load next clip in this session">Next Clip ▶</button>
+                </span>
                 <button type="button" class="btn-sm" id="playSavedFramesQuickBtn" title="Play through all stored frames">▶ Play Frames</button>
                 <button type="button" class="btn-sm btn-primary" id="analyzeStoredFramesBtn" style="display:none;" title="Send these frames to Step 2 Staging to edit notes, join with other clips, or run AI">📥 Send to Staging</button>
               </div>
@@ -14499,6 +14522,11 @@ create policy "Allow anon read/write for personal lab"
       const portalEditDateBtn = document.getElementById('portalEditDateBtn');
       const portalSendSelectedBtn = document.getElementById('portalSendSelectedBtn');
       const portalClipsGrid = document.getElementById('portalClipsGrid');
+      const portalClipsLayoutToggleBtn = document.getElementById('portalClipsLayoutToggleBtn');
+      const portalClipStepperWrap = document.getElementById('portalClipStepperWrap');
+      const portalPrevClipBtn = document.getElementById('portalPrevClipBtn');
+      const portalNextClipBtn = document.getElementById('portalNextClipBtn');
+      const portalClipPosBadge = document.getElementById('portalClipPosBadge');
       const portalEditProfileBtn = document.getElementById('portalEditProfileBtn');
       const portalNewPlayerBtn = document.getElementById('portalNewPlayerBtn');
       const portalDeletePlayerBtn = document.getElementById('portalDeletePlayerBtn');
@@ -14507,8 +14535,60 @@ create policy "Allow anon read/write for personal lab"
         playerName: '',
         selectedDate: 'all',
         discFilter: 'all',
+        clipsLayout: (() => {
+          try { return localStorage.getItem('cpa_portal_clips_layout') === 'grid' ? 'grid' : 'strip'; }
+          catch { return 'strip'; }
+        })(),
+        visibleClips: [],
         selectedIds: new Set()
       };
+
+      function applyPortalClipsLayout() {
+        const isGrid = portalState.clipsLayout === 'grid';
+        portalClipsGrid?.classList.toggle('grid-mode', isGrid);
+        if (portalClipsLayoutToggleBtn) {
+          portalClipsLayoutToggleBtn.textContent = isGrid ? '🎞️ Strip' : '⊞ Grid';
+          portalClipsLayoutToggleBtn.title = isGrid
+            ? 'Switch to compact 1-row horizontal filmstrip'
+            : 'Expand to multi-row thumbnail grid';
+        }
+      }
+
+      function updatePortalClipStepper() {
+        if (!portalClipStepperWrap) return;
+        const list = Array.isArray(portalState.visibleClips) ? portalState.visibleClips : [];
+        const idx = list.findIndex(c => c.id === state.activeLoadedSessionId);
+        if (list.length <= 1 || idx === -1) {
+          portalClipStepperWrap.style.display = 'none';
+          return;
+        }
+        portalClipStepperWrap.style.display = 'inline-flex';
+        if (portalClipPosBadge) portalClipPosBadge.textContent = `${idx + 1}/${list.length}`;
+        if (portalPrevClipBtn) portalPrevClipBtn.disabled = idx <= 0;
+        if (portalNextClipBtn) portalNextClipBtn.disabled = idx >= list.length - 1;
+      }
+
+      function stepPortalClip(delta) {
+        const list = Array.isArray(portalState.visibleClips) ? portalState.visibleClips : [];
+        if (list.length <= 1) return;
+        const curIdx = list.findIndex(c => c.id === state.activeLoadedSessionId);
+        if (curIdx === -1) return;
+        const nextIdx = Math.max(0, Math.min(list.length - 1, curIdx + delta));
+        if (nextIdx === curIdx) return;
+        const nextClip = list[nextIdx];
+        loadSavedSession(nextClip, false);
+        renderPortalSessions(portalState.playerName);
+        const activeCard = portalClipsGrid?.querySelector('.portal-clip-card.active');
+        activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      }
+
+      portalClipsLayoutToggleBtn?.addEventListener('click', () => {
+        portalState.clipsLayout = portalState.clipsLayout === 'grid' ? 'strip' : 'grid';
+        try { localStorage.setItem('cpa_portal_clips_layout', portalState.clipsLayout); } catch {}
+        applyPortalClipsLayout();
+      });
+      portalPrevClipBtn?.addEventListener('click', () => stepPortalClip(-1));
+      portalNextClipBtn?.addEventListener('click', () => stepPortalClip(1));
 
       function getPortalSessionDateKey(s) {
         const stampMatch = String(s.fileStamp || '').match(/^(\d{4}-\d{2}-\d{2})/);
@@ -16211,8 +16291,14 @@ Return STRICT JSON matching this exact schema:
           empty.className = 'help-text';
           empty.textContent = 'No clips match this discipline filter for the selected date.';
           portalClipsGrid.appendChild(empty);
+          portalState.visibleClips = [];
+          updatePortalClipStepper();
           return;
         }
+
+        portalState.visibleClips = visibleClips;
+        applyPortalClipsLayout();
+        updatePortalClipStepper();
 
         visibleClips.forEach(sess => {
           const isActive = state.activeLoadedSessionId === sess.id;
@@ -16320,6 +16406,14 @@ Return STRICT JSON matching this exact schema:
           card.addEventListener('click', () => {
             loadSavedSession(sess, false);
             renderPortalSessions(pName);
+            const activeCard = portalClipsGrid?.querySelector('.portal-clip-card.active');
+            activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            const previewTarget = (savedFramesCard && savedFramesCard.classList.contains('active'))
+              ? savedFramesCard
+              : reportContent;
+            if (previewTarget) {
+              setTimeout(() => previewTarget.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+            }
           });
           portalClipsGrid.appendChild(card);
         });
