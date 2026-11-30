@@ -4476,7 +4476,25 @@
         </div>
         <div class="btn-group">
           <button type="button" class="btn-sm" id="backToCaptureBtn">← Cut More Clips</button>
-          <button type="button" class="btn-sm" id="storeAllClipsBtn" style="display:none;">💾 Save All Unsaved</button>
+        </div>
+      </div>
+
+      <!-- Bulk Assign Player & Batch Storage / AI Actions Bar (shown when 1+ clips are staged) -->
+      <div id="stagingBulkBar" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:240px;">
+          <label for="bulkAssignPlayerSelect" style="font-size:0.74rem; font-weight:700; color:var(--pitch); white-space:nowrap;">👤 Bulk Assign:</label>
+          <select id="bulkAssignPlayerSelect" aria-label="Bulk assign player to all staged clips" style="width:auto; min-width:160px; max-width:230px; padding:5px 8px; font-size:0.76rem; font-weight:600;"></select>
+          <select id="bulkAssignRoleSelect" aria-label="Optional discipline for all staged clips" style="width:auto; padding:5px 7px; font-size:0.74rem;">
+            <option value="">Keep Discipline</option>
+            <option value="batting">🏏 All Batting</option>
+            <option value="bowling">⚡ All Bowling</option>
+          </select>
+          <button type="button" class="btn-sm btn-primary" id="bulkAssignPlayerBtn">Apply to All</button>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-sm" id="storeAllClipsBtn">💾 Save All to Storage</button>
+          <button type="button" class="btn-sm btn-primary" id="analyzeAllIndividuallyBtn">✨ Analyze All Individually</button>
+          <button type="button" class="btn-sm btn-ghost" id="stopBatchAnalyzeBtn" style="display:none; color:var(--danger);">⏹ Stop</button>
         </div>
       </div>
 
@@ -4610,7 +4628,7 @@
             <div class="btn-group">
               <button type="button" class="btn-sm" id="portalEditProfileBtn" title="Edit this player's profile">✏️ Edit Profile</button>
               <button type="button" class="btn-sm" id="portalNewPlayerBtn" title="Create a new player profile">➕ New Player</button>
-              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">🗑️</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">🗑️ Delete Player</button>
             </div>
           </div>
 
@@ -6141,6 +6159,14 @@
       const stagingHeadingCount = document.getElementById('stagingHeadingCount');
       const stagingPlayerContext = document.getElementById('stagingPlayerContext');
       const backToCaptureBtn = document.getElementById('backToCaptureBtn');
+      const stagingBulkBar = document.getElementById('stagingBulkBar');
+      const bulkAssignPlayerSelect = document.getElementById('bulkAssignPlayerSelect');
+      const bulkAssignRoleSelect = document.getElementById('bulkAssignRoleSelect');
+      const bulkAssignPlayerBtn = document.getElementById('bulkAssignPlayerBtn');
+      const analyzeAllIndividuallyBtn = document.getElementById('analyzeAllIndividuallyBtn');
+      const stopBatchAnalyzeBtn = document.getElementById('stopBatchAnalyzeBtn');
+      let batchAnalyzeRunning = false;
+      let batchAnalyzeStopRequested = false;
       const emptyGoToCaptureBtn = document.getElementById('emptyGoToCaptureBtn');
       const analyzeSelectedClipsBtn = document.getElementById('analyzeSelectedClipsBtn');
       const joinedClipsBar = document.getElementById('joinedClipsBar');
@@ -7009,19 +7035,113 @@
           state.clips.forEach(c => { c.selected = false; });
           renderStagingArea();
         });
+        bulkAssignPlayerSelect?.addEventListener('change', () => {
+          if (bulkAssignPlayerSelect.value === '__new_profile__') {
+            bulkAssignPlayerSelect.value = '';
+            openPlayerProfilesDialog({ assignToAllClips: true });
+          }
+        });
+        bulkAssignPlayerBtn?.addEventListener('click', () => {
+          const chosenPlayer = (bulkAssignPlayerSelect?.value || '').trim();
+          const chosenRole = (bulkAssignRoleSelect?.value || '').trim();
+          if (!chosenPlayer || chosenPlayer === '__new_profile__') {
+            showToast('Select a player in the Bulk Assign dropdown first.');
+            return;
+          }
+          if (state.clips.length === 0) return;
+          state.clips.forEach(c => {
+            c.playerName = chosenPlayer;
+            if (chosenRole === 'batting' || chosenRole === 'bowling') {
+              c.role = chosenRole;
+            }
+          });
+          playerNameInput.value = chosenPlayer;
+          if (chosenRole === 'batting' || chosenRole === 'bowling') setRole(chosenRole);
+          applyPlayerProfileToControls(chosenPlayer, chosenRole || state.role);
+          renderStagingArea();
+          showToast(`✓ Assigned "${chosenPlayer}" to all ${state.clips.length} staged clip${state.clips.length === 1 ? '' : 's'}`);
+        });
         storeAllClipsBtn?.addEventListener('click', async () => {
           const unsaved = state.clips.filter(c => !c.storedSessionId);
-          if (unsaved.length === 0) return;
+          if (unsaved.length === 0) {
+            showToast('All staged clips are already saved to storage.');
+            return;
+          }
+          const unassigned = unsaved.filter(c => !(c.playerName || '').trim());
+          if (unassigned.length > 0) {
+            showError(`${unassigned.length} clip${unassigned.length === 1 ? '' : 's'} have no player assigned. Use "👤 Bulk Assign" above or select a player on each clip first.`);
+            return;
+          }
+          clearError();
           storeAllClipsBtn.disabled = true;
-          storeAllClipsBtn.textContent = `⏳ Saving ${unsaved.length}...`;
           let saved = 0;
-          for (const clip of unsaved) {
-            const ok = await storeClipToStorage(clip, { silent: true });
+          for (let i = 0; i < unsaved.length; i++) {
+            storeAllClipsBtn.textContent = `⏳ Saving ${i + 1}/${unsaved.length}...`;
+            const ok = await storeClipToStorage(unsaved[i], { silent: true });
             if (ok) saved++;
           }
           storeAllClipsBtn.disabled = false;
           renderStagingArea();
-          showToast(`✓ Saved ${saved} clip${saved === 1 ? '' : 's'} to storage`);
+          showToast(`✓ Saved ${saved}/${unsaved.length} clip${unsaved.length === 1 ? '' : 's'} to storage`);
+        });
+        stopBatchAnalyzeBtn?.addEventListener('click', () => {
+          batchAnalyzeStopRequested = true;
+          if (stopBatchAnalyzeBtn) {
+            stopBatchAnalyzeBtn.disabled = true;
+            stopBatchAnalyzeBtn.textContent = '⏹ Stopping...';
+          }
+          showToast('Stopping after current clip finishes...');
+        });
+        analyzeAllIndividuallyBtn?.addEventListener('click', async () => {
+          if (batchAnalyzeRunning || state.clips.length === 0) return;
+          if (!state.apiKey) {
+            openApiDialog();
+            showError('Add your Gemini API key in Settings before running AI analysis.');
+            return;
+          }
+          const unanalyzed = state.clips.filter(c => !c.analyzedSessionId && !c.storedHasAnalysis);
+          const targets = unanalyzed.length > 0 ? unanalyzed : [...state.clips];
+          const unassigned = targets.filter(c => !(c.playerName || '').trim());
+          if (unassigned.length > 0) {
+            showError(`${unassigned.length} clip${unassigned.length === 1 ? '' : 's'} have no player assigned. Use "👤 Bulk Assign" above first.`);
+            return;
+          }
+          if (targets.length > 1) {
+            const label = unanalyzed.length > 0 ? `${targets.length} unanalyzed clips` : `all ${targets.length} clips`;
+            if (!confirm(`Send ${label} individually to AI for analysis?\n\nEach clip will be analyzed separately and auto-saved to storage.`)) return;
+          }
+          clearError();
+          batchAnalyzeRunning = true;
+          batchAnalyzeStopRequested = false;
+          analyzeAllIndividuallyBtn.disabled = true;
+          if (storeAllClipsBtn) storeAllClipsBtn.disabled = true;
+          if (stopBatchAnalyzeBtn) {
+            stopBatchAnalyzeBtn.style.display = 'inline-flex';
+            stopBatchAnalyzeBtn.disabled = false;
+            stopBatchAnalyzeBtn.textContent = '⏹ Stop';
+          }
+          let okCount = 0;
+          let failCount = 0;
+          try {
+            for (let i = 0; i < targets.length; i++) {
+              if (batchAnalyzeStopRequested) break;
+              const clip = targets[i];
+              analyzeAllIndividuallyBtn.textContent = `⏳ Analyzing ${i + 1}/${targets.length}...`;
+              const ok = await runAnalysis(null, [clip], null, null, { stayInStaging: true });
+              if (ok) okCount++;
+              else failCount++;
+              renderStagingArea();
+            }
+          } finally {
+            batchAnalyzeRunning = false;
+            analyzeAllIndividuallyBtn.disabled = false;
+            if (storeAllClipsBtn) storeAllClipsBtn.disabled = false;
+            if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
+            renderStagingArea();
+            const stoppedNote = batchAnalyzeStopRequested ? ' (stopped early)' : '';
+            showToast(`✓ Individual AI analysis complete: ${okCount} saved${failCount ? `, ${failCount} failed` : ''}${stoppedNote}`);
+            batchAnalyzeStopRequested = false;
+          }
         });
         const sendCurrentReportToStaging = () => {
           const activeSess =
@@ -9387,9 +9507,39 @@
           analyzeSelectedClipsBtn.textContent = `✨ Analyze Joined Clips Together (${selectedCount})`;
         }
         const unsavedCount = clips.filter(c => !c.storedSessionId).length;
-        if (storeAllClipsBtn) {
-          storeAllClipsBtn.style.display = clips.length >= 2 && unsavedCount > 0 ? 'inline-flex' : 'none';
-          storeAllClipsBtn.textContent = `💾 Save All (${unsavedCount})`;
+        const unanalyzedCount = clips.filter(c => !c.analyzedSessionId && !c.storedHasAnalysis).length;
+        if (stagingBulkBar) {
+          stagingBulkBar.style.display = clips.length > 0 ? 'flex' : 'none';
+        }
+        if (bulkAssignPlayerSelect && clips.length > 0) {
+          const prevVal = bulkAssignPlayerSelect.value;
+          const knownNames = getKnownPlayerNames();
+          bulkAssignPlayerSelect.textContent = '';
+          const ph = document.createElement('option');
+          ph.value = '';
+          ph.textContent = '— Choose player for all —';
+          bulkAssignPlayerSelect.appendChild(ph);
+          knownNames.forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = `👤 ${name}`;
+            if (prevVal && prevVal.toLowerCase() === name.toLowerCase()) opt.selected = true;
+            bulkAssignPlayerSelect.appendChild(opt);
+          });
+          const newOpt = document.createElement('option');
+          newOpt.value = '__new_profile__';
+          newOpt.textContent = '➕ Create New Player Profile...';
+          bulkAssignPlayerSelect.appendChild(newOpt);
+        }
+        if (storeAllClipsBtn && !batchAnalyzeRunning) {
+          storeAllClipsBtn.style.display = unsavedCount > 0 ? 'inline-flex' : 'none';
+          storeAllClipsBtn.textContent = `💾 Save All to Storage (${unsavedCount})`;
+        }
+        if (analyzeAllIndividuallyBtn && !batchAnalyzeRunning) {
+          analyzeAllIndividuallyBtn.style.display = clips.length > 0 ? 'inline-flex' : 'none';
+          analyzeAllIndividuallyBtn.textContent = unanalyzedCount > 0
+            ? `✨ Analyze All Individually (${unanalyzedCount})`
+            : `✨ Re-Analyze All Individually (${clips.length})`;
         }
 
         stagingGrid.textContent = '';
@@ -10423,7 +10573,8 @@
         return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
       }
 
-      async function runAnalysis(storedFramesOverride = null, clipsOverride = null, notesOverride = null, customTagOverride = null) {
+      async function runAnalysis(storedFramesOverride = null, clipsOverride = null, notesOverride = null, customTagOverride = null, options = {}) {
+        const stayInStaging = Boolean(options && options.stayInStaging);
         clearError();
         const rawTargetClips = Array.isArray(clipsOverride) && clipsOverride.length > 0
           ? clipsOverride
@@ -10461,10 +10612,12 @@
           return;
         }
 
-        setStep('report');
-        setLoading(true, 'Preparing video frames...', usingStoredFrames
-          ? `Sending ${effectiveStoredFrames.length} stored video frames to ${state.model}.`
-          : `Preparing biomechanical sequences across ${targetClips.length} clip${targetClips.length > 1 ? 's' : ''}.`);
+        if (!stayInStaging) {
+          setStep('report');
+          setLoading(true, 'Preparing video frames...', usingStoredFrames
+            ? `Sending ${effectiveStoredFrames.length} stored video frames to ${state.model}.`
+            : `Preparing biomechanical sequences across ${targetClips.length} clip${targetClips.length > 1 ? 's' : ''}.`);
+        }
 
         try {
           // Ensure PlayCricket match stats are cached for this player before building the AI prompt (fast read-only lookup)
@@ -10760,24 +10913,27 @@
             });
             targetClips.forEach(c => {
               c.analyzedSessionId = savedId || 'done';
-              if (upgradeExistingId && c.storedSessionId === upgradeExistingId) {
-                c.storedHasAnalysis = true;
-              }
+              if (savedId && !c.storedSessionId) c.storedSessionId = savedId;
+              c.storedHasAnalysis = true;
             });
             renderStagingArea();
-            showToast(upgradeExistingId
-              ? `✓ Attached AI report to existing stored clip (${playerName})`
-              : `✓ Auto-saved to ${playerName} / ${state.role}`);
+            if (!stayInStaging) {
+              showToast(upgradeExistingId
+                ? `✓ Attached AI report to existing stored clip (${playerName})`
+                : `✓ Auto-saved to ${playerName} / ${state.role}`);
+            }
           } else {
             targetClips.forEach(c => { c.analyzedSessionId = 'test'; });
             renderStagingArea();
           }
+          return true;
         } catch (err) {
           console.error(err);
           showError(`Analysis failed: ${err.message}`);
           showToast(`Analysis failed: ${err.message}`);
           setLoading(false);
-          setStep('staging');
+          if (!stayInStaging) setStep('staging');
+          return false;
         }
       }
 
@@ -14008,31 +14164,43 @@ create policy "Allow anon read/write for personal lab"
           editBtn.addEventListener('click', () => loadProfileIntoForm(name));
           right.appendChild(editBtn);
 
-          if (prof?.id) {
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'btn-sm btn-ghost';
-            delBtn.style.color = 'var(--danger)';
-            delBtn.textContent = '🗑️';
-            delBtn.title = `Delete saved profile details for ${name} (does not delete their saved clips)`;
-            delBtn.addEventListener('click', async () => {
-              if (!confirm(`Remove profile details for "${name}"? (Saved clips/reports in Folders will not be deleted.)`)) return;
-              await deleteSessionById(prof.id);
-              if (supabaseClient) await deleteSessionFromSupabase(prof.id);
-              await refreshSavedCount();
-              renderPlayerProfilesList();
-              showToast(`Removed profile for ${name}`);
-            });
-            right.appendChild(delBtn);
-          }
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm btn-ghost';
+          delBtn.style.color = 'var(--danger)';
+          delBtn.textContent = '🗑️ Delete';
+          delBtn.title = `Delete player "${name}" and all their saved clips & profile from local storage & Supabase`;
+          delBtn.addEventListener('click', async () => {
+            const pClips = cachedSessions.filter(
+              s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' &&
+                (s.playerName || '').trim().toLowerCase() === name.toLowerCase()
+            );
+            const ok = confirm(
+              `Delete player "${name}"?\n\nThis will permanently delete their profile, training plan, and ${pClips.length} saved clip${pClips.length === 1 ? '' : 's'} from local storage${supabaseClient ? ' and Supabase cloud' : ''}.`
+            );
+            if (!ok) return;
+            delBtn.disabled = true;
+            await deletePlayerInStorage(name);
+            if ((portalState.playerName || '').trim().toLowerCase() === name.toLowerCase()) {
+              portalState.playerName = '';
+              portalState.selectedDate = 'all';
+              portalState.selectedIds.clear();
+            }
+            renderPlayerProfilesList();
+            renderPlayerPortal();
+            showToast(`🗑️ Deleted player "${name}"`);
+          });
+          right.appendChild(delBtn);
 
           row.append(left, right);
           playerProfilesList.appendChild(row);
         });
       }
 
-      function openPlayerProfilesDialog({ assignToClip = null, editName = '' } = {}) {
+      let pendingAssignAllOnProfileSave = false;
+      function openPlayerProfilesDialog({ assignToClip = null, assignToAllClips = false, editName = '' } = {}) {
         pendingClipAssignOnProfileSave = assignToClip;
+        pendingAssignAllOnProfileSave = Boolean(assignToAllClips);
         renderPlayerProfilesList();
         if (editName) loadProfileIntoForm(editName);
         else resetPlayerProfileForm('');
@@ -14104,7 +14272,15 @@ create policy "Allow anon read/write for personal lab"
         if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
         renderPlayerProfilesList();
 
-        if (pendingClipAssignOnProfileSave) {
+        if (pendingAssignAllOnProfileSave) {
+          state.clips.forEach(c => { c.playerName = cleanName; });
+          playerNameInput.value = cleanName;
+          applyPlayerProfileToControls(cleanName, state.role);
+          pendingAssignAllOnProfileSave = false;
+          renderStagingArea();
+          playerProfilesDialog?.close();
+          showToast(`✓ Created profile for ${cleanName} & assigned to all ${state.clips.length} clips`);
+        } else if (pendingClipAssignOnProfileSave) {
           pendingClipAssignOnProfileSave.playerName = cleanName;
           applyPlayerProfileToControls(cleanName, pendingClipAssignOnProfileSave.role || state.role);
           pendingClipAssignOnProfileSave = null;
@@ -14198,17 +14374,30 @@ create policy "Allow anon read/write for personal lab"
           : 'No profile details yet — click to add';
         portalProfileBody.textContent = '';
 
+        const makePortalDeleteBtn = () => {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm btn-ghost';
+          delBtn.style.color = 'var(--danger)';
+          delBtn.textContent = '🗑️ Delete Player';
+          delBtn.title = `Permanently delete ${pName} and all their saved clips, sessions & training plan`;
+          delBtn.addEventListener('click', () => portalDeletePlayerBtn?.click());
+          return delBtn;
+        };
+
         if (!prof) {
           const msg = document.createElement('p');
           msg.className = 'help-text';
           msg.textContent = `No detailed profile saved for ${pName} yet. Add batting/bowling handedness, bowling type, age/level & goals.`;
+          const actRow = document.createElement('div');
+          actRow.className = 'btn-group';
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'btn-sm btn-primary';
-          btn.style.alignSelf = 'flex-start';
           btn.textContent = `➕ Add Profile for ${pName}`;
           btn.addEventListener('click', () => openPlayerProfilesDialog({ editName: pName }));
-          portalProfileBody.append(msg, btn);
+          actRow.append(btn, makePortalDeleteBtn());
+          portalProfileBody.append(msg, actRow);
           return;
         }
 
@@ -14238,13 +14427,15 @@ create policy "Allow anon read/write for personal lab"
           portalProfileBody.appendChild(goalsBox);
         }
 
+        const actRow = document.createElement('div');
+        actRow.className = 'btn-group';
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'btn-sm';
-        editBtn.style.alignSelf = 'flex-start';
         editBtn.textContent = '✏️ Edit Profile';
         editBtn.addEventListener('click', () => openPlayerProfilesDialog({ editName: pName }));
-        portalProfileBody.appendChild(editBtn);
+        actRow.append(editBtn, makePortalDeleteBtn());
+        portalProfileBody.appendChild(actRow);
       }
 
       function renderPortalTrainingPlan(pName) {
