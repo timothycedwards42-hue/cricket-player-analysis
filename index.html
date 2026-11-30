@@ -1174,6 +1174,168 @@
       flex-direction: column;
       gap: 6px;
     }
+    .coach-team-row {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .coach-team-row .coach-team-item { flex: 1; min-width: 0; }
+    .coach-team-scout-btn {
+      flex-shrink: 0;
+      width: 34px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: #b3e5fc;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .coach-team-scout-btn:hover {
+      border-color: var(--info);
+      background: rgba(79, 195, 247, 0.16);
+      color: #ffffff;
+    }
+    .coach-scout-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 10, 14, 0.78);
+      backdrop-filter: blur(5px);
+      z-index: 1200;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .coach-scout-modal {
+      width: min(860px, 100%);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid rgba(79, 195, 247, 0.45);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .coach-scout-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 9px;
+    }
+    .coach-scout-kpi {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .coach-scout-kpi-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .coach-scout-kpi-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .coach-scout-kpi-sub {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .coach-scout-2col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 700px) {
+      .coach-scout-2col { grid-template-columns: minmax(0, 1fr); }
+    }
+    .coach-scout-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .coach-scout-box.strengths { border-color: rgba(129, 199, 132, 0.4); }
+    .coach-scout-box.weaknesses { border-color: rgba(255, 183, 77, 0.42); }
+    .coach-scout-box h4 {
+      margin: 0;
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .coach-scout-list {
+      margin: 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+    .coach-scout-bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 0.72rem;
+    }
+    .coach-scout-bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .coach-scout-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .coach-scout-bar-fill.bat { background: linear-gradient(90deg, #ffa726, #ffd54f); }
+    .coach-scout-bar-fill.bowl { background: linear-gradient(90deg, #29b6f6, #80deea); }
+    .coach-scout-player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      flex-wrap: wrap;
+    }
+    .coach-form-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 5px;
+      font-size: 0.68rem;
+      font-weight: 800;
+    }
+    .coach-form-pill.W { background: rgba(76, 175, 80, 0.22); color: #a5d6a7; border: 1px solid rgba(129, 199, 132, 0.45); }
+    .coach-form-pill.L { background: rgba(244, 67, 54, 0.2); color: #ef9a9a; border: 1px solid rgba(239, 154, 154, 0.42); }
+    .coach-form-pill.D, .coach-form-pill.T { background: rgba(255, 183, 77, 0.2); color: #ffd54f; border: 1px solid rgba(255, 213, 79, 0.4); }
+    .coach-form-pill.NR { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
     .coach-team-item {
       width: 100%;
       text-align: left;
@@ -5930,6 +6092,28 @@
           </div>
         </div>
       </section>
+
+      <!-- Competitor Scouting Dossier Modal -->
+      <div id="coachScoutModalOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachScoutModalTitle">
+        <div class="coach-scout-modal">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
+            <div style="min-width:0;">
+              <h3 id="coachScoutModalTitle" style="margin:0; font-size:1.05rem; color:#b3e5fc;">🔍 Competitor Scouting</h3>
+              <div id="coachScoutModalSub" class="help-text" style="font-size:0.74rem; margin-top:2px;"></div>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="coachScoutAiBriefBtn" style="border-color:rgba(186,104,200,0.45); color:#e1bee7;" title="Generate an AI tactical gameplan using Gemini">✨ AI Gameplan</button>
+              <button type="button" class="btn-sm" id="coachScoutFieldPlannerBtn" style="border-color:rgba(129,199,132,0.45); color:#c8f7c5;" title="Open this opposition team inside Field Planner Batter Scout">🏟️ Plan Fields</button>
+              <button type="button" class="btn-sm" id="coachScoutCopyBtn" title="Copy scouting summary to clipboard">📋 Copy Brief</button>
+              <button type="button" class="btn-sm btn-ghost" id="closeCoachScoutModalBtn" aria-label="Close scouting dossier">✕</button>
+            </div>
+          </div>
+          <div id="coachScoutAiBox" style="display:none; background:rgba(186,104,200,0.08); border:1px solid rgba(186,104,200,0.38); border-radius:8px; padding:11px 13px; flex-direction:column; gap:6px;"></div>
+          <div id="coachScoutModalBody" style="display:flex; flex-direction:column; gap:12px;">
+            <span class="help-text" style="text-align:center; padding:24px;">Loading competitor scouting dossier...</span>
+          </div>
+        </div>
+      </div>
     </div><!-- /#stepCoachView -->
 
     <!-- ========================================================= -->
@@ -17524,6 +17708,15 @@ Return STRICT JSON matching this exact schema:
       const coachRosterSortBar = document.getElementById('coachRosterSortBar');
       const coachTeamSearchInput = document.getElementById('coachTeamSearchInput');
       const coachPcTeamsCountBadge = document.getElementById('coachPcTeamsCountBadge');
+      const coachScoutModalOverlay = document.getElementById('coachScoutModalOverlay');
+      const coachScoutModalTitle = document.getElementById('coachScoutModalTitle');
+      const coachScoutModalSub = document.getElementById('coachScoutModalSub');
+      const coachScoutModalBody = document.getElementById('coachScoutModalBody');
+      const coachScoutAiBox = document.getElementById('coachScoutAiBox');
+      const coachScoutAiBriefBtn = document.getElementById('coachScoutAiBriefBtn');
+      const coachScoutFieldPlannerBtn = document.getElementById('coachScoutFieldPlannerBtn');
+      const coachScoutCopyBtn = document.getElementById('coachScoutCopyBtn');
+      const closeCoachScoutModalBtn = document.getElementById('closeCoachScoutModalBtn');
 
       const coachState = {
         loaded: false,
@@ -17531,11 +17724,12 @@ Return STRICT JSON matching this exact schema:
         matches: [],
         seasonStats: [],
         teamCatalog: [],
-        teamDetailCache: new Map(), // 'season|team' -> { rawRows: [], matches: [], matchStatsRows: [] }
+        teamDetailCache: new Map(), // 'season|team' -> { rawRows: [], matches: [], matchStatsRows: [], innings?: [] }
         allFullNames: [],
         teamSearchQuery: '',
         selectedSeason: 'latest',
         selectedTeamKey: '', // 'pc|<season>|<team>' or 'custom|<id>'
+        activeScoutDossier: null,
         rosterSort: (() => {
           try {
             const saved = localStorage.getItem('cpa_coach_roster_sort');
@@ -17696,7 +17890,7 @@ Return STRICT JSON matching this exact schema:
           let mQ = supabaseClient.from('matches').select('*').eq('team', teamName).order('match_date', { ascending: false }).limit(250);
           let pmQ = supabaseClient
             .from('player_match_stats')
-            .select('player_name, match_key, match_date, season, team, opponent, batted, not_out, runs, balls, dot_balls_faced, dismissal, dismissal_type, bowled, balls_bowled, runs_conceded, wickets, wickets_detail')
+            .select('player_name, match_key, match_date, season, team, opponent, batted, batting_order, not_out, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, bowled, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail, wides, no_balls, catches, catches_wk, run_outs, stumpings')
             .eq('team', teamName)
             .limit(1000);
           if (activeSeason && activeSeason !== 'all') {
@@ -17790,6 +17984,858 @@ Return STRICT JSON matching this exact schema:
         return items
           .map(x => ({ ...x, pct: total > 0 ? Math.round((x.count / total) * 100) : 0 }))
           .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+      }
+
+      // --- COACH PORTAL: COMPETITOR SCOUTING DOSSIER ---
+      function classifyMatchResultForTeam(resultText, teamName, opponentName) {
+        const res = String(resultText || '').trim();
+        const low = res.toLowerCase();
+        if (!low || /pending|scheduled|upcoming/.test(low)) return null;
+        if (/abandoned|no result|washout|washed out|cancelled|canceled|rain/.test(low)) return 'NR';
+        if (/\btied\b|\btie\b/.test(low)) return 'T';
+        if (/\bdrawn\b|\bdraw\b/.test(low)) return 'D';
+        const wonIdx = low.indexOf(' won');
+        if (wonIdx > 0) {
+          const winnerStr = low.slice(0, wonIdx).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          const normTeam = String(teamName || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          const normOpp = String(opponentName || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (normTeam && (winnerStr === normTeam || winnerStr.includes(normTeam) || normTeam.includes(winnerStr))) return 'W';
+          if (normOpp && (winnerStr === normOpp || winnerStr.includes(normOpp) || normOpp.includes(winnerStr))) return 'L';
+          const tokens = (s) => new Set(s.split(' ').filter(t => t.length >= 2));
+          const wTok = tokens(winnerStr), tTok = tokens(normTeam), oTok = tokens(normOpp);
+          let tHits = 0, oHits = 0;
+          wTok.forEach(tok => { if (tTok.has(tok)) tHits++; if (oTok.has(tok)) oHits++; });
+          if (tHits > oHits) return 'W';
+          if (oHits > tHits) return 'L';
+        }
+        if (/\blost\b|\bdefeated by\b/.test(low)) return 'L';
+        if (/\bwon\b/.test(low)) return 'W';
+        return 'NR';
+      }
+
+      function buildCompetitorScoutingDossier(teamName, activeSeason, detail, inningsRows = []) {
+        const matches = Array.isArray(detail?.matches) ? detail.matches : [];
+        const rawRows = Array.isArray(detail?.rawRows) ? detail.rawRows : [];
+        const matchStatsRows = Array.isArray(detail?.matchStatsRows) ? detail.matchStatsRows : [];
+        const appKnown = getKnownPlayerNames();
+        const combinedPool = Array.from(new Set([
+          ...rawRows.map(r => (r.player_name || '').trim()).filter(Boolean),
+          ...matchStatsRows.map(r => (r.player_name || '').trim()).filter(Boolean)
+        ]));
+
+        // 1. Record & Recent Form
+        let wins = 0, losses = 0, tiesDraws = 0, noResults = 0;
+        const gradesSet = new Set();
+        const recentForm = [];
+        const sortedMatches = [...matches].sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')));
+        sortedMatches.forEach(m => {
+          if (m.grade) gradesSet.add(m.grade);
+          const code = classifyMatchResultForTeam(m.result, teamName, m.opponent);
+          if (code === 'W') wins++;
+          else if (code === 'L') losses++;
+          else if (code === 'T' || code === 'D') tiesDraws++;
+          else if (code === 'NR') noResults++;
+          if (code && recentForm.length < 6) {
+            recentForm.push({
+              code,
+              label: `${m.round ? `Rd ${m.round} · ` : ''}${m.match_date || m.date_display || ''} vs ${m.opponent || 'Opponent'} — ${m.result || code}`
+            });
+          }
+        });
+        const decidedGames = wins + losses;
+        const winPct = decidedGames > 0 ? Math.round((wins / decidedGames) * 100) : null;
+
+        // 2. Canonical per-player deduplicated stats from player_match_stats (+ season stats fallback)
+        const seasonStatsByPlayer = new Map();
+        rawRows.forEach(ss => {
+          const canon = resolveCanonicalCoachPlayerName(ss.player_name, appKnown, combinedPool, coachState.allFullNames);
+          if (!canon) return;
+          const k = canon.toLowerCase();
+          seasonStatsByPlayer.set(k, { name: canon, stats: mergeCoachSeasonStats(seasonStatsByPlayer.get(k)?.stats, ss) });
+        });
+
+        const matchRowsByPlayer = new Map();
+        matchStatsRows.forEach(r => {
+          const rn = (r.player_name || '').trim();
+          if (!rn) return;
+          const canon = resolveCanonicalCoachPlayerName(rn, appKnown, combinedPool, coachState.allFullNames) || rn;
+          const k = canon.toLowerCase();
+          if (!matchRowsByPlayer.has(k)) matchRowsByPlayer.set(k, { name: canon, rows: [] });
+          matchRowsByPlayer.get(k).rows.push(r);
+        });
+
+        const allPlayerKeys = new Set([...seasonStatsByPlayer.keys(), ...matchRowsByPlayer.keys()]);
+        const players = [];
+        const teamBatDismissalMap = new Map();
+        const teamBowlWicketMap = new Map();
+        let totalTeamOuts = 0;
+        let totalTeamWktsTyped = 0;
+        let teamBatRuns = 0, teamBatBalls = 0, teamBatDots = 0, teamFours = 0, teamSixes = 0;
+        let topOrderRuns = 0, middleLowerRuns = 0;
+        let teamBowlWkts = 0, teamBowlBalls = 0, teamBowlRuns = 0, teamBowlDots = 0, teamWides = 0, teamNoBalls = 0;
+
+        allPlayerKeys.forEach(k => {
+          const ssEntry = seasonStatsByPlayer.get(k);
+          const msEntry = matchRowsByPlayer.get(k);
+          const name = ssEntry?.name || msEntry?.name || k;
+          const ss = ssEntry?.stats || null;
+          const deduped = msEntry ? dedupePlayerMatchLog(msEntry.rows) : [];
+
+          let innsBat = 0, notOuts = 0, runs = 0, balls = 0, batDots = 0, fours = 0, sixes = 0, highScore = 0, highNotOut = false;
+          let orderSum = 0, orderCnt = 0;
+          let innsBowl = 0, ballsBowled = 0, bowlDots = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0, maidens = 0;
+          const pBatDis = new Map();
+          const pBowlWkt = new Map();
+          let pOuts = 0, pWktsTyped = 0;
+
+          if (deduped.length > 0) {
+            deduped.forEach(m => {
+              if (m.batted) {
+                innsBat++;
+                const r = Number(m.runs || 0);
+                if (m.not_out) notOuts++;
+                runs += r;
+                balls += Number(m.balls || 0);
+                batDots += Number(m.dot_balls_faced || 0);
+                fours += Number(m.fours || 0);
+                sixes += Number(m.sixes || 0);
+                if (r > highScore || (r === highScore && m.not_out && !highNotOut)) {
+                  highScore = r; highNotOut = Boolean(m.not_out);
+                }
+                const ord = Number(m.batting_order || 0);
+                if (ord > 0) {
+                  orderSum += ord; orderCnt++;
+                  if (ord <= 3) topOrderRuns += r; else middleLowerRuns += r;
+                }
+                if (!m.not_out) {
+                  const dt = (m.dismissal_type && String(m.dismissal_type).trim())
+                    ? formatWicketKeyLabel(m.dismissal_type)
+                    : classifyDismissalType(m.dismissal);
+                  if (dt) {
+                    pBatDis.set(dt, (pBatDis.get(dt) || 0) + 1);
+                    teamBatDismissalMap.set(dt, (teamBatDismissalMap.get(dt) || 0) + 1);
+                    pOuts++; totalTeamOuts++;
+                  }
+                }
+              }
+              if (m.bowled) {
+                innsBowl++;
+                ballsBowled += Number(m.balls_bowled || 0);
+                bowlDots += Number(m.dot_balls_bowled || 0);
+                runsConceded += Number(m.runs_conceded || 0);
+                wickets += Number(m.wickets || 0);
+                wides += Number(m.wides || 0);
+                noBalls += Number(m.no_balls || 0);
+                maidens += Number(m.maidens || 0);
+                if (m.wickets_detail && typeof m.wickets_detail === 'object') {
+                  Object.entries(m.wickets_detail).forEach(([wk, cnt]) => {
+                    const n = Number(cnt || 0);
+                    if (n > 0) {
+                      const lbl = formatWicketKeyLabel(wk);
+                      pBowlWkt.set(lbl, (pBowlWkt.get(lbl) || 0) + n);
+                      teamBowlWicketMap.set(lbl, (teamBowlWicketMap.get(lbl) || 0) + n);
+                      pWktsTyped += n; totalTeamWktsTyped += n;
+                    }
+                  });
+                }
+              }
+            });
+          } else if (ss) {
+            innsBat = Number(ss.innings_batted || 0);
+            notOuts = Number(ss.not_outs || 0);
+            runs = Number(ss.runs || 0);
+            balls = Number(ss.balls_faced || 0);
+            fours = Number(ss.fours || 0);
+            sixes = Number(ss.sixes || 0);
+            highScore = Number(ss.high_score || 0);
+            innsBowl = Number(ss.innings_bowled || 0);
+            ballsBowled = Number(ss.balls_bowled || 0);
+            runsConceded = Number(ss.runs_conceded || 0);
+            wickets = Number(ss.wickets || 0);
+            wides = Number(ss.wides || 0);
+            noBalls = Number(ss.no_balls || 0);
+            maidens = Number(ss.maidens || 0);
+            getCoachSeasonBowlingWicketTypes(ss).forEach(w => {
+              pBowlWkt.set(w.type, w.count);
+              teamBowlWicketMap.set(w.type, (teamBowlWicketMap.get(w.type) || 0) + w.count);
+              pWktsTyped += w.count; totalTeamWktsTyped += w.count;
+            });
+          }
+
+          // Fallback bowler wicket types from season stats if wickets_detail was empty
+          if (pWktsTyped === 0 && ss) {
+            getCoachSeasonBowlingWicketTypes(ss).forEach(w => {
+              pBowlWkt.set(w.type, w.count);
+              teamBowlWicketMap.set(w.type, (teamBowlWicketMap.get(w.type) || 0) + w.count);
+              pWktsTyped += w.count; totalTeamWktsTyped += w.count;
+            });
+          }
+
+          teamBatRuns += runs; teamBatBalls += balls; teamBatDots += batDots; teamFours += fours; teamSixes += sixes;
+          teamBowlWkts += wickets; teamBowlBalls += ballsBowled; teamBowlRuns += runsConceded;
+          teamBowlDots += bowlDots; teamWides += wides; teamNoBalls += noBalls;
+
+          const outs = Math.max(0, innsBat - notOuts);
+          const batAvg = outs > 0 ? runs / outs : null;
+          const batSr = balls > 0 ? (runs * 100) / balls : null;
+          const batDotPct = balls > 0 ? (batDots * 100) / balls : null;
+          const bowlAvg = wickets > 0 ? runsConceded / wickets : null;
+          const bowlEcon = ballsBowled > 0 ? (runsConceded * 6) / ballsBowled : null;
+          const bowlDotPct = ballsBowled > 0 ? (bowlDots * 100) / ballsBowled : null;
+          const avgOrder = orderCnt > 0 ? Math.round(orderSum / orderCnt) : null;
+
+          const dismissals = Array.from(pBatDis.entries())
+            .map(([type, count]) => ({ type, count, pct: pOuts > 0 ? Math.round((count / pOuts) * 100) : 0 }))
+            .sort((a, b) => b.count - a.count);
+          const bowlWickets = Array.from(pBowlWkt.entries())
+            .map(([type, count]) => ({ type, count, pct: pWktsTyped > 0 ? Math.round((count / pWktsTyped) * 100) : 0 }))
+            .sort((a, b) => b.count - a.count);
+
+          players.push({
+            name, innsBat, notOuts, runs, balls, batDots, fours, sixes, highScore, highNotOut,
+            batAvg, batSr, batDotPct, avgOrder, dismissals,
+            innsBowl, ballsBowled, oversText: ballsToOversText(ballsBowled), bowlDots, runsConceded,
+            wickets, wides, noBalls, maidens, bowlAvg, bowlEcon, bowlDotPct, bowlWickets
+          });
+        });
+
+        // 3. Innings totals (avg team score, RPO, conceded extras)
+        const teamLow = String(teamName || '').trim().toLowerCase();
+        const batInnings = (inningsRows || []).filter(inn => {
+          const bt = String(inn.batting_team || '').trim().toLowerCase();
+          return bt && (bt === teamLow || bt.includes(teamLow) || teamLow.includes(bt));
+        });
+        const bowlInnings = (inningsRows || []).filter(inn => {
+          const bwt = String(inn.bowling_team || '').trim().toLowerCase();
+          return bwt && (bwt === teamLow || bwt.includes(teamLow) || teamLow.includes(bwt));
+        });
+
+        let avgTeamScore = null, highTeamScore = null, teamBatRpo = null, avgExtrasConceded = null;
+        if (batInnings.length > 0) {
+          const validScores = batInnings.map(i => Number(i.total_score)).filter(Number.isFinite);
+          if (validScores.length > 0) {
+            avgTeamScore = validScores.reduce((a, b) => a + b, 0) / validScores.length;
+            highTeamScore = Math.max(...validScores);
+          }
+          let totSc = 0, totOvDec = 0;
+          batInnings.forEach(i => {
+            const sc = Number(i.total_score);
+            const ov = Number(i.total_overs);
+            if (Number.isFinite(sc) && Number.isFinite(ov) && ov > 0) {
+              const whole = Math.floor(ov);
+              const ballsPart = Math.round((ov - whole) * 10);
+              totSc += sc;
+              totOvDec += whole + ballsPart / 6;
+            }
+          });
+          if (totOvDec > 0) teamBatRpo = totSc / totOvDec;
+        }
+        if (bowlInnings.length > 0) {
+          const extrasVals = bowlInnings.map(i => Number(i.total_extras)).filter(Number.isFinite);
+          if (extrasVals.length > 0) {
+            avgExtrasConceded = extrasVals.reduce((a, b) => a + b, 0) / extrasVals.length;
+          }
+        }
+
+        const matchCount = Math.max(matches.length, batInnings.length, 1);
+        const teamBatSr = teamBatBalls > 0 ? (teamBatRuns * 100) / teamBatBalls : null;
+        if (teamBatRpo == null && teamBatBalls > 0) teamBatRpo = (teamBatRuns * 6) / teamBatBalls;
+        const teamBatDotPct = teamBatBalls > 0 ? (teamBatDots * 100) / teamBatBalls : null;
+        const teamBoundaryPct = teamBatRuns > 0 ? ((teamFours * 4 + teamSixes * 6) * 100) / teamBatRuns : null;
+        const teamEcon = teamBowlBalls > 0 ? (teamBowlRuns * 6) / teamBowlBalls : null;
+        const teamBowlAvg = teamBowlWkts > 0 ? teamBowlRuns / teamBowlWkts : null;
+        const teamBowlDotPct = teamBowlBalls > 0 ? (teamBowlDots * 100) / teamBowlBalls : null;
+        const wktsPerMatch = matches.length > 0 ? teamBowlWkts / matches.length : null;
+        const widesNbTotal = teamWides + teamNoBalls;
+        const widesNbPerMatch = matches.length > 0 ? widesNbTotal / matches.length : null;
+        const widesNbPerOver = teamBowlBalls > 0 ? (widesNbTotal * 6) / teamBowlBalls : null;
+
+        // 4. Key players & attackable bowlers
+        const keyBatters = players
+          .filter(p => p.innsBat > 0 && p.runs > 0)
+          .sort((a, b) => b.runs - a.runs || (b.batAvg ?? -1) - (a.batAvg ?? -1))
+          .slice(0, 4);
+        const strikeBowlers = players
+          .filter(p => p.innsBowl > 0 && (p.wickets > 0 || p.ballsBowled >= 12))
+          .sort((a, b) => b.wickets - a.wickets || (a.bowlEcon ?? 99) - (b.bowlEcon ?? 99))
+          .slice(0, 4);
+
+        const top2Runs = keyBatters.slice(0, 2).reduce((s, p) => s + p.runs, 0);
+        const top2RunsShare = teamBatRuns > 0 ? Math.round((top2Runs * 100) / teamBatRuns) : null;
+        const top2Wkts = strikeBowlers.slice(0, 2).reduce((s, p) => s + p.wickets, 0);
+        const top2WktsShare = teamBowlWkts > 0 ? Math.round((top2Wkts * 100) / teamBowlWkts) : null;
+        const orderRunsTotal = topOrderRuns + middleLowerRuns;
+        const topOrderShare = orderRunsTotal > 0 ? Math.round((topOrderRuns * 100) / orderRunsTotal) : null;
+
+        const attackableBowlers = players
+          .filter(p => p.ballsBowled >= 12 && p.bowlEcon != null)
+          .filter(p => {
+            const highEcon = teamEcon != null ? p.bowlEcon >= Math.max(teamEcon + 0.8, 5.2) : p.bowlEcon >= 5.5;
+            const highExtras = ((p.wides + p.noBalls) * 6) / p.ballsBowled >= 1.2;
+            return highEcon || highExtras;
+          })
+          .sort((a, b) => (b.bowlEcon ?? 0) - (a.bowlEcon ?? 0))
+          .slice(0, 3);
+
+        const teamBatDismissals = Array.from(teamBatDismissalMap.entries())
+          .map(([type, count]) => ({ type, count, pct: totalTeamOuts > 0 ? Math.round((count / totalTeamOuts) * 100) : 0 }))
+          .sort((a, b) => b.count - a.count);
+        const teamBowlWickets = Array.from(teamBowlWicketMap.entries())
+          .map(([type, count]) => ({ type, count, pct: totalTeamWktsTyped > 0 ? Math.round((count / totalTeamWktsTyped) * 100) : 0 }))
+          .sort((a, b) => b.count - a.count);
+
+        // 5. Auto-synthesized Strengths & Weaknesses
+        const strengths = [];
+        const weaknesses = [];
+
+        if (winPct != null && decidedGames >= 3) {
+          if (winPct >= 65) strengths.push(`Strong winning form (${wins}W–${losses}L, ${winPct}% win rate).`);
+          else if (winPct <= 35) weaknesses.push(`Vulnerable match record (${wins}W–${losses}L, ${winPct}% win rate) — put scoreboard pressure on early.`);
+        }
+        if (teamBatSr != null) {
+          if (teamBatSr >= 85 || (teamBatRpo != null && teamBatRpo >= 5.5)) {
+            strengths.push(`Fast-scoring batting unit (SR ${teamBatSr.toFixed(1)}${teamBatRpo != null ? `, ${teamBatRpo.toFixed(2)} RPO` : ''}) — protect boundaries early.`);
+          } else if (teamBatSr <= 58) {
+            weaknesses.push(`Low batting tempo (SR ${teamBatSr.toFixed(1)}) — tight ring fielding can stall their innings.`);
+          }
+        }
+        if (teamBoundaryPct != null && teamBoundaryPct >= 44) {
+          strengths.push(`Boundary-heavy scoring (${Math.round(teamBoundaryPct)}% of runs in 4s/6s) — guard square & straight boundary ropes.`);
+        }
+        if (teamBatDotPct != null) {
+          if (teamBatDotPct >= 60) {
+            weaknesses.push(`High batting dot-ball % (${Math.round(teamBatDotPct)}%) — starve singles to build pressure and force rash shots.`);
+          } else if (teamBatDotPct <= 46) {
+            strengths.push(`Busy strike-rotators (only ${Math.round(teamBatDotPct)}% dot balls) — keep in-fielders alert for quick singles.`);
+          }
+        }
+        if (top2RunsShare != null && keyBatters.length >= 2) {
+          if (top2RunsShare >= 48) {
+            weaknesses.push(`Top-heavy batting: ${keyBatters[0].name} & ${keyBatters[1].name} score ${top2RunsShare}% of all team runs — target them with attacking fields early.`);
+          } else if (top2RunsShare <= 34 && players.filter(p => p.runs >= 25).length >= 5) {
+            strengths.push(`Deep, balanced batting line-up — runs spread evenly (top 2 batters only ${top2RunsShare}% of runs).`);
+          }
+        }
+        if (topOrderShare != null && topOrderShare >= 62) {
+          weaknesses.push(`Heavy top-order reliance (#1–#3 make ${topOrderShare}% of runs) — early new-ball wickets expose a softer middle/lower order.`);
+        }
+
+        // Batting dismissal weaknesses
+        const batModePct = (nameList) => teamBatDismissals
+          .filter(d => nameList.includes(d.type.toLowerCase()))
+          .reduce((acc, d) => acc + d.pct, 0);
+        const batStraightPct = batModePct(['bowled', 'lbw']);
+        const batEdgePct = batModePct(['caught behind']);
+        const batCaughtFieldPct = batModePct(['caught', 'caught field']);
+        const batRunOutPct = batModePct(['run out']);
+
+        if (totalTeamOuts >= 6) {
+          if (batStraightPct >= 40) {
+            weaknesses.push(`High Bowled/LBW vulnerability (${batStraightPct}% of dismissals) — bowl full & straight at top of off/middle stumps.`);
+          }
+          if (batEdgePct >= 22) {
+            weaknesses.push(`Frequently caught behind (${batEdgePct}% of outs) — keep 1–2 slips + gully and work the 4th-stump corridor.`);
+          }
+          if (batCaughtFieldPct >= 42) {
+            weaknesses.push(`Prone to aerial catches (${batCaughtFieldPct}% Caught in field) — hold ring/boundary catchers in preferred hitting arcs.`);
+          }
+          if (batRunOutPct >= 14) {
+            weaknesses.push(`Running-between-wickets errors (${batRunOutPct}% Run Outs) — attack the ball aggressively & throw to the stumps.`);
+          }
+        }
+
+        // Bowling strengths & weaknesses
+        if (teamEcon != null) {
+          if (teamEcon <= 4.1) {
+            strengths.push(`Disciplined, economical bowling attack (${teamEcon.toFixed(2)} RPO${teamBowlDotPct != null ? `, ${Math.round(teamBowlDotPct)}% dots` : ''}).`);
+          } else if (teamEcon >= 5.6) {
+            weaknesses.push(`Expensive bowling unit (${teamEcon.toFixed(2)} RPO) — punish loose deliveries and look to score freely.`);
+          }
+        }
+        if (widesNbPerMatch != null && (widesNbPerMatch >= 9 || (widesNbPerOver != null && widesNbPerOver >= 0.85))) {
+          weaknesses.push(`Extras leak: averages ${widesNbPerMatch.toFixed(1)} wides/no-balls per game${avgExtrasConceded != null ? ` (${avgExtrasConceded.toFixed(1)} total extras/inn)` : ''} — leave wide balls patiently.`);
+        } else if (widesNbPerOver != null && widesNbPerOver <= 0.35 && teamBowlBalls >= 60) {
+          strengths.push(`Very disciplined bowling lines (only ${widesNbPerOver.toFixed(2)} wides/NBs per over) — won't gift free runs.`);
+        }
+        if (top2WktsShare != null && strikeBowlers.length >= 2) {
+          if (top2WktsShare >= 50) {
+            weaknesses.push(`Bowling relies on ${strikeBowlers[0].name} & ${strikeBowlers[1].name} (${top2WktsShare}% of wickets) — see them off and score off change bowlers.`);
+          } else if (strikeBowlers.length >= 4 && strikeBowlers[3].wickets >= 3) {
+            strengths.push(`Well-rounded bowling depth with multiple wicket-takers across the attack.`);
+          }
+        }
+        if (attackableBowlers.length > 0) {
+          const listStr = attackableBowlers.map(b => `${b.name} (${b.bowlEcon.toFixed(2)} RPO)`).join(', ');
+          weaknesses.push(`Targetable change bowlers: ${listStr}.`);
+        }
+
+        // Bowling threat modes
+        const bowlModePct = (nameList) => teamBowlWickets
+          .filter(w => nameList.includes(w.type.toLowerCase()))
+          .reduce((acc, w) => acc + w.pct, 0);
+        const bowlStraightPct = bowlModePct(['bowled', 'lbw']);
+        if (totalTeamWktsTyped >= 6 && bowlStraightPct >= 48) {
+          strengths.push(`Stump-attacking bowlers (${bowlStraightPct}% wickets via Bowled/LBW) — play straight with a full bat face early.`);
+        }
+        if (keyBatters[0] && keyBatters[0].runs >= 50) {
+          const b0 = keyBatters[0];
+          strengths.push(`Key batter threat: ${b0.name} (${b0.runs}r @ Avg ${b0.batAvg != null ? b0.batAvg.toFixed(1) : b0.runs + '*'}, SR ${b0.batSr != null ? b0.batSr.toFixed(0) : '—'}).`);
+        }
+        if (strikeBowlers[0] && strikeBowlers[0].wickets >= 4) {
+          const w0 = strikeBowlers[0];
+          strengths.push(`Lead strike bowler: ${w0.name} (${w0.wickets}w @ Econ ${w0.bowlEcon != null ? w0.bowlEcon.toFixed(2) : '—'}).`);
+        }
+
+        if (strengths.length === 0) strengths.push('Balanced squad across recorded matches — inspect individual player stats below.');
+        if (weaknesses.length === 0) weaknesses.push('No major team-wide skew yet — focus on individual batter dismissal traps in Field Planner.');
+
+        // 6. Plain-text copyable brief
+        const briefLines = [
+          `COMPETITOR SCOUTING BRIEF: ${teamName} (${activeSeason === 'all' ? 'All Seasons' : activeSeason})`,
+          `Record: ${wins}W–${losses}L${tiesDraws ? `–${tiesDraws}D/T` : ''}${noResults ? ` (${noResults} NR)` : ''} across ${matches.length} matches`,
+          `Batting: ${teamBatSr != null ? `SR ${teamBatSr.toFixed(1)}` : 'SR —'} | ${teamBatRpo != null ? `${teamBatRpo.toFixed(2)} RPO` : 'RPO —'}${avgTeamScore != null ? ` | Avg Score ${avgTeamScore.toFixed(0)}` : ''}${teamBatDotPct != null ? ` | Dots ${Math.round(teamBatDotPct)}%` : ''}`,
+          `Bowling: ${teamEcon != null ? `Econ ${teamEcon.toFixed(2)}` : 'Econ —'}${teamBowlDotPct != null ? ` | Dots ${Math.round(teamBowlDotPct)}%` : ''}${widesNbPerMatch != null ? ` | Wides+NB ${widesNbPerMatch.toFixed(1)}/gm` : ''}`,
+          '',
+          'KEY BATTERS:',
+          ...(keyBatters.length ? keyBatters.map(b => `- ${b.name}: ${b.runs}r (${b.innsBat} inn, Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'}, SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'})${b.dismissals[0] ? ` | Top Out: ${b.dismissals[0].type} ${b.dismissals[0].pct}%` : ''}`) : ['- None logged']),
+          '',
+          'STRIKE BOWLERS:',
+          ...(strikeBowlers.length ? strikeBowlers.map(w => `- ${w.name}: ${w.wickets}w (${w.oversText} ov, Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})${w.bowlWickets[0] ? ` | Top Wkt: ${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%` : ''}`) : ['- None logged']),
+          '',
+          'STRENGTHS:',
+          ...strengths.map(s => `+ ${s}`),
+          '',
+          'WEAKNESSES & PLAN:',
+          ...weaknesses.map(w => `! ${w}`)
+        ];
+
+        return {
+          teamName, activeSeason,
+          grades: Array.from(gradesSet),
+          matchCount: matches.length,
+          playerCount: players.length,
+          wins, losses, tiesDraws, noResults, winPct, recentForm,
+          avgTeamScore, highTeamScore, teamBatRuns, teamBatSr, teamBatRpo, teamBatDotPct, teamBoundaryPct,
+          teamBowlWkts, teamEcon, teamBowlAvg, teamBowlDotPct, wktsPerMatch,
+          widesNbTotal, widesNbPerMatch, widesNbPerOver, avgExtrasConceded,
+          top2RunsShare, top2WktsShare, topOrderShare,
+          teamBatDismissals, totalTeamOuts, teamBowlWickets, totalTeamWktsTyped,
+          keyBatters, strikeBowlers, attackableBowlers,
+          strengths, weaknesses,
+          plainTextBrief: briefLines.join('\n')
+        };
+      }
+
+      function renderCompetitorScoutingModal(dossier) {
+        if (!coachScoutModalBody) return;
+        coachState.activeScoutDossier = dossier;
+        if (coachScoutModalTitle) coachScoutModalTitle.textContent = `🔍 Competitor Scouting — ${dossier.teamName}`;
+        if (coachScoutModalSub) {
+          const parts = [
+            dossier.activeSeason === 'all' ? 'All Seasons' : `Season ${dossier.activeSeason}`,
+            `${dossier.matchCount} match${dossier.matchCount === 1 ? '' : 'es'}`,
+            `${dossier.playerCount} players`
+          ];
+          if (dossier.grades.length > 0) parts.push(dossier.grades.slice(0, 2).join(', '));
+          coachScoutModalSub.textContent = parts.join(' · ');
+        }
+        if (coachScoutAiBox) {
+          coachScoutAiBox.style.display = 'none';
+          coachScoutAiBox.textContent = '';
+        }
+
+        coachScoutModalBody.textContent = '';
+
+        // 1. Record & Recent Form Strip
+        const formBar = document.createElement('div');
+        formBar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:8px 12px;';
+        const recLeft = document.createElement('div');
+        recLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:0.8rem;';
+        const recStrong = document.createElement('strong');
+        recStrong.style.color = '#f1f5f9';
+        recStrong.textContent = `Record: ${dossier.wins}W – ${dossier.losses}L${dossier.tiesDraws ? ` – ${dossier.tiesDraws}D/T` : ''}${dossier.noResults ? ` (${dossier.noResults} NR)` : ''}`;
+        recLeft.appendChild(recStrong);
+        if (dossier.winPct != null) {
+          const wp = document.createElement('span');
+          wp.className = 'badge badge-pitch';
+          wp.textContent = `${dossier.winPct}% Win`;
+          recLeft.appendChild(wp);
+        }
+        const formRight = document.createElement('div');
+        formRight.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+        const formLbl = document.createElement('span');
+        formLbl.className = 'help-text';
+        formLbl.style.fontSize = '0.7rem';
+        formLbl.textContent = 'Recent (newest →):';
+        formRight.appendChild(formLbl);
+        if (dossier.recentForm.length > 0) {
+          dossier.recentForm.forEach(f => {
+            const p = document.createElement('span');
+            p.className = `coach-form-pill ${f.code}`;
+            p.textContent = f.code;
+            p.title = f.label;
+            formRight.appendChild(p);
+          });
+        } else {
+          const na = document.createElement('span');
+          na.className = 'help-text';
+          na.style.fontSize = '0.7rem';
+          na.textContent = 'No completed results';
+          formRight.appendChild(na);
+        }
+        formBar.append(recLeft, formRight);
+        coachScoutModalBody.appendChild(formBar);
+
+        // 2. KPI Grid (Scoring Rates, Economy, Extras, Balance)
+        const kpiGrid = document.createElement('div');
+        kpiGrid.className = 'coach-scout-kpi-grid';
+        const makeKpi = (label, val, sub, valColor = '#f8fafc') => {
+          const c = document.createElement('div');
+          c.className = 'coach-scout-kpi';
+          const l = document.createElement('span');
+          l.className = 'coach-scout-kpi-label';
+          l.textContent = label;
+          const v = document.createElement('span');
+          v.className = 'coach-scout-kpi-val';
+          v.style.color = valColor;
+          v.textContent = val;
+          const s = document.createElement('span');
+          s.className = 'coach-scout-kpi-sub';
+          s.textContent = sub;
+          c.append(l, v, s);
+          return c;
+        };
+
+        const batRateVal = dossier.teamBatSr != null
+          ? `SR ${dossier.teamBatSr.toFixed(1)}`
+          : (dossier.teamBatRpo != null ? `${dossier.teamBatRpo.toFixed(2)} RPO` : '—');
+        const batRateSub = [
+          dossier.teamBatRpo != null ? `${dossier.teamBatRpo.toFixed(2)} RPO` : null,
+          dossier.avgTeamScore != null ? `Avg ${dossier.avgTeamScore.toFixed(0)} (HS ${dossier.highTeamScore})` : null,
+          dossier.teamBatDotPct != null ? `Dots ${Math.round(dossier.teamBatDotPct)}%` : null,
+          dossier.teamBoundaryPct != null ? `${Math.round(dossier.teamBoundaryPct)}% in 4s/6s` : null
+        ].filter(Boolean).join(' · ') || 'No batting tempo data';
+
+        const bowlEconVal = dossier.teamEcon != null ? `${dossier.teamEcon.toFixed(2)} RPO` : '—';
+        const bowlEconSub = [
+          dossier.teamBowlAvg != null ? `Avg ${dossier.teamBowlAvg.toFixed(1)}` : null,
+          dossier.wktsPerMatch != null ? `${dossier.wktsPerMatch.toFixed(1)} wkts/gm` : null,
+          dossier.teamBowlDotPct != null ? `Dots ${Math.round(dossier.teamBowlDotPct)}%` : null
+        ].filter(Boolean).join(' · ') || 'No bowling data';
+
+        const extrasVal = dossier.widesNbPerMatch != null
+          ? `${dossier.widesNbPerMatch.toFixed(1)} / gm`
+          : (dossier.avgExtrasConceded != null ? `${dossier.avgExtrasConceded.toFixed(1)} / inn` : '—');
+        const extrasSub = [
+          dossier.widesNbTotal > 0 ? `${dossier.widesNbTotal} wides+NBs total` : 'Low recorded extras',
+          dossier.widesNbPerOver != null ? `${dossier.widesNbPerOver.toFixed(2)}/ov` : null,
+          dossier.avgExtrasConceded != null ? `Total extras ${dossier.avgExtrasConceded.toFixed(1)}/inn` : null
+        ].filter(Boolean).join(' · ');
+
+        const balVal = dossier.top2RunsShare != null ? `${dossier.top2RunsShare}% Top 2` : '—';
+        const balSub = [
+          dossier.topOrderShare != null ? `#1–#3 score ${dossier.topOrderShare}% of runs` : null,
+          dossier.top2WktsShare != null ? `Top 2 bowlers: ${dossier.top2WktsShare}% wkts` : null
+        ].filter(Boolean).join(' · ') || 'Squad balance metrics';
+
+        kpiGrid.append(
+          makeKpi('🏏 Batting Scoring Rate', batRateVal, batRateSub, '#a5d6a7'),
+          makeKpi('⚡ Bowling Economy', bowlEconVal, bowlEconSub, '#80deea'),
+          makeKpi('🎯 Wides & No-Balls', extrasVal, extrasSub, dossier.widesNbPerMatch >= 9 ? '#ffd54f' : '#e2e8f0'),
+          makeKpi('📊 Line-up Reliance', balVal, balSub, '#e1bee7')
+        );
+        coachScoutModalBody.appendChild(kpiGrid);
+
+        // 3. Strengths & Weaknesses (2-col)
+        const swGrid = document.createElement('div');
+        swGrid.className = 'coach-scout-2col';
+
+        const strBox = document.createElement('div');
+        strBox.className = 'coach-scout-box strengths';
+        strBox.innerHTML = '<h4 style="color:#a5d6a7;">✅ Team Strengths</h4>';
+        const strUl = document.createElement('ul');
+        strUl.className = 'coach-scout-list';
+        dossier.strengths.forEach(txt => {
+          const li = document.createElement('li'); li.textContent = txt; strUl.appendChild(li);
+        });
+        strBox.appendChild(strUl);
+
+        const weakBox = document.createElement('div');
+        weakBox.className = 'coach-scout-box weaknesses';
+        weakBox.innerHTML = '<h4 style="color:#ffd54f;">⚠️ Weaknesses &amp; How to Exploit</h4>';
+        const weakUl = document.createElement('ul');
+        weakUl.className = 'coach-scout-list';
+        dossier.weaknesses.forEach(txt => {
+          const li = document.createElement('li'); li.textContent = txt; weakUl.appendChild(li);
+        });
+        weakBox.appendChild(weakUl);
+
+        swGrid.append(strBox, weakBox);
+        coachScoutModalBody.appendChild(swGrid);
+
+        // 4. Team-Wide Wicket Types & Dismissal Bars (2-col)
+        const wktGrid = document.createElement('div');
+        wktGrid.className = 'coach-scout-2col';
+
+        const buildBarBox = (title, items, totalCount, fillClass, emptyText) => {
+          const box = document.createElement('div');
+          box.className = 'coach-scout-box';
+          const h = document.createElement('h4');
+          h.style.color = fillClass === 'bat' ? '#ffd54f' : '#80deea';
+          const titleSpan = document.createElement('span'); titleSpan.textContent = title;
+          const cntSpan = document.createElement('span'); cntSpan.className = 'help-text'; cntSpan.style.fontSize = '0.68rem';
+          cntSpan.textContent = totalCount > 0 ? `${totalCount} total` : '';
+          h.append(titleSpan, cntSpan);
+          box.appendChild(h);
+          if (!items.length) {
+            const none = document.createElement('span');
+            none.className = 'help-text'; none.style.fontSize = '0.72rem'; none.textContent = emptyText;
+            box.appendChild(none);
+            return box;
+          }
+          items.slice(0, 6).forEach(item => {
+            const r = document.createElement('div');
+            r.className = 'coach-scout-bar-row';
+            const top = document.createElement('div');
+            top.style.cssText = 'display:flex; justify-content:space-between; gap:6px;';
+            const kEl = document.createElement('span'); kEl.textContent = item.type;
+            const vEl = document.createElement('strong'); vEl.textContent = `${item.count} (${item.pct}%)`;
+            top.append(kEl, vEl);
+            const track = document.createElement('div');
+            track.className = 'coach-scout-bar-track';
+            const fill = document.createElement('div');
+            fill.className = `coach-scout-bar-fill ${fillClass}`;
+            fill.style.width = `${Math.max(4, item.pct)}%`;
+            track.appendChild(fill);
+            r.append(top, track);
+            box.appendChild(r);
+          });
+          return box;
+        };
+
+        wktGrid.append(
+          buildBarBox('🎯 How They Get Out (Batting)', dossier.teamBatDismissals, dossier.totalTeamOuts, 'bat', 'No batting dismissals recorded yet.'),
+          buildBarBox('🔥 How They Take Wickets (Bowling)', dossier.teamBowlWickets, dossier.totalTeamWktsTyped, 'bowl', 'No bowling wicket types recorded yet.')
+        );
+        coachScoutModalBody.appendChild(wktGrid);
+
+        // 5. Key Players (Danger Batters + Strike Bowlers)
+        const kpGrid = document.createElement('div');
+        kpGrid.className = 'coach-scout-2col';
+
+        const batBox = document.createElement('div');
+        batBox.className = 'coach-scout-box';
+        batBox.innerHTML = '<h4 style="color:#c8f7c5;">🏏 Key Batters to Dismiss</h4>';
+        if (dossier.keyBatters.length === 0) {
+          batBox.innerHTML += '<span class="help-text" style="font-size:0.72rem;">No batting innings logged.</span>';
+        } else {
+          dossier.keyBatters.forEach(b => {
+            const row = document.createElement('div');
+            row.className = 'coach-scout-player-row';
+            const info = document.createElement('div');
+            info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0;';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'coach-player-link';
+            btn.style.fontSize = '0.8rem';
+            const sharePct = dossier.teamBatRuns > 0 ? Math.round((b.runs * 100) / dossier.teamBatRuns) : 0;
+            btn.textContent = `${b.name}${b.avgOrder ? ` (#${b.avgOrder})` : ''}`;
+            btn.title = `Open ${b.name} in Player Portal`;
+            btn.addEventListener('click', () => {
+              if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
+              jumpToPlayerPortal(b.name, 'all');
+            });
+            const meta = document.createElement('span');
+            meta.className = 'help-text';
+            meta.style.fontSize = '0.69rem';
+            meta.textContent = `${b.runs}r (${b.innsBat} inn · ${sharePct}% of team) · Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'} · SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'}${b.batDotPct != null ? ` · Dots ${Math.round(b.batDotPct)}%` : ''}`;
+            info.append(btn, meta);
+            row.appendChild(info);
+            if (b.dismissals[0]) {
+              const chip = document.createElement('span');
+              chip.className = 'coach-wicket-chip bat-out';
+              chip.textContent = `Out: ${b.dismissals[0].type} ${b.dismissals[0].pct}%`;
+              row.appendChild(chip);
+            }
+            batBox.appendChild(row);
+          });
+        }
+
+        const bowlBox = document.createElement('div');
+        bowlBox.className = 'coach-scout-box';
+        bowlBox.innerHTML = '<h4 style="color:#bce8ff;">⚡ Strike Bowlers to Respect</h4>';
+        if (dossier.strikeBowlers.length === 0) {
+          bowlBox.innerHTML += '<span class="help-text" style="font-size:0.72rem;">No bowling spells logged.</span>';
+        } else {
+          dossier.strikeBowlers.forEach(w => {
+            const row = document.createElement('div');
+            row.className = 'coach-scout-player-row';
+            const info = document.createElement('div');
+            info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0;';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'coach-player-link';
+            btn.style.fontSize = '0.8rem';
+            btn.textContent = w.name;
+            btn.title = `Open ${w.name} in Player Portal`;
+            btn.addEventListener('click', () => {
+              if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
+              jumpToPlayerPortal(w.name, 'all');
+            });
+            const meta = document.createElement('span');
+            meta.className = 'help-text';
+            meta.style.fontSize = '0.69rem';
+            meta.textContent = `${w.wickets}w (${w.oversText} ov) · Avg ${w.bowlAvg != null ? w.bowlAvg.toFixed(1) : '—'} · Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'}${w.bowlDotPct != null ? ` · Dots ${Math.round(w.bowlDotPct)}%` : ''}`;
+            info.append(btn, meta);
+            row.appendChild(info);
+            if (w.bowlWickets[0]) {
+              const chip = document.createElement('span');
+              chip.className = 'coach-wicket-chip bowl-wkt';
+              chip.textContent = `${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%`;
+              row.appendChild(chip);
+            }
+            bowlBox.appendChild(row);
+          });
+        }
+
+        kpGrid.append(batBox, bowlBox);
+        coachScoutModalBody.appendChild(kpGrid);
+
+        // 6. Targetable / Attackable Bowlers (if any)
+        if (dossier.attackableBowlers.length > 0) {
+          const tgtBox = document.createElement('div');
+          tgtBox.className = 'coach-scout-box weaknesses';
+          tgtBox.innerHTML = '<h4 style="color:#ffd54f;">🎯 Bowlers to Target (Higher Economy / Extras)</h4>';
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap;';
+          dossier.attackableBowlers.forEach(b => {
+            const pill = document.createElement('span');
+            pill.className = 'coach-stat-pill bowl';
+            pill.style.cssText = 'border-color:rgba(255,183,77,0.45); background:rgba(255,183,77,0.1); color:#ffe082;';
+            const ex = b.wides + b.noBalls;
+            pill.textContent = `${b.name}: Econ ${b.bowlEcon.toFixed(2)} (${b.oversText} ov${ex > 0 ? ` · ${ex} Wd/NB` : ''})`;
+            wrap.appendChild(pill);
+          });
+          tgtBox.appendChild(wrap);
+          coachScoutModalBody.appendChild(tgtBox);
+        }
+      }
+
+      async function openCoachCompetitorScouting(teamName, activeSeason) {
+        if (!teamName || !coachScoutModalOverlay) return;
+        coachScoutModalOverlay.style.display = 'flex';
+        if (coachScoutModalTitle) coachScoutModalTitle.textContent = `🔍 Competitor Scouting — ${teamName}`;
+        if (coachScoutModalSub) coachScoutModalSub.textContent = `Loading PlayCricket match & innings data (${activeSeason === 'all' ? 'All Seasons' : `Season ${activeSeason}`})...`;
+        if (coachScoutAiBox) { coachScoutAiBox.style.display = 'none'; coachScoutAiBox.textContent = ''; }
+        if (coachScoutModalBody) {
+          coachScoutModalBody.textContent = '';
+          const msg = document.createElement('span');
+          msg.className = 'help-text';
+          msg.style.cssText = 'text-align:center; padding:28px;';
+          msg.textContent = `⏳ Building scouting dossier for ${teamName}...`;
+          coachScoutModalBody.appendChild(msg);
+        }
+
+        const detail = await fetchCoachTeamDetail(teamName, activeSeason);
+        let inningsRows = Array.isArray(detail.innings) ? detail.innings : null;
+        if (!inningsRows && supabaseClient) {
+          const matchKeys = Array.from(new Set([
+            ...(detail.matches || []).map(m => m.id),
+            ...(detail.matchStatsRows || []).map(r => r.match_key)
+          ].filter(Boolean))).slice(0, 80);
+          if (matchKeys.length > 0) {
+            try {
+              const { data } = await supabaseClient
+                .from('innings')
+                .select('match_key, innings_number, batting_team, bowling_team, total_score, total_wickets, total_overs, wides, no_balls, byes, leg_byes, total_extras')
+                .in('match_key', matchKeys)
+                .limit(300);
+              inningsRows = Array.isArray(data) ? data : [];
+              detail.innings = inningsRows;
+            } catch {
+              inningsRows = [];
+            }
+          } else {
+            inningsRows = [];
+          }
+        }
+        const dossier = buildCompetitorScoutingDossier(teamName, activeSeason, detail, inningsRows || []);
+        renderCompetitorScoutingModal(dossier);
+      }
+
+      async function generateCoachScoutAiGameplan() {
+        const d = coachState.activeScoutDossier;
+        if (!d || !coachScoutAiBox) return;
+        if (!(state.apiKey || '').trim()) {
+          showToast('Add your Gemini API Key in Settings first to generate an AI Gameplan.');
+          return;
+        }
+        coachScoutAiBox.style.display = 'flex';
+        coachScoutAiBox.textContent = '';
+        const loading = document.createElement('span');
+        loading.className = 'help-text';
+        loading.style.color = '#e1bee7';
+        loading.textContent = `✨ Synthesizing pre-match tactical gameplan vs ${d.teamName}...`;
+        coachScoutAiBox.appendChild(loading);
+        if (coachScoutAiBriefBtn) coachScoutAiBriefBtn.disabled = true;
+
+        try {
+          const compactData = {
+            team: d.teamName,
+            season: d.activeSeason,
+            record: `${d.wins}W-${d.losses}L-${d.tiesDraws}D/T (${d.matchCount} games)`,
+            batting: { sr: d.teamBatSr, rpo: d.teamBatRpo, avgScore: d.avgTeamScore, dotPct: d.teamBatDotPct, boundaryPct: d.teamBoundaryPct, top2RunsShare: d.top2RunsShare, topOrderShare: d.topOrderShare, dismissals: d.teamBatDismissals.slice(0, 5) },
+            bowling: { econ: d.teamEcon, avg: d.teamBowlAvg, dotPct: d.teamBowlDotPct, widesNbPerMatch: d.widesNbPerMatch, top2WktsShare: d.top2WktsShare, wicketTypes: d.teamBowlWickets.slice(0, 5) },
+            keyBatters: d.keyBatters.map(b => ({ name: b.name, runs: b.runs, avg: b.batAvg, sr: b.batSr, dotPct: b.batDotPct, topOut: b.dismissals[0] || null })),
+            strikeBowlers: d.strikeBowlers.map(w => ({ name: w.name, wkts: w.wickets, econ: w.bowlEcon, topWkt: w.bowlWickets[0] || null })),
+            attackableBowlers: d.attackableBowlers.map(b => ({ name: b.name, econ: b.bowlEcon, overs: b.oversText, extras: b.wides + b.noBalls }))
+          };
+          const prompt = `You are a sharp junior/club cricket head coach preparing a concise, actionable pre-match scouting briefing against "${d.teamName}".
+Use ONLY these real season statistics:
+${JSON.stringify(compactData)}
+
+Return strict JSON with keys:
+{
+  "headline": "1-sentence identity summary of this opponent",
+  "bowlingPlan": ["2-3 specific bowling & fielding points naming key opposition batters & dismissal weaknesses"],
+  "battingPlan": ["2-3 specific batting points naming strike bowlers to respect and targetable bowlers / extras"],
+  "teamTalkKey": "1 punchy takeaway for the huddle before the toss"
+}`;
+          const parsed = await callGeminiJson({ model: 'gemini-2.5-flash', prompt, temperature: 0.3 });
+          coachScoutAiBox.textContent = '';
+          const hdr = document.createElement('strong');
+          hdr.style.cssText = 'font-size:0.82rem; color:#e1bee7;';
+          hdr.textContent = `✨ AI Pre-Match Gameplan — ${parsed.headline || d.teamName}`;
+          coachScoutAiBox.appendChild(hdr);
+
+          const addSection = (title, arr) => {
+            if (!Array.isArray(arr) || arr.length === 0) return;
+            const lbl = document.createElement('div');
+            lbl.style.cssText = 'font-size:0.72rem; font-weight:700; color:#f1f5f9; margin-top:4px;';
+            lbl.textContent = title;
+            const ul = document.createElement('ul');
+            ul.className = 'coach-scout-list';
+            arr.forEach(item => { const li = document.createElement('li'); li.textContent = String(item); ul.appendChild(li); });
+            coachScoutAiBox.append(lbl, ul);
+          };
+          addSection('🎯 Bowling & Fielding Plan', parsed.bowlingPlan);
+          addSection('🏏 Batting Plan', parsed.battingPlan);
+          if (parsed.teamTalkKey) {
+            const keyLine = document.createElement('div');
+            keyLine.style.cssText = 'font-size:0.75rem; color:#a5d6a7; font-weight:700; margin-top:4px; padding-top:4px; border-top:1px dashed rgba(186,104,200,0.3);';
+            keyLine.textContent = `💬 Huddle Key: ${parsed.teamTalkKey}`;
+            coachScoutAiBox.appendChild(keyLine);
+          }
+        } catch (err) {
+          coachScoutAiBox.textContent = '';
+          const errEl = document.createElement('span');
+          errEl.className = 'help-text';
+          errEl.style.color = 'var(--danger)';
+          errEl.textContent = `Could not generate AI Gameplan: ${err.message || String(err)}`;
+          coachScoutAiBox.appendChild(errEl);
+        } finally {
+          if (coachScoutAiBriefBtn) coachScoutAiBriefBtn.disabled = false;
+        }
       }
 
       function renderCoachTeamEditorCheckboxes() {
@@ -17946,6 +18992,9 @@ Return STRICT JSON matching this exact schema:
         } else {
           filteredPcTeams.forEach(t => {
             const key = `pc|${activeSeason}|${t.team}`;
+            const rowWrap = document.createElement('div');
+            rowWrap.className = 'coach-team-row';
+
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = `coach-team-item${coachState.selectedTeamKey === key ? ' active' : ''}`;
@@ -17969,7 +19018,20 @@ Return STRICT JSON matching this exact schema:
               coachState.selectedTeamKey = key;
               renderCoachPortal();
             });
-            coachPlayCricketTeamsList.appendChild(btn);
+
+            const scoutBtn = document.createElement('button');
+            scoutBtn.type = 'button';
+            scoutBtn.className = 'coach-team-scout-btn';
+            scoutBtn.textContent = '🔍';
+            scoutBtn.title = `Competitor Scouting — ${t.team}`;
+            scoutBtn.setAttribute('aria-label', `Competitor Scouting for ${t.team}`);
+            scoutBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openCoachCompetitorScouting(t.team, activeSeason);
+            });
+
+            rowWrap.append(btn, scoutBtn);
+            coachPlayCricketTeamsList.appendChild(rowWrap);
           });
         }
 
@@ -18096,6 +19158,17 @@ Return STRICT JSON matching this exact schema:
 
         if (coachSelectedTeamActions) {
           coachSelectedTeamActions.textContent = '';
+          if (key.startsWith('pc|')) {
+            const pcTeamName = key.split('|').slice(2).join('|');
+            const scoutTeamBtn = document.createElement('button');
+            scoutTeamBtn.type = 'button';
+            scoutTeamBtn.className = 'btn-sm';
+            scoutTeamBtn.style.cssText = 'border-color:rgba(79,195,247,0.48); color:#b3e5fc;';
+            scoutTeamBtn.textContent = '🔍 Competitor Scouting';
+            scoutTeamBtn.title = `Open full team scouting report for ${pcTeamName} (key players, scoring rates, strengths & weaknesses)`;
+            scoutTeamBtn.addEventListener('click', () => openCoachCompetitorScouting(pcTeamName, activeSeason));
+            coachSelectedTeamActions.appendChild(scoutTeamBtn);
+          }
           const openFpBtn = document.createElement('button');
           openFpBtn.type = 'button';
           openFpBtn.className = 'btn-sm btn-primary';
@@ -18450,6 +19523,35 @@ Return STRICT JSON matching this exact schema:
           try { localStorage.setItem('cpa_coach_roster_sort', nextSort); } catch {}
           renderCoachPortal();
         });
+      });
+
+      closeCoachScoutModalBtn?.addEventListener('click', () => {
+        if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
+      });
+      coachScoutModalOverlay?.addEventListener('click', (e) => {
+        if (e.target === coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && coachScoutModalOverlay && coachScoutModalOverlay.style.display === 'flex') {
+          coachScoutModalOverlay.style.display = 'none';
+        }
+      });
+      coachScoutCopyBtn?.addEventListener('click', () => {
+        const txt = coachState.activeScoutDossier?.plainTextBrief || '';
+        if (!txt) return;
+        navigator.clipboard.writeText(txt)
+          .then(() => showToast('📋 Copied competitor scouting brief to clipboard!'))
+          .catch(() => prompt('Copy scouting brief:', txt));
+      });
+      coachScoutAiBriefBtn?.addEventListener('click', generateCoachScoutAiGameplan);
+      coachScoutFieldPlannerBtn?.addEventListener('click', () => {
+        const d = coachState.activeScoutDossier;
+        if (!d) return;
+        if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
+        setStep('field');
+        if (typeof FieldPlanner !== 'undefined' && FieldPlanner.openScoutForTeam) {
+          FieldPlanner.openScoutForTeam(d.activeSeason, d.teamName);
+        }
       });
 
       coachTeamSearchInput?.addEventListener('input', () => {
@@ -25080,7 +26182,28 @@ Return ONLY valid JSON matching this exact schema:
           fetchCloudTacticsList();
         }
 
-        return { init: initFieldPlanner, onStepEnter, loadCoachTeamByKey, refreshCoachTeamDropdown, loadFromHashIfPresent };
+        async function openScoutForTeam(season, teamName) {
+          initFieldPlanner();
+          await openOppositionScoutModal();
+          if (!teamName) return;
+          if ($('fpScoutTeamSearch')) $('fpScoutTeamSearch').value = '';
+          refreshScoutTeamDropdown();
+          const sel = $('fpScoutTeamSelect');
+          if (sel) {
+            const exactVal = `${season}|${teamName}`;
+            const matchingOpt = Array.from(sel.options).find(o => o.value === exactVal)
+              || Array.from(sel.options).find(o => o.value.endsWith(`|${teamName}`));
+            if (matchingOpt) {
+              sel.value = matchingOpt.value;
+              const sep = matchingOpt.value.indexOf('|');
+              await loadOppositionTeamScout(matchingOpt.value.slice(0, sep), matchingOpt.value.slice(sep + 1));
+              return;
+            }
+          }
+          await loadOppositionTeamScout(season || 'all', teamName);
+        }
+
+        return { init: initFieldPlanner, onStepEnter, loadCoachTeamByKey, refreshCoachTeamDropdown, loadFromHashIfPresent, openScoutForTeam };
       })();
 
       init();
