@@ -5700,8 +5700,8 @@
                 <select id="customDrillCat">
                   <option value="Batting">🏏 Batting</option>
                   <option value="Bowling">⚡ Bowling</option>
-                  <option value="Strength & Conditioning">🏋️ Strength &amp; Conditioning</option>
-                  <option value="Fielding & Scenarios">🧤 Fielding &amp; Scenarios</option>
+                  <option value="Fielding & Scenarios">🧤 Fielding</option>
+                  <option value="Strength & Conditioning">🏋️ Fitness</option>
                 </select>
               </div>
               <div class="field">
@@ -14438,6 +14438,24 @@ create policy "Allow anon read/write for personal lab"
         portalProfileBody.appendChild(actRow);
       }
 
+      const PLAN_PILLARS = [
+        { key: 'Batting', label: '🏏 Batting' },
+        { key: 'Bowling', label: '⚡ Bowling' },
+        { key: 'Fielding', label: '🧤 Fielding' },
+        { key: 'Fitness', label: '🏋️ Fitness' }
+      ];
+
+      function normalizePlanCategory(cat) {
+        const s = String(cat || '').trim().toLowerCase();
+        if (/bowl/.test(s)) return 'Bowling';
+        if (/field|keep|scenario/.test(s)) return 'Fielding';
+        if (/fit|strength|cond|s&c|gym|speed|agility|mobility/.test(s)) return 'Fitness';
+        return 'Batting';
+      }
+
+      let portalPlanTab = 'All';
+      let managerPlanTab = 'All';
+
       function renderPortalTrainingPlan(pName) {
         if (!portalPlanBody || !portalPlanCountBadge) return;
         const planRec = cachedSessions.find(s =>
@@ -14454,9 +14472,29 @@ create policy "Allow anon read/write for personal lab"
           msg.textContent = `No drills in ${pName}'s training plan yet.`;
           portalPlanBody.appendChild(msg);
         } else {
-          const list = document.createElement('div');
-          list.style.cssText = 'display:flex; flex-direction:column; gap:6px; max-height:290px; overflow-y:auto;';
-          drills.forEach((dr) => {
+          // 4-Pillar Filter Bar: All / Batting / Bowling / Fielding / Fitness
+          const tabBar = document.createElement('div');
+          tabBar.className = 'btn-group';
+          tabBar.style.cssText = 'gap:4px; margin-bottom:2px;';
+          const allTabs = [{ key: 'All', label: 'All' }, ...PLAN_PILLARS];
+          allTabs.forEach(tb => {
+            const cnt = tb.key === 'All'
+              ? drills.length
+              : drills.filter(d => normalizePlanCategory(d.category) === tb.key).length;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `btn-sm${portalPlanTab === tb.key ? ' btn-active' : ' btn-ghost'}`;
+            b.style.cssText = 'padding:3px 7px; font-size:0.7rem; min-height:24px;';
+            b.textContent = `${tb.label} (${cnt})`;
+            b.addEventListener('click', () => {
+              portalPlanTab = tb.key;
+              renderPortalTrainingPlan(pName);
+            });
+            tabBar.appendChild(b);
+          });
+          portalPlanBody.appendChild(tabBar);
+
+          const buildPortalDrillEl = (dr) => {
             const det = document.createElement('details');
             det.style.cssText = `background:var(--surface); border:1px solid var(--border); border-radius:6px; overflow:hidden;${dr.mastered ? ' opacity:0.65;' : ''}`;
 
@@ -14470,7 +14508,7 @@ create policy "Allow anon read/write for personal lab"
             const subEl = document.createElement('span');
             subEl.className = 'help-text';
             subEl.style.fontSize = '0.69rem';
-            subEl.textContent = [dr.category, dr.subCategory, dr.reps || dr.volume].filter(Boolean).join(' · ');
+            subEl.textContent = [dr.subCategory, dr.reps || dr.volume].filter(Boolean).join(' · ');
             left.append(titleEl);
             if (subEl.textContent) left.append(subEl);
 
@@ -14529,8 +14567,38 @@ create policy "Allow anon read/write for personal lab"
             }
 
             det.append(sum, body);
-            list.appendChild(det);
+            return det;
+          };
+
+          const list = document.createElement('div');
+          list.style.cssText = 'display:flex; flex-direction:column; gap:8px; max-height:320px; overflow-y:auto;';
+          const pillarsToShow = portalPlanTab === 'All'
+            ? PLAN_PILLARS
+            : PLAN_PILLARS.filter(p => p.key === portalPlanTab);
+
+          let renderedAny = false;
+          pillarsToShow.forEach(pillar => {
+            const group = drills.filter(d => normalizePlanCategory(d.category) === pillar.key);
+            if (group.length === 0) return;
+            renderedAny = true;
+            const sec = document.createElement('div');
+            sec.style.cssText = 'display:flex; flex-direction:column; gap:5px;';
+            const hdr = document.createElement('div');
+            hdr.style.cssText = 'font-size:0.7rem; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:var(--pitch); padding:2px 2px 0;';
+            const activeInGroup = group.filter(d => !d.mastered).length;
+            hdr.textContent = `${pillar.label} (${activeInGroup} active / ${group.length})`;
+            sec.appendChild(hdr);
+            group.forEach(dr => sec.appendChild(buildPortalDrillEl(dr)));
+            list.appendChild(sec);
           });
+
+          if (!renderedAny) {
+            const emptyCat = document.createElement('p');
+            emptyCat.className = 'help-text';
+            emptyCat.style.margin = '4px 0';
+            emptyCat.textContent = `No ${portalPlanTab} drills in ${pName}'s plan yet — click Manage / Add Drills below.`;
+            list.appendChild(emptyCat);
+          }
           portalPlanBody.appendChild(list);
         }
 
@@ -20226,13 +20294,29 @@ Return ONLY valid JSON matching this exact schema:
           return;
         }
 
-        const catOrder = ['Batting', 'Bowling', 'Strength & Conditioning', 'Fielding & Scenarios'];
-        const catIcons = {
-          'Batting': '🏏 Batting',
-          'Bowling': '⚡ Bowling',
-          'Strength & Conditioning': '🏋️ Strength & Conditioning',
-          'Fielding & Scenarios': '🧤 Fielding & Match Scenarios'
-        };
+        // 4-Pillar Filter Tabs: All / Batting / Bowling / Fielding / Fitness
+        const tabBar = document.createElement('div');
+        tabBar.className = 'btn-group';
+        tabBar.style.cssText = 'gap:5px; padding-bottom:4px; border-bottom:1px dashed var(--border);';
+        [{ key: 'All', label: 'All' }, ...PLAN_PILLARS].forEach(tb => {
+          const cnt = tb.key === 'All'
+            ? activeDrills.length
+            : activeDrills.filter(d => normalizePlanCategory(d.category) === tb.key).length;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `btn-sm${managerPlanTab === tb.key ? ' btn-active' : ' btn-ghost'}`;
+          b.textContent = `${tb.label} (${cnt})`;
+          b.addEventListener('click', () => {
+            managerPlanTab = tb.key;
+            renderTrainingPlanList();
+          });
+          tabBar.appendChild(b);
+        });
+        trainingPlanList.appendChild(tabBar);
+
+        const pillarsToShow = managerPlanTab === 'All'
+          ? PLAN_PILLARS
+          : PLAN_PILLARS.filter(p => p.key === managerPlanTab);
 
         if (activeDrills.length === 0) {
           const allDone = document.createElement('p');
@@ -20242,20 +20326,30 @@ Return ONLY valid JSON matching this exact schema:
           allDone.textContent = `All drills currently marked completed! Add new focus drills above or review past drills below.`;
           trainingPlanList.appendChild(allDone);
         } else {
-          catOrder.forEach(cat => {
-            const group = activeDrills.filter(d => (d.category || 'Batting') === cat);
+          let shownAny = false;
+          pillarsToShow.forEach(pillar => {
+            const group = activeDrills.filter(d => normalizePlanCategory(d.category) === pillar.key);
             if (group.length === 0) return;
+            shownAny = true;
 
             const sec = document.createElement('div');
             sec.className = 'plan-cat-section';
             const heading = document.createElement('div');
             heading.className = 'plan-cat-title';
-            heading.textContent = `${catIcons[cat] || cat} (${group.length})`;
+            heading.textContent = `${pillar.label} (${group.length})`;
             sec.appendChild(heading);
 
             group.forEach(d => sec.appendChild(buildPlanDrillCard(d, drills)));
             trainingPlanList.appendChild(sec);
           });
+          if (!shownAny) {
+            const noneInTab = document.createElement('p');
+            noneInTab.className = 'help-text';
+            noneInTab.style.textAlign = 'center';
+            noneInTab.style.padding = '12px 8px';
+            noneInTab.textContent = `No active ${managerPlanTab} drills yet — add one from the library above.`;
+            trainingPlanList.appendChild(noneInTab);
+          }
         }
 
         // Collapsible Completed / Past Drills Dropdown
@@ -20297,12 +20391,11 @@ Return ONLY valid JSON matching this exact schema:
           '',
           `Here is your current Cricket Training Plan (${drills.length} active focus drills):`
         ];
-        const catOrder = ['Batting', 'Bowling', 'Strength & Conditioning', 'Fielding & Scenarios'];
-        catOrder.forEach(cat => {
-          const group = drills.filter(d => (d.category || 'Batting') === cat);
+        PLAN_PILLARS.forEach(pillar => {
+          const group = drills.filter(d => normalizePlanCategory(d.category) === pillar.key);
           if (!group.length) return;
           lines.push('');
-          lines.push(`=== ${cat.toUpperCase()} ===`);
+          lines.push(`=== ${pillar.key.toUpperCase()} ===`);
           group.forEach((d, i) => {
             lines.push(`${i + 1}. ${d.title} (${d.subCategory}) — ${d.reps}`);
             if (d.cue) lines.push(`   Cue: "${d.cue}"`);
