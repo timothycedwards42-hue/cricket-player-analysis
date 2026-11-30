@@ -966,6 +966,46 @@
       cursor: pointer;
     }
     .fp-db-item:hover, .fp-db-item.active-team { border-color: var(--accent-bright); background: #1c2b20; }
+    .fp-scout-hud {
+      display: none;
+      position: absolute;
+      top: 58px;
+      left: 12px;
+      z-index: 30;
+      background: rgba(20, 22, 30, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(79, 195, 247, 0.45);
+      border-radius: 10px;
+      padding: 8px 11px;
+      max-width: 235px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.7rem;
+    }
+    .fp-scout-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      flex-wrap: wrap;
+    }
+    .fp-scout-row:hover { border-color: var(--info); }
+    .fp-dismissal-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      background: rgba(255, 183, 77, 0.14);
+      border: 1px solid rgba(255, 183, 77, 0.35);
+      color: #ffd54f;
+    }
     /* Field Planner Zen / Presentation Mode */
     body.fp-zen-mode header.top-bar,
     body.fp-zen-mode nav.workflow-stepper,
@@ -5853,6 +5893,7 @@
             </button>
           </div>
           <div class="fp-top-group">
+            <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout Opponent</button>
             <button type="button" class="btn-sm fp-btn-pitch" id="fpOpenPitchBtn" title="Open zoomed-in 22-yard pitch pop-out to place bowling targets">🎯 Pitch View</button>
             <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Zen / Presentation Mode (Press F or Esc)">📺 Zen</button>
             <button type="button" class="btn-sm" id="fpShareBtn" title="Copy shareable link with exact field &amp; pitch target">🔗 Share</button>
@@ -5871,6 +5912,13 @@
             <div class="fp-segmented">
               <button type="button" class="fp-seg-btn active" id="fpBtnRhb">RHB</button>
               <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px; margin-top:-4px;">
+              <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:26px; font-size:0.72rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch (RHB ↔ LHB)">🪞 Mirror Fielders</button>
+              <label class="fp-toggle-row" style="font-size:0.72rem; color:var(--text-muted);" title="Automatically mirror placed fielders &amp; bowling target whenever you toggle RHB ↔ LHB">
+                <span>Auto-mirror on RHB↔LHB</span>
+                <input type="checkbox" id="fpToggleAutoMirror">
+              </label>
             </div>
 
             <div class="fp-section-title">Bowling End</div>
@@ -5970,6 +6018,18 @@
               <div class="fp-hud-alert" id="fpHudAlert" style="display:none;">⚠ Safety: Fielder inside 10m arc!</div>
             </div>
 
+            <!-- Active Opposition Batter Scout HUD (non-blocking, pinned when scouting a batter) -->
+            <div class="fp-scout-hud" id="fpActiveScoutHud">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <strong id="fpActiveScoutName" style="color:#b3e5fc; font-size:0.74rem;">🔍 Batter</strong>
+                <button type="button" class="btn-sm btn-ghost" id="fpClearActiveScoutBtn" style="padding:1px 5px; min-height:18px; font-size:0.65rem;" title="Dismiss batter scout card">✕</button>
+              </div>
+              <div id="fpActiveScoutMeta" class="help-text" style="font-size:0.66rem;"></div>
+              <div id="fpActiveScoutDismissals" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;"></div>
+              <div id="fpActiveScoutPlan" style="color:#a5d6a7; font-size:0.67rem; margin-top:2px;"></div>
+              <button type="button" class="btn-sm btn-primary" id="fpApplyScoutTrapBtn" style="margin-top:3px; min-height:22px; font-size:0.68rem; justify-content:center;">⚡ Apply Suggested Trap</button>
+            </div>
+
             <canvas id="fpGroundCanvas" width="800" height="920"></canvas>
 
             <div class="fp-mobile-drawers">
@@ -5979,6 +6039,7 @@
 
             <div class="fp-scenario-ribbon" id="fpScenarioRibbon">
               <span class="fp-section-title" style="margin:0 4px; font-size:0.64rem;">SCENARIOS:</span>
+              <button type="button" class="fp-scenario-chip" id="fpFilterBowlerScenariosBtn" style="border:1px solid var(--border); color:#b3e5fc;" title="Filter saved scenarios to the currently assigned Bowler (B)">⚡ All Bowlers</button>
               <div id="fpScenarioChips" style="display:flex; gap:4px;"></div>
               <button type="button" class="fp-scenario-chip" id="fpSaveScenarioBtn" style="border:1px dashed var(--border); color:#81c784;">+ Save</button>
               <button type="button" class="fp-scenario-chip" id="fpDeleteScenarioBtn" style="color:var(--danger);" title="Delete active scenario">🗑</button>
@@ -6072,12 +6133,35 @@
         </div>
       </div>
 
+      <div id="fpScoutModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card" style="max-width:600px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <h3 style="color:#b3e5fc; font-size:1rem;">🔍 Opposition Batter Scout (PlayCricket)</h3>
+              <span class="help-text">Pull an opposition team's top batters, dot-ball %, and dismissal modes to plan targeted traps</span>
+            </div>
+            <button type="button" class="btn-sm" id="fpCloseScoutModalBtn">✕</button>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input type="search" id="fpScoutTeamSearch" placeholder="🔍 Search opposition team (e.g. Mosman, Gordon)..." autocomplete="off" style="flex:1; min-width:170px; padding:6px 9px; font-size:0.78rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+            <select id="fpScoutTeamSelect" aria-label="Select opposition team" style="flex:1; min-width:190px; padding:6px 8px; font-size:0.78rem; font-weight:600; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+              <option value="">-- Choose Opposition Team --</option>
+            </select>
+          </div>
+          <div id="fpScoutResultsList" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto;">
+            <span class="help-text" style="text-align:center; padding:16px;">Pick an opposition team above to inspect their batters &amp; dismissal patterns.</span>
+          </div>
+        </div>
+      </div>
+
       <div id="fpHelpModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card">
           <h3 style="color:#a5d6a7; font-size:1rem;">📖 Field Planner Guide</h3>
           <ul style="font-size:0.78rem; line-height:1.55; padding-left:18px; color:#ddd; display:flex; flex-direction:column; gap:5px;">
             <li><strong>🏆 Coach Portal Teams:</strong> Pick any PlayCricket squad or Custom Team from the right-hand dropdown (or click <em>🏟️ Field Planner</em> from the Coach Portal) to load its deduplicated roster and cloud scenarios automatically.</li>
-            <li><strong>⚡ Snap Squad to Template:</strong> Check any gray Generic Field template on the left and tap <em>⚡ Snap Squad to Template</em> to auto-place your 9 fielders + WK + Bowler in one click.</li>
+            <li><strong>⚡ Snap Squad &amp; 🪞 Mirror:</strong> Check any gray Generic Field template and tap <em>⚡ Snap Squad to Template</em>, or use <em>🪞 Mirror Fielders</em> / <em>Auto-mirror on RHB↔LHB</em> to flip fielders, arrows, and bowling targets instantly.</li>
+            <li><strong>⚡ Per-Bowler Scenarios:</strong> Mark a squad player as Bowler (<code>B</code>), save scenarios tagged to them, and toggle the <em>⚡ Bowler</em> filter pill on the bottom ribbon to switch between each bowler's preset fields.</li>
+            <li><strong>🔍 Opposition Batter Scout:</strong> Tap <em>🔍 Scout Opponent</em> to inspect any PlayCricket opposition team's top batters, dot-ball %, and dismissal modes, pin a batter card on the canvas, and click <em>⚡ Apply Suggested Trap</em>.</li>
             <li><strong>🎯 Pitch View &amp; Delivery Angle:</strong> Tap <em>🎯 Pitch View</em> to mark target length/line and set Left vs Right of Stumps release angle.</li>
             <li><strong>🟡 Scoring Gaps &amp; Shot Lines:</strong> Toggle <em>Show Scoring Gaps</em> (distance-scaled fielder reach) and <em>Show Shot Lines</em> (RA Fast / Leg / Off) to spot open scoring channels.</li>
             <li><strong>➔ Attached Arrows:</strong> In <em>Arrow</em> mode, click a fielder first to anchor the arrow tail to them — dragging the fielder moves the tail while keeping the target fixed.</li>
@@ -22598,6 +22682,9 @@ Return ONLY valid JSON matching this exact schema:
         let roster = makeDefaultRoster(14);
         let activePlayerIndex = 0;
         let activeScenarioName = '';
+        let filterScenariosByBowler = false;
+        let activeScoutBatter = null;
+        const scoutTeamCache = new Map();
         let historyStack = [];
         let isDragging = false, draggedDot = null, dragMoved = false, pointerStartOnCanvas = false;
         let activePointerId = null, dragRafId = null;
@@ -22636,7 +22723,8 @@ Return ONLY valid JSON matching this exact schema:
           historyStack.push({
             elements: JSON.parse(JSON.stringify(elements)),
             pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
-            roster: JSON.parse(JSON.stringify(roster))
+            roster: JSON.parse(JSON.stringify(roster)),
+            batterHand
           });
           if (historyStack.length > 30) historyStack.shift();
         }
@@ -22692,17 +22780,70 @@ Return ONLY valid JSON matching this exact schema:
           drawCanvas();
         }
 
+        function getActiveBowlerName() {
+          const b = roster.find(p => p.role === 'bowler');
+          return b ? String(b.name || '').trim() : '';
+        }
+
+        function mirrorFieldersHorizontally({ silent = false, skipPush = false, skipSync = false } = {}) {
+          if (elements.length === 0 && !pitchTarget) {
+            if (!silent) showToast('Place fielders or a pitch target first to mirror.');
+            return;
+          }
+          if (!skipPush) pushHistory();
+          const mirroredPlayerIds = new Set();
+          elements.forEach(el => {
+            if (el.type === 'dot') {
+              const player = el.playerId != null ? roster.find(p => p.id === el.playerId) : null;
+              const info = classifyFielder(el.x, el.y, el.playerId);
+              if (player?.role === 'keeper' || player?.role === 'bowler' || info.isKeeper || info.isBowler) return;
+              const c = clampToBoundary(2 * CX - el.x, el.y, 10);
+              el.x = c.x;
+              el.y = c.y;
+              syncAttachedArrows(el.playerId, el.x, el.y);
+              if (el.playerId != null) mirroredPlayerIds.add(el.playerId);
+            } else if (el.type === 'label') {
+              el.x = Math.max(40, Math.min(GROUND_W - 40, 2 * CX - el.x));
+            }
+          });
+          elements.forEach(el => {
+            if (el.type !== 'arrow') return;
+            if (el.attachedPlayerId == null) {
+              el.x1 = Math.max(20, Math.min(GROUND_W - 20, 2 * CX - el.x1));
+              el.x2 = Math.max(20, Math.min(GROUND_W - 20, 2 * CX - el.x2));
+            } else if (mirroredPlayerIds.has(el.attachedPlayerId)) {
+              el.x2 = Math.max(20, Math.min(GROUND_W - 20, 2 * CX - el.x2));
+            }
+          });
+          if (pitchTarget) {
+            pitchTarget.normX = Math.max(-1, Math.min(1, -Number(pitchTarget.normX || 0)));
+            pitchTarget.label = evaluatePitchLocation(pitchTarget.normX, pitchTarget.normY);
+            const ptEl = $('fpPitchTargetText');
+            if (ptEl) ptEl.textContent = pitchTarget.label;
+          }
+          drawCanvas();
+          drawPitchModal();
+          if (!skipSync) scheduleCloudPush();
+          if (!silent) showToast('🪞 Mirrored fielders, arrows & pitch target across pitch');
+        }
+
         function setBatterHand(hand, skipSync = false) {
+          const prevHand = batterHand;
+          const shouldAutoMirror = !skipSync && hand !== prevHand && Boolean($('fpToggleAutoMirror')?.checked) && (elements.length > 0 || Boolean(pitchTarget));
+          if (shouldAutoMirror) pushHistory();
           batterHand = hand;
           $('fpBtnRhb')?.classList.toggle('active', hand === 'RHB');
           $('fpBtnLhb')?.classList.toggle('active', hand === 'LHB');
-          if (pitchTarget) {
+          if (shouldAutoMirror) {
+            mirrorFieldersHorizontally({ silent: true, skipPush: true, skipSync: true });
+          } else if (pitchTarget) {
             pitchTarget.label = evaluatePitchLocation(pitchTarget.normX, pitchTarget.normY);
             const ptEl = $('fpPitchTargetText');
             if (ptEl) ptEl.textContent = pitchTarget.label;
           }
           drawCanvas(); drawPitchModal();
           if (!skipSync) scheduleCloudPush();
+          if (shouldAutoMirror) showToast(`🪞 Switched to ${hand} & auto-mirrored field`);
         }
         function setBowlingEnd(end, skipSync = false, skipAutoPos = false) {
           strikerEnd = end;
@@ -22773,7 +22914,7 @@ Return ONLY valid JSON matching this exact schema:
               elements.push({ type: 'dot', x: targetPos.x, y: targetPos.y, color: player.color, playerId: player.id, playerName: player.name });
             }
           }
-          renderRoster(); drawCanvas(); scheduleCloudPush();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); scheduleCloudPush();
         }
 
         function renderRoster() {
@@ -23028,15 +23169,15 @@ Return ONLY valid JSON matching this exact schema:
           });
           fpCtx.restore();
         }
-        function snapSquadToCheckedTemplate() {
+        function snapSquadToCheckedTemplate({ skipHistory = false, skipToast = false } = {}) {
           const checked = document.querySelector('#stepFieldView .fp-generic-toggle:checked');
           if (!checked) {
-            showToast('Check one of the gray Generic Fields above first, then tap Snap Squad.');
+            if (!skipToast) showToast('Check one of the gray Generic Fields above first, then tap Snap Squad.');
             return;
           }
           const tpl = GENERIC_FIELD_TEMPLATES[checked.dataset.fieldKey];
           if (!tpl) return;
-          pushHistory();
+          if (!skipHistory) pushHistory();
           const striker = getStrikerCoords();
           const autoPos = getAutoPositions();
           // Ensure a WK and Bowler are assigned (picking first 2 squad players if none assigned)
@@ -23055,8 +23196,8 @@ Return ONLY valid JSON matching this exact schema:
             const pos = resolveGenericSpot(spot, striker);
             elements.push({ type: 'dot', x: pos.x, y: pos.y, color: p.color, playerId: p.id, playerName: p.name });
           });
-          renderRoster(); drawCanvas(); scheduleCloudPush();
-          showToast(`⚡ Snapped squad to ${tpl.name} (${tpl.positions.length} fielders + WK + Bowler)`);
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); scheduleCloudPush();
+          if (!skipToast) showToast(`⚡ Snapped squad to ${tpl.name} (${tpl.positions.length} fielders + WK + Bowler)`);
         }
 
         function drawPitchZones(pitchLeft, pitchTop, pitchW, pitchH, striker) {
@@ -23331,9 +23472,14 @@ Return ONLY valid JSON matching this exact schema:
           if (historyStack.length === 0) return;
           const prev = historyStack.pop();
           elements = prev.elements; pitchTarget = prev.pitchTarget; roster = prev.roster;
+          if (prev.batterHand && prev.batterHand !== batterHand) {
+            batterHand = prev.batterHand;
+            $('fpBtnRhb')?.classList.toggle('active', batterHand === 'RHB');
+            $('fpBtnLhb')?.classList.toggle('active', batterHand === 'LHB');
+          }
           if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
           arrowStart = null;
-          renderRoster(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
         }
         function clearField() {
           if (!confirm('Reset all marks on the ground?')) return;
@@ -23341,7 +23487,7 @@ Return ONLY valid JSON matching this exact schema:
           elements = []; arrowStart = null; pitchTarget = null;
           if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = 'Tap on pitch to place marker';
           roster.forEach(p => { p.role = null; });
-          renderRoster(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
         }
 
         function exportImage() {
@@ -23421,28 +23567,88 @@ Return ONLY valid JSON matching this exact schema:
         function getSavedScenarios() {
           try { return JSON.parse(localStorage.getItem(getScenarioStorageKey()) || '{}'); } catch { return {}; }
         }
+        function getScenarioBowlerName(sc) {
+          if (sc && sc.bowlerName && String(sc.bowlerName).trim()) return String(sc.bowlerName).trim();
+          if (sc && Array.isArray(sc.roster)) {
+            const b = sc.roster.find(p => p.role === 'bowler');
+            if (b && b.name) return String(b.name).trim();
+          }
+          return '';
+        }
+        function scenarioMatchesBowler(name, sc, bowlerName) {
+          const bLow = String(bowlerName || '').trim().toLowerCase();
+          if (!bLow) return false;
+          const scBowler = getScenarioBowlerName(sc).toLowerCase();
+          if (scBowler && scBowler === bLow) return true;
+          if (String(name || '').toLowerCase().includes(bLow)) return true;
+          return false;
+        }
         function refreshScenarioRibbon() {
           const scenarios = getSavedScenarios();
           const container = $('fpScenarioChips');
+          const filterBtn = $('fpFilterBowlerScenariosBtn');
+          const allNames = Object.keys(scenarios);
+          const activeBowler = getActiveBowlerName();
+          if (!activeBowler) filterScenariosByBowler = false;
+          const matchingNames = activeBowler
+            ? allNames.filter(n => scenarioMatchesBowler(n, scenarios[n], activeBowler))
+            : [];
+          const shortBowler = activeBowler ? activeBowler.split(/\s+/)[0] : '';
+
+          if (filterBtn) {
+            filterBtn.classList.toggle('active', Boolean(filterScenariosByBowler && activeBowler));
+            if (activeBowler) {
+              filterBtn.textContent = filterScenariosByBowler
+                ? `⚡ ${shortBowler} (${matchingNames.length})`
+                : `⚡ All (${allNames.length}) · ${shortBowler}: ${matchingNames.length}`;
+              filterBtn.title = filterScenariosByBowler
+                ? `Showing only presets for ${activeBowler} — click to show all scenarios`
+                : `Click to filter saved scenarios to ${activeBowler}`;
+            } else {
+              filterBtn.textContent = `⚡ All Bowlers (${allNames.length})`;
+              filterBtn.title = 'Mark a Bowler (B) in the Squad Roster to filter presets by bowler';
+            }
+          }
+
           if (!container) return;
           container.textContent = '';
-          Object.keys(scenarios).forEach(name => {
+          const visibleNames = (filterScenariosByBowler && activeBowler) ? matchingNames : allNames;
+          if (filterScenariosByBowler && activeBowler && visibleNames.length === 0) {
+            const hint = document.createElement('span');
+            hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
+            hint.textContent = `No presets for ${shortBowler} yet — tap + Save`;
+            container.appendChild(hint);
+            return;
+          }
+          visibleNames.forEach(name => {
+            const sc = scenarios[name];
+            const scBowler = getScenarioBowlerName(sc);
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = `fp-scenario-chip${name === activeScenarioName ? ' active' : ''}`;
-            chip.textContent = name;
+            chip.textContent = (scBowler && !name.startsWith('⚡')) ? `⚡ ${name}` : name;
+            chip.title = scBowler
+              ? `Bowler: ${scBowler} • ${sc?.batterHand || 'RHB'}`
+              : `${sc?.batterHand || 'RHB'} tactical scenario`;
             chip.addEventListener('click', () => loadScenarioByName(name));
             container.appendChild(chip);
           });
         }
         function saveCurrentScenario() {
-          const defTitle = ($('fpDiagTitle')?.value || '').trim();
+          const activeBowler = getActiveBowlerName();
+          const curTitle = ($('fpDiagTitle')?.value || '').trim();
+          let defTitle = curTitle;
+          if (activeBowler && !curTitle.toLowerCase().includes(activeBowler.toLowerCase())) {
+            const genericTitle = !curTitle || curTitle === 'Match Field Plan' || curTitle.endsWith('— Field Plan');
+            defTitle = genericTitle ? `${activeBowler} — ${batterHand} Field` : `${activeBowler} — ${curTitle}`;
+          }
           const name = prompt('Name this tactical scenario (e.g. "Powerplay", "Spin Trap"):', defTitle);
           if (!name || !name.trim()) return;
           const clean = name.trim();
           const scenarios = getSavedScenarios();
           scenarios[clean] = {
             title: $('fpDiagTitle')?.value || clean,
+            bowlerName: activeBowler,
             batterHand, strikerEnd, bowlingAngle, bowlerType,
             showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
             pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
@@ -23453,7 +23659,7 @@ Return ONLY valid JSON matching this exact schema:
           activeScenarioName = clean;
           refreshScenarioRibbon();
           scheduleCloudPush();
-          showToast(`✓ Saved scenario "${clean}"`);
+          showToast(activeBowler ? `✓ Saved "${clean}" (tagged to ${activeBowler})` : `✓ Saved scenario "${clean}"`);
         }
         function loadScenarioByName(name) {
           const data = getSavedScenarios()[name];
@@ -23609,7 +23815,7 @@ Return ONLY valid JSON matching this exact schema:
               pitchTarget = data.data.pitchTarget || null;
               if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
               historyStack = [];
-              renderRoster(); drawCanvas(); drawPitchModal();
+              renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal();
               updateSyncUI(true, `Synced: ${activeTeamCode}`);
             } else {
               localStorage.setItem(getScenarioStorageKey(), JSON.stringify({}));
@@ -23650,7 +23856,7 @@ Return ONLY valid JSON matching this exact schema:
             }
           });
           activePlayerIndex = 0;
-          renderRoster(); drawCanvas();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas();
           if (!skipPush) scheduleCloudPush();
         }
 
@@ -23793,6 +23999,394 @@ Return ONLY valid JSON matching this exact schema:
           }
         }
 
+        // Opposition Batter Scout (from PlayCricket / player_match_stats)
+        function buildSuggestedScoutTrap(batter) {
+          const dismissals = batter.dismissals || [];
+          const topMode = dismissals[0]?.type || '';
+          const modePct = (label) => {
+            const found = dismissals.find(d => d.type.toLowerCase() === label.toLowerCase());
+            return found ? found.pct : 0;
+          };
+          const caughtBehindPct = modePct('Caught Behind');
+          const straightPct = modePct('Bowled') + modePct('LBW');
+
+          if (topMode === 'Caught Behind' || caughtBehindPct >= 30) {
+            return {
+              templateKey: 'ra_fast_full',
+              bowlerType: 'ra_fast',
+              relX: -0.32,
+              normY: 0.24,
+              planText: 'Full 4th-stump corridor with 2 slips + gully — exploits outside edge / Caught Behind.'
+            };
+          }
+          if (topMode === 'Bowled' || topMode === 'LBW' || straightPct >= 40) {
+            return {
+              templateKey: 'ra_fast_good',
+              bowlerType: 'ra_fast',
+              relX: -0.06,
+              normY: 0.29,
+              planText: 'Attack top of off & middle stumps (straighter line) — vulnerable to Bowled/LBW.'
+            };
+          }
+          if (topMode === 'Stumped' || topMode === 'C & B' || topMode === 'Caught & Bowled') {
+            return {
+              templateKey: 'ra_leg_spin',
+              bowlerType: 'ra_leg_spin',
+              relX: -0.22,
+              normY: 0.22,
+              planText: 'Flight spin outside off with close catchers — draws false strokes & stumpings.'
+            };
+          }
+          if ((topMode === 'Caught' || topMode === 'Caught Field') && (batter.sr >= 85 || batter.boundaryPct >= 45)) {
+            return {
+              templateKey: 'ra_fast_short',
+              bowlerType: 'ra_fast',
+              relX: -0.24,
+              normY: 0.62,
+              planText: 'Hard/back of length with boundary catchers — aggressive batter prone to mistimed catches.'
+            };
+          }
+          if (batter.dotPct >= 62 && batter.balls >= 20) {
+            return {
+              templateKey: 'ra_off_spin',
+              bowlerType: 'ra_off_spin',
+              relX: -0.28,
+              normY: 0.35,
+              planText: `High dot-ball % (${Math.round(batter.dotPct)}%) — tight off-side ring to force a release shot.`
+            };
+          }
+          if (batter.sr >= 100 && batter.runs >= 30) {
+            return {
+              templateKey: 'death_defensive',
+              bowlerType: 'ra_fast',
+              relX: -0.32,
+              normY: 0.14,
+              planText: `Fast scorer (SR ${Math.round(batter.sr)}) — protect boundaries (5 out) & bowl full/wide.`
+            };
+          }
+          if (topMode === 'Caught' || topMode === 'Caught Field') {
+            return {
+              templateKey: 'ra_off_spin',
+              bowlerType: 'ra_off_spin',
+              relX: -0.26,
+              normY: 0.36,
+              planText: 'Tight off-stump ring to starve singles & tempt aerial shots to ring catchers.'
+            };
+          }
+          return {
+            templateKey: 'ra_fast_good',
+            bowlerType: 'ra_fast',
+            relX: -0.28,
+            normY: 0.36,
+            planText: 'Stock good-length 4th-stump channel with balanced off-side ring & slip.'
+          };
+        }
+
+        function refreshScoutTeamDropdown() {
+          const sel = $('fpScoutTeamSelect');
+          if (!sel) return;
+          const prevVal = sel.value;
+          const terms = ($('fpScoutTeamSearch')?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+          const matches = (lbl) => terms.length === 0 || terms.every(t => lbl.toLowerCase().includes(t));
+
+          const entries = [];
+          const seen = new Set();
+          if (Array.isArray(coachState?.teamCatalog) && coachState.teamCatalog.length > 0) {
+            coachState.teamCatalog.forEach(c => {
+              if (!c.team || !c.season) return;
+              const k = `${c.season}|${c.team}`;
+              if (seen.has(k)) return;
+              seen.add(k);
+              const label = `${c.team} (${c.season})`;
+              if (matches(label)) {
+                entries.push({ key: k, label, matches: c.match_count || 0, players: c.player_count || 0 });
+              }
+            });
+          } else if (Array.isArray(coachState?.seasonStats)) {
+            coachState.seasonStats.forEach(ss => {
+              if (!ss.team || !ss.season) return;
+              const k = `${ss.season}|${ss.team}`;
+              if (seen.has(k)) return;
+              seen.add(k);
+              const label = `${ss.team} (${ss.season})`;
+              if (matches(label)) entries.push({ key: k, label, matches: 0, players: 0 });
+            });
+          }
+
+          sel.textContent = '';
+          const ph = document.createElement('option');
+          ph.value = '';
+          ph.textContent = entries.length > 0
+            ? `-- Choose Opposition Team (${entries.length}) --`
+            : '-- No PlayCricket Teams Found --';
+          sel.appendChild(ph);
+
+          entries.slice(0, 200).forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.key;
+            const suffix = item.matches ? ` · ${item.matches}m` : (item.players ? ` · ${item.players}p` : '');
+            opt.textContent = `${item.label}${suffix}`;
+            sel.appendChild(opt);
+          });
+
+          if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+            sel.value = prevVal;
+          }
+        }
+
+        async function openOppositionScoutModal() {
+          const overlay = $('fpScoutModalOverlay');
+          if (overlay) overlay.style.display = 'flex';
+          if (typeof fetchPlayCricketTeamsData === 'function' && !coachState.loaded) {
+            const listEl = $('fpScoutResultsList');
+            if (listEl) listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:16px;">⏳ Loading PlayCricket teams catalog...</span>';
+            await fetchPlayCricketTeamsData();
+          }
+          refreshScoutTeamDropdown();
+          const listEl = $('fpScoutResultsList');
+          if (listEl && !$('fpScoutTeamSelect')?.value && listEl.textContent.includes('Loading PlayCricket')) {
+            listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:16px;">Pick an opposition team above to inspect their batters &amp; dismissal patterns.</span>';
+          }
+          $('fpScoutTeamSearch')?.focus();
+        }
+
+        async function loadOppositionTeamScout(season, teamName) {
+          const listEl = $('fpScoutResultsList');
+          if (!listEl || !teamName) return;
+          if (!supabaseClient) {
+            listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:16px;">Supabase not connected.</span>';
+            return;
+          }
+          const cacheKey = `${season}|${teamName}`;
+          let batters = scoutTeamCache.get(cacheKey);
+
+          if (!batters) {
+            listEl.textContent = '';
+            const loadMsg = document.createElement('span');
+            loadMsg.className = 'help-text';
+            loadMsg.style.cssText = 'text-align:center; padding:16px;';
+            loadMsg.textContent = `⏳ Scouting batters for ${teamName} (${season})...`;
+            listEl.appendChild(loadMsg);
+            try {
+              let q = supabaseClient
+                .from('player_match_stats')
+                .select('player_name, match_key, match_date, season, team, opponent, batted, batting_order, runs, balls, dot_balls_faced, fours, sixes, not_out, dismissal, dismissal_type')
+                .eq('team', teamName)
+                .eq('batted', true)
+                .limit(1000);
+              if (season && season !== 'all') q = q.eq('season', season);
+              const { data, error } = await q;
+              if (error) throw error;
+              const rows = Array.isArray(data) ? data : [];
+              const appKnown = typeof getKnownPlayerNames === 'function' ? getKnownPlayerNames() : [];
+              const rawNames = rows.map(r => (r.player_name || '').trim()).filter(Boolean);
+              const byPlayer = new Map();
+              rows.forEach(r => {
+                const rn = (r.player_name || '').trim();
+                if (!rn) return;
+                const canon = resolveCanonicalCoachPlayerName(rn, appKnown, rawNames, coachState.allFullNames || []) || rn;
+                if (!byPlayer.has(canon)) byPlayer.set(canon, []);
+                byPlayer.get(canon).push(r);
+              });
+
+              batters = [];
+              byPlayer.forEach((pRows, name) => {
+                const deduped = dedupePlayerMatchLog(pRows);
+                let inns = 0, notOuts = 0, runs = 0, balls = 0, dots = 0, fours = 0, sixes = 0;
+                let highScore = 0, highNotOut = false;
+                let orderSum = 0, orderCount = 0;
+                const dismissalMap = new Map();
+                let totalOuts = 0;
+
+                deduped.forEach(m => {
+                  if (!m.batted) return;
+                  inns++;
+                  const r = Number(m.runs || 0);
+                  if (m.not_out) notOuts++;
+                  runs += r;
+                  balls += Number(m.balls || 0);
+                  dots += Number(m.dot_balls_faced || 0);
+                  fours += Number(m.fours || 0);
+                  sixes += Number(m.sixes || 0);
+                  if (r > highScore || (r === highScore && m.not_out && !highNotOut)) {
+                    highScore = r;
+                    highNotOut = Boolean(m.not_out);
+                  }
+                  const ord = Number(m.batting_order || 0);
+                  if (ord > 0) { orderSum += ord; orderCount++; }
+                  if (!m.not_out) {
+                    const dt = (m.dismissal_type && String(m.dismissal_type).trim())
+                      ? formatWicketKeyLabel(m.dismissal_type)
+                      : classifyDismissalType(m.dismissal);
+                    if (dt) {
+                      dismissalMap.set(dt, (dismissalMap.get(dt) || 0) + 1);
+                      totalOuts++;
+                    }
+                  }
+                });
+
+                if (inns === 0) return;
+                const outs = Math.max(0, inns - notOuts);
+                const avgText = outs > 0 ? (runs / outs).toFixed(1) : `${runs}*`;
+                const sr = balls > 0 ? (runs / balls) * 100 : 0;
+                const dotPct = balls > 0 ? (dots / balls) * 100 : 0;
+                const boundaryPct = runs > 0 ? ((fours * 4 + sixes * 6) / runs) * 100 : 0;
+                const avgOrder = orderCount > 0 ? Math.round(orderSum / orderCount) : null;
+                const dismissals = Array.from(dismissalMap.entries())
+                  .map(([type, count]) => ({ type, count, pct: totalOuts > 0 ? Math.round((count / totalOuts) * 100) : 0 }))
+                  .sort((a, b) => b.count - a.count);
+
+                const batterObj = {
+                  name, team: teamName, season, inns, notOuts, runs, balls, dots, fours, sixes,
+                  highScore, highNotOut, avgText, sr, dotPct, boundaryPct, avgOrder, dismissals
+                };
+                batterObj.suggestedTrap = buildSuggestedScoutTrap(batterObj);
+                batters.push(batterObj);
+              });
+
+              batters.sort((a, b) => b.runs - a.runs || b.inns - a.inns);
+              scoutTeamCache.set(cacheKey, batters);
+            } catch (err) {
+              listEl.textContent = '';
+              const errMsg = document.createElement('span');
+              errMsg.className = 'help-text';
+              errMsg.style.cssText = 'color:var(--danger); text-align:center; padding:16px;';
+              errMsg.textContent = `Could not load batters: ${err.message || String(err)}`;
+              listEl.appendChild(errMsg);
+              return;
+            }
+          }
+
+          listEl.textContent = '';
+          if (!batters.length) {
+            listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:16px;">No batting records found for this team/season.</span>';
+            return;
+          }
+
+          batters.slice(0, 25).forEach(b => {
+            const row = document.createElement('div');
+            row.className = 'fp-scout-row';
+
+            const info = document.createElement('div');
+            info.style.cssText = 'flex:1; min-width:240px; display:flex; flex-direction:column; gap:3px;';
+
+            const titleLine = document.createElement('div');
+            titleLine.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+            const nameEl = document.createElement('strong');
+            nameEl.style.cssText = 'font-size:0.84rem; color:#f1f5f9;';
+            nameEl.textContent = b.name;
+            titleLine.appendChild(nameEl);
+            if (b.avgOrder) {
+              const ordBadge = document.createElement('span');
+              ordBadge.style.cssText = 'font-size:0.65rem; padding:1px 6px; border-radius:999px; background:rgba(79,195,247,0.14); color:#b3e5fc; font-weight:700;';
+              ordBadge.textContent = `Bat #${b.avgOrder}`;
+              titleLine.appendChild(ordBadge);
+            }
+
+            const statsLine = document.createElement('div');
+            statsLine.className = 'help-text';
+            statsLine.style.fontSize = '0.72rem';
+            statsLine.textContent = `${b.inns} inns · ${b.runs} runs (HS ${b.highScore}${b.highNotOut ? '*' : ''}) · Avg ${b.avgText} · SR ${Math.round(b.sr)} · Dots ${Math.round(b.dotPct)}%`;
+
+            const chipWrap = document.createElement('div');
+            chipWrap.style.cssText = 'display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;';
+            if (b.dismissals.length > 0) {
+              b.dismissals.slice(0, 4).forEach(d => {
+                const chip = document.createElement('span');
+                chip.className = 'fp-dismissal-chip';
+                chip.textContent = `${d.type}: ${d.count} (${d.pct}%)`;
+                chipWrap.appendChild(chip);
+              });
+            } else {
+              const none = document.createElement('span');
+              none.className = 'help-text';
+              none.style.fontSize = '0.66rem';
+              none.textContent = 'No dismissals logged yet';
+              chipWrap.appendChild(none);
+            }
+
+            const trapLine = document.createElement('div');
+            trapLine.style.cssText = 'font-size:0.69rem; color:#a5d6a7; margin-top:2px;';
+            trapLine.textContent = `⚡ ${b.suggestedTrap.planText}`;
+
+            info.append(titleLine, statsLine, chipWrap, trapLine);
+
+            const scoutBtn = document.createElement('button');
+            scoutBtn.type = 'button';
+            scoutBtn.className = 'btn-sm btn-primary';
+            scoutBtn.style.cssText = 'white-space:nowrap;';
+            scoutBtn.textContent = '📌 Scout';
+            scoutBtn.addEventListener('click', () => pinOppositionBatter(b));
+
+            row.append(info, scoutBtn);
+            listEl.appendChild(row);
+          });
+        }
+
+        function pinOppositionBatter(batter) {
+          activeScoutBatter = batter;
+          const hud = $('fpActiveScoutHud');
+          if ($('fpActiveScoutName')) $('fpActiveScoutName').textContent = `🔍 ${batter.name}`;
+          if ($('fpActiveScoutMeta')) {
+            $('fpActiveScoutMeta').textContent = `${batter.team} · ${batter.inns} inns · ${batter.runs}r · Avg ${batter.avgText} · SR ${Math.round(batter.sr)} · Dots ${Math.round(batter.dotPct)}%`;
+          }
+          const chips = $('fpActiveScoutDismissals');
+          if (chips) {
+            chips.textContent = '';
+            if (batter.dismissals.length > 0) {
+              batter.dismissals.slice(0, 4).forEach(d => {
+                const chip = document.createElement('span');
+                chip.className = 'fp-dismissal-chip';
+                chip.textContent = `${d.type}: ${d.count} (${d.pct}%)`;
+                chips.appendChild(chip);
+              });
+            } else {
+              const span = document.createElement('span');
+              span.className = 'help-text';
+              span.style.fontSize = '0.64rem';
+              span.textContent = 'No dismissals logged';
+              chips.appendChild(span);
+            }
+          }
+          if ($('fpActiveScoutPlan')) $('fpActiveScoutPlan').textContent = `🎯 ${batter.suggestedTrap.planText}`;
+          if (hud) hud.style.display = 'flex';
+          if ($('fpScoutModalOverlay')) $('fpScoutModalOverlay').style.display = 'none';
+
+          const prof = typeof getPlayerProfile === 'function' ? getPlayerProfile(batter.name) : null;
+          if (prof && prof.battingHand === 'Left-Handed' && batterHand !== 'LHB') {
+            setBatterHand('LHB');
+            showToast(`🔍 Scouting ${batter.name} (LHB detected from profile)`);
+          } else {
+            showToast(`🔍 Pinned scout card for ${batter.name} — tap ⚡ Apply Suggested Trap anytime`);
+          }
+        }
+
+        function clearPinnedScoutBatter() {
+          activeScoutBatter = null;
+          if ($('fpActiveScoutHud')) $('fpActiveScoutHud').style.display = 'none';
+        }
+
+        function applySuggestedScoutTrap() {
+          if (!activeScoutBatter || !activeScoutBatter.suggestedTrap) return;
+          const trap = activeScoutBatter.suggestedTrap;
+          const tpl = GENERIC_FIELD_TEMPLATES[trap.templateKey];
+          if (!tpl) return;
+
+          pushHistory();
+          document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => {
+            cb.checked = cb.dataset.fieldKey === trap.templateKey;
+          });
+          if (trap.bowlerType) setBowlerType(trap.bowlerType, true, false);
+          const normX = Math.max(-1, Math.min(1, batterHand === 'LHB' ? -trap.relX : trap.relX));
+          const normY = Math.max(0.05, Math.min(0.95, trap.normY));
+          pitchTarget = { normX, normY, label: evaluatePitchLocation(normX, normY) };
+          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget.label;
+          if ($('fpDiagTitle')) $('fpDiagTitle').value = `Trap vs ${activeScoutBatter.name} (${batterHand})`;
+          snapSquadToCheckedTemplate({ skipHistory: true, skipToast: true });
+          drawPitchModal();
+          showToast(`⚡ Applied trap vs ${activeScoutBatter.name}: ${tpl.name} • ${pitchTarget.label}`);
+        }
+
         function initFieldPlanner() {
           if (initialized) return;
           fpCanvas = $('fpGroundCanvas');
@@ -23836,6 +24430,15 @@ Return ONLY valid JSON matching this exact schema:
 
           $('fpBtnRhb')?.addEventListener('click', () => setBatterHand('RHB'));
           $('fpBtnLhb')?.addEventListener('click', () => setBatterHand('LHB'));
+          $('fpMirrorFieldersBtn')?.addEventListener('click', () => mirrorFieldersHorizontally());
+          const autoMirrorEl = $('fpToggleAutoMirror');
+          if (autoMirrorEl) {
+            try { autoMirrorEl.checked = localStorage.getItem('fp_auto_mirror') === '1'; } catch {}
+            autoMirrorEl.addEventListener('change', () => {
+              try { localStorage.setItem('fp_auto_mirror', autoMirrorEl.checked ? '1' : '0'); } catch {}
+              showToast(autoMirrorEl.checked ? '🪞 Auto-mirror ON for RHB ↔ LHB toggles' : 'Auto-mirror OFF');
+            });
+          }
           $('fpBtnEndNorth')?.addEventListener('click', () => setBowlingEnd('top'));
           $('fpBtnEndSouth')?.addEventListener('click', () => setBowlingEnd('bottom'));
           ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
@@ -23856,7 +24459,7 @@ Return ONLY valid JSON matching this exact schema:
               drawCanvas();
             });
           });
-          $('fpSnapTemplateBtn')?.addEventListener('click', snapSquadToCheckedTemplate);
+          $('fpSnapTemplateBtn')?.addEventListener('click', () => snapSquadToCheckedTemplate());
 
           $('fpModeDot')?.addEventListener('click', () => setMode('dot'));
           $('fpModeArrow')?.addEventListener('click', () => setMode('arrow'));
@@ -23865,8 +24468,32 @@ Return ONLY valid JSON matching this exact schema:
           $('fpUndoBtn')?.addEventListener('click', undo);
           $('fpClearBtn')?.addEventListener('click', clearField);
 
+          $('fpFilterBowlerScenariosBtn')?.addEventListener('click', () => {
+            if (!getActiveBowlerName()) {
+              showToast('Mark a bowler (B) in the Squad Roster first to filter presets by bowler.');
+              return;
+            }
+            filterScenariosByBowler = !filterScenariosByBowler;
+            refreshScenarioRibbon();
+          });
           $('fpSaveScenarioBtn')?.addEventListener('click', saveCurrentScenario);
           $('fpDeleteScenarioBtn')?.addEventListener('click', deleteCurrentScenario);
+
+          // Opposition Batter Scout bindings
+          $('fpOpenScoutBtn')?.addEventListener('click', openOppositionScoutModal);
+          $('fpCloseScoutModalBtn')?.addEventListener('click', () => { if ($('fpScoutModalOverlay')) $('fpScoutModalOverlay').style.display = 'none'; });
+          $('fpScoutTeamSearch')?.addEventListener('input', refreshScoutTeamDropdown);
+          $('fpScoutTeamSelect')?.addEventListener('change', () => {
+            const val = $('fpScoutTeamSelect')?.value || '';
+            if (!val) return;
+            const sep = val.indexOf('|');
+            if (sep === -1) return;
+            const season = val.slice(0, sep);
+            const teamName = val.slice(sep + 1);
+            loadOppositionTeamScout(season, teamName);
+          });
+          $('fpClearActiveScoutBtn')?.addEventListener('click', clearPinnedScoutBatter);
+          $('fpApplyScoutTrapBtn')?.addEventListener('click', applySuggestedScoutTrap);
 
           $('fpOpenLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar'));
           $('fpOpenRightDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpRosterSidebar'));
@@ -23880,9 +24507,11 @@ Return ONLY valid JSON matching this exact schema:
             if (val) loadCoachTeamByKey(val);
           });
           $('fpRefreshTeamsBtn')?.addEventListener('click', async () => {
+            scoutTeamCache.clear();
             if (typeof fetchPlayCricketTeamsData === 'function') await fetchPlayCricketTeamsData({ force: true });
             await fetchCloudTacticsList();
             refreshCoachTeamDropdown();
+            refreshScoutTeamDropdown();
             showToast('✓ Refreshed Coach Portal & Cloud teams');
           });
           $('fpPasteSquadBtn')?.addEventListener('click', () => {
@@ -23906,7 +24535,7 @@ Return ONLY valid JSON matching this exact schema:
           });
 
           // Backdrop click closes modals
-          ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+          ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
             $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
           });
 
@@ -24037,7 +24666,7 @@ Return ONLY valid JSON matching this exact schema:
             if (state.step !== 'field') return;
             const tag = document.activeElement?.tagName;
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            const openModal = ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay']
+            const openModal = ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
               .find(id => $(id)?.style.display === 'flex');
             if (e.key === 'Escape') {
               if (openModal) $(openModal).style.display = 'none';
