@@ -16242,6 +16242,8 @@ grant execute on function public.run_readonly_query(text, integer) to anon, auth
 RULES:
 - Only write valid PostgreSQL SELECT or WITH read-only queries (NO semicolons, NO DDL/DML).
 - Column locations: grade, competition_level (e.g. 'rep' vs 'club'), venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting them.
+- Ball-by-ball conventions (deliveries): bowler runs conceded = batter_runs + wide_runs + no_ball_runs (exclude bye_runs & leg_bye_runs); legal balls = count(*) FILTER (WHERE is_legal); bowler wickets = count(*) FILTER (WHERE is_wicket AND coalesce(outcome_text,'') NOT ILIKE '%run out%'). Do NOT waste a step inspecting is_wicket or outcome_text distributions.
+- Bowling spells (deliveries): a bowler's spell is consecutive overs from one end (over_number - LAG(over_number) = 2). Group by (match_key, innings_number, bowler_name, over_number) first, then use LAG(over_number) and a running SUM(CASE WHEN prev_over IS NULL OR over_number - prev_over > 2 THEN 1 ELSE 0 END) OVER (...) CTE to assign spell_id and ROW_NUMBER() for spell_over_num (1st, 2nd, 3rd... over of spell).
 - Use ILIKE or pg_trgm similarity(col, 'term') > 0.3 for fuzzy team/player/grade names.
 - For exploratory marker discovery (e.g. non-trivial match types, formats, rain/retirements/stage-1), run an exploratory SELECT first (e.g. DISTINCT grades, sample raw_scorecard snippets, or distribution counts) before your final query!
 - Always keep queries fast (<8s) by aggregating cleanly and using LIMIT.`;
@@ -16784,14 +16786,22 @@ RULES:
           let lastSql = '';
           let lastRows = [];
 
-          // Multi-step exploratory SQL agent loop (up to 4 tool steps for fuzzy discovery & refinement)
-          for (let step = 1; step <= 4; step++) {
+          // Multi-step exploratory SQL agent loop (up to 6 steps so complex CTEs can discover, query & summarize)
+          const MAX_STEPS = 6;
+          for (let step = 1; step <= MAX_STEPS; step++) {
+            const lastEntry = scratchpad[scratchpad.length - 1];
+            const stepGuidance = step === MAX_STEPS - 1
+              ? `\nSTEP BUDGET (${step}/${MAX_STEPS}): This is your LAST query step — write and run the COMPLETE final answer SQL query NOW (no more exploratory/diagnostic queries).`
+              : (step === MAX_STEPS && lastEntry && !lastEntry.error
+                ? `\nSTEP BUDGET (${step}/${MAX_STEPS}): FINAL STEP — respond with { "action": "answer", "summary": "..." } summarizing the returned rows.`
+                : `\nSTEP BUDGET: Step ${step} of ${MAX_STEPS}. Write the full answer query as early as possible (avoid unnecessary diagnostic queries).`);
+
             const prompt = `${EXPLORER_SCHEMA_GUIDE}
 
 ${catalogSection}${priorContext ? `PREVIOUS CONVERSATION CONTEXT (IMPORTANT: Only carry over team/season/grade/player filters if the new question is clearly a follow-up to the previous turn. If the user asks a new unrelated question, DO NOT reuse previous team/player/grade filters — query across the full database!):\n${priorContext}\n\n` : ''}USER QUESTION:
 ${q}
 
-${scratchpad.length > 0 ? `EXPLORATION STEPS ALREADY RUN THIS TURN:\n${scratchpad.map((s, i) => `Step ${i + 1} (${s.reason}):\nSQL: ${s.sql}\nResult (${s.error ? 'ERROR: ' + s.error : s.rows.length + ' rows, sample: ' + JSON.stringify(s.rows.slice(0, 15))})`).join('\n\n')}\n\n` : ''}
+${scratchpad.length > 0 ? `EXPLORATION STEPS ALREADY RUN THIS TURN:\n${scratchpad.map((s, i) => `Step ${i + 1} (${s.reason}):\nSQL: ${s.sql}\nResult (${s.error ? 'ERROR: ' + s.error : s.rows.length + ' rows, sample: ' + JSON.stringify(s.rows.slice(0, 15))})`).join('\n\n')}\n\n` : ''}${stepGuidance}
 Respond in STRICT JSON matching ONE of these two shapes:
 1. To run a read-only SQL query (for exploratory marker discovery, fuzzy matching, or final data fetch):
    { "action": "query", "reason": "short explanation of what you're checking", "sql": "SELECT ..." }
@@ -16822,7 +16832,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
                 const rows = await runExplorerReadonlySql(parsed.sql, 300);
                 lastRows = rows;
                 scratchpad.push({ reason: parsed.reason || 'Query', sql: parsed.sql, rows });
-                if (step === 4) {
+                if (step === MAX_STEPS) {
                   finalAnswer = `Ran ${scratchpad.length} SQL steps. Latest query returned ${rows.length} rows.`;
                 }
               } catch (sqlErr) {
