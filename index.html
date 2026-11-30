@@ -16105,6 +16105,9 @@ Return STRICT JSON matching this exact schema:
         loading: false,
         matches: [],
         seasonStats: [],
+        teamCatalog: [],
+        teamDetailCache: new Map(), // 'season|team' -> { rawRows: [], matches: [] }
+        allFullNames: [],
         selectedSeason: 'latest',
         selectedTeamKey: '', // 'pc|<season>|<team>' or 'custom|<id>'
         editingCustomTeamId: null,
@@ -16246,20 +16249,71 @@ Return STRICT JSON matching this exact schema:
         }
         if (coachState.loading || (coachState.loaded && !force)) return;
         coachState.loading = true;
+        if (force) coachState.teamDetailCache.clear();
         if (coachPlayCricketTeamsList) coachPlayCricketTeamsList.innerHTML = '<span class="help-text">Loading PlayCricket teams...</span>';
         try {
-          const [mRes, ssRes] = await Promise.all([
-            supabaseClient.from('matches').select('*').order('match_date', { ascending: false }).limit(500),
-            supabaseClient.from('player_season_stats').select('*').order('season', { ascending: false }).limit(1000)
-          ]);
-          coachState.matches = Array.isArray(mRes.data) ? mRes.data : [];
-          coachState.seasonStats = Array.isArray(ssRes.data) ? ssRes.data : [];
+          // Use locked-down read-only RPC to get ALL teams & seasons without hitting the 1000-row PostgREST cap!
+          let rpcOk = false;
+          if (typeof runExplorerReadonlySql === 'function') {
+            try {
+              const [catRows, fullNameRows] = await Promise.all([
+                runExplorerReadonlySql(
+                  `select season, team, count(distinct match_key)::int as match_count, count(distinct player_name)::int as player_count from player_match_stats where team is not null and season is not null group by season, team order by season desc, team asc limit 500`,
+                  500
+                ),
+                runExplorerReadonlySql(
+                  `select distinct trim(player_name) as player_name from player_match_stats where position(' ' in trim(player_name)) > 2 limit 1000`,
+                  1000
+                ).catch(() => [])
+              ]);
+              if (Array.isArray(catRows) && catRows.length > 0) {
+                coachState.teamCatalog = catRows;
+                coachState.allFullNames = (fullNameRows || []).map(r => r.player_name).filter(Boolean);
+                rpcOk = true;
+              }
+            } catch {}
+          }
+          if (!rpcOk) {
+            const [mRes, ssRes] = await Promise.all([
+              supabaseClient.from('matches').select('*').order('match_date', { ascending: false }).limit(1000),
+              supabaseClient.from('player_season_stats').select('*').order('season', { ascending: false }).limit(1000)
+            ]);
+            coachState.matches = Array.isArray(mRes.data) ? mRes.data : [];
+            coachState.seasonStats = Array.isArray(ssRes.data) ? ssRes.data : [];
+            coachState.teamCatalog = [];
+          }
           coachState.loaded = true;
         } catch (err) {
           console.warn('Coach Portal fetch error:', err);
           coachState.loaded = true;
         } finally {
           coachState.loading = false;
+        }
+      }
+
+      async function fetchCoachTeamDetail(teamName, activeSeason) {
+        const cacheKey = `${activeSeason}|${teamName}`;
+        if (coachState.teamDetailCache.has(cacheKey)) {
+          return coachState.teamDetailCache.get(cacheKey);
+        }
+        if (!supabaseClient) return { rawRows: [], matches: [] };
+        try {
+          let ssQ = supabaseClient.from('player_season_stats').select('*').eq('team', teamName).limit(500);
+          let mQ = supabaseClient.from('matches').select('*').eq('team', teamName).order('match_date', { ascending: false }).limit(250);
+          if (activeSeason && activeSeason !== 'all') {
+            ssQ = ssQ.eq('season', activeSeason);
+            mQ = mQ.eq('season', activeSeason);
+          }
+          const [ssRes, mRes] = await Promise.all([ssQ, mQ]);
+          const detail = {
+            rawRows: Array.isArray(ssRes.data) ? ssRes.data : [],
+            matches: Array.isArray(mRes.data) ? mRes.data : []
+          };
+          coachState.teamDetailCache.set(cacheKey, detail);
+          return detail;
+        } catch (err) {
+          console.warn('Coach team detail fetch error:', err);
+          return { rawRows: [], matches: [] };
         }
       }
 
@@ -16320,6 +16374,7 @@ Return STRICT JSON matching this exact schema:
 
         // Populate Season Filter
         const seasonsSet = new Set();
+        coachState.teamCatalog.forEach(c => { if (c.season) seasonsSet.add(c.season); });
         coachState.seasonStats.forEach(ss => { if (ss.season) seasonsSet.add(ss.season); });
         coachState.matches.forEach(m => { if (m.season) seasonsSet.add(m.season); });
         const seasons = Array.from(seasonsSet).sort().reverse();
@@ -16340,17 +16395,42 @@ Return STRICT JSON matching this exact schema:
           });
         }
 
-        // Build PlayCricket Teams Map (with initial -> full-name resolution & duplicate merging)
+        // Build PlayCricket Teams Map (complete team list from catalog + fallback)
         const appKnownPlayers = getKnownPlayerNames();
-        const pcTeams = new Map(); // teamName -> { team, season, rawRows: [], players: Set, statsByPlayer: Map, matches: [] }
-        coachState.seasonStats.forEach(ss => {
-          if (activeSeason !== 'all' && ss.season !== activeSeason) return;
-          if (!ss.team) return;
-          if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [] });
-          if (ss.player_name) pcTeams.get(ss.team).rawRows.push(ss);
-        });
+        const pcTeams = new Map(); // teamName -> { team, season, rawRows: [], players: Set, statsByPlayer: Map, matches: [], matchCount, playerCount }
+        if (coachState.teamCatalog.length > 0) {
+          coachState.teamCatalog.forEach(c => {
+            if (activeSeason !== 'all' && c.season !== activeSeason) return;
+            if (!c.team) return;
+            if (!pcTeams.has(c.team)) {
+              pcTeams.set(c.team, { team: c.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+            }
+            const entry = pcTeams.get(c.team);
+            entry.matchCount += Number(c.match_count || 0);
+            entry.playerCount = Math.max(entry.playerCount, Number(c.player_count || 0));
+          });
+        } else {
+          coachState.seasonStats.forEach(ss => {
+            if (activeSeason !== 'all' && ss.season !== activeSeason) return;
+            if (!ss.team) return;
+            if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+            if (ss.player_name) pcTeams.get(ss.team).rawRows.push(ss);
+          });
+          coachState.matches.forEach(m => {
+            if (activeSeason !== 'all' && m.season !== activeSeason) return;
+            if (!m.team) return;
+            if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [], matchCount: 0, playerCount: 0 });
+            pcTeams.get(m.team).matches.push(m);
+          });
+        }
+        // Merge any cached per-team full details into pcTeams
         pcTeams.forEach(entry => {
-          const squadNames = entry.rawRows.map(r => r.player_name.trim()).filter(Boolean);
+          const cached = coachState.teamDetailCache.get(`${activeSeason}|${entry.team}`);
+          if (cached) {
+            entry.rawRows = cached.rawRows;
+            entry.matches = cached.matches;
+          }
+          const squadNames = [...entry.rawRows.map(r => r.player_name.trim()).filter(Boolean), ...coachState.allFullNames];
           entry.rawRows.forEach(ss => {
             const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, squadNames);
             if (!canonical) return;
@@ -16358,12 +16438,8 @@ Return STRICT JSON matching this exact schema:
             const k = canonical.toLowerCase();
             entry.statsByPlayer.set(k, mergeCoachSeasonStats(entry.statsByPlayer.get(k), ss));
           });
-        });
-        coachState.matches.forEach(m => {
-          if (activeSeason !== 'all' && m.season !== activeSeason) return;
-          if (!m.team) return;
-          if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [] });
-          pcTeams.get(m.team).matches.push(m);
+          if (entry.players.size > 0) entry.playerCount = entry.players.size;
+          if (entry.matches.length > 0) entry.matchCount = entry.matches.length;
         });
 
         const sortedPcTeams = Array.from(pcTeams.values()).sort((a, b) => a.team.localeCompare(b.team));
@@ -16387,11 +16463,13 @@ Return STRICT JSON matching this exact schema:
             const sub = document.createElement('span');
             sub.className = 'help-text';
             sub.style.fontSize = '0.68rem';
-            sub.textContent = `${t.players.size} players · ${t.matches.length} matches`;
+            const pCount = t.playerCount || t.players.size;
+            const mCount = t.matchCount || t.matches.length;
+            sub.textContent = `${pCount} players · ${mCount} matches`;
             left.append(nm, sub);
             const bdg = document.createElement('span');
             bdg.className = 'badge badge-pitch';
-            bdg.textContent = `${t.players.size}`;
+            bdg.textContent = `${pCount}`;
             btn.append(left, bdg);
             btn.addEventListener('click', () => {
               coachState.selectedTeamKey = key;
@@ -16441,10 +16519,10 @@ Return STRICT JSON matching this exact schema:
           else if (customTeams.length > 0) coachState.selectedTeamKey = `custom|${customTeams[0].id}`;
         }
 
-        renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason);
+        await renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason);
       }
 
-      function renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason) {
+      async function renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason) {
         if (!coachTeamEmptyState || !coachTeamDetailContent) return;
         const key = coachState.selectedTeamKey;
         if (!key) {
@@ -16467,6 +16545,32 @@ Return STRICT JSON matching this exact schema:
             coachTeamEmptyState.style.display = 'block';
             coachTeamDetailContent.style.display = 'none';
             return;
+          }
+          // Fetch the COMPLETE per-team player_season_stats & matches on demand (avoids 1,000-row global truncation!)
+          const cacheKey = `${activeSeason}|${teamName}`;
+          if (!coachState.teamDetailCache.has(cacheKey) && supabaseClient) {
+            coachTeamEmptyState.style.display = 'none';
+            coachTeamDetailContent.style.display = 'flex';
+            if (coachSelectedTeamTitle) coachSelectedTeamTitle.textContent = `🏏 ${entry.team}`;
+            if (coachSelectedTeamSub) coachSelectedTeamSub.textContent = 'Loading complete squad & stats...';
+            if (coachRosterList) coachRosterList.innerHTML = '<span class="help-text">Loading all players &amp; stats for this team...</span>';
+            const detail = await fetchCoachTeamDetail(teamName, activeSeason);
+            if (coachState.selectedTeamKey !== key) return; // User switched teams while loading
+            entry.rawRows = detail.rawRows;
+            entry.matches = detail.matches;
+            entry.players.clear();
+            entry.statsByPlayer.clear();
+            const appKnownPlayers = getKnownPlayerNames();
+            const squadNames = [...entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean), ...coachState.allFullNames];
+            entry.rawRows.forEach(ss => {
+              const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, squadNames);
+              if (!canonical) return;
+              entry.players.add(canonical);
+              const k = canonical.toLowerCase();
+              entry.statsByPlayer.set(k, mergeCoachSeasonStats(entry.statsByPlayer.get(k), ss));
+            });
+            entry.playerCount = entry.players.size;
+            entry.matchCount = entry.matches.length;
           }
           teamTitle = `🏏 ${entry.team}`;
           teamSub = `PlayCricket Squad · ${activeSeason === 'all' ? 'All Seasons' : `Season ${activeSeason}`} · ${entry.players.size} players · ${entry.matches.length} matches`;
@@ -16561,12 +16665,59 @@ Return STRICT JSON matching this exact schema:
 
             const left = document.createElement('div');
             left.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:190px;';
+            const nameLine = document.createElement('div');
+            nameLine.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
             const pBtn = document.createElement('button');
             pBtn.type = 'button';
             pBtn.className = 'coach-player-link';
             pBtn.textContent = `👤 ${pName}`;
             pBtn.title = `Open ${pName} in Player Portal`;
             pBtn.addEventListener('click', () => jumpToPlayerPortal(pName, 'all'));
+            nameLine.appendChild(pBtn);
+
+            // If this player only has an initial in PlayCricket (e.g. "R Bowes"), offer 1-click Full Name linking!
+            if (parseCoachPlayerNameParts(pName).isInitial) {
+              const linkBtn = document.createElement('button');
+              linkBtn.type = 'button';
+              linkBtn.className = 'btn-sm btn-ghost';
+              linkBtn.style.cssText = 'padding:1px 6px; font-size:0.65rem; min-height:20px; color:#b3e5fc;';
+              linkBtn.textContent = '✏️ Full Name';
+              linkBtn.title = `Set full name for "${pName}" so PlayCricket stats & Player Portal link automatically`;
+              linkBtn.addEventListener('click', async () => {
+                const fullName = prompt(`Enter full name for "${pName}" (e.g. Ray Bowes):`, '');
+                if (!fullName || !fullName.trim()) return;
+                const cleanFull = fullName.trim();
+                const existingProf = getPlayerProfile(cleanFull);
+                if (!existingProf) {
+                  const nowIso = new Date().toISOString();
+                  const rec = {
+                    id: `prof_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    savedAt: nowIso,
+                    fileStamp: formatFileTimestamp(new Date(nowIso)),
+                    playerName: cleanFull,
+                    sessionTag: 'Player Profile',
+                    role: 'player_profile',
+                    handedness: 'Right-handed',
+                    style: '',
+                    thumbnail: null,
+                    clipsMeta: [],
+                    includeVideo: false,
+                    videoBlobs: [],
+                    hasAnalysis: false,
+                    profile: { playerName: cleanFull },
+                    report: { _playerProfile: true, profile: { playerName: cleanFull } },
+                    synced: false
+                  };
+                  await putSession(rec);
+                  await refreshSavedCount();
+                  if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+                }
+                coachState.teamDetailCache.clear();
+                renderCoachPortal();
+                showToast(`✓ Linked "${pName}" → "${cleanFull}"`);
+              });
+              nameLine.appendChild(linkBtn);
+            }
 
             const subParts = [];
             const prof = getPlayerProfile(pName);
@@ -16579,7 +16730,7 @@ Return STRICT JSON matching this exact schema:
               if (Number(ss.innings_batted || 0) > 0) subParts.push(`${ss.runs}r @ ${ss.batting_average ?? '—'}`);
               if (Number(ss.innings_bowled || 0) > 0) subParts.push(`${ss.wickets}w @ ${ss.bowling_average ?? '—'}`);
             }
-            left.appendChild(pBtn);
+            left.appendChild(nameLine);
             if (subParts.length > 0) {
               const subEl = document.createElement('span');
               subEl.className = 'help-text';
