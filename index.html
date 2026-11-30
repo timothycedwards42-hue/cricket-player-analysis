@@ -1167,7 +1167,7 @@
       align-items: start;
     }
     @media (max-width: 860px) {
-      .coach-layout { grid-template-columns: 1fr; }
+      .coach-layout { grid-template-columns: minmax(0, 1fr); }
     }
     .coach-team-list {
       display: flex;
@@ -1350,13 +1350,22 @@
       color: #d8ffd9;
     }
     .coach-results-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
       gap: 8px;
-      max-height: 210px;
-      overflow-y: auto;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 6px;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      max-width: 100%;
     }
     .coach-result-card {
+      flex: 0 0 235px;
+      min-width: 235px;
+      scroll-snap-align: start;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -5872,14 +5881,14 @@
             </div>
 
             <!-- RIGHT DETAIL PANE: TEAM RESULTS + PLAYER ROSTER WITH SESSIONS -->
-            <div id="coachTeamDetailPane" style="display:flex; flex-direction:column; gap:12px;">
+            <div id="coachTeamDetailPane" style="display:flex; flex-direction:column; gap:12px; min-width:0;">
               <div id="coachTeamEmptyState" style="background:var(--bg); border:1px dashed var(--border-strong); border-radius:var(--radius-sm); padding:28px 16px; text-align:center;">
                 <div style="font-size:2rem; margin-bottom:6px;">🏆</div>
                 <strong style="font-size:0.92rem;">Select a Team or Create a Custom Group</strong>
                 <p class="help-text" style="margin-top:4px;">View match results, see every player's coaching sessions at a glance, and click any player or session to jump straight into their Player Portal.</p>
               </div>
 
-              <div id="coachTeamDetailContent" style="display:none; flex-direction:column; gap:12px;">
+              <div id="coachTeamDetailContent" style="display:none; flex-direction:column; gap:12px; min-width:0;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:10px 12px;">
                   <div>
                     <h3 id="coachSelectedTeamTitle" style="font-size:0.98rem; color:var(--pitch); margin:0;"></h3>
@@ -18130,7 +18139,7 @@ Return STRICT JSON matching this exact schema:
             coachTeamResultsDetails.style.display = 'block';
             coachTeamResultsCount.textContent = `${teamMatches.length} match${teamMatches.length === 1 ? '' : 'es'}`;
             coachTeamResultsStrip.textContent = '';
-            teamMatches.slice(0, 12).forEach(m => {
+            teamMatches.slice(0, 50).forEach(m => {
               const card = document.createElement('div');
               card.className = 'coach-result-card';
               const top = document.createElement('strong');
