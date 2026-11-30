@@ -6213,11 +6213,10 @@
         <div class="fp-top-bar">
           <div class="fp-top-group">
             <input type="text" id="fpDiagTitle" class="fp-title-input" value="Match Field Plan" title="Click to rename field plan" autocomplete="off">
-            <button type="button" class="fp-cloud-pill" id="fpSyncPill" title="Browse saved team_tactics plans in Supabase or connect a custom Team Code">
+            <span class="fp-cloud-pill" id="fpSyncPill" style="cursor:default;" title="Scenarios automatically sync to Supabase for the selected team in the dropdown">
               <span id="fpSyncDot" class="fp-cloud-dot"></span>
-              <span id="fpSyncText">Select Team</span>
-              <span style="font-size:0.62rem; color:var(--text-muted);">▼</span>
-            </button>
+              <span id="fpSyncText">Pick a Team</span>
+            </span>
           </div>
           <div class="fp-top-group">
             <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout Opponent</button>
@@ -6422,28 +6421,6 @@
           </div>
           <div style="display:flex; justify-content:flex-end;">
             <button type="button" class="btn-sm btn-primary" id="fpSavePitchModalBtn">Save &amp; Return to Field</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="fpCloudModalOverlay" class="fp-modal-overlay">
-        <div class="fp-modal-card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <h3 style="color:#a5d6a7; font-size:1rem;">☁️ Saved Field Plans (Supabase)</h3>
-            <button type="button" class="btn-sm" id="fpCloseCloudModalBtn">✕</button>
-          </div>
-          <p class="help-text">Every Coach Portal team automatically syncs its field scenarios to <code>team_tactics</code>. Browse all saved cloud plans below or enter a custom Team Code.</p>
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="fp-section-title">Saved Cloud Field Plans</span>
-            <button type="button" class="btn-sm" id="fpRefreshCloudListBtn">↻ Refresh</button>
-          </div>
-          <div id="fpDbTeamList" class="fp-db-list">
-            <span class="help-text" style="text-align:center; padding:10px;">Loading saved plans...</span>
-          </div>
-          <div class="fp-section-title">Connect Custom Team Code</div>
-          <div style="display:flex; gap:6px;">
-            <input type="text" id="fpCustomTeamCodeInput" placeholder="e.g. U13REPS, MOSMAN1" style="flex:1; text-transform:uppercase; padding:6px 8px; font-size:0.8rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
-            <button type="button" class="btn-sm btn-primary" id="fpConnectCodeBtn">Connect</button>
           </div>
         </div>
       </div>
@@ -24333,9 +24310,8 @@ Return ONLY valid JSON matching this exact schema:
       // =========================================================================
       const FieldPlanner = (() => {
         let initialized = false;
-        let activeTeamCode = localStorage.getItem('cricket_active_team_code') || '';
+        let activeTeamCode = '';
         let activeCoachTeamKey = '';
-        let remoteTeamsCache = {};
         let cloudPushTimer = null;
 
         const CORDON_CONFIG = {
@@ -25558,66 +25534,16 @@ Return ONLY valid JSON matching this exact schema:
               .from('team_tactics')
               .upsert({ team_code: activeTeamCode, data: cloudPayload, updated_at: nowIso }, { onConflict: 'team_code' });
             if (error) { updateSyncUI(false, 'Sync Error'); return; }
-            remoteTeamsCache[activeTeamCode] = { team_code: activeTeamCode, data: cloudPayload, updated_at: nowIso };
-            updateSyncUI(true, `Synced: ${activeTeamCode}`);
+            updateSyncUI(true, 'Synced');
           } catch { updateSyncUI(false, 'Offline'); }
         }
-        async function fetchCloudTacticsList() {
-          const listEl = $('fpDbTeamList');
-          if (!supabaseClient) {
-            if (listEl) listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">Supabase not connected.</span>';
-            return;
-          }
-          try {
-            const { data, error } = await supabaseClient
-              .from('team_tactics')
-              .select('team_code, updated_at, data')
-              .order('updated_at', { ascending: false })
-              .limit(100);
-            if (error) throw error;
-            remoteTeamsCache = {};
-            if (listEl) listEl.textContent = '';
-            (data || []).forEach(row => {
-              if (!row.team_code) return;
-              remoteTeamsCache[row.team_code] = row;
-              if (!listEl) return;
-              const item = document.createElement('div');
-              item.className = `fp-db-item${row.team_code === activeTeamCode ? ' active-team' : ''}`;
-              const scCount = row.data?.scenarios ? Object.keys(row.data.scenarios).length : 0;
-              const left = document.createElement('div');
-              const codeEl = document.createElement('strong');
-              codeEl.style.fontSize = '0.82rem';
-              codeEl.textContent = row.team_code + (row.team_code === activeTeamCode ? ' (Active)' : '');
-              const metaEl = document.createElement('div');
-              metaEl.className = 'help-text';
-              metaEl.style.fontSize = '0.68rem';
-              metaEl.textContent = `${scCount} saved scenario(s)`;
-              left.append(codeEl, metaEl);
-              const right = document.createElement('span');
-              right.style.cssText = 'font-size:0.7rem; color:#81c784; font-weight:600;';
-              right.textContent = 'Load →';
-              item.append(left, right);
-              item.addEventListener('click', () => {
-                connectTeamCode(row.team_code, { applyCloudRoster: true });
-                if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none';
-              });
-              listEl.appendChild(item);
-            });
-            if (listEl && listEl.children.length === 0) {
-              listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">No saved cloud plans yet. Pick a Coach Portal team to auto-save!</span>';
-            }
-            refreshCoachTeamDropdown();
-          } catch {
-            if (listEl) listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">Could not load cloud plans.</span>';
-          }
-        }
-        async function connectTeamCode(code, { applyCloudRoster = false, keepCoachRosterNames = null } = {}) {
+        async function connectTeamCode(code, { keepCoachRosterNames = null } = {}) {
           const cleanCode = sanitizeTeamCode(code);
           if (!cleanCode) return;
           if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
           activeTeamCode = cleanCode;
           localStorage.setItem('cricket_active_team_code', activeTeamCode);
-          if (!supabaseClient) { updateSyncUI(false, `Local: ${activeTeamCode}`); return; }
+          if (!supabaseClient) { updateSyncUI(false, 'Local Only'); return; }
           updateSyncUI(false, 'Syncing...');
           try {
             const { data, error } = await supabaseClient
@@ -25627,13 +25553,9 @@ Return ONLY valid JSON matching this exact schema:
               .maybeSingle();
             if (error) { updateSyncUI(false, 'Cloud Error'); return; }
             if (data && data.data) {
-              remoteTeamsCache[activeTeamCode] = { team_code: activeTeamCode, data: data.data, updated_at: data.updated_at };
               localStorage.setItem(getScenarioStorageKey(), JSON.stringify(data.data.scenarios || {}));
               activeScenarioName = '';
               refreshScenarioRibbon();
-              if (applyCloudRoster && Array.isArray(data.data.currentRoster) && data.data.currentRoster.length > 0) {
-                roster = data.data.currentRoster;
-              }
               if (Array.isArray(keepCoachRosterNames) && keepCoachRosterNames.length > 0) {
                 applyNamesToRoster(keepCoachRosterNames, { skipHistory: true, skipPush: true });
               }
@@ -25655,7 +25577,7 @@ Return ONLY valid JSON matching this exact schema:
               if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
               historyStack = [];
               renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal();
-              updateSyncUI(true, `Synced: ${activeTeamCode}`);
+              updateSyncUI(true, 'Synced');
             } else {
               localStorage.setItem(getScenarioStorageKey(), JSON.stringify({}));
               activeScenarioName = '';
@@ -25763,20 +25685,6 @@ Return ONLY valid JSON matching this exact schema:
             sel.appendChild(grp);
           }
 
-          // 3. Legacy Standalone Field Planner Cloud Plans (team_tactics)
-          const dbCodes = Object.keys(remoteTeamsCache).filter(code => matchesSearch(code));
-          if (dbCodes.length > 0) {
-            const grp = document.createElement('optgroup');
-            grp.label = `☁️ Saved Field Plans (${dbCodes.length})`;
-            dbCodes.forEach(code => {
-              const opt = document.createElement('option');
-              opt.value = `cloud|${code}`;
-              opt.textContent = `☁️ ${code}`;
-              grp.appendChild(opt);
-            });
-            sel.appendChild(grp);
-          }
-
           if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
             sel.value = prevVal;
           }
@@ -25787,14 +25695,6 @@ Return ONLY valid JSON matching this exact schema:
           initFieldPlanner();
           activeCoachTeamKey = key;
           const hint = $('fpTeamSourceHint');
-
-          if (key.startsWith('cloud|')) {
-            const code = key.slice(6);
-            if ($('fpCoachTeamSelect')) $('fpCoachTeamSelect').value = key;
-            await connectTeamCode(code, { applyCloudRoster: true });
-            if (hint) hint.textContent = `Loaded cloud plan "${code}" from team_tactics.`;
-            return;
-          }
 
           if (key.startsWith('custom|')) {
             const recId = key.slice(7);
@@ -26245,11 +26145,6 @@ Return ONLY valid JSON matching this exact schema:
 
           // Bind Controls
           $('fpDiagTitle')?.addEventListener('input', () => scheduleCloudPush());
-          $('fpSyncPill')?.addEventListener('click', () => {
-            if ($('fpCustomTeamCodeInput')) $('fpCustomTeamCodeInput').value = activeTeamCode || '';
-            if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'flex';
-            fetchCloudTacticsList();
-          });
           $('fpOpenPitchBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'flex'; drawPitchModal(); });
           $('fpClosePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
           $('fpSavePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
@@ -26350,10 +26245,9 @@ Return ONLY valid JSON matching this exact schema:
           $('fpRefreshTeamsBtn')?.addEventListener('click', async () => {
             scoutTeamCache.clear();
             if (typeof fetchPlayCricketTeamsData === 'function') await fetchPlayCricketTeamsData({ force: true });
-            await fetchCloudTacticsList();
             refreshCoachTeamDropdown();
             refreshScoutTeamDropdown();
-            showToast('✓ Refreshed Coach Portal & Cloud teams');
+            showToast('✓ Refreshed Coach Portal teams');
           });
           $('fpPasteSquadBtn')?.addEventListener('click', () => {
             if ($('fpBulkSquadInput')) $('fpBulkSquadInput').value = roster.map(p => p.name).join('\n');
@@ -26366,17 +26260,9 @@ Return ONLY valid JSON matching this exact schema:
             if (parsed.length > 0) applyNamesToRoster(parsed);
             if ($('fpSquadModalOverlay')) $('fpSquadModalOverlay').style.display = 'none';
           });
-          $('fpCloseCloudModalBtn')?.addEventListener('click', () => { if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none'; });
-          $('fpRefreshCloudListBtn')?.addEventListener('click', fetchCloudTacticsList);
-          $('fpConnectCodeBtn')?.addEventListener('click', () => {
-            const code = sanitizeTeamCode($('fpCustomTeamCodeInput')?.value || '');
-            if (!code) { showToast('Enter a valid Team Code'); return; }
-            connectTeamCode(code, { applyCloudRoster: true });
-            if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none';
-          });
 
           // Backdrop click closes modals
-          ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+          ['fpPitchModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
             $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
           });
 
@@ -26507,7 +26393,7 @@ Return ONLY valid JSON matching this exact schema:
             if (state.step !== 'field') return;
             const tag = document.activeElement?.tagName;
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            const openModal = ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
+            const openModal = ['fpPitchModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
               .find(id => $(id)?.style.display === 'flex');
             if (e.key === 'Escape') {
               if (openModal) $(openModal).style.display = 'none';
@@ -26532,7 +26418,6 @@ Return ONLY valid JSON matching this exact schema:
             await fetchPlayCricketTeamsData();
           }
           refreshCoachTeamDropdown();
-          fetchCloudTacticsList();
         }
 
         async function openScoutForTeam(season, teamName) {
