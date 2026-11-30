@@ -16311,9 +16311,41 @@ Return STRICT JSON matching this exact schema:
           .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
       }
 
-      function jumpToPlayerPortal(playerName, dateKey = 'all') {
+      async function ensurePlayerSavedInStorage(playerName, { silent = false } = {}) {
+        const clean = (playerName || '').trim();
+        if (!clean) return false;
+        const alreadyKnown = getKnownPlayerNames().some(n => n.toLowerCase() === clean.toLowerCase()) || Boolean(getPlayerProfile(clean));
+        if (alreadyKnown) return false;
+        const nowIso = new Date().toISOString();
+        const rec = {
+          id: `prof_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          savedAt: nowIso,
+          fileStamp: formatFileTimestamp(new Date(nowIso)),
+          playerName: clean,
+          sessionTag: 'Player Profile',
+          role: 'player_profile',
+          handedness: 'Right-handed',
+          style: '',
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          profile: { playerName: clean },
+          report: { _playerProfile: true, profile: { playerName: clean } },
+          synced: false
+        };
+        await putSession(rec);
+        await refreshSavedCount();
+        if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+        if (!silent) showToast(`✓ Saved "${clean}" to your Players list`);
+        return true;
+      }
+
+      async function jumpToPlayerPortal(playerName, dateKey = 'all') {
         const clean = (playerName || '').trim();
         if (!clean) return;
+        await ensurePlayerSavedInStorage(clean);
         portalState.playerName = clean;
         portalState.selectedDate = dateKey || 'all';
         portalState._explicitAll = (dateKey === 'all');
@@ -16785,6 +16817,23 @@ Return STRICT JSON matching this exact schema:
             pBtn.title = `Open ${pName} in Player Portal`;
             pBtn.addEventListener('click', () => jumpToPlayerPortal(pName, 'all'));
             nameLine.appendChild(pBtn);
+
+            // If this player isn't saved in your Players list yet, offer 1-click Save Player right on the roster!
+            const isSavedInApp = getKnownPlayerNames().some(n => n.toLowerCase() === pName.toLowerCase()) || Boolean(getPlayerProfile(pName));
+            if (!isSavedInApp && !parseCoachPlayerNameParts(pName).isInitial) {
+              const savePlBtn = document.createElement('button');
+              savePlBtn.type = 'button';
+              savePlBtn.className = 'btn-sm btn-ghost';
+              savePlBtn.style.cssText = 'padding:1px 6px; font-size:0.65rem; min-height:20px; color:var(--pitch);';
+              savePlBtn.textContent = '➕ Save Player';
+              savePlBtn.title = `Save "${pName}" to your Players list (local + Supabase)`;
+              savePlBtn.addEventListener('click', async () => {
+                savePlBtn.disabled = true;
+                await ensurePlayerSavedInStorage(pName);
+                renderCoachPortal();
+              });
+              nameLine.appendChild(savePlBtn);
+            }
 
             // If this player only has an initial in PlayCricket (e.g. "R Bowes"), offer 1-click Full Name linking!
             if (parseCoachPlayerNameParts(pName).isInitial) {
