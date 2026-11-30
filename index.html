@@ -16235,6 +16235,7 @@ grant execute on function public.run_readonly_query(text, integer) to anon, auth
 
 RULES:
 - Only write valid PostgreSQL SELECT or WITH read-only queries (NO semicolons, NO DDL/DML).
+- Column locations: grade, venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting grade/venue/result.
 - Use ILIKE or pg_trgm similarity(col, 'term') > 0.3 for fuzzy team/player/grade names.
 - For exploratory marker discovery (e.g. non-trivial match types, formats, rain/retirements/stage-1), run an exploratory SELECT first (e.g. DISTINCT grades, sample raw_scorecard snippets, or distribution counts) before your final query!
 - Always keep queries fast (<8s) by aggregating cleanly and using LIMIT.`;
@@ -16326,7 +16327,7 @@ RULES:
           max_rows: maxRows
         });
         if (error) {
-          if (/permission denied|does not exist|not found/i.test(error.message || '')) {
+          if (/permission denied|function .*run_readonly_query.* does not exist|could not find the function/i.test(error.message || '')) {
             throw new Error(`RPC permission needed (${error.message}). Tap "📋 RPC SQL" in the top bar and run that 1-line SQL in Supabase SQL Editor.`);
           }
           throw new Error(error.message || 'Query error');
