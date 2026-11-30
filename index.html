@@ -14865,9 +14865,53 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
               .order('match_date', { ascending: false })
           ]);
           const err = seasonRes.error || matchRes.error;
+          // Deduplicate duplicate PlayCricket rows for the exact same match (e.g. "Benji Rich" + "B Rich" in one game)
+          const rawLog = Array.isArray(matchRes.data) ? matchRes.data : [];
+          const dedupMap = new Map();
+          rawLog.forEach(row => {
+            const mKey = row.match_key || row.match_id || `${row.match_date || ''}|${(row.team || '').toLowerCase()}|${(row.opponent || '').toLowerCase()}`;
+            if (!dedupMap.has(mKey)) {
+              dedupMap.set(mKey, { ...row });
+              return;
+            }
+            const cur = dedupMap.get(mKey);
+            // Merge batting if the existing row didn't bat (or new row has more balls/runs)
+            if (row.batted && (!cur.batted || Number(row.balls || 0) > Number(cur.balls || 0) || Number(row.runs || 0) > Number(cur.runs || 0))) {
+              cur.batted = true;
+              cur.batting_order = row.batting_order ?? cur.batting_order;
+              cur.runs = row.runs;
+              cur.balls = row.balls;
+              cur.dot_balls_faced = row.dot_balls_faced;
+              cur.fours = row.fours;
+              cur.sixes = row.sixes;
+              cur.dismissal = row.dismissal;
+              cur.dismissal_type = row.dismissal_type;
+              cur.not_out = row.not_out;
+            }
+            // Merge bowling if the existing row didn't bowl (or new row has more balls_bowled)
+            if (row.bowled && (!cur.bowled || Number(row.balls_bowled || 0) > Number(cur.balls_bowled || 0))) {
+              cur.bowled = true;
+              cur.overs = row.overs;
+              cur.balls_bowled = row.balls_bowled;
+              cur.dot_balls_bowled = row.dot_balls_bowled;
+              cur.maidens = row.maidens;
+              cur.runs_conceded = row.runs_conceded;
+              cur.wickets = row.wickets;
+              cur.wickets_detail = row.wickets_detail;
+              cur.wides = row.wides;
+              cur.no_balls = row.no_balls;
+            }
+            cur.catches = Math.max(Number(cur.catches || 0), Number(row.catches || 0));
+            cur.catches_wk = Math.max(Number(cur.catches_wk || 0), Number(row.catches_wk || 0));
+            cur.run_outs = Math.max(Number(cur.run_outs || 0), Number(row.run_outs || 0));
+            cur.stumpings = Math.max(Number(cur.stumpings || 0), Number(row.stumpings || 0));
+            if (!cur.matches && row.matches) cur.matches = row.matches;
+          });
+          const dedupedLog = Array.from(dedupMap.values())
+            .sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')));
           const payload = {
             seasonStats: Array.isArray(seasonRes.data) ? seasonRes.data : [],
-            matchLog: Array.isArray(matchRes.data) ? matchRes.data : [],
+            matchLog: dedupedLog,
             error: err ? err.message : null,
             fetchedAt: Date.now()
           };
@@ -16148,7 +16192,7 @@ Return STRICT JSON matching this exact schema:
 
       const COACH_NICKNAME_GROUPS = [
         ['tom', 'tommy', 'thomas'],
-        ['ben', 'benny', 'benjamin'],
+        ['ben', 'benny', 'benji', 'benjy', 'benjamin'],
         ['ray', 'raymond'],
         ['sam', 'sammy', 'samuel'],
         ['will', 'willy', 'bill', 'billy', 'liam', 'william'],
