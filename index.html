@@ -6418,6 +6418,7 @@
         if (validStep !== 'staging') {
           stopAllStagingPreviews();
         }
+        const stepChanged = state.step !== validStep;
         state.step = validStep;
         document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer');
         document.body.classList.add(`step-${validStep}`);
@@ -6451,7 +6452,9 @@
         if (validStep === 'staging') {
           renderStagingArea();
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (stepChanged) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       }
 
       function setMobileView(view) {
@@ -14568,6 +14571,16 @@ create policy "Allow anon read/write for personal lab"
         if (portalNextClipBtn) portalNextClipBtn.disabled = idx >= list.length - 1;
       }
 
+      function scrollPortalStripToActiveCard() {
+        const activeCard = portalClipsGrid?.querySelector('.portal-clip-card.active');
+        if (!activeCard || !portalClipsGrid) return;
+        // Horizontal-only scroll inside the strip so the vertical page stays pinned on the preview!
+        if (portalState.clipsLayout !== 'grid') {
+          const targetLeft = Math.max(0, activeCard.offsetLeft - (portalClipsGrid.clientWidth - activeCard.clientWidth) / 2);
+          portalClipsGrid.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        }
+      }
+
       function stepPortalClip(delta) {
         const list = Array.isArray(portalState.visibleClips) ? portalState.visibleClips : [];
         if (list.length <= 1) return;
@@ -14578,8 +14591,7 @@ create policy "Allow anon read/write for personal lab"
         const nextClip = list[nextIdx];
         loadSavedSession(nextClip, false);
         renderPortalSessions(portalState.playerName);
-        const activeCard = portalClipsGrid?.querySelector('.portal-clip-card.active');
-        activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        scrollPortalStripToActiveCard();
       }
 
       portalClipsLayoutToggleBtn?.addEventListener('click', () => {
@@ -16406,8 +16418,7 @@ Return STRICT JSON matching this exact schema:
           card.addEventListener('click', () => {
             loadSavedSession(sess, false);
             renderPortalSessions(pName);
-            const activeCard = portalClipsGrid?.querySelector('.portal-clip-card.active');
-            activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            scrollPortalStripToActiveCard();
             const previewTarget = (savedFramesCard && savedFramesCard.classList.contains('active'))
               ? savedFramesCard
               : reportContent;
