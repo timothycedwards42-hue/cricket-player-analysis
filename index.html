@@ -14836,10 +14836,20 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           const safeOr = (s) => String(s).replace(/[,()]/g, '').trim();
           const nameFilters = [`player_name.ilike.${safeOr(clean)}`];
           if (nameParts.length >= 2 && nameParts[0].length > 1) {
+            const firstLow = nameParts[0].toLowerCase();
             const firstInit = nameParts[0][0];
             const last = nameParts[nameParts.length - 1];
             nameFilters.push(`player_name.ilike.${safeOr(`${firstInit} ${last}`)}`);
             nameFilters.push(`player_name.ilike.${safeOr(`${firstInit}. ${last}`)}`);
+            if (typeof COACH_NICKNAME_GROUPS !== 'undefined') {
+              COACH_NICKNAME_GROUPS.forEach(grp => {
+                if (grp.includes(firstLow)) {
+                  grp.forEach(alt => {
+                    if (alt !== firstLow) nameFilters.push(`player_name.ilike.${safeOr(`${alt} ${last}`)}`);
+                  });
+                }
+              });
+            }
           }
           const orFilter = nameFilters.join(',');
           const [seasonRes, matchRes] = await Promise.all([
@@ -16136,7 +16146,69 @@ Return STRICT JSON matching this exact schema:
         return { raw: clean, first, last, isInitial: first.length === 1 && last.length > 0 };
       }
 
-      function resolveCanonicalCoachPlayerName(rawName, appKnownNames = [], squadNames = []) {
+      const COACH_NICKNAME_GROUPS = [
+        ['tom', 'tommy', 'thomas'],
+        ['ben', 'benny', 'benjamin'],
+        ['ray', 'raymond'],
+        ['sam', 'sammy', 'samuel'],
+        ['will', 'willy', 'bill', 'billy', 'liam', 'william'],
+        ['matt', 'matty', 'matthew'],
+        ['josh', 'joshua'],
+        ['alex', 'alexander', 'alec'],
+        ['nick', 'nicky', 'nicholas', 'nicolas'],
+        ['dan', 'danny', 'daniel'],
+        ['chris', 'christopher'],
+        ['charlie', 'chas', 'charles'],
+        ['harry', 'harrison', 'henry'],
+        ['ollie', 'oli', 'oliver'],
+        ['lachie', 'lochie', 'lachlan'],
+        ['mitch', 'mitchell'],
+        ['zac', 'zack', 'zach', 'zachary'],
+        ['max', 'maxwell', 'maximilian'],
+        ['ed', 'eddie', 'eddy', 'edward'],
+        ['fred', 'freddie', 'freddy', 'frederick'],
+        ['jim', 'jimmy', 'jamie', 'james'],
+        ['joe', 'joey', 'joseph'],
+        ['mike', 'mikey', 'mick', 'michael'],
+        ['pat', 'paddy', 'patrick'],
+        ['rob', 'robbie', 'bob', 'bobby', 'robert'],
+        ['dave', 'davey', 'david'],
+        ['andy', 'drew', 'andrew'],
+        ['steve', 'stevie', 'steven', 'stephen'],
+        ['tim', 'timmy', 'timothy'],
+        ['toby', 'tobias'],
+        ['theo', 'teddy', 'theodore'],
+        ['seb', 'sebastian'],
+        ['cam', 'cameron'],
+        ['finn', 'fin', 'finlay', 'finley'],
+        ['archie', 'archibald'],
+        ['alfie', 'alfred'],
+        ['jake', 'jacob'],
+        ['jack', 'jackson', 'john'],
+        ['gus', 'angus'],
+        ['hugo', 'hugh'],
+        ['nate', 'nathan', 'nathaniel'],
+        ['gabe', 'gabriel'],
+        ['lukas', 'lucas', 'luke'],
+        ['dom', 'dominic'],
+        ['jon', 'jonny', 'jonathan', 'johnathan']
+      ];
+
+      function areFirstNamesEquivalent(f1, f2) {
+        if (!f1 || !f2) return false;
+        if (f1 === f2) return true;
+        // Initial match (e.g. "r" vs "roman")
+        if (f1.length === 1 && f2.startsWith(f1)) return true;
+        if (f2.length === 1 && f1.startsWith(f2)) return true;
+        // Clean prefix match (min 3 chars, e.g. "ray" -> "raymond", "ben" -> "benjamin")
+        const shorter = f1.length <= f2.length ? f1 : f2;
+        const longer = f1.length <= f2.length ? f2 : f1;
+        if (shorter.length >= 3 && longer.startsWith(shorter)) return true;
+        // Common nickname groups (e.g. "tom" <-> "thomas")
+        return COACH_NICKNAME_GROUPS.some(g => g.includes(f1) && g.includes(f2));
+      }
+
+      function resolveCanonicalCoachPlayerName(rawName, appKnownNames = [], teamSquadNames = [], globalFullNames = []) {
         const parsed = parseCoachPlayerNameParts(rawName);
         if (!parsed.raw) return '';
         const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -16145,27 +16217,44 @@ Return STRICT JSON matching this exact schema:
         const exactApp = appKnownNames.find(n => norm(n) === norm(parsed.raw));
         if (exactApp) return exactApp.trim();
 
-        // 2. If short/initial name (e.g. "R Edwards", "S Elliot", "R. Edwards"), match against unique full name
-        if (parsed.isInitial) {
-          const matchInPool = (pool) => {
-            const seen = new Map();
-            pool.forEach(candidate => {
-              const cp = parseCoachPlayerNameParts(candidate);
-              if (!cp.isInitial && cp.first.length > 1 && cp.last === parsed.last && cp.first.startsWith(parsed.first)) {
-                const k = `${cp.first}|${cp.last}`;
-                if (!seen.has(k)) seen.set(k, cp.raw);
-              }
-            });
-            return seen.size === 1 ? Array.from(seen.values())[0] : null;
-          };
-          const appMatch = matchInPool(appKnownNames);
-          if (appMatch) return appMatch;
-          const squadMatch = matchInPool(squadNames);
-          if (squadMatch) return squadMatch;
+        const findUniqueEquivalentInPool = (pool, { requireFull = false, preferLongest = true } = {}) => {
+          const seen = new Map();
+          pool.forEach(candidate => {
+            const cp = parseCoachPlayerNameParts(candidate);
+            if (!cp.raw || cp.last !== parsed.last) return;
+            if (requireFull && cp.isInitial) return;
+            if (areFirstNamesEquivalent(parsed.first, cp.first)) {
+              const k = `${cp.first}|${cp.last}`;
+              if (!seen.has(k)) seen.set(k, cp.raw);
+            }
+          });
+          if (seen.size === 1) return Array.from(seen.values())[0];
+          // If pool has e.g. both "Tom Brownie" and "Thomas Brownie", pick the longest full name
+          if (seen.size > 1 && preferLongest) {
+            const fulls = Array.from(seen.values()).filter(v => !parseCoachPlayerNameParts(v).isInitial);
+            if (fulls.length > 0 && fulls.every((a, _, arr) => areFirstNamesEquivalent(parseCoachPlayerNameParts(a).first, parseCoachPlayerNameParts(arr[0]).first))) {
+              return fulls.sort((a, b) => b.length - a.length)[0];
+            }
+          }
+          return null;
+        };
+
+        // 2. Match against YOUR app's Player List (handles "R Edwards" -> "Roman Edwards", "Thomas Brownie" -> "Tom Brownie")
+        const appMatch = findUniqueEquivalentInPool(appKnownNames, { requireFull: true });
+        if (appMatch) return appMatch;
+
+        // 3. Match strictly within THIS team's own squad (prevents other clubs' players from causing ambiguity!)
+        const teamMatch = findUniqueEquivalentInPool(teamSquadNames, { requireFull: true });
+        if (teamMatch) return teamMatch;
+
+        // 4. Last-resort fallback: if still an initial-only name (e.g. "R Bowes"), check cross-season full names
+        if (parsed.isInitial && globalFullNames.length > 0) {
+          const globalMatch = findUniqueEquivalentInPool(globalFullNames, { requireFull: true });
+          if (globalMatch) return globalMatch;
         }
 
-        // 3. Exact case-insensitive match to a squad name (preserves consistent casing)
-        const exactSquad = squadNames.find(n => norm(n) === norm(parsed.raw));
+        // 5. Exact case-insensitive match to a squad name (preserves consistent casing)
+        const exactSquad = teamSquadNames.find(n => norm(n) === norm(parsed.raw));
         return (exactSquad || parsed.raw).trim();
       }
 
@@ -16265,7 +16354,7 @@ Return STRICT JSON matching this exact schema:
             try {
               const [catRows, fullNameRows] = await Promise.all([
                 runExplorerReadonlySql(
-                  `select season, team, count(distinct match_key)::int as match_count, count(distinct player_name)::int as player_count from player_match_stats where team is not null and season is not null group by season, team order by season desc, team asc limit 500`,
+                  `select season, team, count(distinct match_key)::int as match_count, count(distinct lower(left(trim(player_name), 1) || ' ' || split_part(trim(player_name), ' ', array_length(string_to_array(trim(player_name), ' '), 1))))::int as player_count from player_match_stats where team is not null and season is not null group by season, team order by season desc, team asc limit 500`,
                   500
                 ),
                 runExplorerReadonlySql(
@@ -16437,9 +16526,9 @@ Return STRICT JSON matching this exact schema:
             entry.rawRows = cached.rawRows;
             entry.matches = cached.matches;
           }
-          const squadNames = [...entry.rawRows.map(r => r.player_name.trim()).filter(Boolean), ...coachState.allFullNames];
+          const teamSquadNames = entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean);
           entry.rawRows.forEach(ss => {
-            const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, squadNames);
+            const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, teamSquadNames, coachState.allFullNames);
             if (!canonical) return;
             entry.players.add(canonical);
             const k = canonical.toLowerCase();
@@ -16583,9 +16672,9 @@ Return STRICT JSON matching this exact schema:
             entry.players.clear();
             entry.statsByPlayer.clear();
             const appKnownPlayers = getKnownPlayerNames();
-            const squadNames = [...entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean), ...coachState.allFullNames];
+            const teamSquadNames = entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean);
             entry.rawRows.forEach(ss => {
-              const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, squadNames);
+              const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, teamSquadNames, coachState.allFullNames);
               if (!canonical) return;
               entry.players.add(canonical);
               const k = canonical.toLowerCase();
