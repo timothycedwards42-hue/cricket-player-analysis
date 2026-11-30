@@ -14828,16 +14828,26 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           return playerMatchStatsCache.get(key);
         }
         try {
+          const nameParts = clean.split(/\s+/).filter(Boolean);
+          const safeOr = (s) => String(s).replace(/[,()]/g, '').trim();
+          const nameFilters = [`player_name.ilike.${safeOr(clean)}`];
+          if (nameParts.length >= 2 && nameParts[0].length > 1) {
+            const firstInit = nameParts[0][0];
+            const last = nameParts[nameParts.length - 1];
+            nameFilters.push(`player_name.ilike.${safeOr(`${firstInit} ${last}`)}`);
+            nameFilters.push(`player_name.ilike.${safeOr(`${firstInit}. ${last}`)}`);
+          }
+          const orFilter = nameFilters.join(',');
           const [seasonRes, matchRes] = await Promise.all([
             supabaseClient
               .from('player_season_stats')
               .select('*')
-              .ilike('player_name', clean)
+              .or(orFilter)
               .order('season', { ascending: false }),
             supabaseClient
               .from('player_match_stats')
               .select('*, matches(result, venue, grade, date_display)')
-              .ilike('player_name', clean)
+              .or(orFilter)
               .order('match_date', { ascending: false })
           ]);
           const err = seasonRes.error || matchRes.error;
@@ -16101,6 +16111,78 @@ Return STRICT JSON matching this exact schema:
         draftRosterSet: new Set()
       };
 
+      function parseCoachPlayerNameParts(rawName) {
+        const clean = String(rawName || '').trim().replace(/\s+/g, ' ');
+        if (!clean) return { raw: '', first: '', last: '', isInitial: false };
+        let parts;
+        if (clean.includes(',')) {
+          const [lastRaw, firstRaw] = clean.split(',').map(s => s.trim());
+          parts = [firstRaw || '', lastRaw || ''].filter(Boolean);
+        } else {
+          parts = clean.split(' ').filter(Boolean);
+        }
+        const first = (parts[0] || '').replace(/\.+$/, '').toLowerCase();
+        const last = (parts.length > 1 ? parts[parts.length - 1] : '').replace(/\.+$/, '').toLowerCase();
+        return { raw: clean, first, last, isInitial: first.length === 1 && last.length > 0 };
+      }
+
+      function resolveCanonicalCoachPlayerName(rawName, appKnownNames = [], squadNames = []) {
+        const parsed = parseCoachPlayerNameParts(rawName);
+        if (!parsed.raw) return '';
+        const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+        // 1. Exact case-insensitive match to app's Player List takes top priority
+        const exactApp = appKnownNames.find(n => norm(n) === norm(parsed.raw));
+        if (exactApp) return exactApp.trim();
+
+        // 2. If short/initial name (e.g. "R Edwards", "S Elliot", "R. Edwards"), match against unique full name
+        if (parsed.isInitial) {
+          const matchInPool = (pool) => {
+            const seen = new Map();
+            pool.forEach(candidate => {
+              const cp = parseCoachPlayerNameParts(candidate);
+              if (!cp.isInitial && cp.first.length > 1 && cp.last === parsed.last && cp.first.startsWith(parsed.first)) {
+                const k = `${cp.first}|${cp.last}`;
+                if (!seen.has(k)) seen.set(k, cp.raw);
+              }
+            });
+            return seen.size === 1 ? Array.from(seen.values())[0] : null;
+          };
+          const appMatch = matchInPool(appKnownNames);
+          if (appMatch) return appMatch;
+          const squadMatch = matchInPool(squadNames);
+          if (squadMatch) return squadMatch;
+        }
+
+        // 3. Exact case-insensitive match to a squad name (preserves consistent casing)
+        const exactSquad = squadNames.find(n => norm(n) === norm(parsed.raw));
+        return (exactSquad || parsed.raw).trim();
+      }
+
+      function mergeCoachSeasonStats(a, b) {
+        if (!a) return { ...b };
+        if (!b) return { ...a };
+        const innsBat = Number(a.innings_batted || 0) + Number(b.innings_batted || 0);
+        const notOuts = Number(a.not_outs || 0) + Number(b.not_outs || 0);
+        const runs = Number(a.runs || 0) + Number(b.runs || 0);
+        const dismissals = Math.max(0, innsBat - notOuts);
+        const innsBowl = Number(a.innings_bowled || 0) + Number(b.innings_bowled || 0);
+        const wickets = Number(a.wickets || 0) + Number(b.wickets || 0);
+        const runsConceded = Number(a.runs_conceded || 0) + Number(b.runs_conceded || 0);
+        return {
+          ...a,
+          matches_played: Number(a.matches_played || 0) + Number(b.matches_played || 0),
+          innings_batted: innsBat,
+          not_outs: notOuts,
+          runs,
+          batting_average: dismissals > 0 ? Number((runs / dismissals).toFixed(2)) : null,
+          innings_bowled: innsBowl,
+          wickets,
+          runs_conceded: runsConceded,
+          bowling_average: wickets > 0 ? Number((runsConceded / wickets).toFixed(2)) : null
+        };
+      }
+
       function getCustomTeamsList() {
         return cachedSessions
           .filter(s => s.role === 'coach_team')
@@ -16184,8 +16266,13 @@ Return STRICT JSON matching this exact schema:
       function renderCoachTeamEditorCheckboxes() {
         if (!coachTeamPlayerCheckboxes) return;
         coachTeamPlayerCheckboxes.textContent = '';
-        const allNames = new Set(getKnownPlayerNames());
-        coachState.seasonStats.forEach(ss => { if (ss.player_name) allNames.add(ss.player_name.trim()); });
+        const appKnown = getKnownPlayerNames();
+        const allRawSquad = coachState.seasonStats.map(ss => (ss.player_name || '').trim()).filter(Boolean);
+        const allNames = new Set(appKnown);
+        allRawSquad.forEach(raw => {
+          const canon = resolveCanonicalCoachPlayerName(raw, appKnown, allRawSquad);
+          if (canon) allNames.add(canon);
+        });
         coachState.draftRosterSet.forEach(n => allNames.add(n));
         const sorted = Array.from(allNames).filter(Boolean).sort((a, b) => a.localeCompare(b));
         if (sorted.length === 0) {
@@ -16253,22 +16340,29 @@ Return STRICT JSON matching this exact schema:
           });
         }
 
-        // Build PlayCricket Teams Map
-        const pcTeams = new Map(); // teamName -> { team, season, players: Set, statsByPlayer: Map, matches: [] }
+        // Build PlayCricket Teams Map (with initial -> full-name resolution & duplicate merging)
+        const appKnownPlayers = getKnownPlayerNames();
+        const pcTeams = new Map(); // teamName -> { team, season, rawRows: [], players: Set, statsByPlayer: Map, matches: [] }
         coachState.seasonStats.forEach(ss => {
           if (activeSeason !== 'all' && ss.season !== activeSeason) return;
           if (!ss.team) return;
-          if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, players: new Set(), statsByPlayer: new Map(), matches: [] });
-          const entry = pcTeams.get(ss.team);
-          if (ss.player_name) {
-            entry.players.add(ss.player_name.trim());
-            entry.statsByPlayer.set(ss.player_name.trim().toLowerCase(), ss);
-          }
+          if (!pcTeams.has(ss.team)) pcTeams.set(ss.team, { team: ss.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [] });
+          if (ss.player_name) pcTeams.get(ss.team).rawRows.push(ss);
+        });
+        pcTeams.forEach(entry => {
+          const squadNames = entry.rawRows.map(r => r.player_name.trim()).filter(Boolean);
+          entry.rawRows.forEach(ss => {
+            const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, squadNames);
+            if (!canonical) return;
+            entry.players.add(canonical);
+            const k = canonical.toLowerCase();
+            entry.statsByPlayer.set(k, mergeCoachSeasonStats(entry.statsByPlayer.get(k), ss));
+          });
         });
         coachState.matches.forEach(m => {
           if (activeSeason !== 'all' && m.season !== activeSeason) return;
           if (!m.team) return;
-          if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, players: new Set(), statsByPlayer: new Map(), matches: [] });
+          if (!pcTeams.has(m.team)) pcTeams.set(m.team, { team: m.team, season: activeSeason, rawRows: [], players: new Set(), statsByPlayer: new Map(), matches: [] });
           pcTeams.get(m.team).matches.push(m);
         });
 
