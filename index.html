@@ -5223,8 +5223,12 @@
             <!-- LEFT SIDEBAR: TEAMS LIST (PlayCricket + Custom Groups) -->
             <div style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; flex-direction:column; gap:6px;">
-                <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.04em;">🏏 PlayCricket Teams</strong>
-                <div class="coach-team-list" id="coachPlayCricketTeamsList">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                  <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.04em;">🏏 PlayCricket Teams</strong>
+                  <span class="badge badge-pitch" id="coachPcTeamsCountBadge" style="font-size:0.65rem;">0</span>
+                </div>
+                <input type="search" id="coachTeamSearchInput" placeholder="🔍 Search teams (e.g. North Shore U13)..." aria-label="Search PlayCricket teams" autocomplete="off" style="padding:6px 9px; font-size:0.76rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+                <div class="coach-team-list" id="coachPlayCricketTeamsList" style="max-height:260px; overflow-y:auto; padding-right:2px;">
                   <span class="help-text">Loading teams...</span>
                 </div>
               </div>
@@ -16099,6 +16103,8 @@ Return STRICT JSON matching this exact schema:
       const coachTeamResultsStrip = document.getElementById('coachTeamResultsStrip');
       const coachRosterCount = document.getElementById('coachRosterCount');
       const coachRosterList = document.getElementById('coachRosterList');
+      const coachTeamSearchInput = document.getElementById('coachTeamSearchInput');
+      const coachPcTeamsCountBadge = document.getElementById('coachPcTeamsCountBadge');
 
       const coachState = {
         loaded: false,
@@ -16108,6 +16114,7 @@ Return STRICT JSON matching this exact schema:
         teamCatalog: [],
         teamDetailCache: new Map(), // 'season|team' -> { rawRows: [], matches: [] }
         allFullNames: [],
+        teamSearchQuery: '',
         selectedSeason: 'latest',
         selectedTeamKey: '', // 'pc|<season>|<team>' or 'custom|<id>'
         editingCustomTeamId: null,
@@ -16445,12 +16452,27 @@ Return STRICT JSON matching this exact schema:
         const sortedPcTeams = Array.from(pcTeams.values()).sort((a, b) => a.team.localeCompare(b.team));
         const customTeams = getCustomTeamsList();
 
-        // Render PlayCricket Teams sidebar
+        // Render PlayCricket Teams sidebar (filtered by search query)
+        const searchTerms = (coachState.teamSearchQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const filteredPcTeams = searchTerms.length > 0
+          ? sortedPcTeams.filter(t => {
+              const hay = String(t.team || '').toLowerCase();
+              return searchTerms.every(term => hay.includes(term));
+            })
+          : sortedPcTeams;
+        if (coachPcTeamsCountBadge) {
+          coachPcTeamsCountBadge.textContent = searchTerms.length > 0
+            ? `${filteredPcTeams.length}/${sortedPcTeams.length}`
+            : String(sortedPcTeams.length);
+        }
+
         coachPlayCricketTeamsList.textContent = '';
         if (sortedPcTeams.length === 0) {
           coachPlayCricketTeamsList.innerHTML = '<span class="help-text">No PlayCricket teams loaded (check Supabase anon read policy).</span>';
+        } else if (filteredPcTeams.length === 0) {
+          coachPlayCricketTeamsList.innerHTML = '<span class="help-text">No teams match your search.</span>';
         } else {
-          sortedPcTeams.forEach(t => {
+          filteredPcTeams.forEach(t => {
             const key = `pc|${activeSeason}|${t.team}`;
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -16766,6 +16788,19 @@ Return STRICT JSON matching this exact schema:
         }
       }
 
+      coachTeamSearchInput?.addEventListener('input', () => {
+        coachState.teamSearchQuery = coachTeamSearchInput.value || '';
+        renderCoachPortal();
+      });
+      coachTeamSearchInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const firstBtn = coachPlayCricketTeamsList?.querySelector('.coach-team-item');
+          if (firstBtn) {
+            e.preventDefault();
+            firstBtn.click();
+          }
+        }
+      });
       coachSeasonSelect?.addEventListener('change', () => {
         coachState.selectedSeason = coachSeasonSelect.value || 'latest';
         coachState.selectedTeamKey = '';
