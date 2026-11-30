@@ -445,10 +445,10 @@
     }
 
     .workflow-stepper-inner {
-      max-width: 1480px;
+      max-width: 1520px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 6px;
     }
 
@@ -545,6 +545,464 @@
     body.step-report #stepReportView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-coach #stepCoachView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-explorer #stepExplorerView { display: flex; max-width: 1480px; margin: 0 auto; }
+    body.step-field #stepFieldView { display: flex; max-width: 1520px; margin: 0 auto; }
+
+    /* ===================================================================== */
+    /* STEP 6: FIELD PLANNER (SCOPED .fp-* STYLES — ZERO GLOBAL LEAKAGE)     */
+    /* ===================================================================== */
+    .fp-shell {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      height: calc(100vh - 150px);
+      height: calc(100dvh - 150px);
+      min-height: 620px;
+    }
+    .fp-top-bar {
+      min-height: 48px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .fp-top-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fp-title-input {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      font-size: 0.94rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      width: 215px;
+      transition: all 0.2s;
+    }
+    .fp-title-input:hover, .fp-title-input:focus {
+      background: var(--bg);
+      border-color: var(--border-strong);
+      outline: none;
+    }
+    .fp-cloud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .fp-cloud-pill:hover { border-color: var(--accent-bright); background: var(--surface-elevated); }
+    .fp-cloud-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex-shrink: 0; }
+    .fp-cloud-dot.connected { background: #00e676; box-shadow: 0 0 8px #00e676; }
+    .fp-btn-pitch {
+      background: #d4a373 !important;
+      border-color: #faedcd !important;
+      color: #121318 !important;
+      font-weight: 700 !important;
+    }
+    .fp-btn-pitch:hover { background: #e9c46a !important; }
+    .fp-workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    .fp-sidebar {
+      width: 248px;
+      min-width: 248px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+      z-index: 25;
+      transition: left 0.25s ease;
+    }
+    .fp-section-title {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.75px;
+      font-weight: 700;
+    }
+    .fp-segmented {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 3px;
+      border-radius: 7px;
+      gap: 4px;
+    }
+    .fp-seg-btn {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 5px 6px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      min-height: 26px;
+    }
+    .fp-seg-btn.active {
+      background: var(--surface-elevated);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .fp-toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      font-size: 0.78rem;
+      user-select: none;
+      padding: 2px 0;
+      gap: 8px;
+    }
+    .fp-toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-bright);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .fp-canvas-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      background: #0d0e12;
+      overflow: hidden;
+      padding: 8px;
+      min-width: 0;
+    }
+    #fpGroundCanvas {
+      display: block;
+      background: transparent;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+      cursor: crosshair;
+      touch-action: none;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .fp-exit-zen-btn {
+      display: none;
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 60;
+      background: rgba(239, 83, 80, 0.92);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.3);
+      padding: 6px 13px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.55);
+    }
+    .fp-tool-dock {
+      position: absolute;
+      top: 12px;
+      z-index: 30;
+      background: rgba(27, 28, 36, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.12);
+      padding: 4px 7px;
+      border-radius: 30px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+      max-width: 94%;
+      overflow-x: auto;
+    }
+    .fp-dock-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      min-height: 26px;
+    }
+    .fp-dock-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+    .fp-dock-btn.active {
+      background: var(--accent);
+      border-color: var(--accent-bright);
+      color: #fff;
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+    .fp-dock-divider { width: 1px; height: 16px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+    .fp-quota-hud {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      pointer-events: none;
+      background: rgba(20, 22, 28, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+      min-width: 175px;
+    }
+    .fp-quota-hud.alert { border-color: var(--danger); box-shadow: 0 0 14px rgba(239,83,80,0.35); }
+    .fp-hud-header { font-size: 0.7rem; font-weight: 700; color: #fff; display: flex; justify-content: space-between; gap: 8px; }
+    .fp-hud-sub { font-size: 0.68rem; color: var(--text-muted); }
+    .fp-hud-alert { font-size: 0.66rem; font-weight: 700; color: var(--danger); margin-top: 2px; }
+    .fp-scenario-ribbon {
+      position: absolute;
+      bottom: 12px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(20, 22, 28, 0.9);
+      backdrop-filter: blur(10px);
+      padding: 4px 8px;
+      border-radius: 24px;
+      border: 1px solid var(--border);
+      max-width: 92%;
+      overflow-x: auto;
+    }
+    .fp-scenario-chip {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 16px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      min-height: 24px;
+    }
+    .fp-scenario-chip:hover { color: #fff; }
+    .fp-scenario-chip.active { background: var(--surface-elevated); border-color: #4a4e68; color: #fff; }
+    .fp-roster-sidebar {
+      width: 288px;
+      min-width: 288px;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 25;
+      height: 100%;
+      transition: right 0.25s ease;
+    }
+    .fp-roster-header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .fp-roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
+      flex: 1;
+      padding-right: 2px;
+    }
+    .fp-roster-card {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-elevated);
+      padding: 4px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+      opacity: 0.56;
+      cursor: pointer;
+    }
+    .fp-roster-card.on-field { opacity: 1.0; border-color: #3d4255; }
+    .fp-roster-card.active-player { border-color: var(--accent-bright) !important; background: #1c2b20; opacity: 1.0; }
+    .fp-roster-num { font-size: 0.7rem; font-weight: 700; color: var(--text-muted); width: 17px; flex-shrink: 0; }
+    .fp-color-dot {
+      position: relative;
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 1.5px solid rgba(255,255,255,0.45);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .fp-color-input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; border: none; padding: 0; }
+    .fp-roster-input {
+      flex: 1;
+      background: transparent !important;
+      border: none !important;
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 2px 3px;
+      min-width: 55px;
+    }
+    .fp-roster-input:focus { outline: none; border-bottom: 1px solid var(--accent-bright) !important; }
+    .fp-role-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.6rem;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+      min-height: 20px;
+    }
+    .fp-role-chip.active-role { background: var(--accent); border-color: var(--accent-bright); color: #fff; }
+    .fp-mobile-drawers {
+      display: none;
+      position: absolute;
+      bottom: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      background: rgba(20, 22, 28, 0.94);
+      padding: 5px 10px;
+      border-radius: 24px;
+      border: 1px solid var(--border);
+      gap: 6px;
+    }
+    .fp-drawer-close { display: none; align-self: flex-end; }
+    .fp-modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 11, 15, 0.85);
+      backdrop-filter: blur(6px);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+    }
+    .fp-modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 16px 18px;
+      width: 95%;
+      max-width: 480px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      box-shadow: 0 16px 50px rgba(0,0,0,0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #fpPitchModalCanvas {
+      background: #14171d;
+      border-radius: 8px;
+      cursor: crosshair;
+      margin: 0 auto;
+      touch-action: none;
+      width: 100%;
+      max-width: 350px;
+      height: auto;
+      display: block;
+    }
+    .fp-db-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 5px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .fp-db-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      background: var(--surface-elevated);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .fp-db-item:hover, .fp-db-item.active-team { border-color: var(--accent-bright); background: #1c2b20; }
+    /* Field Planner Zen / Presentation Mode */
+    body.fp-zen-mode header.top-bar,
+    body.fp-zen-mode nav.workflow-stepper,
+    body.fp-zen-mode nav.mobile-nav { display: none !important; }
+    body.fp-zen-mode main.workspace { padding: 0 !important; max-width: 100vw !important; }
+    body.fp-zen-mode .fp-shell { height: 100vh; height: 100dvh; border: none; border-radius: 0; }
+    body.fp-zen-mode .fp-top-bar,
+    body.fp-zen-mode .fp-sidebar,
+    body.fp-zen-mode .fp-roster-sidebar,
+    body.fp-zen-mode .fp-mobile-drawers { display: none !important; }
+    body.fp-zen-mode .fp-exit-zen-btn { display: inline-flex; }
+    body.fp-zen-mode .fp-tool-dock { opacity: 0.28; transition: opacity 0.2s; }
+    body.fp-zen-mode .fp-tool-dock:hover { opacity: 1; }
+    @media (max-width: 1080px) {
+      .fp-shell { height: calc(100dvh - 140px); min-height: 540px; }
+      .fp-mobile-drawers { display: flex; }
+      .fp-drawer-close { display: inline-flex; }
+      .fp-sidebar {
+        position: absolute;
+        left: -290px;
+        top: 0;
+        bottom: 0;
+        width: 268px;
+        box-shadow: 4px 0 24px rgba(0,0,0,0.75);
+      }
+      .fp-sidebar.open { left: 0; }
+      .fp-roster-sidebar {
+        position: absolute;
+        right: -320px;
+        top: 0;
+        bottom: 0;
+        width: 295px;
+        box-shadow: -4px 0 24px rgba(0,0,0,0.75);
+      }
+      .fp-roster-sidebar.open { right: 0; }
+      .fp-quota-hud { top: 54px; right: 8px; min-width: 150px; padding: 5px 8px; }
+    }
 
     /* Step 5: Match Explorer (AI Stateful/Stateless Ball-by-Ball Query Lab) */
     .explorer-layout {
@@ -4006,8 +4464,8 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border-top: 1px solid var(--border-strong);
-      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      grid-template-columns: repeat(6, 1fr);
       gap: 3px;
     }
     nav.mobile-nav button {
@@ -4259,6 +4717,10 @@
       <button type="button" class="step-tab" id="stepTabExplorer" data-step="explorer">
         <span class="step-tab-num">5</span>
         <span>🔎 Match Explorer</span>
+      </button>
+      <button type="button" class="step-tab" id="stepTabField" data-step="field">
+        <span class="step-tab-num">6</span>
+        <span>🏟️ Field Planner</span>
       </button>
     </div>
   </nav>
@@ -5374,15 +5836,269 @@
         </div>
       </section>
     </div><!-- /#stepExplorerView -->
+
+    <!-- ========================================================= -->
+    <!-- STEP 6: FIELD PLANNER (COACH PORTAL ROSTERS + TACTICS)    -->
+    <!-- ========================================================= -->
+    <div class="step-view" id="stepFieldView">
+      <div class="fp-shell">
+        <!-- Top Action Bar -->
+        <div class="fp-top-bar">
+          <div class="fp-top-group">
+            <input type="text" id="fpDiagTitle" class="fp-title-input" value="Match Field Plan" title="Click to rename field plan" autocomplete="off">
+            <button type="button" class="fp-cloud-pill" id="fpSyncPill" title="Browse saved team_tactics plans in Supabase or connect a custom Team Code">
+              <span id="fpSyncDot" class="fp-cloud-dot"></span>
+              <span id="fpSyncText">Select Team</span>
+              <span style="font-size:0.62rem; color:var(--text-muted);">▼</span>
+            </button>
+          </div>
+          <div class="fp-top-group">
+            <button type="button" class="btn-sm fp-btn-pitch" id="fpOpenPitchBtn" title="Open zoomed-in 22-yard pitch pop-out to place bowling targets">🎯 Pitch View</button>
+            <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Zen / Presentation Mode (Press F or Esc)">📺 Zen</button>
+            <button type="button" class="btn-sm" id="fpShareBtn" title="Copy shareable link with exact field &amp; pitch target">🔗 Share</button>
+            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG with squad team sheet">⬇ Export PNG</button>
+            <button type="button" class="btn-sm btn-ghost" id="fpHelpBtn" title="Field Planner Guide">📖</button>
+          </div>
+        </div>
+
+        <!-- 3-Column Tactics Workspace -->
+        <div class="fp-workspace">
+          <!-- LEFT SIDEBAR: Match Conditions, Overlays & Generic Templates -->
+          <aside class="fp-sidebar" id="fpSidebar">
+            <button type="button" class="btn-sm btn-ghost fp-drawer-close" id="fpCloseLeftDrawerBtn">✕ Close</button>
+
+            <div class="fp-section-title">Striker Stance</div>
+            <div class="fp-segmented">
+              <button type="button" class="fp-seg-btn active" id="fpBtnRhb">RHB</button>
+              <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
+            </div>
+
+            <div class="fp-section-title">Bowling End</div>
+            <div class="fp-segmented">
+              <button type="button" class="fp-seg-btn active" id="fpBtnEndNorth">North End</button>
+              <button type="button" class="fp-seg-btn" id="fpBtnEndSouth">South End</button>
+            </div>
+
+            <div class="fp-section-title">Field Overlays</div>
+            <div style="display:flex; flex-direction:column; gap:3px;">
+              <label class="fp-toggle-row">
+                <span>Player Names</span>
+                <input type="checkbox" id="fpTogglePlayerNames" checked>
+              </label>
+              <label class="fp-toggle-row">
+                <span>Position Labels</span>
+                <input type="checkbox" id="fpTogglePosLabels" checked>
+              </label>
+              <label class="fp-toggle-row">
+                <span>Pitch Lengths &amp; Lines</span>
+                <input type="checkbox" id="fpTogglePitchZones" checked>
+              </label>
+              <label class="fp-toggle-row" title="Highlights open scoring gaps and distance-scaled coverage circles around each fielder">
+                <span style="color:#ffd54f; font-weight:600;">Show Scoring Gaps</span>
+                <input type="checkbox" id="fpToggleScoringZones" checked>
+              </label>
+              <label class="fp-toggle-row">
+                <span>10m Safety Arc</span>
+                <input type="checkbox" id="fpToggleExclusion" checked>
+              </label>
+            </div>
+
+            <div class="fp-section-title">Standard Shots</div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <label class="fp-toggle-row" title="Show 6 standard shot trajectories to the boundary for the selected bowler type">
+                <span style="color:#80deea; font-weight:600;">Show Shot Lines</span>
+                <input type="checkbox" id="fpToggleStandardShots">
+              </label>
+              <div class="fp-segmented" id="fpBowlerTypeControl">
+                <button type="button" class="fp-seg-btn active" id="fpBtnBowlRaFast">RA Fast</button>
+                <button type="button" class="fp-seg-btn" id="fpBtnBowlRaLeg">RA Leg</button>
+                <button type="button" class="fp-seg-btn" id="fpBtnBowlRaOff">RA Off</button>
+              </div>
+            </div>
+
+            <div class="fp-section-title" title="Show textbook fielding positions in light gray (auto-mirrors for RHB/LHB &amp; North/South)">Generic Fields (Gray)</div>
+            <div style="display:flex; flex-direction:column; gap:3px;">
+              <label class="fp-toggle-row">
+                <span>RA Fast — Full / Swing</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_full">
+              </label>
+              <label class="fp-toggle-row">
+                <span>RA Fast — Good (Stock)</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_good">
+              </label>
+              <label class="fp-toggle-row">
+                <span>RA Fast — Short / Bouncer</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_short">
+              </label>
+              <label class="fp-toggle-row">
+                <span>RA Leg Spin — Attacking</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_leg_spin">
+              </label>
+              <label class="fp-toggle-row">
+                <span>RA Off Spin — Standard</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_off_spin">
+              </label>
+              <label class="fp-toggle-row">
+                <span>Death / Defensive (5 Out)</span>
+                <input type="checkbox" class="fp-generic-toggle" data-field-key="death_defensive">
+              </label>
+              <button type="button" class="btn-sm" id="fpSnapTemplateBtn" style="margin-top:4px; justify-content:center;" title="Auto-place 9 fielders + WK + Bowler from your squad onto the checked template">⚡ Snap Squad to Template</button>
+            </div>
+          </aside>
+
+          <!-- CENTER CANVAS VIEWPORT -->
+          <div class="fp-canvas-container" id="fpCanvasContainer">
+            <button type="button" class="fp-exit-zen-btn" id="fpExitZenBtn" title="Exit Zen Mode">✕ Exit Zen</button>
+
+            <div class="fp-tool-dock">
+              <button type="button" class="fp-dock-btn active" id="fpModeDot">● Fielder</button>
+              <button type="button" class="fp-dock-btn" id="fpModeArrow">➔ Arrow</button>
+              <button type="button" class="fp-dock-btn" id="fpModeLabel">T Text</button>
+              <button type="button" class="fp-dock-btn" id="fpModeDelete">⌫ Delete</button>
+              <div class="fp-dock-divider"></div>
+              <button type="button" class="fp-dock-btn" id="fpUndoBtn" title="Undo (Ctrl/Cmd+Z)">↶ Undo</button>
+              <button type="button" class="fp-dock-btn" id="fpClearBtn" title="Clear field marks">↺ Clear</button>
+            </div>
+
+            <div class="fp-quota-hud" id="fpQuotaHud">
+              <div class="fp-hud-header">
+                <span>FIELD QUOTA</span>
+                <span id="fpHudTotal">0 on Field</span>
+              </div>
+              <div class="fp-hud-sub" id="fpHudBreakdown">Deep: 0 | Ring: 0 | Slips: 0</div>
+              <div class="fp-hud-sub" id="fpHudCombined" style="color:#a5d6a7; font-weight:700;">Deep + Slips/Gully: 0</div>
+              <div class="fp-hud-alert" id="fpHudAlert" style="display:none;">⚠ Safety: Fielder inside 10m arc!</div>
+            </div>
+
+            <canvas id="fpGroundCanvas" width="800" height="920"></canvas>
+
+            <div class="fp-mobile-drawers">
+              <button type="button" class="btn-sm" id="fpOpenLeftDrawerBtn">⚙️ Settings</button>
+              <button type="button" class="btn-sm" id="fpOpenRightDrawerBtn">👥 Squad</button>
+            </div>
+
+            <div class="fp-scenario-ribbon" id="fpScenarioRibbon">
+              <span class="fp-section-title" style="margin:0 4px; font-size:0.64rem;">SCENARIOS:</span>
+              <div id="fpScenarioChips" style="display:flex; gap:4px;"></div>
+              <button type="button" class="fp-scenario-chip" id="fpSaveScenarioBtn" style="border:1px dashed var(--border); color:#81c784;">+ Save</button>
+              <button type="button" class="fp-scenario-chip" id="fpDeleteScenarioBtn" style="color:var(--danger);" title="Delete active scenario">🗑</button>
+            </div>
+          </div>
+
+          <!-- RIGHT SIDEBAR: Coach Portal Team Picker & Squad Roster -->
+          <aside class="fp-roster-sidebar" id="fpRosterSidebar">
+            <button type="button" class="btn-sm btn-ghost fp-drawer-close" id="fpCloseRightDrawerBtn">✕ Close</button>
+            <div class="fp-roster-header">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="fp-section-title" id="fpRosterHeading">Squad Roster (14)</span>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="fpRefreshTeamsBtn" style="padding:2px 6px; min-height:22px; font-size:0.68rem;" title="Refresh teams from Coach Portal &amp; Supabase">↻</button>
+                  <button type="button" class="btn-sm" id="fpPasteSquadBtn" style="padding:2px 6px; min-height:22px; font-size:0.68rem;" title="Quick paste custom names">📝 Paste</button>
+                </div>
+              </div>
+              <input type="search" id="fpCoachTeamSearch" placeholder="🔍 Filter Coach Portal teams..." aria-label="Filter Coach Portal teams" autocomplete="off" style="padding:5px 8px; font-size:0.74rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+              <select id="fpCoachTeamSelect" aria-label="Select team from Coach Portal" style="padding:5px 8px; font-size:0.76rem; font-weight:600; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+                <option value="">-- Choose Coach Portal Team --</option>
+              </select>
+              <span class="help-text" id="fpTeamSourceHint" style="font-size:0.66rem;">Teams &amp; deduplicated rosters sync directly from 🏆 Coach Portal.</span>
+            </div>
+            <div class="fp-roster-list" id="fpRosterList"></div>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Field Planner Modals -->
+      <div id="fpPitchModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <h3 style="font-size:1rem; color:#faedcd;">22-Yard Pitch &amp; Bowling Plan</h3>
+              <span class="help-text">Tap on pitch to set bowling impact target</span>
+            </div>
+            <button type="button" class="btn-sm" id="fpClosePitchModalBtn">✕</button>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:0.74rem; font-weight:700; color:#cfd8dc;">DELIVERY ANGLE:</span>
+            <div class="fp-segmented" style="width:240px;">
+              <button type="button" class="fp-seg-btn" id="fpBtnBowlerLeft">Left of Stumps</button>
+              <button type="button" class="fp-seg-btn active" id="fpBtnBowlerRight">Right of Stumps</button>
+            </div>
+          </div>
+          <canvas id="fpPitchModalCanvas" width="400" height="500"></canvas>
+          <div style="background:var(--bg); border:1px solid var(--border); padding:8px 10px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <div style="font-size:0.68rem; color:var(--text-muted);">TARGET LENGTH &amp; LINE:</div>
+              <div id="fpPitchTargetText" style="font-weight:700; font-size:0.8rem; color:#ffd54f;">Tap on pitch to place marker</div>
+            </div>
+            <button type="button" class="btn-sm" id="fpClearPitchTargetBtn">Clear Target</button>
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn-sm btn-primary" id="fpSavePitchModalBtn">Save &amp; Return to Field</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="fpCloudModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="color:#a5d6a7; font-size:1rem;">☁️ Saved Field Plans (Supabase)</h3>
+            <button type="button" class="btn-sm" id="fpCloseCloudModalBtn">✕</button>
+          </div>
+          <p class="help-text">Every Coach Portal team automatically syncs its field scenarios to <code>team_tactics</code>. Browse all saved cloud plans below or enter a custom Team Code.</p>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="fp-section-title">Saved Cloud Field Plans</span>
+            <button type="button" class="btn-sm" id="fpRefreshCloudListBtn">↻ Refresh</button>
+          </div>
+          <div id="fpDbTeamList" class="fp-db-list">
+            <span class="help-text" style="text-align:center; padding:10px;">Loading saved plans...</span>
+          </div>
+          <div class="fp-section-title">Connect Custom Team Code</div>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="fpCustomTeamCodeInput" placeholder="e.g. U13REPS, MOSMAN1" style="flex:1; text-transform:uppercase; padding:6px 8px; font-size:0.8rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+            <button type="button" class="btn-sm btn-primary" id="fpConnectCodeBtn">Connect</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="fpSquadModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card">
+          <h3 style="color:#a5d6a7; font-size:1rem;">📝 Quick Paste Squad Names</h3>
+          <p class="help-text">Paste player names (one per line or comma-separated) to override the current board roster, or pick a team from Coach Portal directly.</p>
+          <textarea id="fpBulkSquadInput" rows="7" placeholder="Roman Edwards&#10;Stirling Elliot&#10;Tom Brownie..." style="background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px; color:var(--text); font-size:0.82rem;"></textarea>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="btn-sm btn-ghost" id="fpCloseSquadModalBtn">Cancel</button>
+            <button type="button" class="btn-sm btn-primary" id="fpApplyBulkSquadBtn">Apply to Roster</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="fpHelpModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card">
+          <h3 style="color:#a5d6a7; font-size:1rem;">📖 Field Planner Guide</h3>
+          <ul style="font-size:0.78rem; line-height:1.55; padding-left:18px; color:#ddd; display:flex; flex-direction:column; gap:5px;">
+            <li><strong>🏆 Coach Portal Teams:</strong> Pick any PlayCricket squad or Custom Team from the right-hand dropdown (or click <em>🏟️ Field Planner</em> from the Coach Portal) to load its deduplicated roster and cloud scenarios automatically.</li>
+            <li><strong>⚡ Snap Squad to Template:</strong> Check any gray Generic Field template on the left and tap <em>⚡ Snap Squad to Template</em> to auto-place your 9 fielders + WK + Bowler in one click.</li>
+            <li><strong>🎯 Pitch View &amp; Delivery Angle:</strong> Tap <em>🎯 Pitch View</em> to mark target length/line and set Left vs Right of Stumps release angle.</li>
+            <li><strong>🟡 Scoring Gaps &amp; Shot Lines:</strong> Toggle <em>Show Scoring Gaps</em> (distance-scaled fielder reach) and <em>Show Shot Lines</em> (RA Fast / Leg / Off) to spot open scoring channels.</li>
+            <li><strong>➔ Attached Arrows:</strong> In <em>Arrow</em> mode, click a fielder first to anchor the arrow tail to them — dragging the fielder moves the tail while keeping the target fixed.</li>
+            <li><strong>📺 Zen Mode:</strong> Click <em>📺 Zen</em> (or press <code>F</code> / <code>Esc</code>) for full-screen team talks.</li>
+          </ul>
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="btn-sm btn-primary" id="fpCloseHelpModalBtn">Got It</button>
+          </div>
+        </div>
+      </div>
+    </div><!-- /#stepFieldView -->
   </main>
 
-  <!-- MOBILE / TABLET 5-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, Coach Portal, and Match Explorer">
+  <!-- MOBILE / TABLET 6-STEP BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, Coach Portal, Match Explorer, and Field Planner">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabStaging">🗂️ Clips <span class="step-tab-count empty" id="mobileClipsCount">0</span></button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
     <button type="button" id="mobileTabCoach">🏆 Coach</button>
     <button type="button" id="mobileTabExplorer">🔎 Explore</button>
+    <button type="button" id="mobileTabField">🏟️ Field</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -6276,12 +6992,14 @@
       const stepTabReport = document.getElementById('stepTabReport');
       const stepTabCoach = document.getElementById('stepTabCoach');
       const stepTabExplorer = document.getElementById('stepTabExplorer');
+      const stepTabField = document.getElementById('stepTabField');
       const stepperClipsCount = document.getElementById('stepperClipsCount');
       const stepperReportDot = document.getElementById('stepperReportDot');
       const mobileTabCapture = document.getElementById('mobileTabCapture');
       const mobileTabStaging = document.getElementById('mobileTabStaging');
       const mobileTabCoach = document.getElementById('mobileTabCoach');
       const mobileTabExplorer = document.getElementById('mobileTabExplorer');
+      const mobileTabField = document.getElementById('mobileTabField');
       const mobileClipsCount = document.getElementById('mobileClipsCount');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
@@ -6408,7 +7126,7 @@
       }
 
       function setStep(step) {
-        const validStep = ['capture', 'staging', 'report', 'coach', 'explorer'].includes(step) ? step : 'capture';
+        const validStep = ['capture', 'staging', 'report', 'coach', 'explorer', 'field'].includes(step) ? step : 'capture';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -6418,9 +7136,12 @@
         if (validStep !== 'staging') {
           stopAllStagingPreviews();
         }
+        if (validStep !== 'field' && document.body.classList.contains('fp-zen-mode')) {
+          document.body.classList.remove('fp-zen-mode');
+        }
         const stepChanged = state.step !== validStep;
         state.step = validStep;
-        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer');
+        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field');
         document.body.classList.add(`step-${validStep}`);
 
         [
@@ -6429,11 +7150,13 @@
           [stepTabReport, validStep === 'report'],
           [stepTabCoach, validStep === 'coach'],
           [stepTabExplorer, validStep === 'explorer'],
+          [stepTabField, validStep === 'field'],
           [mobileTabCapture, validStep === 'capture'],
           [mobileTabStaging, validStep === 'staging'],
           [mobileTabReport, validStep === 'report'],
           [mobileTabCoach, validStep === 'coach'],
-          [mobileTabExplorer, validStep === 'explorer']
+          [mobileTabExplorer, validStep === 'explorer'],
+          [mobileTabField, validStep === 'field']
         ].forEach(([el, active]) => {
           if (el) el.classList.toggle('active', active);
         });
@@ -6448,6 +7171,9 @@
         }
         if (validStep === 'explorer') {
           if (typeof initMatchExplorer === 'function') initMatchExplorer();
+        }
+        if (validStep === 'field') {
+          if (typeof FieldPlanner !== 'undefined' && FieldPlanner.onStepEnter) FieldPlanner.onStepEnter();
         }
         if (validStep === 'staging') {
           renderStagingArea();
@@ -6584,11 +7310,13 @@
         stepTabReport?.addEventListener('click', () => setStep('report'));
         stepTabCoach?.addEventListener('click', () => setStep('coach'));
         stepTabExplorer?.addEventListener('click', () => setStep('explorer'));
+        stepTabField?.addEventListener('click', () => setStep('field'));
         mobileTabCapture?.addEventListener('click', () => setStep('capture'));
         mobileTabStaging?.addEventListener('click', () => setStep('staging'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
         mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
+        mobileTabField?.addEventListener('click', () => setStep('field'));
         backToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         emptyGoToCaptureBtn?.addEventListener('click', () => setStep('capture'));
         goToStagingQuickBtn?.addEventListener('click', () => setStep('staging'));
@@ -17057,6 +17785,18 @@ Return STRICT JSON matching this exact schema:
 
         if (coachSelectedTeamActions) {
           coachSelectedTeamActions.textContent = '';
+          const openFpBtn = document.createElement('button');
+          openFpBtn.type = 'button';
+          openFpBtn.className = 'btn-sm btn-primary';
+          openFpBtn.textContent = '🏟️ Field Planner';
+          openFpBtn.title = 'Open this team & roster directly in Field Planner';
+          openFpBtn.addEventListener('click', () => {
+            setStep('field');
+            if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
+              FieldPlanner.loadCoachTeamByKey(key, playersList, teamTitle.replace(/^[🏏📋]\s*/, ''));
+            }
+          });
+          coachSelectedTeamActions.appendChild(openFpBtn);
           if (customRec) {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
@@ -21665,7 +22405,1671 @@ Return ONLY valid JSON matching this exact schema:
         }
       }
 
+      // =========================================================================
+      // STEP 6: FIELD PLANNER ENGINE (ENCAPSULATED — COACH PORTAL INTEGRATED)
+      // =========================================================================
+      const FieldPlanner = (() => {
+        let initialized = false;
+        let activeTeamCode = localStorage.getItem('cricket_active_team_code') || '';
+        let activeCoachTeamKey = '';
+        let remoteTeamsCache = {};
+        let cloudPushTimer = null;
+
+        const CORDON_CONFIG = {
+          maxRadiusPx: 130,
+          maxForwardCreasePx: 15,
+          minOffsidePx: -15,
+          firstSlipMaxDx: -42,
+          secondSlipMaxDx: -70,
+          gullyMaxDx: -90
+        };
+
+        const FIELDING_POSITION_CONFIG = [
+          { minAngle: -180, maxAngle: -145, close: 'Fly Slip',       ring: 'Fly Slip',        deep: 'Deep Third' },
+          { minAngle: -145, maxAngle: -105, close: 'Backward Point', ring: 'Backward Point',  deep: 'Deep Bwd Point' },
+          { minAngle: -105, maxAngle: -70,  close: 'Silly Point',    ring: 'Point',           deep: 'Deep Point' },
+          { minAngle: -70,  maxAngle: -40,  close: 'Catching Cover', ring: 'Cover',           deep: 'Deep Cover' },
+          { minAngle: -40,  maxAngle: -25,  close: 'Catching Cover', ring: 'Extra Cover',     deep: 'Deep Extra Cover' },
+          { minAngle: -25,  maxAngle: 0,    close: 'Silly Mid-Off',  ring: 'Mid-Off',         deep: 'Long-Off' },
+          { minAngle: 0,    maxAngle: 25,   close: 'Silly Mid-On',   ring: 'Mid-On',          deep: 'Long-On' },
+          { minAngle: 25,   maxAngle: 70,   close: 'Short Mid-Wkt',  ring: 'Mid-Wicket',      deep: 'Deep Mid-Wkt' },
+          { minAngle: 70,   maxAngle: 115,  close: 'Short Leg',      ring: 'Square Leg',      deep: 'Deep Sq Leg' },
+          { minAngle: 115,  maxAngle: 155,  close: 'Leg Slip',       ring: 'Bwd Square Leg',  deep: 'Deep Bwd Sq' },
+          { minAngle: 155,  maxAngle: 180,  close: 'Leg Slip',       ring: 'Fine Leg',        deep: 'Deep Fine Leg' }
+        ];
+
+        const DISTANCE_CONFIG = { closeMaxPx: 90, ringEllipseX: 180, ringEllipseY: 210 };
+        const COVERAGE_CONFIG = { minDistPx: 40, maxDistPx: 420, minRadiusPx: 26, maxRadiusPx: 126, bowlerRadiusPx: 31 };
+        const GROUND_W = 800, GROUND_H = 920;
+        const PITCH_MODAL_W = 400, PITCH_MODAL_H = 500;
+        const PITCH_MODAL_RECT = { w: 160, h: 400, x: 120, y: 45, creaseOffset: 38 };
+        const PITCH_LENGTH_RATIOS = { full: 0.22, good: 0.45, short: 0.70 };
+        const CX = 400, CY = 475, PITCH_H = 150, EXCLUSION_RADIUS_PX = 74;
+        const BOUNDARY_RADIUS_X = 340, BOUNDARY_RADIUS_Y = 400;
+
+        const STANDARD_SHOTS_CONFIG = {
+          ra_fast: {
+            label: 'RA Fast', color: '#ff8a65',
+            shots: [
+              { name: 'Glide / Edge', angleDeg: -142 },
+              { name: 'Square Cut', angleDeg: -92 },
+              { name: 'Cover Drive', angleDeg: -52 },
+              { name: 'Straight Drive', angleDeg: -12 },
+              { name: 'Pull Shot', angleDeg: 92 },
+              { name: 'Leg Glance', angleDeg: 148 }
+            ]
+          },
+          ra_leg_spin: {
+            label: 'RA Leg Spin', color: '#ce93d8',
+            shots: [
+              { name: 'Cut Shot', angleDeg: -102 },
+              { name: 'Inside-Out Cover', angleDeg: -42 },
+              { name: 'Straight Loft', angleDeg: 8 },
+              { name: 'Slog Sweep', angleDeg: 52 },
+              { name: 'Sweep Shot', angleDeg: 98 },
+              { name: 'Paddle Sweep', angleDeg: 142 }
+            ]
+          },
+          ra_off_spin: {
+            label: 'RA Off Spin', color: '#4dd0e1',
+            shots: [
+              { name: 'Late Cut / Dab', angleDeg: -122 },
+              { name: 'Cover Drive', angleDeg: -58 },
+              { name: 'Mid-Off Drive', angleDeg: -18 },
+              { name: 'On Drive', angleDeg: 22 },
+              { name: 'Whip / Mid-Wkt', angleDeg: 58 },
+              { name: 'Sweep Shot', angleDeg: 108 }
+            ]
+          }
+        };
+
+        const GENERIC_FIELD_TEMPLATES = {
+          ra_fast_full: {
+            name: 'RA Fast (Full)',
+            positions: [
+              { label: '1st Slip', dx: -28, dy: -46 },
+              { label: '2nd Slip', dx: -50, dy: -38 },
+              { label: 'Gully', dx: -80, dy: -16 },
+              { label: 'Point', angleDeg: -90, zone: 'ring' },
+              { label: 'Cover', angleDeg: -52, zone: 'ring' },
+              { label: 'Mid-Off', angleDeg: -18, zone: 'ring' },
+              { label: 'Mid-On', angleDeg: 18, zone: 'ring' },
+              { label: 'Mid-Wkt', angleDeg: 55, zone: 'ring' },
+              { label: 'Fine Leg', angleDeg: 148, zone: 'deep' }
+            ]
+          },
+          ra_fast_good: {
+            name: 'RA Fast (Good)',
+            positions: [
+              { label: '1st Slip', dx: -28, dy: -46 },
+              { label: 'Deep Third', angleDeg: -145, zone: 'deep' },
+              { label: 'Point', angleDeg: -90, zone: 'ring' },
+              { label: 'Cover', angleDeg: -56, zone: 'ring' },
+              { label: 'Extra Cover', angleDeg: -34, zone: 'ring' },
+              { label: 'Mid-Off', angleDeg: -15, zone: 'ring' },
+              { label: 'Mid-On', angleDeg: 16, zone: 'ring' },
+              { label: 'Mid-Wkt', angleDeg: 52, zone: 'ring' },
+              { label: 'Deep Sq Leg', angleDeg: 100, zone: 'deep' }
+            ]
+          },
+          ra_fast_short: {
+            name: 'RA Fast (Short)',
+            positions: [
+              { label: 'Deep Third', angleDeg: -145, zone: 'deep' },
+              { label: 'Bwd Point', angleDeg: -112, zone: 'ring' },
+              { label: 'Cover', angleDeg: -55, zone: 'ring' },
+              { label: 'Mid-Off', angleDeg: -16, zone: 'ring' },
+              { label: 'Short Mid-Wkt', angleDeg: 48, dist: 118 },
+              { label: 'Deep Mid-Wkt', angleDeg: 58, zone: 'deep' },
+              { label: 'Deep Sq Leg', angleDeg: 98, zone: 'deep' },
+              { label: 'Deep Fine Leg', angleDeg: 148, zone: 'deep' },
+              { label: 'Leg Gully', dx: 46, dy: -20 }
+            ]
+          },
+          ra_leg_spin: {
+            name: 'RA Leg Spin',
+            positions: [
+              { label: '1st Slip', dx: -26, dy: -44 },
+              { label: 'Point', angleDeg: -90, zone: 'ring' },
+              { label: 'Extra Cover', angleDeg: -42, zone: 'ring' },
+              { label: 'Deep Cover', angleDeg: -58, zone: 'deep' },
+              { label: 'Mid-Off', angleDeg: -16, zone: 'ring' },
+              { label: 'Long-On', angleDeg: 18, zone: 'deep' },
+              { label: 'Deep Mid-Wkt', angleDeg: 58, zone: 'deep' },
+              { label: 'Square Leg', angleDeg: 94, zone: 'ring' },
+              { label: 'Short Fine', angleDeg: 145, dist: 118 }
+            ]
+          },
+          ra_off_spin: {
+            name: 'RA Off Spin',
+            positions: [
+              { label: '1st Slip', dx: -26, dy: -44 },
+              { label: 'Short Third', angleDeg: -138, dist: 120 },
+              { label: 'Point', angleDeg: -88, zone: 'ring' },
+              { label: 'Cover', angleDeg: -52, zone: 'ring' },
+              { label: 'Long-Off', angleDeg: -18, zone: 'deep' },
+              { label: 'Mid-On', angleDeg: 20, zone: 'ring' },
+              { label: 'Deep Mid-Wkt', angleDeg: 56, zone: 'deep' },
+              { label: 'Deep Sq Leg', angleDeg: 98, zone: 'deep' },
+              { label: 'Short Fine', angleDeg: 146, dist: 118 }
+            ]
+          },
+          death_defensive: {
+            name: 'Death (5 Out)',
+            positions: [
+              { label: 'Short Third', angleDeg: -140, zone: 'ring' },
+              { label: 'Deep Point', angleDeg: -92, zone: 'deep' },
+              { label: 'Cover', angleDeg: -54, zone: 'ring' },
+              { label: 'Long-Off', angleDeg: -18, zone: 'deep' },
+              { label: 'Long-On', angleDeg: 18, zone: 'deep' },
+              { label: 'Mid-Wkt', angleDeg: 46, zone: 'ring' },
+              { label: 'Deep Mid-Wkt', angleDeg: 58, zone: 'deep' },
+              { label: 'Deep Sq Leg', angleDeg: 102, zone: 'deep' },
+              { label: 'Short Fine', angleDeg: 146, zone: 'ring' }
+            ]
+          }
+        };
+
+        const DEFAULT_COLORS = [
+          '#ffffff', '#ffd600', '#ff6d00', '#ff1744',
+          '#f06292', '#ba68c8', '#00e676', '#00b0ff',
+          '#1565c0', '#00e5ff', '#a1887f', '#76ff03',
+          '#ff9100', '#c5cae9', '#ffe082', '#80cbc4'
+        ];
+
+        const makeDefaultRoster = (count = 14) => Array.from({ length: Math.max(14, count) }, (_, i) => ({
+          id: i + 1,
+          name: `Player ${i + 1}`,
+          color: DEFAULT_COLORS[i % DEFAULT_COLORS.length],
+          role: null
+        }));
+
+        let fpCanvas = null, fpCtx = null, fpPitchCanvas = null, fpPitchCtx = null;
+        let coverageLayer = null, coverageCtx = null;
+
+        let currentMode = 'dot';
+        let arrowStart = null;
+        let elements = [];
+        let batterHand = 'RHB';
+        let strikerEnd = 'top';
+        let bowlingAngle = 'right';
+        let bowlerType = 'ra_fast';
+        let pitchTarget = null;
+        let roster = makeDefaultRoster(14);
+        let activePlayerIndex = 0;
+        let activeScenarioName = '';
+        let historyStack = [];
+        let isDragging = false, draggedDot = null, dragMoved = false, pointerStartOnCanvas = false;
+        let activePointerId = null, dragRafId = null;
+
+        const $ = (id) => document.getElementById(id);
+
+        function setupHiDPI(el, context, w, h) {
+          if (!el || !context) return;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          el.width = Math.round(w * dpr);
+          el.height = Math.round(h * dpr);
+          el.style.aspectRatio = `${w} / ${h}`;
+          context.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function fitGroundCanvas() {
+          const container = $('fpCanvasContainer');
+          if (!container || !fpCanvas) return;
+          const style = getComputedStyle(container);
+          const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+          const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+          const availW = Math.max(100, container.clientWidth - padX);
+          const availH = Math.max(100, container.clientHeight - padY);
+          const aspect = GROUND_W / GROUND_H;
+          let displayW = availW;
+          let displayH = displayW / aspect;
+          if (displayH > availH) {
+            displayH = availH;
+            displayW = displayH * aspect;
+          }
+          fpCanvas.style.width = `${Math.floor(displayW)}px`;
+          fpCanvas.style.height = `${Math.floor(displayH)}px`;
+        }
+
+        function pushHistory() {
+          historyStack.push({
+            elements: JSON.parse(JSON.stringify(elements)),
+            pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
+            roster: JSON.parse(JSON.stringify(roster))
+          });
+          if (historyStack.length > 30) historyStack.shift();
+        }
+        function discardLastHistory() { if (historyStack.length > 0) historyStack.pop(); }
+
+        function isInsideBoundary(x, y, margin = 10) {
+          const rx = BOUNDARY_RADIUS_X - margin;
+          const ry = BOUNDARY_RADIUS_Y - margin;
+          return (Math.pow((x - CX) / rx, 2) + Math.pow((y - CY) / ry, 2)) <= 1.0;
+        }
+        function clampToBoundary(x, y, margin = 10) {
+          const rx = BOUNDARY_RADIUS_X - margin;
+          const ry = BOUNDARY_RADIUS_Y - margin;
+          const norm = Math.pow((x - CX) / rx, 2) + Math.pow((y - CY) / ry, 2);
+          if (norm <= 1.0) return { x, y };
+          const scale = 1.0 / Math.sqrt(norm);
+          return { x: CX + (x - CX) * scale, y: CY + (y - CY) * scale };
+        }
+        function getContrastTextColor(hex) {
+          if (!hex || !hex.startsWith('#') || hex.length < 7) return '#111111';
+          const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+          return ((0.299 * r + 0.587 * g + 0.114 * b) / 255) > 0.55 ? '#111111' : '#ffffff';
+        }
+        function getStrikerCoords() {
+          const isBottom = strikerEnd === 'bottom';
+          return { x: CX, y: isBottom ? (CY + PITCH_H / 2 - 20) : (CY - PITCH_H / 2 + 20), isBottom };
+        }
+        function getAutoPositions() {
+          const striker = getStrikerCoords();
+          const releaseShift = bowlingAngle === 'left' ? -20 : 20;
+          if (!striker.isBottom) {
+            return { keeper: { x: CX, y: striker.y - 48 }, bowler: { x: CX + releaseShift, y: CY + PITCH_H / 2 + 8 } };
+          }
+          return { keeper: { x: CX, y: striker.y + 48 }, bowler: { x: CX - releaseShift, y: CY - PITCH_H / 2 - 8 } };
+        }
+        function syncAttachedArrows(playerId, x, y) {
+          elements.forEach(el => {
+            if (el.type === 'arrow' && el.attachedPlayerId === playerId) { el.x1 = x; el.y1 = y; }
+          });
+        }
+        function updatePitchEnds() {
+          const autoPos = getAutoPositions();
+          roster.forEach(p => {
+            if (p.role === 'keeper' || p.role === 'bowler') {
+              const dot = elements.find(el => el.type === 'dot' && el.playerId === p.id);
+              if (dot) {
+                const target = p.role === 'keeper' ? autoPos.keeper : autoPos.bowler;
+                dot.x = target.x; dot.y = target.y;
+                syncAttachedArrows(p.id, target.x, target.y);
+              }
+            }
+          });
+          drawCanvas();
+        }
+
+        function setBatterHand(hand, skipSync = false) {
+          batterHand = hand;
+          $('fpBtnRhb')?.classList.toggle('active', hand === 'RHB');
+          $('fpBtnLhb')?.classList.toggle('active', hand === 'LHB');
+          if (pitchTarget) {
+            pitchTarget.label = evaluatePitchLocation(pitchTarget.normX, pitchTarget.normY);
+            const ptEl = $('fpPitchTargetText');
+            if (ptEl) ptEl.textContent = pitchTarget.label;
+          }
+          drawCanvas(); drawPitchModal();
+          if (!skipSync) scheduleCloudPush();
+        }
+        function setBowlingEnd(end, skipSync = false, skipAutoPos = false) {
+          strikerEnd = end;
+          $('fpBtnEndNorth')?.classList.toggle('active', end === 'top');
+          $('fpBtnEndSouth')?.classList.toggle('active', end === 'bottom');
+          if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
+          drawPitchModal();
+          if (!skipSync) scheduleCloudPush();
+        }
+        function setBowlingAngle(angle, skipSync = false, skipAutoPos = false) {
+          bowlingAngle = angle;
+          $('fpBtnBowlerLeft')?.classList.toggle('active', angle === 'left');
+          $('fpBtnBowlerRight')?.classList.toggle('active', angle === 'right');
+          if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
+          drawPitchModal();
+          if (!skipSync) scheduleCloudPush();
+        }
+        function setBowlerType(type, skipSync = false, autoEnable = true) {
+          if (!STANDARD_SHOTS_CONFIG[type]) return;
+          bowlerType = type;
+          $('fpBtnBowlRaFast')?.classList.toggle('active', type === 'ra_fast');
+          $('fpBtnBowlRaLeg')?.classList.toggle('active', type === 'ra_leg_spin');
+          $('fpBtnBowlRaOff')?.classList.toggle('active', type === 'ra_off_spin');
+          if (autoEnable && $('fpToggleStandardShots') && !$('fpToggleStandardShots').checked) {
+            $('fpToggleStandardShots').checked = true;
+          }
+          drawCanvas();
+          if (!skipSync) scheduleCloudPush();
+        }
+        function setMode(mode) {
+          currentMode = mode;
+          arrowStart = null;
+          document.querySelectorAll('#stepFieldView .fp-dock-btn').forEach(b => b.classList.remove('active'));
+          const map = { dot: 'fpModeDot', arrow: 'fpModeArrow', label: 'fpModeLabel', delete: 'fpModeDelete' };
+          if (map[mode]) $(map[mode])?.classList.add('active');
+          if (fpCanvas) fpCanvas.style.cursor = mode === 'dot' ? 'default' : 'crosshair';
+          drawCanvas();
+        }
+        function toggleZenMode() {
+          document.body.classList.toggle('fp-zen-mode');
+          requestAnimationFrame(fitGroundCanvas);
+        }
+        function toggleDrawer(id, forceState) {
+          const el = $(id);
+          const otherId = id === 'fpSidebar' ? 'fpRosterSidebar' : 'fpSidebar';
+          $(otherId)?.classList.remove('open');
+          if (!el) return;
+          if (forceState !== undefined) el.classList.toggle('open', forceState);
+          else el.classList.toggle('open');
+        }
+
+        function assignRole(playerId, role) {
+          const player = roster.find(p => p.id === playerId);
+          if (!player) return;
+          pushHistory();
+          if (player.role === role) {
+            player.role = null;
+          } else {
+            roster.forEach(p => { if (p.role === role) p.role = null; });
+            player.role = role;
+            const autoPos = getAutoPositions();
+            const targetPos = role === 'keeper' ? autoPos.keeper : autoPos.bowler;
+            let existingDot = elements.find(el => el.type === 'dot' && el.playerId === player.id);
+            if (existingDot) {
+              existingDot.x = targetPos.x; existingDot.y = targetPos.y;
+              syncAttachedArrows(player.id, targetPos.x, targetPos.y);
+            } else {
+              elements.push({ type: 'dot', x: targetPos.x, y: targetPos.y, color: player.color, playerId: player.id, playerName: player.name });
+            }
+          }
+          renderRoster(); drawCanvas(); scheduleCloudPush();
+        }
+
+        function renderRoster() {
+          const list = $('fpRosterList');
+          const heading = $('fpRosterHeading');
+          if (heading) heading.textContent = `Squad Roster (${roster.length})`;
+          if (!list) return;
+          list.textContent = '';
+          roster.forEach((p, idx) => {
+            const placedCount = elements.filter(el => el.type === 'dot' && el.playerId === p.id).length;
+            const card = document.createElement('div');
+            card.className = `fp-roster-card${placedCount > 0 ? ' on-field' : ''}${idx === activePlayerIndex ? ' active-player' : ''}`;
+            card.addEventListener('click', (e) => {
+              if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'LABEL') {
+                activePlayerIndex = idx;
+                renderRoster(); drawCanvas();
+              }
+            });
+            const num = document.createElement('span');
+            num.className = 'fp-roster-num';
+            num.textContent = `${p.id}.`;
+
+            const colorInput = document.createElement('input');
+            colorInput.type = 'color';
+            colorInput.className = 'fp-color-input';
+            colorInput.value = p.color;
+            colorInput.addEventListener('click', (e) => e.stopPropagation());
+            colorInput.addEventListener('change', (e) => {
+              p.color = e.target.value;
+              elements.forEach(el => {
+                if (el.type === 'dot' && el.playerId === p.id) el.color = p.color;
+                if (el.type === 'arrow' && el.attachedPlayerId === p.id) el.color = p.color;
+              });
+              renderRoster(); drawCanvas(); scheduleCloudPush();
+            });
+            const swatch = document.createElement('label');
+            swatch.className = 'fp-color-dot';
+            swatch.style.background = p.color;
+            swatch.title = 'Change player dot color';
+            swatch.addEventListener('click', (e) => e.stopPropagation());
+            swatch.appendChild(colorInput);
+
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'fp-roster-input';
+            input.value = p.name;
+            input.addEventListener('input', (e) => {
+              p.name = e.target.value.trim() || `Player ${p.id}`;
+              elements.forEach(el => { if (el.type === 'dot' && el.playerId === p.id) el.playerName = p.name; });
+              drawCanvas();
+            });
+            input.addEventListener('change', () => scheduleCloudPush());
+
+            const wkBtn = document.createElement('button');
+            wkBtn.type = 'button';
+            wkBtn.className = `fp-role-chip${p.role === 'keeper' ? ' active-role' : ''}`;
+            wkBtn.textContent = 'WK';
+            wkBtn.addEventListener('click', (e) => { e.stopPropagation(); assignRole(p.id, 'keeper'); });
+
+            const bowlBtn = document.createElement('button');
+            bowlBtn.type = 'button';
+            bowlBtn.className = `fp-role-chip${p.role === 'bowler' ? ' active-role' : ''}`;
+            bowlBtn.textContent = 'B';
+            bowlBtn.addEventListener('click', (e) => { e.stopPropagation(); assignRole(p.id, 'bowler'); });
+
+            card.append(num, swatch, input, wkBtn, bowlBtn);
+            list.appendChild(card);
+          });
+        }
+
+        function isBowlerPosition(x, y, playerId) {
+          const player = playerId != null ? roster.find(p => p.id === playerId) : null;
+          if (player?.role === 'bowler') return true;
+          const striker = getStrikerCoords();
+          const nonStrikerY = striker.isBottom ? (CY - PITCH_H / 2 + 10) : (CY + PITCH_H / 2 - 10);
+          return Math.hypot(x - CX, y - nonStrikerY) < 32;
+        }
+        function classifyFielder(x, y, playerId) {
+          const striker = getStrikerCoords();
+          const isLHB = batterHand === 'LHB';
+          const player = playerId != null ? roster.find(p => p.id === playerId) : null;
+          let dx = x - striker.x, dy = y - striker.y;
+          if (striker.isBottom) { dy = -dy; dx = -dx; }
+          if (isLHB) dx = -dx;
+          const distFromStriker = Math.hypot(dx, dy);
+          const isKeeper = (player?.role === 'keeper') || (distFromStriker < 85 && dy < 0 && Math.abs(dx) < 24);
+          const isBowler = !isKeeper && isBowlerPosition(x, y, playerId);
+          const isSlipsGully = !isKeeper && !isBowler && dy < CORDON_CONFIG.maxForwardCreasePx && dx < CORDON_CONFIG.minOffsidePx && dx >= CORDON_CONFIG.gullyMaxDx && distFromStriker < CORDON_CONFIG.maxRadiusPx;
+          const normDistCenter = Math.pow((x - CX) / DISTANCE_CONFIG.ringEllipseX, 2) + Math.pow((y - CY) / DISTANCE_CONFIG.ringEllipseY, 2);
+          const isDeep = !isKeeper && !isBowler && normDistCenter > 1.0;
+          const isInside10m = dy > 0 && distFromStriker < EXCLUSION_RADIUS_PX;
+          return {
+            isKeeper, isBowler, isSlipsGully, isDeep,
+            isRing: !isDeep && !isKeeper && !isBowler && !isSlipsGully,
+            isInside10m: isInside10m && !isKeeper && !isBowler && !isSlipsGully
+          };
+        }
+        function getPositionName(x, y, playerId) {
+          const striker = getStrikerCoords();
+          const isLHB = batterHand === 'LHB';
+          const player = playerId != null ? roster.find(p => p.id === playerId) : null;
+          if (player?.role === 'keeper') return 'Wicketkeeper';
+          if (player?.role === 'bowler') return 'Bowler';
+          let dx = x - striker.x, dy = y - striker.y;
+          if (striker.isBottom) { dy = -dy; dx = -dx; }
+          if (isLHB) dx = -dx;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 85 && dy < 0 && Math.abs(dx) < 24) return 'Wicketkeeper';
+          if (isBowlerPosition(x, y, playerId)) return 'Bowler';
+          if (dy < CORDON_CONFIG.maxForwardCreasePx && dx < CORDON_CONFIG.minOffsidePx && dx >= CORDON_CONFIG.gullyMaxDx && dist < CORDON_CONFIG.maxRadiusPx) {
+            if (dx >= CORDON_CONFIG.firstSlipMaxDx) return '1st Slip';
+            if (dx >= CORDON_CONFIG.secondSlipMaxDx) return '2nd Slip';
+            return 'Gully';
+          }
+          const isClose = dist < DISTANCE_CONFIG.closeMaxPx;
+          const isDeep = (Math.pow((x - CX) / DISTANCE_CONFIG.ringEllipseX, 2) + Math.pow((y - CY) / DISTANCE_CONFIG.ringEllipseY, 2)) > 1.0;
+          let theta = Math.atan2(dx, dy) * (180 / Math.PI);
+          if (theta === 180) theta = -180;
+          const sector = FIELDING_POSITION_CONFIG.find(s => theta >= s.minAngle && theta < s.maxAngle);
+          if (sector) return isDeep ? sector.deep : (isClose ? sector.close : sector.ring);
+          return 'Fielder';
+        }
+
+        function getFielderCoverageRadius(distFromStriker, isBowler) {
+          if (isBowler) return COVERAGE_CONFIG.bowlerRadiusPx;
+          const t = Math.max(0, Math.min(1, (distFromStriker - COVERAGE_CONFIG.minDistPx) / (COVERAGE_CONFIG.maxDistPx - COVERAGE_CONFIG.minDistPx)));
+          return COVERAGE_CONFIG.minRadiusPx + t * (COVERAGE_CONFIG.maxRadiusPx - COVERAGE_CONFIG.minRadiusPx);
+        }
+        function drawScoringZones(striker) {
+          if (!fpCtx || !coverageCtx) return;
+          fpCtx.save();
+          fpCtx.beginPath();
+          fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X - 2, BOUNDARY_RADIUS_Y - 2, 0, 0, Math.PI * 2);
+          fpCtx.clip();
+          const fielders = elements.filter(el => el.type === 'dot').map(f => ({
+            x: f.x, y: f.y,
+            radius: getFielderCoverageRadius(Math.hypot(f.x - striker.x, f.y - striker.y), isBowlerPosition(f.x, f.y, f.playerId))
+          }));
+          coverageCtx.clearRect(0, 0, GROUND_W, GROUND_H);
+          coverageCtx.globalCompositeOperation = 'source-over';
+          coverageCtx.beginPath();
+          coverageCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X - 2, BOUNDARY_RADIUS_Y - 2, 0, 0, Math.PI * 2);
+          coverageCtx.fillStyle = 'rgba(255, 215, 0, 0.14)';
+          coverageCtx.fill();
+          coverageCtx.globalCompositeOperation = 'destination-out';
+          coverageCtx.fillStyle = '#000';
+          fielders.forEach(f => { coverageCtx.beginPath(); coverageCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); coverageCtx.fill(); });
+          fpCtx.drawImage(coverageLayer, 0, 0, GROUND_W, GROUND_H);
+          if (fielders.length > 0) {
+            coverageCtx.clearRect(0, 0, GROUND_W, GROUND_H);
+            coverageCtx.globalCompositeOperation = 'source-over';
+            coverageCtx.fillStyle = '#0a0c10';
+            fielders.forEach(f => { coverageCtx.beginPath(); coverageCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); coverageCtx.fill(); });
+            fpCtx.save();
+            fpCtx.globalAlpha = 0.34;
+            fpCtx.drawImage(coverageLayer, 0, 0, GROUND_W, GROUND_H);
+            fpCtx.restore();
+            fpCtx.strokeStyle = 'rgba(129, 199, 132, 0.40)';
+            fpCtx.lineWidth = 1.25;
+            fpCtx.setLineDash([4, 4]);
+            fielders.forEach(f => { fpCtx.beginPath(); fpCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); fpCtx.stroke(); });
+            fpCtx.setLineDash([]);
+          }
+          fpCtx.restore();
+        }
+        function intersectRayWithEllipse(striker, dirX, dirY, rx, ry) {
+          const ox = striker.x - CX, oy = striker.y - CY;
+          const A = (dirX * dirX) / (rx * rx) + (dirY * dirY) / (ry * ry);
+          const B = (ox * dirX) / (rx * rx) + (oy * dirY) / (ry * ry);
+          const C = (ox * ox) / (rx * rx) + (oy * oy) / (ry * ry) - 1;
+          const disc = B * B - A * C;
+          return disc < 0 ? 150 : (-B + Math.sqrt(disc)) / A;
+        }
+        function resolveGenericSpot(spot, striker) {
+          const isLHB = batterHand === 'LHB';
+          if (typeof spot.dx === 'number' && typeof spot.dy === 'number') {
+            let dx = spot.dx, dy = spot.dy;
+            if (isLHB) dx = -dx;
+            if (striker.isBottom) { dx = -dx; dy = -dy; }
+            return clampToBoundary(striker.x + dx, striker.y + dy, 16);
+          }
+          const rad = (spot.angleDeg * Math.PI) / 180;
+          let dirX = Math.sin(rad), dirY = Math.cos(rad);
+          if (isLHB) dirX = -dirX;
+          if (striker.isBottom) { dirX = -dirX; dirY = -dirY; }
+          const r = typeof spot.dist === 'number'
+            ? spot.dist
+            : (spot.zone === 'ring'
+                ? intersectRayWithEllipse(striker, dirX, dirY, DISTANCE_CONFIG.ringEllipseX, DISTANCE_CONFIG.ringEllipseY)
+                : intersectRayWithEllipse(striker, dirX, dirY, BOUNDARY_RADIUS_X - 24, BOUNDARY_RADIUS_Y - 24));
+          return clampToBoundary(striker.x + dirX * r, striker.y + dirY * r, 16);
+        }
+        function drawStandardShots(striker) {
+          const profile = STANDARD_SHOTS_CONFIG[bowlerType];
+          if (!profile || !fpCtx) return;
+          const isLHB = batterHand === 'LHB';
+          const a = BOUNDARY_RADIUS_X - 2, b = BOUNDARY_RADIUS_Y - 2;
+          fpCtx.save();
+          fpCtx.beginPath();
+          fpCtx.ellipse(CX, CY, a, b, 0, 0, Math.PI * 2);
+          fpCtx.clip();
+          profile.shots.forEach(shot => {
+            const rad = (shot.angleDeg * Math.PI) / 180;
+            let dirX = Math.sin(rad), dirY = Math.cos(rad);
+            if (isLHB) dirX = -dirX;
+            if (striker.isBottom) { dirX = -dirX; dirY = -dirY; }
+            const distToB = intersectRayWithEllipse(striker, dirX, dirY, a, b);
+            if (distToB <= 24) return;
+            const x1 = striker.x + dirX * 20, y1 = striker.y + dirY * 20;
+            const x2 = striker.x + dirX * (distToB - 3), y2 = striker.y + dirY * (distToB - 3);
+            fpCtx.beginPath(); fpCtx.moveTo(x1, y1); fpCtx.lineTo(x2, y2);
+            fpCtx.strokeStyle = profile.color; fpCtx.globalAlpha = 0.8; fpCtx.lineWidth = 2;
+            fpCtx.setLineDash([6, 5]); fpCtx.stroke(); fpCtx.setLineDash([]);
+            const ang = Math.atan2(dirY, dirX), h = 9;
+            fpCtx.beginPath(); fpCtx.moveTo(x2, y2);
+            fpCtx.lineTo(x2 - h * Math.cos(ang - Math.PI / 6), y2 - h * Math.sin(ang - Math.PI / 6));
+            fpCtx.lineTo(x2 - h * Math.cos(ang + Math.PI / 6), y2 - h * Math.sin(ang + Math.PI / 6));
+            fpCtx.closePath(); fpCtx.fillStyle = profile.color; fpCtx.globalAlpha = 0.92; fpCtx.fill();
+            const lDist = Math.max(95, distToB * 0.72);
+            const lx = striker.x + dirX * lDist, ly = striker.y + dirY * lDist;
+            fpCtx.globalAlpha = 1;
+            fpCtx.font = '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+            fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+            const boxW = fpCtx.measureText(shot.name).width + 12, boxH = 16;
+            fpCtx.fillStyle = 'rgba(14, 16, 22, 0.88)'; fpCtx.strokeStyle = profile.color; fpCtx.lineWidth = 1;
+            fpCtx.beginPath(); fpCtx.roundRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 4); fpCtx.fill(); fpCtx.stroke();
+            fpCtx.fillStyle = '#ffffff'; fpCtx.fillText(shot.name, lx, ly);
+          });
+          fpCtx.restore();
+        }
+        function drawGenericFieldTemplates(striker) {
+          const checked = document.querySelectorAll('#stepFieldView .fp-generic-toggle:checked');
+          if (!checked.length || !fpCtx) return;
+          fpCtx.save();
+          checked.forEach(box => {
+            const tpl = GENERIC_FIELD_TEMPLATES[box.dataset.fieldKey];
+            if (!tpl) return;
+            tpl.positions.forEach(spot => {
+              const pos = resolveGenericSpot(spot, striker);
+              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 11, 0, Math.PI * 2);
+              fpCtx.fillStyle = 'rgba(210, 216, 226, 0.32)'; fpCtx.fill();
+              fpCtx.lineWidth = 1.6; fpCtx.setLineDash([3, 2]); fpCtx.strokeStyle = 'rgba(225, 232, 242, 0.78)'; fpCtx.stroke(); fpCtx.setLineDash([]);
+              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 2.5, 0, Math.PI * 2);
+              fpCtx.fillStyle = 'rgba(230, 236, 245, 0.85)'; fpCtx.fill();
+              fpCtx.font = '600 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+              const boxW = fpCtx.measureText(spot.label).width + 8, tagY = pos.y + 18;
+              fpCtx.fillStyle = 'rgba(28, 32, 40, 0.72)';
+              fpCtx.beginPath(); fpCtx.roundRect(pos.x - boxW / 2, tagY - 6.5, boxW, 13, 3); fpCtx.fill();
+              fpCtx.fillStyle = 'rgba(215, 222, 232, 0.88)'; fpCtx.fillText(spot.label, pos.x, tagY);
+            });
+          });
+          fpCtx.restore();
+        }
+        function snapSquadToCheckedTemplate() {
+          const checked = document.querySelector('#stepFieldView .fp-generic-toggle:checked');
+          if (!checked) {
+            showToast('Check one of the gray Generic Fields above first, then tap Snap Squad.');
+            return;
+          }
+          const tpl = GENERIC_FIELD_TEMPLATES[checked.dataset.fieldKey];
+          if (!tpl) return;
+          pushHistory();
+          const striker = getStrikerCoords();
+          const autoPos = getAutoPositions();
+          // Ensure a WK and Bowler are assigned (picking first 2 squad players if none assigned)
+          let keeper = roster.find(p => p.role === 'keeper');
+          let bowler = roster.find(p => p.role === 'bowler');
+          if (!keeper) { keeper = roster.find(p => p !== bowler) || roster[0]; if (keeper) keeper.role = 'keeper'; }
+          if (!bowler) { bowler = roster.find(p => p !== keeper) || roster[1]; if (bowler) bowler.role = 'bowler'; }
+          // Keep arrows/labels, replace dots cleanly
+          elements = elements.filter(el => el.type !== 'dot');
+          if (keeper) elements.push({ type: 'dot', x: autoPos.keeper.x, y: autoPos.keeper.y, color: keeper.color, playerId: keeper.id, playerName: keeper.name });
+          if (bowler) elements.push({ type: 'dot', x: autoPos.bowler.x, y: autoPos.bowler.y, color: bowler.color, playerId: bowler.id, playerName: bowler.name });
+          const fieldersPool = roster.filter(p => p !== keeper && p !== bowler);
+          tpl.positions.forEach((spot, i) => {
+            const p = fieldersPool[i];
+            if (!p) return;
+            const pos = resolveGenericSpot(spot, striker);
+            elements.push({ type: 'dot', x: pos.x, y: pos.y, color: p.color, playerId: p.id, playerName: p.name });
+          });
+          renderRoster(); drawCanvas(); scheduleCloudPush();
+          showToast(`⚡ Snapped squad to ${tpl.name} (${tpl.positions.length} fielders + WK + Bowler)`);
+        }
+
+        function drawPitchZones(pitchLeft, pitchTop, pitchW, pitchH, striker) {
+          fpCtx.save();
+          const isBottom = striker.isBottom, isLHB = batterHand === 'LHB';
+          const creaseY = isBottom ? (CY + pitchH / 2 - 20) : (CY - pitchH / 2 + 20);
+          const nonStrikerCreaseY = isBottom ? (CY - pitchH / 2 + 20) : (CY + pitchH / 2 - 20);
+          const dir = isBottom ? -1 : 1;
+          const yMin = Math.min(creaseY, nonStrikerCreaseY), yLen = Math.abs(nonStrikerCreaseY - creaseY);
+          const fullY = creaseY + yLen * PITCH_LENGTH_RATIOS.full * dir;
+          const goodY = creaseY + yLen * PITCH_LENGTH_RATIOS.good * dir;
+          const shortY = creaseY + yLen * PITCH_LENGTH_RATIOS.short * dir;
+          const stumpW = 10, offW = 13, legW = 12;
+          const offDir = (!isBottom) ? (isLHB ? 1 : -1) : (isLHB ? -1 : 1);
+          const offChanX = offDir === -1 ? (CX - stumpW / 2 - offW) : (CX + stumpW / 2);
+          fpCtx.fillStyle = 'rgba(255, 183, 77, 0.22)'; fpCtx.fillRect(offChanX, yMin, offW, yLen);
+          fpCtx.strokeStyle = 'rgba(255, 183, 77, 0.45)'; fpCtx.lineWidth = 1; fpCtx.strokeRect(offChanX, yMin, offW, yLen);
+          fpCtx.fillStyle = 'rgba(38, 198, 218, 0.18)'; fpCtx.fillRect(CX - stumpW / 2, yMin, stumpW, yLen);
+          const legChanX = offDir === -1 ? (CX + stumpW / 2) : (CX - stumpW / 2 - legW);
+          fpCtx.fillStyle = 'rgba(240, 98, 146, 0.15)'; fpCtx.fillRect(legChanX, yMin, legW, yLen);
+          fpCtx.setLineDash([3, 3]); fpCtx.lineWidth = 1; fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          fpCtx.beginPath();
+          fpCtx.moveTo(pitchLeft, fullY); fpCtx.lineTo(pitchLeft + pitchW, fullY);
+          fpCtx.moveTo(pitchLeft, goodY); fpCtx.lineTo(pitchLeft + pitchW, goodY);
+          fpCtx.moveTo(pitchLeft, shortY); fpCtx.lineTo(pitchLeft + pitchW, shortY);
+          fpCtx.stroke(); fpCtx.setLineDash([]);
+          fpCtx.font = 'bold 8px -apple-system, sans-serif'; fpCtx.fillStyle = 'rgba(255,255,255,0.8)';
+          fpCtx.textAlign = offDir === -1 ? 'right' : 'left';
+          const lblX = offDir === -1 ? (pitchLeft - 4) : (pitchLeft + pitchW + 4);
+          fpCtx.fillText('FULL', lblX, (creaseY + fullY) / 2 + 3);
+          fpCtx.fillText('GOOD', lblX, (fullY + goodY) / 2 + 3);
+          fpCtx.fillText('SHORT', lblX, (goodY + shortY) / 2 + 3);
+          if (pitchTarget) {
+            const tY = creaseY + pitchTarget.normY * yLen * dir;
+            const endFlip = isBottom ? -1 : 1;
+            const tX = CX + Math.max(-1, Math.min(1, pitchTarget.normX)) * (pitchW / 2 - 4) * endFlip;
+            const bX = CX + (bowlingAngle === 'left' ? -20 : 20) * endFlip;
+            fpCtx.beginPath(); fpCtx.moveTo(bX, nonStrikerCreaseY); fpCtx.lineTo(tX, tY);
+            fpCtx.strokeStyle = 'rgba(255, 235, 59, 0.85)'; fpCtx.lineWidth = 1.8; fpCtx.setLineDash([4, 4]); fpCtx.stroke(); fpCtx.setLineDash([]);
+            fpCtx.beginPath(); fpCtx.arc(tX, tY, 6, 0, Math.PI * 2);
+            fpCtx.fillStyle = '#ff1744'; fpCtx.fill(); fpCtx.lineWidth = 2; fpCtx.strokeStyle = '#fff'; fpCtx.stroke();
+          }
+          fpCtx.restore();
+        }
+        function drawArrow(x1, y1, x2, y2, color) {
+          const h = 12, ang = Math.atan2(y2 - y1, x2 - x1);
+          fpCtx.save(); fpCtx.strokeStyle = color; fpCtx.fillStyle = color; fpCtx.lineWidth = 3;
+          fpCtx.beginPath(); fpCtx.moveTo(x1, y1); fpCtx.lineTo(x2, y2); fpCtx.stroke();
+          fpCtx.beginPath(); fpCtx.moveTo(x2, y2);
+          fpCtx.lineTo(x2 - h * Math.cos(ang - Math.PI / 6), y2 - h * Math.sin(ang - Math.PI / 6));
+          fpCtx.lineTo(x2 - h * Math.cos(ang + Math.PI / 6), y2 - h * Math.sin(ang + Math.PI / 6));
+          fpCtx.closePath(); fpCtx.fill(); fpCtx.restore();
+        }
+        function drawCanvas() {
+          if (!fpCtx) return;
+          fpCtx.clearRect(0, 0, GROUND_W, GROUND_H);
+          fpCtx.fillStyle = '#12141a'; fpCtx.fillRect(0, 0, GROUND_W, GROUND_H);
+          for (let r = BOUNDARY_RADIUS_Y; r >= 100; r -= 60) {
+            fpCtx.beginPath();
+            fpCtx.ellipse(CX, CY, (r / BOUNDARY_RADIUS_Y) * BOUNDARY_RADIUS_X, r, 0, 0, Math.PI * 2);
+            fpCtx.fillStyle = r % 120 === 0 ? '#27592f' : '#224e29';
+            fpCtx.fill();
+          }
+          fpCtx.beginPath(); fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X, BOUNDARY_RADIUS_Y, 0, 0, Math.PI * 2);
+          fpCtx.lineWidth = 3.5; fpCtx.strokeStyle = '#e8f5e9'; fpCtx.stroke();
+          fpCtx.beginPath(); fpCtx.ellipse(CX, CY, DISTANCE_CONFIG.ringEllipseX, DISTANCE_CONFIG.ringEllipseY, 0, 0, Math.PI * 2);
+          fpCtx.lineWidth = 1.8; fpCtx.setLineDash([8, 8]); fpCtx.strokeStyle = 'rgba(255,255,255,0.45)'; fpCtx.stroke(); fpCtx.setLineDash([]);
+
+          const striker = getStrikerCoords(), isLHB = batterHand === 'LHB';
+          if ($('fpToggleScoringZones')?.checked) drawScoringZones(striker);
+          if ($('fpToggleStandardShots')?.checked) drawStandardShots(striker);
+          drawGenericFieldTemplates(striker);
+
+          const pitchW = 46, pitchLeft = CX - pitchW / 2, pitchTop = CY - PITCH_H / 2;
+          fpCtx.fillStyle = '#c7b088'; fpCtx.fillRect(pitchLeft, pitchTop, pitchW, PITCH_H);
+          fpCtx.strokeStyle = '#9e8660'; fpCtx.lineWidth = 1.5; fpCtx.strokeRect(pitchLeft, pitchTop, pitchW, PITCH_H);
+          if ($('fpTogglePitchZones')?.checked) drawPitchZones(pitchLeft, pitchTop, pitchW, PITCH_H, striker);
+
+          const topCreaseY = CY - PITCH_H / 2 + 20, botCreaseY = CY + PITCH_H / 2 - 20;
+          fpCtx.strokeStyle = '#fff'; fpCtx.lineWidth = 2;
+          fpCtx.beginPath();
+          fpCtx.moveTo(CX - pitchW / 2, topCreaseY); fpCtx.lineTo(CX + pitchW / 2, topCreaseY);
+          fpCtx.moveTo(CX - pitchW / 2, botCreaseY); fpCtx.lineTo(CX + pitchW / 2, botCreaseY);
+          fpCtx.stroke();
+
+          fpCtx.fillStyle = '#ff5252'; fpCtx.font = 'bold 11px sans-serif'; fpCtx.textAlign = 'center';
+          if (!striker.isBottom) {
+            fpCtx.fillText(`BATTER (${isLHB ? 'LHB' : 'RHB'})`, CX, striker.y - 24);
+            fpCtx.beginPath(); fpCtx.moveTo(CX, striker.y - 4); fpCtx.lineTo(CX - 5, striker.y - 16); fpCtx.lineTo(CX + 5, striker.y - 16); fpCtx.closePath(); fpCtx.fill();
+          } else {
+            fpCtx.fillText(`BATTER (${isLHB ? 'LHB' : 'RHB'})`, CX, striker.y + 28);
+            fpCtx.beginPath(); fpCtx.moveTo(CX, striker.y + 4); fpCtx.lineTo(CX - 5, striker.y + 16); fpCtx.lineTo(CX + 5, striker.y + 16); fpCtx.closePath(); fpCtx.fill();
+          }
+
+          if ($('fpToggleExclusion')?.checked) {
+            fpCtx.save();
+            fpCtx.beginPath();
+            if (!striker.isBottom) fpCtx.arc(striker.x, striker.y, EXCLUSION_RADIUS_PX, 0, Math.PI);
+            else fpCtx.arc(striker.x, striker.y, EXCLUSION_RADIUS_PX, Math.PI, 0);
+            fpCtx.strokeStyle = 'rgba(255, 238, 88, 0.65)'; fpCtx.lineWidth = 2; fpCtx.setLineDash([5, 5]); fpCtx.stroke();
+            fpCtx.fillStyle = 'rgba(255, 238, 88, 0.85)'; fpCtx.font = '9px sans-serif';
+            fpCtx.fillText('10m Junior Arc', CX, !striker.isBottom ? striker.y + EXCLUSION_RADIUS_PX + 12 : striker.y - EXCLUSION_RADIUS_PX - 5);
+            fpCtx.restore();
+          }
+
+          const showPos = $('fpTogglePosLabels')?.checked;
+          const showNames = $('fpTogglePlayerNames')?.checked;
+          let deep = 0, ring = 0, slips = 0, breach = false, dots = 0;
+
+          elements.forEach(el => { if (el.type === 'arrow') drawArrow(el.x1, el.y1, el.x2, el.y2, el.color); });
+          elements.forEach(el => {
+            if (el.type !== 'dot') return;
+            dots++;
+            const info = classifyFielder(el.x, el.y, el.playerId);
+            if (info.isDeep) deep++;
+            if (info.isRing) ring++;
+            if (info.isSlipsGully) slips++;
+            if (info.isInside10m) breach = true;
+
+            fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 11, 0, Math.PI * 2);
+            fpCtx.fillStyle = el.color; fpCtx.fill();
+            fpCtx.lineWidth = 2; fpCtx.strokeStyle = info.isInside10m ? '#ff1744' : '#111'; fpCtx.stroke();
+            fpCtx.save(); fpCtx.fillStyle = getContrastTextColor(el.color); fpCtx.font = 'bold 10px sans-serif';
+            fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle'; fpCtx.fillText(el.playerId, el.x, el.y); fpCtx.restore();
+
+            const activeP = roster[activePlayerIndex];
+            if (activeP && el.playerId === activeP.id) {
+              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 16, 0, Math.PI * 2);
+              fpCtx.strokeStyle = '#fff'; fpCtx.lineWidth = 2; fpCtx.stroke();
+            }
+
+            const posName = getPositionName(el.x, el.y, el.playerId);
+            const labelText = (showNames && showPos) ? `${el.playerName || 'Fielder'}: ${posName}` : (showNames ? (el.playerName || '') : (showPos ? posName : ''));
+            if (labelText) {
+              fpCtx.save();
+              fpCtx.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+              const boxW = fpCtx.measureText(labelText).width + 12, tagY = el.y + 19;
+              fpCtx.fillStyle = info.isInside10m ? 'rgba(220,20,20,0.95)' : 'rgba(18,20,28,0.92)';
+              fpCtx.beginPath(); fpCtx.roundRect(el.x - boxW / 2, tagY - 7.5, boxW, 15, 4); fpCtx.fill();
+              fpCtx.fillStyle = '#fff'; fpCtx.fillText(labelText, el.x, tagY);
+              fpCtx.restore();
+            }
+          });
+          elements.forEach(el => {
+            if (el.type !== 'label') return;
+            fpCtx.save();
+            fpCtx.font = 'bold 12px sans-serif'; fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+            const bW = fpCtx.measureText(el.text).width + 14;
+            fpCtx.fillStyle = 'rgba(18,20,28,0.92)'; fpCtx.strokeStyle = '#81c784'; fpCtx.lineWidth = 1;
+            fpCtx.beginPath(); fpCtx.roundRect(el.x - bW / 2, el.y - 9, bW, 18, 4); fpCtx.fill(); fpCtx.stroke();
+            fpCtx.fillStyle = '#fff'; fpCtx.fillText(el.text, el.x, el.y);
+            fpCtx.restore();
+          });
+
+          if ($('fpHudTotal')) $('fpHudTotal').textContent = `${dots} on Field`;
+          if ($('fpHudBreakdown')) $('fpHudBreakdown').textContent = `Deep: ${deep} | Ring: ${ring} | Slips: ${slips}`;
+          if ($('fpHudCombined')) $('fpHudCombined').textContent = `Deep + Slips/Gully: ${deep + slips}`;
+          $('fpQuotaHud')?.classList.toggle('alert', breach);
+          if ($('fpHudAlert')) $('fpHudAlert').style.display = breach ? 'block' : 'none';
+
+          if (arrowStart && currentMode === 'arrow') {
+            fpCtx.save();
+            if (arrowStart.playerId != null) {
+              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 17, 0, Math.PI * 2);
+              fpCtx.strokeStyle = arrowStart.color || '#ffd54f'; fpCtx.lineWidth = 2.5; fpCtx.setLineDash([4, 3]); fpCtx.stroke();
+            } else {
+              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 6, 0, Math.PI * 2);
+              fpCtx.fillStyle = arrowStart.color || roster[activePlayerIndex]?.color || '#fff'; fpCtx.fill();
+            }
+            fpCtx.restore();
+          }
+        }
+
+        function scheduleCanvasDraw() {
+          if (dragRafId !== null) return;
+          dragRafId = requestAnimationFrame(() => { dragRafId = null; drawCanvas(); });
+        }
+        function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+          const dx = x2 - x1, dy = y2 - y1, lenSq = dx * dx + dy * dy;
+          if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+          const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+          return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+        }
+        function getCanvasCoords(e) {
+          const rect = fpCanvas.getBoundingClientRect();
+          return { x: (e.clientX - rect.left) * (GROUND_W / rect.width), y: (e.clientY - rect.top) * (GROUND_H / rect.height), rawClientX: e.clientX, rawClientY: e.clientY };
+        }
+        function advanceToNextUnplaced() {
+          const placed = new Set(elements.filter(el => el.type === 'dot').map(el => el.playerId));
+          for (let off = 1; off <= roster.length; off++) {
+            const ni = (activePlayerIndex + off) % roster.length;
+            if (!placed.has(roster[ni].id)) { activePlayerIndex = ni; return; }
+          }
+        }
+
+        // Pitch Modal Drawing
+        function evaluatePitchLocation(normX, normY) {
+          let len = 'Good Length';
+          if (normY < PITCH_LENGTH_RATIOS.full) len = 'Yorker / Full';
+          else if (normY < PITCH_LENGTH_RATIOS.good) len = 'Good Length';
+          else if (normY < PITCH_LENGTH_RATIOS.short) len = 'Back of Length';
+          else len = 'Short / Bouncer';
+          const relX = batterHand === 'LHB' ? -normX : normX;
+          let line = 'On the Stumps';
+          if (relX < -0.45) line = 'Wide Outside Off';
+          else if (relX < -0.15) line = '4th Stump Corridor';
+          else if (relX <= 0.18) line = 'Straight (Stumps)';
+          else if (relX <= 0.50) line = 'Pads / Leg Stump';
+          else line = 'Down Leg Side';
+          return `${len} • ${line}`;
+        }
+        function drawPitchModal() {
+          if (!fpPitchCtx) return;
+          fpPitchCtx.clearRect(0, 0, PITCH_MODAL_W, PITCH_MODAL_H);
+          const { w: PW, h: PH, x: PX, y: PY, creaseOffset } = PITCH_MODAL_RECT;
+          fpPitchCtx.fillStyle = '#1e3822'; fpPitchCtx.fillRect(0, 0, PITCH_MODAL_W, PITCH_MODAL_H);
+          fpPitchCtx.fillStyle = '#c7b088'; fpPitchCtx.fillRect(PX, PY, PW, PH);
+          fpPitchCtx.strokeStyle = '#8d7751'; fpPitchCtx.lineWidth = 2; fpPitchCtx.strokeRect(PX, PY, PW, PH);
+          const isLHB = batterHand === 'LHB';
+          const creaseY = PY + creaseOffset, bowlerCreaseY = PY + PH - creaseOffset, pLen = bowlerCreaseY - creaseY;
+          const fullY = creaseY + pLen * PITCH_LENGTH_RATIOS.full, goodY = creaseY + pLen * PITCH_LENGTH_RATIOS.good, shortY = creaseY + pLen * PITCH_LENGTH_RATIOS.short;
+          const offDir = isLHB ? 1 : -1, stumpW = 28, offChanW = 44, legChanW = 38, centerX = PX + PW / 2;
+          const offX = offDir === -1 ? (centerX - stumpW / 2 - offChanW) : (centerX + stumpW / 2);
+          fpPitchCtx.fillStyle = 'rgba(255,183,77,0.24)'; fpPitchCtx.fillRect(offX, creaseY, offChanW, pLen);
+          fpPitchCtx.strokeStyle = 'rgba(255,183,77,0.55)'; fpPitchCtx.lineWidth = 1.2; fpPitchCtx.strokeRect(offX, creaseY, offChanW, pLen);
+          fpPitchCtx.fillStyle = 'rgba(38,198,218,0.2)'; fpPitchCtx.fillRect(centerX - stumpW / 2, creaseY, stumpW, pLen);
+          const legX = offDir === -1 ? (centerX + stumpW / 2) : (centerX - stumpW / 2 - legChanW);
+          fpPitchCtx.fillStyle = 'rgba(240,98,146,0.16)'; fpPitchCtx.fillRect(legX, creaseY, legChanW, pLen);
+          fpPitchCtx.setLineDash([4, 4]); fpPitchCtx.strokeStyle = 'rgba(255,255,255,0.6)'; fpPitchCtx.lineWidth = 1.5;
+          [fullY, goodY, shortY].forEach(y => { fpPitchCtx.beginPath(); fpPitchCtx.moveTo(PX, y); fpPitchCtx.lineTo(PX + PW, y); fpPitchCtx.stroke(); });
+          fpPitchCtx.setLineDash([]);
+          fpPitchCtx.fillStyle = '#fff';
+          fpPitchCtx.fillRect(centerX - 12, creaseY - 14, 24, 6);
+          fpPitchCtx.fillRect(centerX - 12, bowlerCreaseY + 8, 24, 6);
+          fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2.5;
+          fpPitchCtx.beginPath();
+          fpPitchCtx.moveTo(PX - 12, creaseY); fpPitchCtx.lineTo(PX + PW + 12, creaseY);
+          fpPitchCtx.moveTo(PX - 12, bowlerCreaseY); fpPitchCtx.lineTo(PX + PW + 12, bowlerCreaseY);
+          fpPitchCtx.stroke();
+          fpPitchCtx.font = 'bold 9.5px -apple-system, sans-serif'; fpPitchCtx.fillStyle = 'rgba(255,255,255,0.9)';
+          fpPitchCtx.textAlign = offDir === -1 ? 'right' : 'left';
+          const lblX = offDir === -1 ? (PX - 10) : (PX + PW + 10);
+          fpPitchCtx.fillText('YORKER / FULL', lblX, (creaseY + fullY) / 2 + 4);
+          fpPitchCtx.fillText('GOOD LENGTH', lblX, (fullY + goodY) / 2 + 4);
+          fpPitchCtx.fillText('BACK OF LENGTH', lblX, (goodY + shortY) / 2 + 4);
+          fpPitchCtx.fillText('SHORT / BOUNCER', lblX, (shortY + bowlerCreaseY) / 2 + 4);
+          fpPitchCtx.font = 'bold 11px sans-serif'; fpPitchCtx.textAlign = 'center'; fpPitchCtx.fillStyle = '#ff5252';
+          fpPitchCtx.fillText(`BATTER CREASE (${isLHB ? 'LHB' : 'RHB'})`, centerX, creaseY - 22);
+          const bRelX = centerX + (bowlingAngle === 'left' ? -42 : 42);
+          fpPitchCtx.fillStyle = '#81c784';
+          fpPitchCtx.fillText(`BOWLER RELEASE: ${bowlingAngle === 'left' ? 'LEFT OF STUMPS' : 'RIGHT OF STUMPS'}`, centerX, bowlerCreaseY + 30);
+          fpPitchCtx.beginPath(); fpPitchCtx.arc(bRelX, bowlerCreaseY, 6, 0, Math.PI * 2);
+          fpPitchCtx.fillStyle = '#81c784'; fpPitchCtx.fill(); fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
+          fpPitchCtx.fillStyle = '#ffd54f'; fpPitchCtx.font = 'bold 9px sans-serif';
+          fpPitchCtx.fillText('4TH STUMP CHANNEL', offX + offChanW / 2, creaseY - 6);
+          if (pitchTarget) {
+            const tY = creaseY + pitchTarget.normY * pLen;
+            const tX = centerX + Math.max(-1, Math.min(1, pitchTarget.normX)) * (PW / 2 - 8);
+            fpPitchCtx.beginPath(); fpPitchCtx.moveTo(bRelX, bowlerCreaseY);
+            fpPitchCtx.quadraticCurveTo(tX, (bowlerCreaseY + tY) / 2, tX, tY);
+            fpPitchCtx.strokeStyle = 'rgba(255,235,59,0.9)'; fpPitchCtx.lineWidth = 2.5; fpPitchCtx.setLineDash([5, 5]); fpPitchCtx.stroke(); fpPitchCtx.setLineDash([]);
+            fpPitchCtx.beginPath(); fpPitchCtx.moveTo(tX, tY);
+            fpPitchCtx.lineTo(tX + (tX - bRelX) * 0.25, tY + (tY - bowlerCreaseY) * 0.25);
+            fpPitchCtx.strokeStyle = 'rgba(255,82,82,0.75)'; fpPitchCtx.lineWidth = 2; fpPitchCtx.setLineDash([3, 3]); fpPitchCtx.stroke(); fpPitchCtx.setLineDash([]);
+            fpPitchCtx.beginPath(); fpPitchCtx.arc(tX, tY, 14, 0, Math.PI * 2); fpPitchCtx.strokeStyle = 'rgba(255,23,68,0.55)'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
+            fpPitchCtx.beginPath(); fpPitchCtx.arc(tX, tY, 7, 0, Math.PI * 2); fpPitchCtx.fillStyle = '#ff1744'; fpPitchCtx.fill(); fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
+          }
+        }
+
+        function undo() {
+          if (historyStack.length === 0) return;
+          const prev = historyStack.pop();
+          elements = prev.elements; pitchTarget = prev.pitchTarget; roster = prev.roster;
+          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
+          arrowStart = null;
+          renderRoster(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+        }
+        function clearField() {
+          if (!confirm('Reset all marks on the ground?')) return;
+          pushHistory();
+          elements = []; arrowStart = null; pitchTarget = null;
+          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = 'Tap on pitch to place marker';
+          roster.forEach(p => { p.role = null; });
+          renderRoster(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+        }
+
+        function exportImage() {
+          const exp = document.createElement('canvas');
+          const eCtx = exp.getContext('2d');
+          const headerH = 44, rowsCount = Math.ceil(roster.length / 5), legendH = 60 + rowsCount * 26;
+          exp.width = GROUND_W * 2; exp.height = (headerH + GROUND_H + legendH) * 2;
+          eCtx.scale(2, 2);
+          eCtx.fillStyle = '#121318'; eCtx.fillRect(0, 0, GROUND_W, headerH);
+          eCtx.fillStyle = '#fff'; eCtx.font = 'bold 18px -apple-system, BlinkMacSystemFont, sans-serif';
+          const diagName = $('fpDiagTitle')?.value || 'Match Field Plan';
+          eCtx.fillText(diagName, 25, 28);
+          eCtx.drawImage(fpCanvas, 0, headerH, GROUND_W, GROUND_H);
+          const footerTop = headerH + GROUND_H;
+          eCtx.fillStyle = '#121318'; eCtx.fillRect(0, footerTop, GROUND_W, legendH);
+          eCtx.fillStyle = '#a5d6a7'; eCtx.font = 'bold 13px -apple-system, BlinkMacSystemFont, sans-serif';
+          eCtx.fillText(`MATCH TEAM SHEET & SQUAD ROSTER (${roster.length})`, 25, footerTop + 24);
+          roster.forEach((p, i) => {
+            const px = 25 + (i % 5) * 150, py = footerTop + 45 + Math.floor(i / 5) * 26;
+            eCtx.beginPath(); eCtx.arc(px + 6, py + 6, 6, 0, Math.PI * 2);
+            eCtx.fillStyle = p.color; eCtx.fill(); eCtx.strokeStyle = '#fff'; eCtx.lineWidth = 1; eCtx.stroke();
+            eCtx.fillStyle = '#fff'; eCtx.font = '11px -apple-system, sans-serif'; eCtx.textAlign = 'left';
+            const roleTag = p.role === 'keeper' ? ' (WK)' : (p.role === 'bowler' ? ' (B)' : '');
+            eCtx.fillText(`${p.id}. ${p.name}${roleTag}`, px + 18, py + 10);
+          });
+          const fname = (diagName.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'cricket-field-plan') + '.png';
+          exp.toBlob((blob) => {
+            const url = blob ? URL.createObjectURL(blob) : exp.toDataURL('image/png');
+            const a = document.createElement('a'); a.download = fname; a.href = url; a.click();
+            if (blob) setTimeout(() => URL.revokeObjectURL(url), 1500);
+          }, 'image/png');
+        }
+
+        function copyShareableLink() {
+          const payload = {
+            title: $('fpDiagTitle')?.value || 'Match Field Plan',
+            batterHand, strikerEnd, bowlingAngle, bowlerType,
+            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            pitchTarget, roster, elements
+          };
+          const encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
+          const url = new URL(window.location.href);
+          url.hash = `fpdata=${encoded}`;
+          navigator.clipboard.writeText(url.toString())
+            .then(() => showToast('🔗 Copied shareable Field Planner link!'))
+            .catch(() => prompt('Copy this shareable link:', url.toString()));
+        }
+        function loadFromHashIfPresent() {
+          const h = window.location.hash || '';
+          const marker = h.includes('fpdata=') ? 'fpdata=' : (h.includes('data=') ? 'data=' : '');
+          if (!marker) return false;
+          try {
+            const data = JSON.parse(decodeURIComponent(atob(h.split(marker)[1])));
+            if (!data) return false;
+            initFieldPlanner();
+            if ($('fpDiagTitle')) $('fpDiagTitle').value = data.title || 'Shared Field Plan';
+            if (Array.isArray(data.roster) && data.roster.length > 0) roster = data.roster;
+            elements = Array.isArray(data.elements) ? data.elements : [];
+            setBatterHand(data.batterHand || 'RHB', true);
+            setBowlingEnd(data.strikerEnd || 'top', true, true);
+            setBowlingAngle(data.bowlingAngle || 'right', true, true);
+            if (data.bowlerType) setBowlerType(data.bowlerType, true, false);
+            if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
+            pitchTarget = data.pitchTarget || null;
+            if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
+            historyStack = [];
+            setStep('field');
+            renderRoster(); drawCanvas(); drawPitchModal();
+            return true;
+          } catch { return false; }
+        }
+
+        // Scenarios (per active team code)
+        function getScenarioStorageKey() {
+          return activeTeamCode ? `cricket_field_scenarios_${activeTeamCode}` : 'cricket_field_scenarios';
+        }
+        function getSavedScenarios() {
+          try { return JSON.parse(localStorage.getItem(getScenarioStorageKey()) || '{}'); } catch { return {}; }
+        }
+        function refreshScenarioRibbon() {
+          const scenarios = getSavedScenarios();
+          const container = $('fpScenarioChips');
+          if (!container) return;
+          container.textContent = '';
+          Object.keys(scenarios).forEach(name => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `fp-scenario-chip${name === activeScenarioName ? ' active' : ''}`;
+            chip.textContent = name;
+            chip.addEventListener('click', () => loadScenarioByName(name));
+            container.appendChild(chip);
+          });
+        }
+        function saveCurrentScenario() {
+          const defTitle = ($('fpDiagTitle')?.value || '').trim();
+          const name = prompt('Name this tactical scenario (e.g. "Powerplay", "Spin Trap"):', defTitle);
+          if (!name || !name.trim()) return;
+          const clean = name.trim();
+          const scenarios = getSavedScenarios();
+          scenarios[clean] = {
+            title: $('fpDiagTitle')?.value || clean,
+            batterHand, strikerEnd, bowlingAngle, bowlerType,
+            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
+            roster: JSON.parse(JSON.stringify(roster)),
+            elements: JSON.parse(JSON.stringify(elements))
+          };
+          localStorage.setItem(getScenarioStorageKey(), JSON.stringify(scenarios));
+          activeScenarioName = clean;
+          refreshScenarioRibbon();
+          scheduleCloudPush();
+          showToast(`✓ Saved scenario "${clean}"`);
+        }
+        function loadScenarioByName(name) {
+          const data = getSavedScenarios()[name];
+          if (!data) return;
+          activeScenarioName = name;
+          if ($('fpDiagTitle')) $('fpDiagTitle').value = data.title || name;
+          if (Array.isArray(data.roster) && data.roster.length > 0) roster = JSON.parse(JSON.stringify(data.roster));
+          elements = JSON.parse(JSON.stringify(data.elements || []));
+          setBatterHand(data.batterHand || 'RHB', true);
+          setBowlingEnd(data.strikerEnd || 'top', true, true);
+          setBowlingAngle(data.bowlingAngle || 'right', true, true);
+          if (data.bowlerType) setBowlerType(data.bowlerType, true, false);
+          if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
+          pitchTarget = data.pitchTarget ? JSON.parse(JSON.stringify(data.pitchTarget)) : null;
+          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
+          arrowStart = null; historyStack = [];
+          renderRoster(); drawCanvas(); drawPitchModal(); refreshScenarioRibbon();
+        }
+        function deleteCurrentScenario() {
+          if (!activeScenarioName) { showToast('Select a scenario chip first.'); return; }
+          if (!confirm(`Delete scenario "${activeScenarioName}"?`)) return;
+          const scenarios = getSavedScenarios();
+          delete scenarios[activeScenarioName];
+          localStorage.setItem(getScenarioStorageKey(), JSON.stringify(scenarios));
+          activeScenarioName = '';
+          refreshScenarioRibbon(); scheduleCloudPush();
+        }
+
+        // Supabase Cloud Sync (`team_tactics`) + Coach Portal Roster Integration
+        function sanitizeTeamCode(raw) {
+          return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
+        }
+        function updateSyncUI(connected, text) {
+          $('fpSyncDot')?.classList.toggle('connected', connected);
+          if ($('fpSyncText')) $('fpSyncText').textContent = text;
+        }
+        function scheduleCloudPush(delayMs = 500) {
+          if (!supabaseClient || !activeTeamCode) return;
+          if (cloudPushTimer) clearTimeout(cloudPushTimer);
+          cloudPushTimer = setTimeout(() => { cloudPushTimer = null; pushToCloud(); }, delayMs);
+        }
+        async function pushToCloud() {
+          if (!supabaseClient || !activeTeamCode) return;
+          const nowIso = new Date().toISOString();
+          const cloudPayload = {
+            title: $('fpDiagTitle')?.value || 'Match Field Plan',
+            batterHand, strikerEnd, bowlingAngle, bowlerType,
+            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            scenarios: getSavedScenarios(),
+            currentRoster: roster,
+            currentElements: elements,
+            pitchTarget,
+            updatedAt: nowIso
+          };
+          try {
+            const { error } = await supabaseClient
+              .from('team_tactics')
+              .upsert({ team_code: activeTeamCode, data: cloudPayload, updated_at: nowIso }, { onConflict: 'team_code' });
+            if (error) { updateSyncUI(false, 'Sync Error'); return; }
+            remoteTeamsCache[activeTeamCode] = { team_code: activeTeamCode, data: cloudPayload, updated_at: nowIso };
+            updateSyncUI(true, `Synced: ${activeTeamCode}`);
+          } catch { updateSyncUI(false, 'Offline'); }
+        }
+        async function fetchCloudTacticsList() {
+          const listEl = $('fpDbTeamList');
+          if (!supabaseClient) {
+            if (listEl) listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">Supabase not connected.</span>';
+            return;
+          }
+          try {
+            const { data, error } = await supabaseClient
+              .from('team_tactics')
+              .select('team_code, updated_at, data')
+              .order('updated_at', { ascending: false })
+              .limit(100);
+            if (error) throw error;
+            remoteTeamsCache = {};
+            if (listEl) listEl.textContent = '';
+            (data || []).forEach(row => {
+              if (!row.team_code) return;
+              remoteTeamsCache[row.team_code] = row;
+              if (!listEl) return;
+              const item = document.createElement('div');
+              item.className = `fp-db-item${row.team_code === activeTeamCode ? ' active-team' : ''}`;
+              const scCount = row.data?.scenarios ? Object.keys(row.data.scenarios).length : 0;
+              const left = document.createElement('div');
+              const codeEl = document.createElement('strong');
+              codeEl.style.fontSize = '0.82rem';
+              codeEl.textContent = row.team_code + (row.team_code === activeTeamCode ? ' (Active)' : '');
+              const metaEl = document.createElement('div');
+              metaEl.className = 'help-text';
+              metaEl.style.fontSize = '0.68rem';
+              metaEl.textContent = `${scCount} saved scenario(s)`;
+              left.append(codeEl, metaEl);
+              const right = document.createElement('span');
+              right.style.cssText = 'font-size:0.7rem; color:#81c784; font-weight:600;';
+              right.textContent = 'Load →';
+              item.append(left, right);
+              item.addEventListener('click', () => {
+                connectTeamCode(row.team_code, { applyCloudRoster: true });
+                if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none';
+              });
+              listEl.appendChild(item);
+            });
+            if (listEl && listEl.children.length === 0) {
+              listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">No saved cloud plans yet. Pick a Coach Portal team to auto-save!</span>';
+            }
+            refreshCoachTeamDropdown();
+          } catch {
+            if (listEl) listEl.innerHTML = '<span class="help-text" style="text-align:center; padding:8px;">Could not load cloud plans.</span>';
+          }
+        }
+        async function connectTeamCode(code, { applyCloudRoster = false, keepCoachRosterNames = null } = {}) {
+          const cleanCode = sanitizeTeamCode(code);
+          if (!cleanCode) return;
+          if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
+          activeTeamCode = cleanCode;
+          localStorage.setItem('cricket_active_team_code', activeTeamCode);
+          if (!supabaseClient) { updateSyncUI(false, `Local: ${activeTeamCode}`); return; }
+          updateSyncUI(false, 'Syncing...');
+          try {
+            const { data, error } = await supabaseClient
+              .from('team_tactics')
+              .select('data, updated_at')
+              .eq('team_code', activeTeamCode)
+              .maybeSingle();
+            if (error) { updateSyncUI(false, 'Cloud Error'); return; }
+            if (data && data.data) {
+              remoteTeamsCache[activeTeamCode] = { team_code: activeTeamCode, data: data.data, updated_at: data.updated_at };
+              localStorage.setItem(getScenarioStorageKey(), JSON.stringify(data.data.scenarios || {}));
+              activeScenarioName = '';
+              refreshScenarioRibbon();
+              if (applyCloudRoster && Array.isArray(data.data.currentRoster) && data.data.currentRoster.length > 0) {
+                roster = data.data.currentRoster;
+              }
+              if (Array.isArray(keepCoachRosterNames) && keepCoachRosterNames.length > 0) {
+                applyNamesToRoster(keepCoachRosterNames, { skipHistory: true, skipPush: true });
+              }
+              elements = Array.isArray(data.data.currentElements) ? data.data.currentElements : [];
+              // Sync dot names with latest Coach Portal roster names
+              elements.forEach(el => {
+                if (el.type === 'dot') {
+                  const rp = roster.find(p => p.id === el.playerId);
+                  if (rp) { el.playerName = rp.name; el.color = rp.color; }
+                }
+              });
+              if ($('fpDiagTitle')) $('fpDiagTitle').value = data.data.title || $('fpDiagTitle').value;
+              setBatterHand(data.data.batterHand || 'RHB', true);
+              setBowlingEnd(data.data.strikerEnd || 'top', true, true);
+              setBowlingAngle(data.data.bowlingAngle || 'right', true, true);
+              if (data.data.bowlerType) setBowlerType(data.data.bowlerType, true, false);
+              if (typeof data.data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.data.showStandardShots;
+              pitchTarget = data.data.pitchTarget || null;
+              if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
+              historyStack = [];
+              renderRoster(); drawCanvas(); drawPitchModal();
+              updateSyncUI(true, `Synced: ${activeTeamCode}`);
+            } else {
+              localStorage.setItem(getScenarioStorageKey(), JSON.stringify({}));
+              activeScenarioName = '';
+              refreshScenarioRibbon();
+              await pushToCloud();
+            }
+          } catch { updateSyncUI(false, 'Offline'); }
+        }
+
+        function applyNamesToRoster(namesList, { skipHistory = false, skipPush = false } = {}) {
+          const cleanNames = (namesList || []).map(n => String(n || '').trim()).filter(Boolean);
+          if (!skipHistory) pushHistory();
+          const targetLen = Math.max(14, cleanNames.length);
+          const nextRoster = makeDefaultRoster(targetLen);
+          let autoWkAssigned = false;
+          cleanNames.forEach((name, i) => {
+            nextRoster[i].name = name;
+            // Preserve previous color if same player was already on roster
+            const prev = roster.find(p => p.name.toLowerCase() === name.toLowerCase());
+            if (prev) {
+              nextRoster[i].color = prev.color;
+              nextRoster[i].role = prev.role;
+              if (prev.role === 'keeper') autoWkAssigned = true;
+            } else if (!autoWkAssigned) {
+              const prof = typeof getPlayerProfile === 'function' ? getPlayerProfile(name) : null;
+              if (prof && /keep|wk/i.test(prof.primaryRole || '')) {
+                nextRoster[i].role = 'keeper';
+                autoWkAssigned = true;
+              }
+            }
+          });
+          roster = nextRoster;
+          elements.forEach(el => {
+            if (el.type === 'dot') {
+              const rp = roster.find(p => p.id === el.playerId);
+              if (rp) { el.playerName = rp.name; el.color = rp.color; }
+            }
+          });
+          activePlayerIndex = 0;
+          renderRoster(); drawCanvas();
+          if (!skipPush) scheduleCloudPush();
+        }
+
+        function refreshCoachTeamDropdown() {
+          const sel = $('fpCoachTeamSelect');
+          if (!sel) return;
+          const prevVal = activeCoachTeamKey || sel.value;
+          const searchTerms = ($('fpCoachTeamSearch')?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+          const matchesSearch = (label) => searchTerms.length === 0 || searchTerms.every(t => label.toLowerCase().includes(t));
+
+          sel.textContent = '';
+          const ph = document.createElement('option');
+          ph.value = '';
+          ph.textContent = '-- Choose Coach Portal Team --';
+          sel.appendChild(ph);
+
+          // 1. Coach Portal Custom Teams
+          const customTeams = typeof getCustomTeamsList === 'function' ? getCustomTeamsList() : [];
+          const filtCustom = customTeams.filter(r => matchesSearch(r.teamMeta?.name || r.playerName || ''));
+          if (filtCustom.length > 0) {
+            const grp = document.createElement('optgroup');
+            grp.label = `📋 Coach Portal — Custom Teams (${filtCustom.length})`;
+            filtCustom.forEach(rec => {
+              const nm = rec.teamMeta?.name || rec.playerName || 'Custom Team';
+              const pCount = Array.isArray(rec.teamMeta?.players) ? rec.teamMeta.players.length : 0;
+              const opt = document.createElement('option');
+              opt.value = `custom|${rec.id}`;
+              opt.textContent = `${nm} (${pCount} players)`;
+              grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
+          }
+
+          // 2. Coach Portal PlayCricket Squads (from coachState.teamCatalog or fallback)
+          const pcEntries = [];
+          const seenPc = new Set();
+          if (Array.isArray(coachState?.teamCatalog) && coachState.teamCatalog.length > 0) {
+            coachState.teamCatalog.forEach(c => {
+              if (!c.team || !c.season) return;
+              const key = `pc|${c.season}|${c.team}`;
+              if (seenPc.has(key)) return;
+              seenPc.add(key);
+              const label = `${c.team} (${c.season})`;
+              if (matchesSearch(label)) pcEntries.push({ key, label, count: c.player_count || 0, season: c.season, team: c.team });
+            });
+          } else if (Array.isArray(coachState?.seasonStats)) {
+            coachState.seasonStats.forEach(ss => {
+              if (!ss.team || !ss.season) return;
+              const key = `pc|${ss.season}|${ss.team}`;
+              if (seenPc.has(key)) return;
+              seenPc.add(key);
+              const label = `${ss.team} (${ss.season})`;
+              if (matchesSearch(label)) pcEntries.push({ key, label, count: 0, season: ss.season, team: ss.team });
+            });
+          }
+          if (pcEntries.length > 0) {
+            const grp = document.createElement('optgroup');
+            grp.label = `🏏 Coach Portal — PlayCricket Squads (${pcEntries.length})`;
+            pcEntries.slice(0, 150).forEach(item => {
+              const opt = document.createElement('option');
+              opt.value = item.key;
+              opt.textContent = item.count ? `${item.label} · ${item.count}p` : item.label;
+              grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
+          }
+
+          // 3. Legacy Standalone Field Planner Cloud Plans (team_tactics)
+          const dbCodes = Object.keys(remoteTeamsCache).filter(code => matchesSearch(code));
+          if (dbCodes.length > 0) {
+            const grp = document.createElement('optgroup');
+            grp.label = `☁️ Saved Field Plans (${dbCodes.length})`;
+            dbCodes.forEach(code => {
+              const opt = document.createElement('option');
+              opt.value = `cloud|${code}`;
+              opt.textContent = `☁️ ${code}`;
+              grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
+          }
+
+          if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+            sel.value = prevVal;
+          }
+        }
+
+        async function loadCoachTeamByKey(key, preloadedPlayers = null, preloadedTitle = '') {
+          if (!key) return;
+          initFieldPlanner();
+          activeCoachTeamKey = key;
+          const hint = $('fpTeamSourceHint');
+
+          if (key.startsWith('cloud|')) {
+            const code = key.slice(6);
+            if ($('fpCoachTeamSelect')) $('fpCoachTeamSelect').value = key;
+            await connectTeamCode(code, { applyCloudRoster: true });
+            if (hint) hint.textContent = `Loaded cloud plan "${code}" from team_tactics.`;
+            return;
+          }
+
+          if (key.startsWith('custom|')) {
+            const recId = key.slice(7);
+            const customRec = (typeof getCustomTeamsList === 'function' ? getCustomTeamsList() : []).find(r => r.id === recId);
+            const teamName = preloadedTitle || customRec?.teamMeta?.name || customRec?.playerName || 'Custom Team';
+            const players = preloadedPlayers || (Array.isArray(customRec?.teamMeta?.players) ? [...customRec.teamMeta.players].sort((a, b) => a.localeCompare(b)) : []);
+            if ($('fpDiagTitle')) $('fpDiagTitle').value = `${teamName} — Field Plan`;
+            applyNamesToRoster(players, { skipPush: true });
+            refreshCoachTeamDropdown();
+            if ($('fpCoachTeamSelect')) $('fpCoachTeamSelect').value = key;
+            if (hint) hint.textContent = `📋 Loaded ${players.length} players from Coach Portal Custom Team "${teamName}".`;
+            await connectTeamCode(`CP_${teamName}`, { keepCoachRosterNames: players });
+            showToast(`🏟️ Loaded "${teamName}" (${players.length} players) into Field Planner`);
+            return;
+          }
+
+          if (key.startsWith('pc|')) {
+            const parts = key.split('|');
+            const season = parts[1] || 'all';
+            const teamName = parts.slice(2).join('|');
+            if (hint) hint.textContent = `⏳ Loading full deduplicated squad for "${teamName}"...`;
+            let players = Array.isArray(preloadedPlayers) && preloadedPlayers.length > 0 ? preloadedPlayers : null;
+            if (!players) {
+              const detail = await fetchCoachTeamDetail(teamName, season);
+              const appKnown = typeof getKnownPlayerNames === 'function' ? getKnownPlayerNames() : [];
+              const rawNames = (detail.rawRows || []).map(r => (r.player_name || '').trim()).filter(Boolean);
+              const dedupSet = new Set();
+              rawNames.forEach(rn => {
+                const canon = resolveCanonicalCoachPlayerName(rn, appKnown, rawNames, coachState.allFullNames || []);
+                if (canon) dedupSet.add(canon);
+              });
+              players = Array.from(dedupSet).sort((a, b) => a.localeCompare(b));
+            }
+            if ($('fpDiagTitle')) $('fpDiagTitle').value = `${teamName} — Field Plan`;
+            applyNamesToRoster(players, { skipPush: true });
+            refreshCoachTeamDropdown();
+            if ($('fpCoachTeamSelect')) $('fpCoachTeamSelect').value = key;
+            if (hint) hint.textContent = `🏏 Loaded ${players.length} deduplicated players from Coach Portal "${teamName}" (${season}).`;
+            await connectTeamCode(`CP_${teamName}`, { keepCoachRosterNames: players });
+            showToast(`🏟️ Loaded "${teamName}" (${players.length} players) into Field Planner`);
+          }
+        }
+
+        function initFieldPlanner() {
+          if (initialized) return;
+          fpCanvas = $('fpGroundCanvas');
+          fpPitchCanvas = $('fpPitchModalCanvas');
+          if (!fpCanvas || !fpPitchCanvas) return;
+          initialized = true;
+          fpCtx = fpCanvas.getContext('2d');
+          fpPitchCtx = fpPitchCanvas.getContext('2d');
+          coverageLayer = document.createElement('canvas');
+          coverageLayer.width = GROUND_W; coverageLayer.height = GROUND_H;
+          coverageCtx = coverageLayer.getContext('2d');
+
+          setupHiDPI(fpCanvas, fpCtx, GROUND_W, GROUND_H);
+          setupHiDPI(fpPitchCanvas, fpPitchCtx, PITCH_MODAL_W, PITCH_MODAL_H);
+
+          // Bind Controls
+          $('fpDiagTitle')?.addEventListener('input', () => scheduleCloudPush());
+          $('fpSyncPill')?.addEventListener('click', () => {
+            if ($('fpCustomTeamCodeInput')) $('fpCustomTeamCodeInput').value = activeTeamCode || '';
+            if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'flex';
+            fetchCloudTacticsList();
+          });
+          $('fpOpenPitchBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'flex'; drawPitchModal(); });
+          $('fpClosePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
+          $('fpSavePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
+          $('fpClearPitchTargetBtn')?.addEventListener('click', () => {
+            if (!pitchTarget) return;
+            pushHistory(); pitchTarget = null;
+            if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = 'Tap on pitch to place marker';
+            drawPitchModal(); drawCanvas(); scheduleCloudPush();
+          });
+          $('fpBtnBowlerLeft')?.addEventListener('click', () => setBowlingAngle('left'));
+          $('fpBtnBowlerRight')?.addEventListener('click', () => setBowlingAngle('right'));
+
+          $('fpZenBtn')?.addEventListener('click', toggleZenMode);
+          $('fpExitZenBtn')?.addEventListener('click', toggleZenMode);
+          $('fpShareBtn')?.addEventListener('click', copyShareableLink);
+          $('fpExportPngBtn')?.addEventListener('click', exportImage);
+          $('fpHelpBtn')?.addEventListener('click', () => { if ($('fpHelpModalOverlay')) $('fpHelpModalOverlay').style.display = 'flex'; });
+          $('fpCloseHelpModalBtn')?.addEventListener('click', () => { if ($('fpHelpModalOverlay')) $('fpHelpModalOverlay').style.display = 'none'; });
+
+          $('fpBtnRhb')?.addEventListener('click', () => setBatterHand('RHB'));
+          $('fpBtnLhb')?.addEventListener('click', () => setBatterHand('LHB'));
+          $('fpBtnEndNorth')?.addEventListener('click', () => setBowlingEnd('top'));
+          $('fpBtnEndSouth')?.addEventListener('click', () => setBowlingEnd('bottom'));
+          ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
+            $(id)?.addEventListener('change', drawCanvas);
+          });
+          $('fpToggleStandardShots')?.addEventListener('change', () => { drawCanvas(); scheduleCloudPush(); });
+          $('fpBtnBowlRaFast')?.addEventListener('click', () => setBowlerType('ra_fast'));
+          $('fpBtnBowlRaLeg')?.addEventListener('click', () => setBowlerType('ra_leg_spin'));
+          $('fpBtnBowlRaOff')?.addEventListener('click', () => setBowlerType('ra_off_spin'));
+
+          document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => {
+            cb.addEventListener('change', () => {
+              if (cb.checked) {
+                document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(other => {
+                  if (other !== cb) other.checked = false;
+                });
+              }
+              drawCanvas();
+            });
+          });
+          $('fpSnapTemplateBtn')?.addEventListener('click', snapSquadToCheckedTemplate);
+
+          $('fpModeDot')?.addEventListener('click', () => setMode('dot'));
+          $('fpModeArrow')?.addEventListener('click', () => setMode('arrow'));
+          $('fpModeLabel')?.addEventListener('click', () => setMode('label'));
+          $('fpModeDelete')?.addEventListener('click', () => setMode('delete'));
+          $('fpUndoBtn')?.addEventListener('click', undo);
+          $('fpClearBtn')?.addEventListener('click', clearField);
+
+          $('fpSaveScenarioBtn')?.addEventListener('click', saveCurrentScenario);
+          $('fpDeleteScenarioBtn')?.addEventListener('click', deleteCurrentScenario);
+
+          $('fpOpenLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar'));
+          $('fpOpenRightDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpRosterSidebar'));
+          $('fpCloseLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar', false));
+          $('fpCloseRightDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpRosterSidebar', false));
+
+          // Coach Portal Team Picker
+          $('fpCoachTeamSearch')?.addEventListener('input', refreshCoachTeamDropdown);
+          $('fpCoachTeamSelect')?.addEventListener('change', () => {
+            const val = $('fpCoachTeamSelect').value;
+            if (val) loadCoachTeamByKey(val);
+          });
+          $('fpRefreshTeamsBtn')?.addEventListener('click', async () => {
+            if (typeof fetchPlayCricketTeamsData === 'function') await fetchPlayCricketTeamsData({ force: true });
+            await fetchCloudTacticsList();
+            refreshCoachTeamDropdown();
+            showToast('✓ Refreshed Coach Portal & Cloud teams');
+          });
+          $('fpPasteSquadBtn')?.addEventListener('click', () => {
+            if ($('fpBulkSquadInput')) $('fpBulkSquadInput').value = roster.map(p => p.name).join('\n');
+            if ($('fpSquadModalOverlay')) $('fpSquadModalOverlay').style.display = 'flex';
+          });
+          $('fpCloseSquadModalBtn')?.addEventListener('click', () => { if ($('fpSquadModalOverlay')) $('fpSquadModalOverlay').style.display = 'none'; });
+          $('fpApplyBulkSquadBtn')?.addEventListener('click', () => {
+            const raw = ($('fpBulkSquadInput')?.value || '').trim();
+            const parsed = raw.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+            if (parsed.length > 0) applyNamesToRoster(parsed);
+            if ($('fpSquadModalOverlay')) $('fpSquadModalOverlay').style.display = 'none';
+          });
+          $('fpCloseCloudModalBtn')?.addEventListener('click', () => { if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none'; });
+          $('fpRefreshCloudListBtn')?.addEventListener('click', fetchCloudTacticsList);
+          $('fpConnectCodeBtn')?.addEventListener('click', () => {
+            const code = sanitizeTeamCode($('fpCustomTeamCodeInput')?.value || '');
+            if (!code) { showToast('Enter a valid Team Code'); return; }
+            connectTeamCode(code, { applyCloudRoster: true });
+            if ($('fpCloudModalOverlay')) $('fpCloudModalOverlay').style.display = 'none';
+          });
+
+          // Backdrop click closes modals
+          ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+            $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
+          });
+
+          // Canvas Pointer Engine
+          fpCanvas.addEventListener('pointerdown', (e) => {
+            if (e.target !== fpCanvas || (e.pointerType === 'mouse' && e.button !== 0)) return;
+            activePointerId = e.pointerId; pointerStartOnCanvas = true; dragMoved = false;
+            try { fpCanvas.setPointerCapture(e.pointerId); } catch {}
+            const { x, y } = getCanvasCoords(e);
+            if (currentMode === 'dot') {
+              const hitR = e.pointerType === 'touch' ? 42 : 26;
+              const hitDot = elements.slice().reverse().find(el => el.type === 'dot' && Math.hypot(el.x - x, el.y - y) <= hitR);
+              if (hitDot) {
+                pushHistory(); isDragging = true; draggedDot = hitDot;
+                const rIdx = roster.findIndex(p => p.id === hitDot.playerId);
+                if (rIdx !== -1) { activePlayerIndex = rIdx; renderRoster(); }
+                fpCanvas.style.cursor = 'grabbing';
+              }
+            }
+          });
+          fpCanvas.addEventListener('pointermove', (e) => {
+            if (isDragging && draggedDot) {
+              if (e.pointerId !== activePointerId) return;
+              const c = clampToBoundary(...Object.values(getCanvasCoords(e)).slice(0, 2), 10);
+              dragMoved = true; draggedDot.x = c.x; draggedDot.y = c.y;
+              syncAttachedArrows(draggedDot.playerId, c.x, c.y);
+              scheduleCanvasDraw();
+            } else if (e.pointerType === 'mouse' && currentMode === 'dot') {
+              const { x, y } = getCanvasCoords(e);
+              const hov = elements.some(el => el.type === 'dot' && Math.hypot(el.x - x, el.y - y) <= 20);
+              fpCanvas.style.cursor = hov ? 'grab' : (isInsideBoundary(x, y, 10) ? 'crosshair' : 'not-allowed');
+            }
+          });
+          fpCanvas.addEventListener('pointerup', (e) => {
+            if (!pointerStartOnCanvas || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+            try { fpCanvas.releasePointerCapture(e.pointerId); } catch {}
+            activePointerId = null; pointerStartOnCanvas = false;
+            if (isDragging) {
+              isDragging = false; draggedDot = null; fpCanvas.style.cursor = 'grab';
+              if (dragMoved) { dragMoved = false; drawCanvas(); scheduleCloudPush(); }
+              else { discardLastHistory(); drawCanvas(); }
+              return;
+            }
+            const rect = fpCanvas.getBoundingClientRect();
+            const coords = getCanvasCoords(e);
+            if (coords.rawClientX < rect.left || coords.rawClientX > rect.right || coords.rawClientY < rect.top || coords.rawClientY > rect.bottom) return;
+            const { x, y } = coords, isTouch = e.pointerType === 'touch';
+
+            if (currentMode === 'dot') {
+              if (!isInsideBoundary(x, y, 10)) return;
+              const hitR = isTouch ? 42 : 26;
+              if (!elements.some(el => el.type === 'dot' && Math.hypot(el.x - x, el.y - y) <= hitR)) {
+                const p = roster[activePlayerIndex];
+                if (!p) return;
+                pushHistory();
+                const ex = elements.find(el => el.type === 'dot' && el.playerId === p.id);
+                if (ex) { ex.x = x; ex.y = y; syncAttachedArrows(p.id, x, y); }
+                else {
+                  elements.push({ type: 'dot', x, y, color: p.color, playerId: p.id, playerName: p.name });
+                  advanceToNextUnplaced();
+                }
+                renderRoster(); drawCanvas(); scheduleCloudPush();
+              }
+            } else if (currentMode === 'arrow') {
+              const pColor = roster[activePlayerIndex]?.color || '#fff';
+              if (!arrowStart) {
+                const hit = elements.slice().reverse().find(el => el.type === 'dot' && Math.hypot(el.x - x, el.y - y) <= (isTouch ? 40 : 24));
+                arrowStart = hit ? { x: hit.x, y: hit.y, playerId: hit.playerId, color: hit.color } : { x, y, playerId: null, color: pColor };
+                drawCanvas();
+              } else {
+                if (Math.hypot(x - arrowStart.x, y - arrowStart.y) >= 8) {
+                  pushHistory();
+                  elements.push({ type: 'arrow', x1: arrowStart.x, y1: arrowStart.y, x2: x, y2: y, color: arrowStart.color || pColor, attachedPlayerId: arrowStart.playerId ?? null });
+                  scheduleCloudPush();
+                }
+                arrowStart = null; drawCanvas();
+              }
+            } else if (currentMode === 'label') {
+              const text = prompt('Enter note to display on field (e.g. "Save Single", "Slip Catching"):');
+              if (text && text.trim()) {
+                pushHistory();
+                elements.push({ type: 'label', x, y, text: text.trim(), color: '#fff' });
+                drawCanvas(); scheduleCloudPush();
+              }
+            } else if (currentMode === 'delete') {
+              const idx = elements.findIndex(el => {
+                if (el.type === 'dot') return Math.hypot(el.x - x, el.y - y) < (isTouch ? 42 : 28);
+                if (el.type === 'label') return Math.hypot(el.x - x, el.y - y) < (isTouch ? 44 : 32);
+                if (el.type === 'arrow') return pointToSegmentDist(x, y, el.x1, el.y1, el.x2, el.y2) < (isTouch ? 28 : 16);
+                return false;
+              });
+              if (idx !== -1) {
+                pushHistory();
+                const [rem] = elements.splice(idx, 1);
+                if (rem?.type === 'dot') {
+                  elements.forEach(el => { if (el.type === 'arrow' && el.attachedPlayerId === rem.playerId) el.attachedPlayerId = null; });
+                }
+                renderRoster(); drawCanvas(); scheduleCloudPush();
+              }
+            }
+          });
+          fpCanvas.addEventListener('pointercancel', (e) => {
+            if (activePointerId !== null && e.pointerId !== activePointerId) return;
+            if (isDragging && !dragMoved) discardLastHistory();
+            activePointerId = null; pointerStartOnCanvas = false; isDragging = false; draggedDot = null; dragMoved = false;
+            drawCanvas();
+          });
+
+          // Pitch Modal Pointer
+          fpPitchCanvas.addEventListener('pointerdown', (e) => {
+            const rect = fpPitchCanvas.getBoundingClientRect();
+            const cx = (e.clientX - rect.left) * (PITCH_MODAL_W / rect.width);
+            const cy = (e.clientY - rect.top) * (PITCH_MODAL_H / rect.height);
+            const { w: PW, h: PH, x: PX, y: PY, creaseOffset } = PITCH_MODAL_RECT;
+            const creaseY = PY + creaseOffset, bowlerCreaseY = PY + PH - creaseOffset;
+            if (cy >= creaseY && cy <= bowlerCreaseY && cx >= PX && cx <= PX + PW) {
+              pushHistory();
+              const normY = Math.max(0, Math.min(1, (cy - creaseY) / (bowlerCreaseY - creaseY)));
+              const normX = Math.max(-1, Math.min(1, (cx - (PX + PW / 2)) / (PW / 2 - 8)));
+              pitchTarget = { normX, normY, label: evaluatePitchLocation(normX, normY) };
+              if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget.label;
+              drawPitchModal(); drawCanvas(); scheduleCloudPush();
+            }
+          });
+
+          // Scoped keyboard shortcuts (only active on Step 6 Field Planner!)
+          window.addEventListener('keydown', (e) => {
+            if (state.step !== 'field') return;
+            const tag = document.activeElement?.tagName;
+            const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+            const openModal = ['fpPitchModalOverlay', 'fpCloudModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay']
+              .find(id => $(id)?.style.display === 'flex');
+            if (e.key === 'Escape') {
+              if (openModal) $(openModal).style.display = 'none';
+              else if (document.body.classList.contains('fp-zen-mode')) toggleZenMode();
+            } else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !openModal) {
+              toggleZenMode();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !typing && !openModal) {
+              e.preventDefault(); undo();
+            }
+          });
+
+          window.addEventListener('resize', () => { if (state.step === 'field') fitGroundCanvas(); });
+          renderRoster();
+          refreshScenarioRibbon();
+          drawCanvas();
+        }
+
+        async function onStepEnter() {
+          initFieldPlanner();
+          requestAnimationFrame(() => { fitGroundCanvas(); drawCanvas(); });
+          if (typeof fetchPlayCricketTeamsData === 'function' && !coachState.loaded) {
+            await fetchPlayCricketTeamsData();
+          }
+          refreshCoachTeamDropdown();
+          fetchCloudTacticsList();
+        }
+
+        return { init: initFieldPlanner, onStepEnter, loadCoachTeamByKey, refreshCoachTeamDropdown, loadFromHashIfPresent };
+      })();
+
       init();
+      FieldPlanner.loadFromHashIfPresent();
     })();
   </script>
 </body>
