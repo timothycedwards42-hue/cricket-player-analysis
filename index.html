@@ -5292,6 +5292,7 @@
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <h2>🔎 Match Explorer — Ball-by-Ball &amp; Match AI Query Lab</h2>
             <span class="badge badge-blue" id="explorerDbCountsBadge">Loading library...</span>
+            <button type="button" class="btn-sm btn-ghost" id="explorerRefreshMetaBtn" style="padding:2px 6px; min-height:24px; font-size:0.72rem;" title="Refresh database counts, tags &amp; in-memory catalog cache">🔄</button>
           </div>
           <div class="btn-group">
             <select id="explorerModelSpeedSelect" title="Flash is recommended for Match Explorer (3-5x faster SQL generation). Video Analysis keeps your Settings model." style="width:auto; min-height:28px; padding:4px 8px; font-size:0.72rem; border-radius:6px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); cursor:pointer;">
@@ -5343,6 +5344,7 @@
               <div class="explorer-input-bar">
                 <textarea id="explorerPromptInput" rows="2" placeholder="Ask anything across your 2,000+ games (e.g. 'Find games where North Shore was 3 down for <25 and still won', or follow up to refine)..."></textarea>
                 <button type="button" class="btn-primary" id="explorerSendBtn" style="min-height:40px;">Ask ↵</button>
+                <button type="button" class="btn-sm btn-ghost" id="explorerStopBtn" style="display:none; min-height:40px; color:var(--danger); border-color:rgba(239,68,68,0.4);" title="Cancel the running query">⏹ Stop</button>
               </div>
             </div>
           </div>
@@ -6157,7 +6159,6 @@
       const clearClipZoomBtn = document.getElementById('clearClipZoomBtn');
       const wholeVideoCutBar = document.getElementById('wholeVideoCutBar');
       const zoomedClipControls = document.getElementById('zoomedClipControls');
-      const startClipHereBtn = document.getElementById('startClipHereBtn');
       const quickCutFullBtn = document.getElementById('quickCutFullBtn');
       const cancelDraftClipBtn = document.getElementById('cancelDraftClipBtn');
       const saveClipToStagingBtn = document.getElementById('saveClipToStagingBtn');
@@ -6245,7 +6246,6 @@
       const clearJoinedSelectionBtn = document.getElementById('clearJoinedSelectionBtn');
       const sendSelectedToStagingBtn = document.getElementById('sendSelectedToStagingBtn');
       const storeAllClipsBtn = document.getElementById('storeAllClipsBtn');
-      const runStoredFramesNowBtn = document.getElementById('runStoredFramesNowBtn');
 
       // Step navigation elements
       const stepTabCapture = document.getElementById('stepTabCapture');
@@ -6264,13 +6264,9 @@
       const roleBattingBtn = document.getElementById('roleBattingBtn');
       const roleBowlingBtn = document.getElementById('roleBowlingBtn');
       const playerNameInput = document.getElementById('playerNameInput');
-      const playerQuickSelect = document.getElementById('playerQuickSelect');
       const playerNameList = document.getElementById('playerNameList');
       const activePlayerBadge = document.getElementById('activePlayerBadge');
-      const headerPlayerPill = document.getElementById('headerPlayerPill');
       const studioWorkArea = document.getElementById('studioWorkArea');
-      const playerLockBanner = document.getElementById('playerLockBanner');
-      const setTestPlayerBtn = document.getElementById('setTestPlayerBtn');
       const handednessSelect = document.getElementById('handednessSelect');
       const styleField = document.getElementById('styleField');
       const styleLabel = document.getElementById('styleLabel');
@@ -6287,14 +6283,8 @@
       const reportContent = document.getElementById('reportContent');
       const reportSourceBadge = document.getElementById('reportSourceBadge');
       const speakReportBtn = document.getElementById('speakReportBtn');
-      const saveSessionBtn = document.getElementById('saveSessionBtn');
-      const historyBtn = document.getElementById('historyBtn');
       const savedCountEl = document.getElementById('savedCount');
       const historyDialog = document.getElementById('historyDialog');
-      const saveCurrentBox = document.getElementById('saveCurrentBox');
-      const sessionNameInput = document.getElementById('sessionNameInput');
-      const sessionTagModalInput = document.getElementById('sessionTagModalInput');
-      const saveRawVideoChk = document.getElementById('saveRawVideoChk');
       const historySearchInput = document.getElementById('historySearchInput');
       const sessionListEl = document.getElementById('sessionList');
       const historyStatusText = document.getElementById('historyStatusText');
@@ -6310,12 +6300,6 @@
       const savedFrameLargeImg = document.getElementById('savedFrameLargeImg');
       const savedFrameLargeLabel = document.getElementById('savedFrameLargeLabel');
       const analyzeStoredFramesBtn = document.getElementById('analyzeStoredFramesBtn');
-      const loadedFramesBanner = document.getElementById('loadedFramesBanner');
-      const loadedFramesBannerText = document.getElementById('loadedFramesBannerText');
-      const clearLoadedFramesBtn = document.getElementById('clearLoadedFramesBtn');
-      const demosMenu = document.getElementById('demosMenu');
-      const speedGunDetails = document.getElementById('speedGunDetails');
-      const speedSummaryPill = document.getElementById('speedSummaryPill');
       const focusCountPill = document.getElementById('focusCountPill');
       const toastPill = document.getElementById('toastPill');
       let toastTimer = null;
@@ -6348,8 +6332,6 @@
       const planLibDrill = document.getElementById('planLibDrill');
       const compareBar = document.getElementById('compareBar');
       const compareBarTitle = document.getElementById('compareBarTitle');
-      const compareInstructionsInput = document.getElementById('compareInstructionsInput');
-      const runCompareBtn = document.getElementById('runCompareBtn');
       const comparisonCard = document.getElementById('comparisonCard');
       const comparisonDatesLabel = document.getElementById('comparisonDatesLabel');
       const comparisonVerdictBadge = document.getElementById('comparisonVerdictBadge');
@@ -7317,8 +7299,6 @@
         document.getElementById('emptyBatterDemoBtn')?.addEventListener('click', () => loadDemo('batting'));
         document.getElementById('emptyBowlerDemoBtn')?.addEventListener('click', () => loadDemo('bowling'));
         speakReportBtn.addEventListener('click', toggleSpeakReport);
-        saveSessionBtn?.addEventListener('click', () => openHistoryDialog(true));
-        historyBtn?.addEventListener('click', () => openHistoryDialog(false));
         document.getElementById('cloudSyncQuickBtn')?.addEventListener('click', async () => {
           const btn = document.getElementById('cloudSyncQuickBtn');
           if (!supabaseClient) {
@@ -7345,7 +7325,6 @@
         historyDialog.addEventListener('click', (e) => {
           if (e.target === historyDialog) historyDialog.close();
         });
-        document.getElementById('confirmSaveSessionBtn')?.addEventListener('click', () => saveCurrentSession(false));
         historySearchInput.addEventListener('input', renderSavedSessionsList);
         document.getElementById('exportBackupBtn').addEventListener('click', exportSessionsBackup);
         document.getElementById('importBackupBtn').addEventListener('click', () => importBackupInput.click());
@@ -7376,7 +7355,6 @@
           updateCompareBarUI();
           renderSavedSessionsList();
         });
-        runCompareBtn?.addEventListener('click', runComparisonAnalysis);
 
         // Email Dialog events
         document.getElementById('closeEmailDialogBtn').addEventListener('click', () => emailDialog.close());
@@ -7978,14 +7956,6 @@
       function setLoadedStoredFrames(frames, label = '') {
         state.loadedStoredFrames = Array.isArray(frames) ? frames : [];
         state.loadedStoredLabel = label || '';
-        if (state.loadedStoredFrames.length > 0) {
-          if (loadedFramesBanner) loadedFramesBanner.style.display = 'flex';
-          if (loadedFramesBannerText) {
-            loadedFramesBannerText.textContent = `🎞️ ${state.loadedStoredFrames.length} stored frames loaded${label ? ` (${label})` : ''} — adjust Focus Areas or Notes and click Re-Analyze.`;
-          }
-        } else if (loadedFramesBanner) {
-          loadedFramesBanner.style.display = 'none';
-        }
       }
 
       // --- ORIGINAL VIDEO FILMED DATE PARSER (MP4 / MOV mvhd atom + lastModified fallback) ---
@@ -9079,9 +9049,6 @@
         const first = sorted[0];
         if (first.playerName && (!hasSelectedPlayer() || state.clips.length === 0)) {
           playerNameInput.value = first.playerName;
-          if (playerQuickSelect && Array.from(playerQuickSelect.options).some(o => o.value === first.playerName)) {
-            playerQuickSelect.value = first.playerName;
-          }
           updateActivePlayerBadge();
         }
         if (first.role && (first.role === 'batting' || first.role === 'bowling') && state.clips.length === 0) {
@@ -10640,7 +10607,98 @@
         });
       }
 
-      // --- GEMINI AI ANALYSIS ---
+      // --- GEMINI AI ANALYSIS & RESILIENT JSON/RETRY HELPERS ---
+      function safeParseModelJson(rawText) {
+        const cleaned = String(rawText || '')
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        if (!cleaned) throw new Error('Model returned an empty response.');
+        // 1. Direct parse
+        try { return JSON.parse(cleaned); } catch {}
+        // 2. Extract outermost JSON object block { ... }
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        const candidate = (firstBrace !== -1 && lastBrace > firstBrace)
+          ? cleaned.slice(firstBrace, lastBrace + 1)
+          : cleaned;
+        try { return JSON.parse(candidate); } catch {}
+        // 3. Repair raw unescaped newlines/tabs inside JSON string literals (common in SQL-in-JSON output)
+        let repaired = '';
+        let inStr = false;
+        let esc = false;
+        for (let i = 0; i < candidate.length; i++) {
+          const ch = candidate[i];
+          if (inStr) {
+            if (esc) { repaired += ch; esc = false; }
+            else if (ch === '\\') { repaired += ch; esc = true; }
+            else if (ch === '"') { repaired += ch; inStr = false; }
+            else if (ch === '\n') { repaired += '\\n'; }
+            else if (ch === '\r') { repaired += '\\r'; }
+            else if (ch === '\t') { repaired += '\\t'; }
+            else { repaired += ch; }
+          } else {
+            if (ch === '"') inStr = true;
+            repaired += ch;
+          }
+        }
+        return JSON.parse(repaired);
+      }
+
+      async function callGeminiJson({ model, prompt, temperature = 0.25, signal = null, onRetry = null } = {}) {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) throw new Error('Gemini API key is missing.');
+        const targetModel = model || state.model || 'gemini-2.5-flash';
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+        const body = JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature, responseMimeType: 'application/json' }
+        });
+        const retryDelays = [1500, 3500];
+        let res = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+          if (signal?.aborted) throw new DOMException('Cancelled by user', 'AbortError');
+          lastErr = null;
+          try {
+            res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body,
+              signal: signal || undefined
+            });
+            if (res.ok || (res.status !== 429 && res.status !== 503) || attempt === retryDelays.length) {
+              break;
+            }
+            const waitMs = retryDelays[attempt];
+            if (typeof onRetry === 'function') onRetry(attempt + 2, retryDelays.length + 1, res.status, waitMs);
+            await new Promise((resolve, reject) => {
+              const t = setTimeout(resolve, waitMs);
+              signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Cancelled by user', 'AbortError')); }, { once: true });
+            });
+          } catch (err) {
+            if (err?.name === 'AbortError' || signal?.aborted) throw err;
+            lastErr = err;
+            if (attempt === retryDelays.length) break;
+            const waitMs = retryDelays[attempt];
+            if (typeof onRetry === 'function') onRetry(attempt + 2, retryDelays.length + 1, 'network', waitMs);
+            await new Promise((resolve, reject) => {
+              const t = setTimeout(resolve, waitMs);
+              signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Cancelled by user', 'AbortError')); }, { once: true });
+            });
+          }
+        }
+        if (lastErr) throw lastErr;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+        }
+        const data = await res.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return safeParseModelJson(raw);
+      }
+
       function isTestPlayerName() {
         return false;
       }
@@ -10959,7 +11017,7 @@
                   }).filter(Boolean).join(' · ')
                 : '') || (document.getElementById('notesInput')?.value || '').trim();
 
-          const parsed = JSON.parse(rawText);
+          const parsed = safeParseModelJson(rawText);
           parsed._meta = {
             playerName,
             sessionTag,
@@ -11276,7 +11334,6 @@ For each improvement's diagram (top-down net/pitch view):
         reportContent.classList.add('active');
         exportReportBtn.disabled = false;
         emailReportBtn.disabled = false;
-        if (saveSessionBtn) saveSessionBtn.disabled = false;
         speakReportBtn.disabled = false;
         if (state.step !== 'report') {
           if (mobileReportDot) mobileReportDot.classList.add('ready');
@@ -13997,21 +14054,32 @@ create policy "Allow anon read/write for personal lab"
         }
         supabaseStatusText.textContent = 'Syncing folders with Supabase...';
         try {
-          const SYNC_LIMIT = 500;
-          const { data, error } = await supabaseClient
-            .from(SUPABASE_TABLE)
-            .select('*')
-            .order('saved_at', { ascending: false })
-            .limit(SYNC_LIMIT);
-          if (error) throw error;
+          const PAGE_SIZE = 500;
+          const MAX_PAGES = 20; // Up to 10,000 cloud records without hitting PostgREST row caps
+          const cloudRows = [];
+          let reachedEnd = false;
+          for (let pageIdx = 0; pageIdx < MAX_PAGES; pageIdx++) {
+            const from = pageIdx * PAGE_SIZE;
+            const { data, error } = await supabaseClient
+              .from(SUPABASE_TABLE)
+              .select('*')
+              .order('saved_at', { ascending: false })
+              .range(from, from + PAGE_SIZE - 1);
+            if (error) throw error;
+            const batch = Array.isArray(data) ? data : [];
+            cloudRows.push(...batch);
+            if (batch.length < PAGE_SIZE) {
+              reachedEnd = true;
+              break;
+            }
+          }
 
-          const cloudRows = Array.isArray(data) ? data : [];
           const cloudIds = new Set(cloudRows.map(r => r.id));
           const locals = await getAllSessions();
 
           // 1. Prune local sessions that were previously synced to Supabase but have since been deleted on another device
           let prunedCount = 0;
-          if (cloudRows.length < SYNC_LIMIT) {
+          if (reachedEnd) {
             for (const loc of locals) {
               if (loc.synced && !cloudIds.has(loc.id)) {
                 await deleteSessionById(loc.id);
@@ -14025,7 +14093,7 @@ create policy "Allow anon read/write for personal lab"
           let pushErrors = [];
           for (const loc of locals) {
             if (isTestPlayerName(loc.playerName)) continue;
-            const wasDeletedInCloud = Boolean(loc.synced && cloudRows.length < SYNC_LIMIT && !cloudIds.has(loc.id));
+            const wasDeletedInCloud = Boolean(loc.synced && reachedEnd && !cloudIds.has(loc.id));
             if (wasDeletedInCloud) continue;
             if (!loc.synced || (pushAll && cloudIds.has(loc.id))) {
               const res = await pushSessionToSupabase(loc);
@@ -14392,6 +14460,7 @@ create policy "Allow anon read/write for personal lab"
         };
         await putSession(record);
         await refreshSavedCount();
+        invalidatePlayerStatsCache(cleanName);
         if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
         renderPlayerProfilesList();
 
@@ -14824,94 +14893,351 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         return `${Math.floor(b / 6)}.${b % 6}`;
       }
 
+      // --- UNIFIED PLAYER IDENTITY, ALIASES & STATS DEDUPLICATION ---
+      // Single source of truth used by Player Portal, Coach Portal, and Match Explorer.
+      const COACH_NICKNAME_GROUPS = [
+        ['tom', 'tommy', 'thomas'],
+        ['ben', 'benny', 'benji', 'benjy', 'benjamin'],
+        ['ray', 'raymond'],
+        ['sam', 'sammy', 'samuel'],
+        ['will', 'willy', 'bill', 'billy', 'liam', 'william'],
+        ['matt', 'matty', 'matthew'],
+        ['josh', 'joshua'],
+        ['alex', 'alexander', 'alec'],
+        ['nick', 'nicky', 'nicholas', 'nicolas'],
+        ['dan', 'danny', 'daniel'],
+        ['chris', 'christopher'],
+        ['charlie', 'chas', 'charles'],
+        ['harry', 'harrison', 'henry'],
+        ['ollie', 'oli', 'oliver'],
+        ['lachie', 'lochie', 'lachlan'],
+        ['mitch', 'mitchell'],
+        ['zac', 'zack', 'zach', 'zachary'],
+        ['max', 'maxwell', 'maximilian'],
+        ['ed', 'eddie', 'eddy', 'edward'],
+        ['fred', 'freddie', 'freddy', 'frederick'],
+        ['jim', 'jimmy', 'jamie', 'james'],
+        ['joe', 'joey', 'joseph'],
+        ['mike', 'mikey', 'mick', 'michael'],
+        ['pat', 'paddy', 'patrick'],
+        ['rob', 'robbie', 'bob', 'bobby', 'robert'],
+        ['dave', 'davey', 'david'],
+        ['andy', 'drew', 'andrew'],
+        ['steve', 'stevie', 'steven', 'stephen'],
+        ['tim', 'timmy', 'timothy'],
+        ['toby', 'tobias'],
+        ['theo', 'teddy', 'theodore'],
+        ['seb', 'sebastian'],
+        ['cam', 'cameron'],
+        ['finn', 'fin', 'finlay', 'finley'],
+        ['archie', 'archibald'],
+        ['alfie', 'alfred'],
+        ['jake', 'jacob'],
+        ['jack', 'jackson', 'john'],
+        ['gus', 'angus'],
+        ['hugo', 'hugh'],
+        ['nate', 'nathan', 'nathaniel'],
+        ['gabe', 'gabriel'],
+        ['lukas', 'lucas', 'luke'],
+        ['dom', 'dominic'],
+        ['jon', 'jonny', 'jonathan', 'johnathan']
+      ];
+
+      const playerAliasMap = (() => {
+        const map = new Map(); // lower(alias) -> canonicalName
+        try {
+          const raw = JSON.parse(localStorage.getItem('cpa_player_aliases') || '{}');
+          if (raw && typeof raw === 'object') {
+            Object.entries(raw).forEach(([k, v]) => {
+              if (k && v) map.set(String(k).trim().toLowerCase(), String(v).trim());
+            });
+          }
+        } catch {}
+        return map;
+      })();
+
+      let cloudAliasesLoaded = false;
+      async function loadCloudPlayerAliases({ force = false } = {}) {
+        if (!supabaseClient || (cloudAliasesLoaded && !force)) return;
+        cloudAliasesLoaded = true;
+        try {
+          const { data, error } = await supabaseClient
+            .from('player_aliases')
+            .select('alias_name, canonical_name')
+            .limit(1000);
+          if (!error && Array.isArray(data)) {
+            data.forEach(r => {
+              if (r.alias_name && r.canonical_name) {
+                const k = String(r.alias_name).trim().toLowerCase();
+                if (!playerAliasMap.has(k)) playerAliasMap.set(k, String(r.canonical_name).trim());
+              }
+            });
+          }
+        } catch {
+          // Optional table — silently ignored if not created in Supabase yet
+        }
+      }
+
+      function savePlayerAlias(aliasName, canonicalName) {
+        const aKey = String(aliasName || '').trim().toLowerCase();
+        const cVal = String(canonicalName || '').trim();
+        if (!aKey || !cVal || aKey === cVal.toLowerCase()) return;
+        playerAliasMap.set(aKey, cVal);
+        try {
+          const obj = {};
+          playerAliasMap.forEach((v, k) => { obj[k] = v; });
+          localStorage.setItem('cpa_player_aliases', JSON.stringify(obj));
+        } catch {}
+        invalidatePlayerStatsCache();
+      }
+
+      function invalidatePlayerStatsCache(playerName = '') {
+        const clean = String(playerName || '').trim().toLowerCase();
+        if (clean) {
+          playerMatchStatsCache.delete(clean);
+        } else {
+          playerMatchStatsCache.clear();
+        }
+        if (typeof coachState !== 'undefined' && coachState.teamDetailCache) {
+          coachState.teamDetailCache.clear();
+        }
+      }
+
+      function parseCoachPlayerNameParts(rawName) {
+        const clean = String(rawName || '').trim().replace(/\s+/g, ' ');
+        if (!clean) return { raw: '', first: '', last: '', isInitial: false };
+        let parts;
+        if (clean.includes(',')) {
+          const [lastRaw, firstRaw] = clean.split(',').map(s => s.trim());
+          parts = [firstRaw || '', lastRaw || ''].filter(Boolean);
+        } else {
+          parts = clean.split(' ').filter(Boolean);
+        }
+        const first = (parts[0] || '').replace(/\.+$/, '').toLowerCase();
+        const last = (parts.length > 1 ? parts[parts.length - 1] : '').replace(/\.+$/, '').toLowerCase();
+        return { raw: clean, first, last, isInitial: first.length === 1 && last.length > 0 };
+      }
+
+      function areFirstNamesEquivalent(f1, f2) {
+        if (!f1 || !f2) return false;
+        if (f1 === f2) return true;
+        if (f1.length === 1 && f2.startsWith(f1)) return true;
+        if (f2.length === 1 && f1.startsWith(f2)) return true;
+        const shorter = f1.length <= f2.length ? f1 : f2;
+        const longer = f1.length <= f2.length ? f2 : f1;
+        if (shorter.length >= 3 && longer.startsWith(shorter)) return true;
+        return COACH_NICKNAME_GROUPS.some(g => g.includes(f1) && g.includes(f2));
+      }
+
+      function resolveCanonicalCoachPlayerName(rawName, appKnownNames = [], teamSquadNames = [], globalFullNames = []) {
+        const parsed = parseCoachPlayerNameParts(rawName);
+        if (!parsed.raw) return '';
+        const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+        // 0. Explicit saved alias map (from "Full Name" links or Supabase player_aliases)
+        const aliasTarget = playerAliasMap.get(norm(parsed.raw));
+        if (aliasTarget) return aliasTarget;
+
+        // 1. Exact case-insensitive match to app's Player List takes top priority
+        const exactApp = appKnownNames.find(n => norm(n) === norm(parsed.raw));
+        if (exactApp) return exactApp.trim();
+
+        const findUniqueEquivalentInPool = (pool, { requireFull = false, preferLongest = true } = {}) => {
+          const seen = new Map();
+          pool.forEach(candidate => {
+            const cp = parseCoachPlayerNameParts(candidate);
+            if (!cp.raw || cp.last !== parsed.last) return;
+            if (requireFull && cp.isInitial) return;
+            if (areFirstNamesEquivalent(parsed.first, cp.first)) {
+              const k = `${cp.first}|${cp.last}`;
+              if (!seen.has(k)) seen.set(k, cp.raw);
+            }
+          });
+          if (seen.size === 1) return Array.from(seen.values())[0];
+          if (seen.size > 1 && preferLongest) {
+            const fulls = Array.from(seen.values()).filter(v => !parseCoachPlayerNameParts(v).isInitial);
+            if (fulls.length > 0 && fulls.every((a, _, arr) => areFirstNamesEquivalent(parseCoachPlayerNameParts(a).first, parseCoachPlayerNameParts(arr[0]).first))) {
+              return fulls.sort((a, b) => b.length - a.length)[0];
+            }
+          }
+          return null;
+        };
+
+        // 2. Match against YOUR app's Player List
+        const appMatch = findUniqueEquivalentInPool(appKnownNames, { requireFull: true });
+        if (appMatch) return appMatch;
+
+        // 3. Match strictly within THIS team's own squad
+        const teamMatch = findUniqueEquivalentInPool(teamSquadNames, { requireFull: true });
+        if (teamMatch) return teamMatch;
+
+        // 4. Last-resort fallback: if still initial-only, check cross-season full names
+        if (parsed.isInitial && globalFullNames.length > 0) {
+          const globalMatch = findUniqueEquivalentInPool(globalFullNames, { requireFull: true });
+          if (globalMatch) return globalMatch;
+        }
+
+        const exactSquad = teamSquadNames.find(n => norm(n) === norm(parsed.raw));
+        return (exactSquad || parsed.raw).trim();
+      }
+
+      function mergeCoachSeasonStats(a, b) {
+        if (!a) return { ...b };
+        if (!b) return { ...a };
+        const innsBat = Number(a.innings_batted || 0) + Number(b.innings_batted || 0);
+        const notOuts = Number(a.not_outs || 0) + Number(b.not_outs || 0);
+        const runs = Number(a.runs || 0) + Number(b.runs || 0);
+        const ballsFaced = Number(a.balls_faced || 0) + Number(b.balls_faced || 0);
+        const dismissals = Math.max(0, innsBat - notOuts);
+        const innsBowl = Number(a.innings_bowled || 0) + Number(b.innings_bowled || 0);
+        const ballsBowled = Number(a.balls_bowled || 0) + Number(b.balls_bowled || 0);
+        const wickets = Number(a.wickets || 0) + Number(b.wickets || 0);
+        const runsConceded = Number(a.runs_conceded || 0) + Number(b.runs_conceded || 0);
+        return {
+          ...a,
+          matches_played: Number(a.matches_played || 0) + Number(b.matches_played || 0),
+          innings_batted: innsBat,
+          not_outs: notOuts,
+          runs,
+          balls_faced: ballsFaced,
+          high_score: Math.max(Number(a.high_score || 0), Number(b.high_score || 0)),
+          fours: Number(a.fours || 0) + Number(b.fours || 0),
+          sixes: Number(a.sixes || 0) + Number(b.sixes || 0),
+          batting_average: dismissals > 0 ? Number((runs / dismissals).toFixed(2)) : null,
+          strike_rate: ballsFaced > 0 ? Number((runs * 100 / ballsFaced).toFixed(2)) : null,
+          innings_bowled: innsBowl,
+          balls_bowled: ballsBowled,
+          overs_bowled: ballsToOversText(ballsBowled),
+          maidens: Number(a.maidens || 0) + Number(b.maidens || 0),
+          wickets,
+          runs_conceded: runsConceded,
+          bowling_average: wickets > 0 ? Number((runsConceded / wickets).toFixed(2)) : null,
+          economy: ballsBowled > 0 ? Number((runsConceded * 6 / ballsBowled).toFixed(2)) : null
+        };
+      }
+
+      function buildPlayerNameVariants(playerName) {
+        const clean = String(playerName || '').trim().replace(/\s+/g, ' ');
+        if (!clean) return [];
+        const variants = new Map();
+        const add = (v) => {
+          const s = String(v || '').trim().replace(/\s+/g, ' ');
+          if (s && !variants.has(s.toLowerCase())) variants.set(s.toLowerCase(), s);
+        };
+        add(clean);
+        // Include any explicit aliases pointing to this canonical name (or vice versa)
+        const cleanLow = clean.toLowerCase();
+        if (playerAliasMap.has(cleanLow)) add(playerAliasMap.get(cleanLow));
+        playerAliasMap.forEach((canon, aliasLow) => {
+          if (canon.toLowerCase() === cleanLow) add(aliasLow);
+        });
+        const parts = clean.split(' ').filter(Boolean);
+        if (parts.length >= 2 && parts[0].length > 1) {
+          const firstLow = parts[0].toLowerCase();
+          const firstInit = parts[0][0];
+          const last = parts[parts.length - 1];
+          add(`${firstInit} ${last}`);
+          add(`${firstInit}. ${last}`);
+          COACH_NICKNAME_GROUPS.forEach(grp => {
+            if (grp.includes(firstLow)) {
+              grp.forEach(alt => add(`${alt} ${last}`));
+            }
+          });
+        }
+        return Array.from(variants.values());
+      }
+
+      function buildPostgrestPlayerOrFilter(variants) {
+        return (variants || [])
+          .map(v => {
+            const escaped = String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+            return `player_name.ilike."${escaped}"`;
+          })
+          .join(',');
+      }
+
+      function dedupePlayerMatchLog(rawLog) {
+        const dedupMap = new Map();
+        (rawLog || []).forEach(row => {
+          const mKey = row.match_key || row.match_id || `${row.match_date || ''}|${(row.team || '').toLowerCase()}|${(row.opponent || '').toLowerCase()}`;
+          if (!dedupMap.has(mKey)) {
+            dedupMap.set(mKey, { ...row });
+            return;
+          }
+          const cur = dedupMap.get(mKey);
+          if (row.batted && (!cur.batted || Number(row.balls || 0) > Number(cur.balls || 0) || Number(row.runs || 0) > Number(cur.runs || 0))) {
+            cur.batted = true;
+            cur.batting_order = row.batting_order ?? cur.batting_order;
+            cur.runs = row.runs;
+            cur.balls = row.balls;
+            cur.dot_balls_faced = row.dot_balls_faced;
+            cur.fours = row.fours;
+            cur.sixes = row.sixes;
+            cur.dismissal = row.dismissal;
+            cur.dismissal_type = row.dismissal_type;
+            cur.not_out = row.not_out;
+          }
+          if (row.bowled && (!cur.bowled || Number(row.balls_bowled || 0) > Number(cur.balls_bowled || 0))) {
+            cur.bowled = true;
+            cur.overs = row.overs;
+            cur.balls_bowled = row.balls_bowled;
+            cur.dot_balls_bowled = row.dot_balls_bowled;
+            cur.maidens = row.maidens;
+            cur.runs_conceded = row.runs_conceded;
+            cur.wickets = row.wickets;
+            cur.wickets_detail = row.wickets_detail;
+            cur.wides = row.wides;
+            cur.no_balls = row.no_balls;
+          }
+          cur.catches = Math.max(Number(cur.catches || 0), Number(row.catches || 0));
+          cur.catches_wk = Math.max(Number(cur.catches_wk || 0), Number(row.catches_wk || 0));
+          cur.run_outs = Math.max(Number(cur.run_outs || 0), Number(row.run_outs || 0));
+          cur.stumpings = Math.max(Number(cur.stumpings || 0), Number(row.stumpings || 0));
+          if (!cur.matches && row.matches) cur.matches = row.matches;
+        });
+        return Array.from(dedupMap.values())
+          .sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')));
+      }
+
+      function dedupePlayerSeasonStats(rawStats) {
+        const byTeamSeason = new Map();
+        (rawStats || []).forEach(row => {
+          const k = `${row.season || ''}|${(row.team || '').toLowerCase()}`;
+          byTeamSeason.set(k, mergeCoachSeasonStats(byTeamSeason.get(k), row));
+        });
+        return Array.from(byTeamSeason.values())
+          .sort((a, b) => String(b.season || '').localeCompare(String(a.season || '')));
+      }
+
       async function fetchPlayerMatchStats(playerName, { force = false } = {}) {
         const clean = (playerName || '').trim();
         if (!clean || !supabaseClient) return null;
+        await loadCloudPlayerAliases();
         const key = clean.toLowerCase();
         if (!force && playerMatchStatsCache.has(key)) {
           return playerMatchStatsCache.get(key);
         }
         try {
-          const nameParts = clean.split(/\s+/).filter(Boolean);
-          const safeOr = (s) => String(s).replace(/[,()]/g, '').trim();
-          const nameFilters = [`player_name.ilike.${safeOr(clean)}`];
-          if (nameParts.length >= 2 && nameParts[0].length > 1) {
-            const firstLow = nameParts[0].toLowerCase();
-            const firstInit = nameParts[0][0];
-            const last = nameParts[nameParts.length - 1];
-            nameFilters.push(`player_name.ilike.${safeOr(`${firstInit} ${last}`)}`);
-            nameFilters.push(`player_name.ilike.${safeOr(`${firstInit}. ${last}`)}`);
-            if (typeof COACH_NICKNAME_GROUPS !== 'undefined') {
-              COACH_NICKNAME_GROUPS.forEach(grp => {
-                if (grp.includes(firstLow)) {
-                  grp.forEach(alt => {
-                    if (alt !== firstLow) nameFilters.push(`player_name.ilike.${safeOr(`${alt} ${last}`)}`);
-                  });
-                }
-              });
-            }
-          }
-          const orFilter = nameFilters.join(',');
+          const variants = buildPlayerNameVariants(clean);
+          const orFilter = buildPostgrestPlayerOrFilter(variants);
           const [seasonRes, matchRes] = await Promise.all([
             supabaseClient
               .from('player_season_stats')
               .select('*')
               .or(orFilter)
-              .order('season', { ascending: false }),
+              .order('season', { ascending: false })
+              .limit(200),
             supabaseClient
               .from('player_match_stats')
               .select('*, matches(result, venue, grade, date_display)')
               .or(orFilter)
               .order('match_date', { ascending: false })
+              .limit(1000)
           ]);
           const err = seasonRes.error || matchRes.error;
-          // Deduplicate duplicate PlayCricket rows for the exact same match (e.g. "Benji Rich" + "B Rich" in one game)
-          const rawLog = Array.isArray(matchRes.data) ? matchRes.data : [];
-          const dedupMap = new Map();
-          rawLog.forEach(row => {
-            const mKey = row.match_key || row.match_id || `${row.match_date || ''}|${(row.team || '').toLowerCase()}|${(row.opponent || '').toLowerCase()}`;
-            if (!dedupMap.has(mKey)) {
-              dedupMap.set(mKey, { ...row });
-              return;
-            }
-            const cur = dedupMap.get(mKey);
-            // Merge batting if the existing row didn't bat (or new row has more balls/runs)
-            if (row.batted && (!cur.batted || Number(row.balls || 0) > Number(cur.balls || 0) || Number(row.runs || 0) > Number(cur.runs || 0))) {
-              cur.batted = true;
-              cur.batting_order = row.batting_order ?? cur.batting_order;
-              cur.runs = row.runs;
-              cur.balls = row.balls;
-              cur.dot_balls_faced = row.dot_balls_faced;
-              cur.fours = row.fours;
-              cur.sixes = row.sixes;
-              cur.dismissal = row.dismissal;
-              cur.dismissal_type = row.dismissal_type;
-              cur.not_out = row.not_out;
-            }
-            // Merge bowling if the existing row didn't bowl (or new row has more balls_bowled)
-            if (row.bowled && (!cur.bowled || Number(row.balls_bowled || 0) > Number(cur.balls_bowled || 0))) {
-              cur.bowled = true;
-              cur.overs = row.overs;
-              cur.balls_bowled = row.balls_bowled;
-              cur.dot_balls_bowled = row.dot_balls_bowled;
-              cur.maidens = row.maidens;
-              cur.runs_conceded = row.runs_conceded;
-              cur.wickets = row.wickets;
-              cur.wickets_detail = row.wickets_detail;
-              cur.wides = row.wides;
-              cur.no_balls = row.no_balls;
-            }
-            cur.catches = Math.max(Number(cur.catches || 0), Number(row.catches || 0));
-            cur.catches_wk = Math.max(Number(cur.catches_wk || 0), Number(row.catches_wk || 0));
-            cur.run_outs = Math.max(Number(cur.run_outs || 0), Number(row.run_outs || 0));
-            cur.stumpings = Math.max(Number(cur.stumpings || 0), Number(row.stumpings || 0));
-            if (!cur.matches && row.matches) cur.matches = row.matches;
-          });
-          const dedupedLog = Array.from(dedupMap.values())
-            .sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')));
           const payload = {
-            seasonStats: Array.isArray(seasonRes.data) ? seasonRes.data : [],
-            matchLog: dedupedLog,
+            seasonStats: dedupePlayerSeasonStats(Array.isArray(seasonRes.data) ? seasonRes.data : []),
+            matchLog: dedupePlayerMatchLog(Array.isArray(matchRes.data) ? matchRes.data : []),
             error: err ? err.message : null,
             fetchedAt: Date.now()
           };
@@ -15383,6 +15709,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         };
         await putSession(record);
         await refreshSavedCount();
+        invalidatePlayerStatsCache(cleanName);
         if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
         return record;
       }
@@ -15665,25 +15992,14 @@ Return STRICT JSON matching this exact schema:
           portalAiSessionBtn.textContent = '⏳ Summarizing...';
         }
         try {
-          const cleanApiKey = (state.apiKey || '').trim();
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.model)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts: [{ text: promptText }] }],
-              generationConfig: { temperature: 0.35, responseMimeType: 'application/json' }
-            })
+          const parsed = await callGeminiJson({
+            model: state.model,
+            prompt: promptText,
+            temperature: 0.35,
+            onRetry: (att, maxAtt) => {
+              if (portalAiSessionBtn) portalAiSessionBtn.textContent = `⏳ Retry ${att}/${maxAtt}...`;
+            }
           });
-          if (!res.ok) {
-            const errData = await res.json().catch(() => ({}));
-            throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
-          }
-          const data = await res.json();
-          const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
-            .trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-          if (!raw) throw new Error('Empty response from Gemini');
-          const parsed = JSON.parse(raw);
           parsed.generatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           await saveCoachingSessionMeta(pName, dateKey, { aiSummary: parsed });
           renderPortalSessions(pName);
@@ -16175,157 +16491,6 @@ Return STRICT JSON matching this exact schema:
         draftRosterSet: new Set()
       };
 
-      function parseCoachPlayerNameParts(rawName) {
-        const clean = String(rawName || '').trim().replace(/\s+/g, ' ');
-        if (!clean) return { raw: '', first: '', last: '', isInitial: false };
-        let parts;
-        if (clean.includes(',')) {
-          const [lastRaw, firstRaw] = clean.split(',').map(s => s.trim());
-          parts = [firstRaw || '', lastRaw || ''].filter(Boolean);
-        } else {
-          parts = clean.split(' ').filter(Boolean);
-        }
-        const first = (parts[0] || '').replace(/\.+$/, '').toLowerCase();
-        const last = (parts.length > 1 ? parts[parts.length - 1] : '').replace(/\.+$/, '').toLowerCase();
-        return { raw: clean, first, last, isInitial: first.length === 1 && last.length > 0 };
-      }
-
-      const COACH_NICKNAME_GROUPS = [
-        ['tom', 'tommy', 'thomas'],
-        ['ben', 'benny', 'benji', 'benjy', 'benjamin'],
-        ['ray', 'raymond'],
-        ['sam', 'sammy', 'samuel'],
-        ['will', 'willy', 'bill', 'billy', 'liam', 'william'],
-        ['matt', 'matty', 'matthew'],
-        ['josh', 'joshua'],
-        ['alex', 'alexander', 'alec'],
-        ['nick', 'nicky', 'nicholas', 'nicolas'],
-        ['dan', 'danny', 'daniel'],
-        ['chris', 'christopher'],
-        ['charlie', 'chas', 'charles'],
-        ['harry', 'harrison', 'henry'],
-        ['ollie', 'oli', 'oliver'],
-        ['lachie', 'lochie', 'lachlan'],
-        ['mitch', 'mitchell'],
-        ['zac', 'zack', 'zach', 'zachary'],
-        ['max', 'maxwell', 'maximilian'],
-        ['ed', 'eddie', 'eddy', 'edward'],
-        ['fred', 'freddie', 'freddy', 'frederick'],
-        ['jim', 'jimmy', 'jamie', 'james'],
-        ['joe', 'joey', 'joseph'],
-        ['mike', 'mikey', 'mick', 'michael'],
-        ['pat', 'paddy', 'patrick'],
-        ['rob', 'robbie', 'bob', 'bobby', 'robert'],
-        ['dave', 'davey', 'david'],
-        ['andy', 'drew', 'andrew'],
-        ['steve', 'stevie', 'steven', 'stephen'],
-        ['tim', 'timmy', 'timothy'],
-        ['toby', 'tobias'],
-        ['theo', 'teddy', 'theodore'],
-        ['seb', 'sebastian'],
-        ['cam', 'cameron'],
-        ['finn', 'fin', 'finlay', 'finley'],
-        ['archie', 'archibald'],
-        ['alfie', 'alfred'],
-        ['jake', 'jacob'],
-        ['jack', 'jackson', 'john'],
-        ['gus', 'angus'],
-        ['hugo', 'hugh'],
-        ['nate', 'nathan', 'nathaniel'],
-        ['gabe', 'gabriel'],
-        ['lukas', 'lucas', 'luke'],
-        ['dom', 'dominic'],
-        ['jon', 'jonny', 'jonathan', 'johnathan']
-      ];
-
-      function areFirstNamesEquivalent(f1, f2) {
-        if (!f1 || !f2) return false;
-        if (f1 === f2) return true;
-        // Initial match (e.g. "r" vs "roman")
-        if (f1.length === 1 && f2.startsWith(f1)) return true;
-        if (f2.length === 1 && f1.startsWith(f2)) return true;
-        // Clean prefix match (min 3 chars, e.g. "ray" -> "raymond", "ben" -> "benjamin")
-        const shorter = f1.length <= f2.length ? f1 : f2;
-        const longer = f1.length <= f2.length ? f2 : f1;
-        if (shorter.length >= 3 && longer.startsWith(shorter)) return true;
-        // Common nickname groups (e.g. "tom" <-> "thomas")
-        return COACH_NICKNAME_GROUPS.some(g => g.includes(f1) && g.includes(f2));
-      }
-
-      function resolveCanonicalCoachPlayerName(rawName, appKnownNames = [], teamSquadNames = [], globalFullNames = []) {
-        const parsed = parseCoachPlayerNameParts(rawName);
-        if (!parsed.raw) return '';
-        const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
-
-        // 1. Exact case-insensitive match to app's Player List takes top priority
-        const exactApp = appKnownNames.find(n => norm(n) === norm(parsed.raw));
-        if (exactApp) return exactApp.trim();
-
-        const findUniqueEquivalentInPool = (pool, { requireFull = false, preferLongest = true } = {}) => {
-          const seen = new Map();
-          pool.forEach(candidate => {
-            const cp = parseCoachPlayerNameParts(candidate);
-            if (!cp.raw || cp.last !== parsed.last) return;
-            if (requireFull && cp.isInitial) return;
-            if (areFirstNamesEquivalent(parsed.first, cp.first)) {
-              const k = `${cp.first}|${cp.last}`;
-              if (!seen.has(k)) seen.set(k, cp.raw);
-            }
-          });
-          if (seen.size === 1) return Array.from(seen.values())[0];
-          // If pool has e.g. both "Tom Brownie" and "Thomas Brownie", pick the longest full name
-          if (seen.size > 1 && preferLongest) {
-            const fulls = Array.from(seen.values()).filter(v => !parseCoachPlayerNameParts(v).isInitial);
-            if (fulls.length > 0 && fulls.every((a, _, arr) => areFirstNamesEquivalent(parseCoachPlayerNameParts(a).first, parseCoachPlayerNameParts(arr[0]).first))) {
-              return fulls.sort((a, b) => b.length - a.length)[0];
-            }
-          }
-          return null;
-        };
-
-        // 2. Match against YOUR app's Player List (handles "R Edwards" -> "Roman Edwards", "Thomas Brownie" -> "Tom Brownie")
-        const appMatch = findUniqueEquivalentInPool(appKnownNames, { requireFull: true });
-        if (appMatch) return appMatch;
-
-        // 3. Match strictly within THIS team's own squad (prevents other clubs' players from causing ambiguity!)
-        const teamMatch = findUniqueEquivalentInPool(teamSquadNames, { requireFull: true });
-        if (teamMatch) return teamMatch;
-
-        // 4. Last-resort fallback: if still an initial-only name (e.g. "R Bowes"), check cross-season full names
-        if (parsed.isInitial && globalFullNames.length > 0) {
-          const globalMatch = findUniqueEquivalentInPool(globalFullNames, { requireFull: true });
-          if (globalMatch) return globalMatch;
-        }
-
-        // 5. Exact case-insensitive match to a squad name (preserves consistent casing)
-        const exactSquad = teamSquadNames.find(n => norm(n) === norm(parsed.raw));
-        return (exactSquad || parsed.raw).trim();
-      }
-
-      function mergeCoachSeasonStats(a, b) {
-        if (!a) return { ...b };
-        if (!b) return { ...a };
-        const innsBat = Number(a.innings_batted || 0) + Number(b.innings_batted || 0);
-        const notOuts = Number(a.not_outs || 0) + Number(b.not_outs || 0);
-        const runs = Number(a.runs || 0) + Number(b.runs || 0);
-        const dismissals = Math.max(0, innsBat - notOuts);
-        const innsBowl = Number(a.innings_bowled || 0) + Number(b.innings_bowled || 0);
-        const wickets = Number(a.wickets || 0) + Number(b.wickets || 0);
-        const runsConceded = Number(a.runs_conceded || 0) + Number(b.runs_conceded || 0);
-        return {
-          ...a,
-          matches_played: Number(a.matches_played || 0) + Number(b.matches_played || 0),
-          innings_batted: innsBat,
-          not_outs: notOuts,
-          runs,
-          batting_average: dismissals > 0 ? Number((runs / dismissals).toFixed(2)) : null,
-          innings_bowled: innsBowl,
-          wickets,
-          runs_conceded: runsConceded,
-          bowling_average: wickets > 0 ? Number((runsConceded / wickets).toFixed(2)) : null
-        };
-      }
-
       function getCustomTeamsList() {
         return cachedSessions
           .filter(s => s.role === 'coach_team')
@@ -16381,6 +16546,7 @@ Return STRICT JSON matching this exact schema:
         };
         await putSession(rec);
         await refreshSavedCount();
+        invalidatePlayerStatsCache(clean);
         if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
         if (!silent) showToast(`✓ Saved "${clean}" to your Players list`);
         return true;
@@ -16421,7 +16587,8 @@ Return STRICT JSON matching this exact schema:
         }
         if (coachState.loading || (coachState.loaded && !force)) return;
         coachState.loading = true;
-        if (force) coachState.teamDetailCache.clear();
+        await loadCloudPlayerAliases({ force });
+        if (force) invalidatePlayerStatsCache();
         if (coachPlayCricketTeamsList) coachPlayCricketTeamsList.innerHTML = '<span class="help-text">Loading PlayCricket teams...</span>';
         try {
           // Use locked-down read-only RPC to get ALL teams & seasons without hitting the 1000-row PostgREST cap!
@@ -16916,7 +17083,7 @@ Return STRICT JSON matching this exact schema:
                   await refreshSavedCount();
                   if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
                 }
-                coachState.teamDetailCache.clear();
+                savePlayerAlias(pName, cleanFull);
                 renderCoachPortal();
                 showToast(`✓ Linked "${pName}" → "${cleanFull}"`);
               });
@@ -17044,6 +17211,7 @@ Return STRICT JSON matching this exact schema:
         };
         await putSession(record);
         await refreshSavedCount();
+        invalidatePlayerStatsCache(cleanName);
         if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
         if (coachCustomTeamEditor) coachCustomTeamEditor.style.display = 'none';
         coachState.selectedTeamKey = `custom|${recId}`;
@@ -17053,6 +17221,7 @@ Return STRICT JSON matching this exact schema:
 
       // --- STEP 5: MATCH EXPLORER (STATEFUL / STATELESS AI BALL-BY-BALL QUERY LAB) ---
       const explorerDbCountsBadge = document.getElementById('explorerDbCountsBadge');
+      const explorerRefreshMetaBtn = document.getElementById('explorerRefreshMetaBtn');
       const explorerModelSpeedSelect = document.getElementById('explorerModelSpeedSelect');
       const explorerModeStatefulBtn = document.getElementById('explorerModeStatefulBtn');
       const explorerModeStatelessBtn = document.getElementById('explorerModeStatelessBtn');
@@ -17067,6 +17236,7 @@ Return STRICT JSON matching this exact schema:
       const explorerChatFeed = document.getElementById('explorerChatFeed');
       const explorerPromptInput = document.getElementById('explorerPromptInput');
       const explorerSendBtn = document.getElementById('explorerSendBtn');
+      const explorerStopBtn = document.getElementById('explorerStopBtn');
 
       const EXPLORER_RPC_GRANT_SQL = `-- Allow Match Explorer (anon key) to run locked-down read-only SELECT/WITH queries (8s timeout, max 1000 rows):
 grant execute on function public.run_readonly_query(text, integer) to anon, authenticated;`;
@@ -17084,6 +17254,8 @@ RULES:
 - Column locations: grade, competition_level (e.g. 'rep' vs 'club'), venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting them.
 - Ball-by-ball conventions (deliveries): bowler runs conceded = batter_runs + wide_runs + no_ball_runs (exclude bye_runs & leg_bye_runs); legal balls = count(*) FILTER (WHERE is_legal); bowler wickets = count(*) FILTER (WHERE is_wicket AND coalesce(outcome_text,'') NOT ILIKE '%run out%'). Do NOT waste a step inspecting is_wicket or outcome_text distributions.
 - Bowling spells (deliveries): a bowler's spell is consecutive overs from one end (over_number - LAG(over_number) = 2). Group by (match_key, innings_number, bowler_name, over_number) first, then use LAG(over_number) and a running SUM(CASE WHEN prev_over IS NULL OR over_number - prev_over > 2 THEN 1 ELSE 0 END) OVER (...) CTE to assign spell_id and ROW_NUMBER() for spell_over_num (1st, 2nd, 3rd... over of spell).
+- Player name variants: PlayCricket often mixes initial + full names (e.g. 'R Edwards' and 'Roman Edwards', or 'Tom'/'Thomas'). When filtering for a specific player, match BOTH full name and initial+surname (e.g. (player_name ILIKE 'Roman Edwards' OR player_name ILIKE 'R Edwards' OR player_name ILIKE 'R. Edwards')).
+- Scaling for 10k+ games: Always filter public.deliveries by season or by match_key IN (SELECT id FROM filtered_matches) BEFORE grouping/windowing so queries stay well under the 8-second statement timeout.
 - Use ILIKE or pg_trgm similarity(col, 'term') > 0.3 for fuzzy team/player/grade names.
 - For exploratory marker discovery (e.g. non-trivial match types, formats, rain/retirements/stage-1), run an exploratory SELECT first (e.g. DISTINCT grades, sample raw_scorecard snippets, or distribution counts) before your final query!
 - Always keep queries fast (<8s) by aggregating cleanly and using LIMIT.`;
@@ -17099,6 +17271,7 @@ RULES:
         })(),
         rawSqlMode: false,
         busy: false,
+        abortController: null,
         catalogText: '',
         catalogSummary: '',
         activeSession: null,
@@ -17257,18 +17430,22 @@ RULES:
         }
       }
 
-      async function refreshExplorerMeta() {
+      async function refreshExplorerMeta({ showFeedback = false } = {}) {
         if (!supabaseClient) {
           if (explorerDbCountsBadge) explorerDbCountsBadge.textContent = 'Supabase Offline';
           return;
         }
+        if (explorerRefreshMetaBtn) explorerRefreshMetaBtn.disabled = true;
         try {
-          const [mCnt, iCnt, dCnt, sqRes, tagRes] = await Promise.all([
+          const [mCnt, iCnt, dCnt, sqRes, sqlTagRes] = await Promise.all([
             supabaseClient.from('matches').select('id', { count: 'exact', head: true }),
-            supabaseClient.from('innings').select('match_key', { count: 'exact', head: true }),
-            supabaseClient.from('deliveries').select('match_key', { count: 'exact', head: true }),
-            supabaseClient.from('saved_queries').select('*').order('updated_at', { ascending: false }).limit(30),
-            supabaseClient.from('match_tags').select('tag, match_key').limit(1000),
+            supabaseClient.from('innings').select('match_key', { count: 'estimated', head: true }),
+            supabaseClient.from('deliveries').select('match_key', { count: 'estimated', head: true }),
+            supabaseClient.from('saved_queries').select('*').order('updated_at', { ascending: false }).limit(50),
+            runExplorerReadonlySql(
+              `select tag, count(*)::int as count from match_tags group by tag order by count desc limit 100`,
+              100
+            ).catch(() => null),
             loadExplorerCatalog()
           ]);
           const mc = mCnt.count ?? 0;
@@ -17276,22 +17453,32 @@ RULES:
           const dc = dCnt.count ?? 0;
           if (explorerDbCountsBadge) {
             const cacheTag = explorerState.catalogText ? ' · ⚡ Catalog Cached' : '';
-            explorerDbCountsBadge.textContent = `${mc.toLocaleString()} games · ${ic.toLocaleString()} inns · ${dc.toLocaleString()} balls${cacheTag}`;
+            explorerDbCountsBadge.textContent = `${mc.toLocaleString()} games · ~${ic.toLocaleString()} inns · ~${dc.toLocaleString()} balls${cacheTag}`;
             if (explorerState.catalogSummary) {
               explorerDbCountsBadge.title = `In-memory cheat-sheet ready: ${explorerState.catalogSummary} (saves 1-2 AI round-trips per query)`;
             }
           }
           explorerState.cloudSavedQueries = Array.isArray(sqRes.data) ? sqRes.data : [];
-          const tagCounts = new Map();
-          (tagRes.data || []).forEach(r => {
-            if (r.tag) tagCounts.set(r.tag, (tagCounts.get(r.tag) || 0) + 1);
-          });
-          explorerState.cloudTags = Array.from(tagCounts.entries())
-            .map(([tag, count]) => ({ tag, count }))
-            .sort((a, b) => b.count - a.count);
+          if (Array.isArray(sqlTagRes)) {
+            explorerState.cloudTags = sqlTagRes
+              .filter(r => r && r.tag)
+              .map(r => ({ tag: r.tag, count: Number(r.count || 0) }));
+          } else {
+            const tagRes = await supabaseClient.from('match_tags').select('tag, match_key').limit(1000);
+            const tagCounts = new Map();
+            (tagRes.data || []).forEach(r => {
+              if (r.tag) tagCounts.set(r.tag, (tagCounts.get(r.tag) || 0) + 1);
+            });
+            explorerState.cloudTags = Array.from(tagCounts.entries())
+              .map(([tag, count]) => ({ tag, count }))
+              .sort((a, b) => b.count - a.count);
+          }
           renderExplorerSidebar();
+          if (showFeedback) showToast('✓ Refreshed Match Explorer counts & catalog cache');
         } catch (err) {
           if (explorerDbCountsBadge) explorerDbCountsBadge.textContent = 'Explorer Ready';
+        } finally {
+          if (explorerRefreshMetaBtn) explorerRefreshMetaBtn.disabled = false;
         }
       }
 
@@ -17604,14 +17791,19 @@ RULES:
         renderExplorerFeed();
 
         explorerState.busy = true;
+        explorerState.abortController = new AbortController();
+        const signal = explorerState.abortController.signal;
         if (explorerSendBtn) { explorerSendBtn.disabled = true; explorerSendBtn.textContent = '⏳ Thinking...'; }
+        if (explorerStopBtn) { explorerStopBtn.style.display = 'inline-flex'; explorerStopBtn.disabled = false; }
+
+        const scratchpad = [];
+        let finalAnswer = '';
+        let lastSql = '';
+        let lastRows = [];
+        const t0 = Date.now();
+        const { model: explorerModel, badge: modelBadge } = getExplorerModelChoice();
 
         try {
-          const t0 = Date.now();
-          const cleanApiKey = (state.apiKey || '').trim();
-          const { model: explorerModel, badge: modelBadge } = getExplorerModelChoice();
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(explorerModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
-
           // Build stateful history context (or empty if stateless)
           const priorContext = explorerState.mode === 'stateful'
             ? sess.messages.slice(-10, -1).map(m => `${m.role.toUpperCase()}: ${m.text}${m.sql ? `\n[SQL used: ${m.sql}]` : ''}`).join('\n\n')
@@ -17621,14 +17813,10 @@ RULES:
             ? `${explorerState.catalogText}\n\nFAST-PATH RULE: Because the live seasons, grades, teams, opponents, dismissal types, and tags are already listed above, write the final answer SQL directly in Step 1 whenever possible instead of running a separate discovery step.\n\n`
             : '';
 
-          const scratchpad = [];
-          let finalAnswer = '';
-          let lastSql = '';
-          let lastRows = [];
-
           // Multi-step exploratory SQL agent loop (up to 6 steps so complex CTEs can discover, query & summarize)
           const MAX_STEPS = 6;
           for (let step = 1; step <= MAX_STEPS; step++) {
+            if (signal.aborted) throw new DOMException('Cancelled by user', 'AbortError');
             const lastEntry = scratchpad[scratchpad.length - 1];
             const stepGuidance = step === MAX_STEPS - 1
               ? `\nSTEP BUDGET (${step}/${MAX_STEPS}): This is your LAST query step — write and run the COMPLETE final answer SQL query NOW (no more exploratory/diagnostic queries).`
@@ -17649,33 +17837,40 @@ Respond in STRICT JSON matching ONE of these two shapes:
    { "action": "answer", "summary": "Clear, insightful cricket coaching/analytics answer based strictly on the returned rows" }`;
 
             if (explorerSendBtn) explorerSendBtn.textContent = step === 1 ? '⏳ Querying...' : `⏳ Step ${step}...`;
-            const res = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
-              })
-            });
-            if (!res.ok) {
-              const errData = await res.json().catch(() => ({}));
-              throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+            let parsed;
+            try {
+              parsed = await callGeminiJson({
+                model: explorerModel,
+                prompt,
+                temperature: 0.2,
+                signal,
+                onRetry: (att, maxAtt) => {
+                  if (explorerSendBtn) explorerSendBtn.textContent = `⏳ Retry ${att}/${maxAtt}...`;
+                }
+              });
+            } catch (parseOrNetErr) {
+              if (parseOrNetErr?.name === 'AbortError' || signal.aborted) throw parseOrNetErr;
+              // If JSON parsing failed on an intermediate step, feed the error back once so the model can emit clean JSON
+              if (step < MAX_STEPS && /JSON|Unexpected token|empty response/i.test(parseOrNetErr.message || '')) {
+                scratchpad.push({ reason: 'JSON format repair', sql: '', rows: [], error: `Previous response was not valid JSON (${parseOrNetErr.message}). Return ONLY a valid single-line JSON object.` });
+                continue;
+              }
+              throw parseOrNetErr;
             }
-            const data = await res.json();
-            const raw = (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
-              .trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-            const parsed = JSON.parse(raw);
 
+            if (signal.aborted) throw new DOMException('Cancelled by user', 'AbortError');
             if (parsed.action === 'query' && parsed.sql) {
               lastSql = parsed.sql;
               try {
                 const rows = await runExplorerReadonlySql(parsed.sql, 300);
+                if (signal.aborted) throw new DOMException('Cancelled by user', 'AbortError');
                 lastRows = rows;
                 scratchpad.push({ reason: parsed.reason || 'Query', sql: parsed.sql, rows });
                 if (step === MAX_STEPS) {
                   finalAnswer = `Ran ${scratchpad.length} SQL steps. Latest query returned ${rows.length} rows.`;
                 }
               } catch (sqlErr) {
+                if (sqlErr?.name === 'AbortError' || signal.aborted) throw sqlErr;
                 scratchpad.push({ reason: parsed.reason || 'Query', sql: parsed.sql, rows: [], error: sqlErr.message });
                 if (/RPC permission needed/i.test(sqlErr.message)) {
                   throw sqlErr;
@@ -17699,10 +17894,24 @@ Respond in STRICT JSON matching ONE of these two shapes:
             elapsedSec
           });
         } catch (err) {
-          sess.messages.push({ role: 'assistant', text: `⚠️ ${err.message}` });
+          if (err?.name === 'AbortError' || signal.aborted) {
+            sess.messages.push({
+              role: 'assistant',
+              text: lastRows.length > 0
+                ? `⏹ Stopped by user after ${scratchpad.length} step${scratchpad.length === 1 ? '' : 's'} (showing latest ${lastRows.length} rows).`
+                : '⏹ Query cancelled by user.',
+              sql: lastSql || undefined,
+              rows: lastRows.length > 0 ? lastRows : undefined,
+              modelBadge
+            });
+          } else {
+            sess.messages.push({ role: 'assistant', text: `⚠️ ${err.message}` });
+          }
         } finally {
           explorerState.busy = false;
+          explorerState.abortController = null;
           if (explorerSendBtn) { explorerSendBtn.disabled = false; explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵'; }
+          if (explorerStopBtn) { explorerStopBtn.style.display = 'none'; explorerStopBtn.disabled = false; }
           renderExplorerSidebar();
           renderExplorerFeed();
         }
@@ -17718,6 +17927,16 @@ Respond in STRICT JSON matching ONE of these two shapes:
         }
       }
 
+      explorerRefreshMetaBtn?.addEventListener('click', () => {
+        refreshExplorerMeta({ showFeedback: true });
+      });
+      explorerStopBtn?.addEventListener('click', () => {
+        if (explorerState.abortController) {
+          explorerState.abortController.abort();
+          if (explorerStopBtn) explorerStopBtn.disabled = true;
+          showToast('⏹ Stopping Match Explorer query...');
+        }
+      });
       explorerModelSpeedSelect?.addEventListener('change', () => {
         explorerState.speed = explorerModelSpeedSelect.value === 'deep' ? 'deep' : 'fast';
         try { localStorage.setItem('cpa_explorer_speed', explorerState.speed); } catch {}
@@ -17886,58 +18105,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         updateCompareBarUI();
         renderSavedSessionsList();
         historyDialog.showModal();
-      }
-
-      async function saveCurrentSession() {
-        if (!state.currentReport) return;
-        const playerName = sessionNameInput.value.trim();
-        if (!playerName || isTestPlayerName(playerName)) {
-          historyStatusText.textContent = 'Enter a real player name (not "Test - Not Saved") to save into a player folder.';
-          sessionNameInput.focus();
-          return;
-        }
-        const sessionTag = sessionTagModalInput.value.trim();
-        const includeVideo = saveRawVideoChk.checked && state.clips.length > 0;
-        const m = state.currentReport._meta || {};
-        const nowIso = new Date().toISOString();
-        const fileStamp = formatFileTimestamp(new Date(nowIso));
-
-        const firstFrame = state.clips[0]?.frames?.[0]?.dataUrl || state.currentReport._referenceFrames?.[0]?.dataUrl || null;
-        const clipsMeta = state.clips.length > 0
-          ? state.clips.map(c => ({ name: c.name, angle: c.angle, duration: c.duration, frames: c.frames }))
-          : (state.currentReport._referenceFrames?.length ? [{ name: 'Saved Frames', angle: '', frames: state.currentReport._referenceFrames }] : []);
-        const videoBlobs = includeVideo
-          ? state.clips.map(c => ({ name: c.name, angle: c.angle, type: c.file.type, blob: c.file }))
-          : [];
-
-        const record = {
-          id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          savedAt: nowIso,
-          fileStamp,
-          playerName,
-          sessionTag,
-          role: m.role || state.role,
-          handedness: m.handedness || handednessSelect.value,
-          style: m.style || styleSelect.value,
-          thumbnail: firstFrame,
-          clipsMeta,
-          includeVideo,
-          videoBlobs,
-          report: {
-            ...state.currentReport,
-            _meta: { ...m, playerName, sessionTag, fileStamp, savedAt: nowIso }
-          }
-        };
-
-        try {
-          await putSession(record);
-          await refreshSavedCount();
-          renderSavedSessionsList();
-          if (supabaseClient) await pushSessionToSupabase(record);
-          historyStatusText.textContent = `✓ Saved to ${playerName} / ${record.role} / ${fileStamp}${sessionTag ? ` (${sessionTag})` : ''}.`;
-        } catch (err) {
-          historyStatusText.textContent = `Could not save session: ${err.message}`;
-        }
       }
 
       const loadedReportsBar = document.getElementById('loadedReportsBar');
@@ -18189,6 +18356,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         }
 
         await refreshSavedCount();
+        invalidatePlayerStatsCache();
         renderSavedSessionsList();
         showToast(`✓ Renamed "${cleanOld}" → "${cleanNew}"`);
         return true;
@@ -18241,12 +18409,12 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
         if ((playerNameInput.value || '').trim().toLowerCase() === lower) {
           playerNameInput.value = '';
-          if (playerQuickSelect) playerQuickSelect.value = '';
           localStorage.removeItem('cpa_last_player_name');
           updateActivePlayerBadge();
         }
 
         await refreshSavedCount();
+        invalidatePlayerStatsCache(cleanName);
         renderSavedSessionsList();
 
         if (cloudErr) {
@@ -18700,7 +18868,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
       }
 
       // --- BEFORE VS. AFTER COMPARISON ANALYSIS & SIDE-BY-SIDE VISUAL VIEWER ---
-      const openSideBySideBtn = document.getElementById('openSideBySideBtn');
       const sideBySideDialog = document.getElementById('sideBySideDialog');
       const sbsState = {
         framesA: [],
@@ -19433,8 +19600,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         showToast(`📂 Loaded ${selected.length} report${selected.length === 1 ? '' : 's'} — use tabs at top of Report to toggle`);
       });
 
-      // --- COLLAPSIBLE VIDEO STUDIO & INLINE SIDE-BY-SIDE 2-VIDEO REPORT VIEWER ---
-      const toggleStudioBtn = document.getElementById('toggleStudioBtn');
+      // --- INLINE SIDE-BY-SIDE 2-VIDEO REPORT VIEWER ---
       const toggleInlineSbsBtn = document.getElementById('toggleInlineSbsBtn');
       const inlineSbsCard = document.getElementById('inlineSbsCard');
       const inlineSbsSelectA = document.getElementById('inlineSbsSelectA');
@@ -19492,27 +19658,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         imgB.style.opacity = String(inlineSbs.onionOpacity);
         imgB.style.transform = `translate(${inlineSbs.onionShiftX}px, ${inlineSbs.onionShiftY}px)`;
       }
-
-      toggleStudioBtn?.addEventListener('click', () => {
-        const collapsed = document.body.classList.toggle('studio-collapsed');
-        toggleStudioBtn.textContent = collapsed ? '◨ Show Studio' : '◧ Hide Studio';
-        toggleStudioBtn.classList.toggle('btn-active', collapsed);
-        toggleStudioBtn.title = collapsed
-          ? 'Restore Video Studio & Player Profile panel'
-          : 'Hide Video Studio & Player Profile panel to expand Report full-width';
-        setTimeout(() => {
-          if (savedFramePreviewBox.classList.contains('active')) {
-            applySavedFrameZoom();
-            redrawSavedFrameOverlay();
-          }
-          if (inlineSbsCard?.classList.contains('active')) {
-            applyInlineSbsZoom('A');
-            applyInlineSbsZoom('B');
-            redrawInlineSbsPane('A');
-            redrawInlineSbsPane('B');
-          }
-        }, 60);
-      });
 
       function stopInlineSbsPlayback() {
         if (inlineSbs.timerId) {
@@ -20164,17 +20309,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         showToast('📸 Exported Side-by-Side Split View PNG');
       });
 
-      openSideBySideBtn?.addEventListener('click', () => {
-        if (state.compareIds.length !== 2) return;
-        const selected = state.compareIds
-          .map(id => cachedSessions.find(s => s.id === id))
-          .filter(Boolean)
-          .sort((a, b) => new Date(a.savedAt) - new Date(b.savedAt));
-        if (selected.length === 2) {
-          openSideBySideCompare(selected[0], selected[1]);
-        }
-      });
-
       function updateCompareBarUI() {
         state.compareIds = state.compareIds.filter(id => cachedSessions.some(s => s.id === id));
         if (state.compareIds.length === 0) {
@@ -20239,7 +20373,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         if (selected.length !== 2) return;
 
         const [earlier, later] = selected;
-        const customInstructions = compareInstructionsInput.value.trim();
+        const customInstructions = '';
         const flattenFrames = (sess) => (sess.clipsMeta || []).flatMap((c, ci) =>
           (c.frames || []).map(f => ({
             time: f.time,
@@ -20382,7 +20516,7 @@ Return ONLY valid JSON matching this exact schema:
           const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
           if (!rawText) throw new Error('Gemini returned an empty comparison response.');
 
-          const parsed = JSON.parse(rawText);
+          const parsed = safeParseModelJson(rawText);
           const nowIso = new Date().toISOString();
           const stamp = formatFileTimestamp(new Date(nowIso));
           parsed._meta = {
