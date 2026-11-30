@@ -16226,7 +16226,7 @@ Return STRICT JSON matching this exact schema:
 grant execute on function public.run_readonly_query(text, integer) to anon, authenticated;`;
 
       const EXPLORER_SCHEMA_GUIDE = `POSTGRESQL / SUPABASE CRICKET DATABASE SCHEMA (pg_trgm extension enabled for similarity(), %, and fast ILIKE):
-1. public.matches (id text PK, match_id, season, team, opponent, grade, round int, match_date date, date_display, result, venue)
+1. public.matches (id text PK, match_id, season, team, opponent, grade, competition_level, round int, match_date date, date_display, result, venue)
 2. public.innings (match_key FK->matches.id, innings_number 1|2, season, batting_team, bowling_team, total_score, total_wickets, total_overs numeric, byes, leg_byes, wides, no_balls, penalty_extras, total_extras, is_stage_1 bool, raw_scorecard text)
 3. public.deliveries (match_key, innings_number 1|2, seq int, season, batting_team, bowling_team, over_number smallint, ball_label, score_after, bowler_name, batter_name, batter_runs, wide_runs, no_ball_runs, bye_runs, leg_bye_runs, extras, is_legal bool, is_wicket bool, outcome_text)
 4. public.player_match_stats (match_key, match_id, season, team, opponent, round, match_date, player_name, batted bool, batting_order, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, not_out bool, bowled bool, overs, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail jsonb, wides, no_balls, catches, catches_wk, run_outs, stumpings)
@@ -16235,7 +16235,7 @@ grant execute on function public.run_readonly_query(text, integer) to anon, auth
 
 RULES:
 - Only write valid PostgreSQL SELECT or WITH read-only queries (NO semicolons, NO DDL/DML).
-- Column locations: grade, venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting grade/venue/result.
+- Column locations: grade, competition_level (e.g. 'rep' vs 'club'), venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting them.
 - Use ILIKE or pg_trgm similarity(col, 'term') > 0.3 for fuzzy team/player/grade names.
 - For exploratory marker discovery (e.g. non-trivial match types, formats, rain/retirements/stage-1), run an exploratory SELECT first (e.g. DISTINCT grades, sample raw_scorecard snippets, or distribution counts) before your final query!
 - Always keep queries fast (<8s) by aggregating cleanly and using LIMIT.`;
@@ -16369,7 +16369,13 @@ RULES:
           (select coalesce(json_agg(dismissal_type), '[]'::json) from dismissals) as dismissals,
           (select coalesce(json_agg(tag), '[]'::json) from tags) as tags`;
         try {
-          const rows = await runExplorerReadonlySql(catalogSql, 1);
+          const [rows, compRows] = await Promise.all([
+            runExplorerReadonlySql(catalogSql, 1),
+            runExplorerReadonlySql(
+              `select competition_level, count(*)::int as n from matches where competition_level is not null group by competition_level order by n desc limit 20`,
+              20
+            ).catch(() => [])
+          ]);
           const r = rows?.[0];
           if (!r) return;
           const seasons = Array.isArray(r.seasons) ? r.seasons : [];
@@ -16378,9 +16384,13 @@ RULES:
           const opponents = Array.isArray(r.opponents) ? r.opponents : [];
           const dismissals = Array.isArray(r.dismissals) ? r.dismissals : [];
           const tags = Array.isArray(r.tags) ? r.tags : [];
+          const compLevels = Array.isArray(compRows)
+            ? compRows.map(c => `${c.competition_level} (${c.n})`)
+            : [];
           const lines = [
             'LIVE DATABASE CHEAT-SHEET (pre-loaded in memory — use these EXACT spellings directly in Step 1 instead of wasting an exploratory SQL step):',
             seasons.length ? `- Seasons (${seasons.length}): ${seasons.join(', ')}` : null,
+            compLevels.length ? `- Competition levels (matches.competition_level): ${compLevels.join(', ')}` : null,
             grades.length ? `- Top Grades (${grades.length}): ${grades.join(' | ')}` : null,
             teams.length ? `- Top Teams (${teams.length}): ${teams.join(' | ')}` : null,
             opponents.length ? `- Top Opponents (${opponents.length}): ${opponents.join(' | ')}` : null,
