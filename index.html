@@ -5264,7 +5264,8 @@
             <button type="button" class="btn-sm btn-active" id="explorerModeStatefulBtn" title="Stateful: remembers chat history, follow-up refinements &amp; discovered markers">🧠 Stateful</button>
             <button type="button" class="btn-sm" id="explorerModeStatelessBtn" title="Stateless: runs each question fresh with zero prior conversation context">⚡ Stateless</button>
             <button type="button" class="btn-sm" id="explorerRawSqlToggleBtn" title="Switch input to run read-only SQL directly against Supabase">&lt;/&gt; Raw SQL</button>
-            <button type="button" class="btn-sm" id="explorerNewChatBtn" title="Start a fresh exploration thread">➕ New Chat</button>
+            <button type="button" class="btn-sm" id="explorerSaveChatBtn" title="Save this conversation locally to Saved Chats (chats are NOT saved automatically)">💾 Save Chat</button>
+            <button type="button" class="btn-sm" id="explorerNewChatBtn" title="Clear current conversation &amp; reset all prior query context">🧹 Clear</button>
             <button type="button" class="btn-sm btn-ghost" id="explorerCopyRpcSqlBtn" title="Copy SQL to allow anon execute on run_readonly_query()">📋 RPC SQL</button>
           </div>
         </div>
@@ -5274,7 +5275,10 @@
             <!-- LEFT SIDEBAR: SESSIONS, SAVED QUERIES, MATCH TAGS -->
             <aside class="explorer-sidebar">
               <div style="display:flex; flex-direction:column; gap:5px;">
-                <strong style="font-size:0.72rem; color:var(--pitch); text-transform:uppercase;">💬 Explorations</strong>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                  <strong style="font-size:0.72rem; color:var(--pitch); text-transform:uppercase;">💬 Saved Chats</strong>
+                  <button type="button" class="btn-sm btn-ghost" id="explorerClearSavedChatsBtn" style="padding:1px 6px; font-size:0.65rem; min-height:20px; display:none;" title="Delete all locally saved chats">Clear all</button>
+                </div>
                 <div class="explorer-side-list" id="explorerSessionsList"></div>
               </div>
               <div style="display:flex; flex-direction:column; gap:5px; border-top:1px dashed var(--border); padding-top:8px;">
@@ -16213,7 +16217,9 @@ Return STRICT JSON matching this exact schema:
       const explorerModeStatefulBtn = document.getElementById('explorerModeStatefulBtn');
       const explorerModeStatelessBtn = document.getElementById('explorerModeStatelessBtn');
       const explorerRawSqlToggleBtn = document.getElementById('explorerRawSqlToggleBtn');
+      const explorerSaveChatBtn = document.getElementById('explorerSaveChatBtn');
       const explorerNewChatBtn = document.getElementById('explorerNewChatBtn');
+      const explorerClearSavedChatsBtn = document.getElementById('explorerClearSavedChatsBtn');
       const explorerCopyRpcSqlBtn = document.getElementById('explorerCopyRpcSqlBtn');
       const explorerSessionsList = document.getElementById('explorerSessionsList');
       const explorerSavedQueriesList = document.getElementById('explorerSavedQueriesList');
@@ -16253,6 +16259,7 @@ RULES:
         busy: false,
         catalogText: '',
         catalogSummary: '',
+        activeSession: null,
         activeSessionId: null,
         sessions: (() => {
           try {
@@ -16303,19 +16310,23 @@ RULES:
       }
 
       function getActiveExplorerSession() {
-        let sess = explorerState.sessions.find(s => s.id === explorerState.activeSessionId);
-        if (!sess) {
-          sess = {
+        if (!explorerState.activeSession) {
+          explorerState.activeSession = {
             id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            title: 'New Exploration',
+            title: 'Current Chat',
             mode: explorerState.mode,
             messages: [],
             updatedAt: new Date().toISOString()
           };
-          explorerState.sessions.unshift(sess);
-          explorerState.activeSessionId = sess.id;
+          explorerState.activeSessionId = null;
         }
-        return sess;
+        return explorerState.activeSession;
+      }
+
+      function resetExplorerChat() {
+        explorerState.activeSession = null;
+        explorerState.activeSessionId = null;
+        getActiveExplorerSession();
       }
 
       async function runExplorerReadonlySql(sql, maxRows = 300) {
@@ -16443,29 +16454,55 @@ RULES:
       }
 
       function renderExplorerSidebar() {
-        // 1. Sessions list
+        // 1. Saved Chats (opt-in only, stored locally in browser)
+        if (explorerClearSavedChatsBtn) {
+          explorerClearSavedChatsBtn.style.display = explorerState.sessions.length > 0 ? 'inline-flex' : 'none';
+        }
         if (explorerSessionsList) {
           explorerSessionsList.textContent = '';
           if (explorerState.sessions.length === 0) {
-            explorerSessionsList.innerHTML = '<span class="help-text">Ask a question to start.</span>';
+            explorerSessionsList.innerHTML = '<span class="help-text">Chats aren\'t saved automatically — click <strong>💾 Save Chat</strong> to keep one here.</span>';
           } else {
-            explorerState.sessions.forEach(s => {
+            explorerState.sessions.forEach((s, idx) => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex; align-items:center; gap:4px;';
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = `explorer-side-btn${s.id === explorerState.activeSessionId ? ' active' : ''}`;
+              btn.style.flex = '1';
+              btn.style.minWidth = '0';
               const t = document.createElement('span');
               t.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-              t.textContent = `${s.mode === 'stateless' ? '⚡' : '🧠'} ${s.title || 'Exploration'}`;
+              t.textContent = `${s.mode === 'stateless' ? '⚡' : '🧠'} ${s.title || 'Saved Chat'}`;
               const cnt = document.createElement('span');
               cnt.className = 'help-text';
               cnt.textContent = String(Math.ceil((s.messages || []).length / 2));
               btn.append(t, cnt);
               btn.addEventListener('click', () => {
+                // Load saved chat into activeSession (deep clone messages so unsaved edits don't silently mutate)
+                explorerState.activeSession = {
+                  ...s,
+                  messages: (s.messages || []).map(m => ({ ...m }))
+                };
                 explorerState.activeSessionId = s.id;
                 renderExplorerSidebar();
                 renderExplorerFeed();
               });
-              explorerSessionsList.appendChild(btn);
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.className = 'btn-sm btn-ghost';
+              delBtn.style.cssText = 'padding:2px 6px; min-height:22px; font-size:0.7rem; color:var(--muted); flex-shrink:0;';
+              delBtn.title = 'Delete this saved chat';
+              delBtn.textContent = '×';
+              delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                explorerState.sessions.splice(idx, 1);
+                if (explorerState.activeSessionId === s.id) explorerState.activeSessionId = null;
+                persistExplorerLocal();
+                renderExplorerSidebar();
+              });
+              row.append(btn, delBtn);
+              explorerSessionsList.appendChild(row);
             });
           }
         }
@@ -16475,22 +16512,42 @@ RULES:
           explorerSavedQueriesList.textContent = '';
           const allSaved = [
             ...explorerState.cloudSavedQueries.map(q => ({ name: q.name, sql: q.sql_query, source: 'cloud' })),
-            ...explorerState.localSavedQueries.map(q => ({ name: q.name, sql: q.sql, source: 'local' }))
+            ...explorerState.localSavedQueries.map((q, idx) => ({ name: q.name, sql: q.sql, source: 'local', localIdx: idx }))
           ];
           if (allSaved.length === 0) {
             explorerSavedQueriesList.innerHTML = '<span class="help-text">Save any query from results below.</span>';
           } else {
             allSaved.forEach(q => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex; align-items:center; gap:4px;';
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = 'explorer-side-btn';
+              btn.style.flex = '1';
+              btn.style.minWidth = '0';
               btn.title = q.sql;
               const t = document.createElement('span');
               t.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
               t.textContent = `⭐ ${q.name}`;
               btn.appendChild(t);
               btn.addEventListener('click', () => executeDirectSqlInExplorer(q.sql, `Saved Query: ${q.name}`));
-              explorerSavedQueriesList.appendChild(btn);
+              row.appendChild(btn);
+              if (q.source === 'local') {
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn-sm btn-ghost';
+                delBtn.style.cssText = 'padding:2px 6px; min-height:22px; font-size:0.7rem; color:var(--muted); flex-shrink:0;';
+                delBtn.title = 'Remove this local saved query';
+                delBtn.textContent = '×';
+                delBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  explorerState.localSavedQueries.splice(q.localIdx, 1);
+                  persistExplorerLocal();
+                  renderExplorerSidebar();
+                });
+                row.appendChild(delBtn);
+              }
+              explorerSavedQueriesList.appendChild(row);
             });
           }
         }
@@ -16677,7 +16734,6 @@ RULES:
         } finally {
           explorerState.busy = false;
           if (explorerSendBtn) { explorerSendBtn.disabled = false; explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵'; }
-          persistExplorerLocal();
           renderExplorerSidebar();
           renderExplorerFeed();
         }
@@ -16697,7 +16753,7 @@ RULES:
         }
 
         if (explorerState.mode === 'stateless') {
-          explorerState.activeSessionId = null;
+          resetExplorerChat();
         }
         const sess = getActiveExplorerSession();
         sess.mode = explorerState.mode;
@@ -16732,7 +16788,7 @@ RULES:
           for (let step = 1; step <= 4; step++) {
             const prompt = `${EXPLORER_SCHEMA_GUIDE}
 
-${catalogSection}${priorContext ? `PREVIOUS CONVERSATION CONTEXT:\n${priorContext}\n\n` : ''}USER QUESTION:
+${catalogSection}${priorContext ? `PREVIOUS CONVERSATION CONTEXT (IMPORTANT: Only carry over team/season/grade/player filters if the new question is clearly a follow-up to the previous turn. If the user asks a new unrelated question, DO NOT reuse previous team/player/grade filters — query across the full database!):\n${priorContext}\n\n` : ''}USER QUESTION:
 ${q}
 
 ${scratchpad.length > 0 ? `EXPLORATION STEPS ALREADY RUN THIS TURN:\n${scratchpad.map((s, i) => `Step ${i + 1} (${s.reason}):\nSQL: ${s.sql}\nResult (${s.error ? 'ERROR: ' + s.error : s.rows.length + ' rows, sample: ' + JSON.stringify(s.rows.slice(0, 15))})`).join('\n\n')}\n\n` : ''}
@@ -16797,7 +16853,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         } finally {
           explorerState.busy = false;
           if (explorerSendBtn) { explorerSendBtn.disabled = false; explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵'; }
-          persistExplorerLocal();
           renderExplorerSidebar();
           renderExplorerFeed();
         }
@@ -16846,12 +16901,47 @@ Respond in STRICT JSON matching ONE of these two shapes:
         }
         if (explorerSendBtn) explorerSendBtn.textContent = explorerState.rawSqlMode ? 'Run SQL ↵' : 'Ask ↵';
       });
+      explorerSaveChatBtn?.addEventListener('click', () => {
+        const sess = getActiveExplorerSession();
+        if (!sess.messages || sess.messages.length === 0) {
+          showToast('Ask at least one question before saving a chat.');
+          return;
+        }
+        const existingIdx = explorerState.sessions.findIndex(s => s.id === sess.id);
+        const defaultName = sess.title && sess.title !== 'Current Chat' ? sess.title : (sess.messages[0]?.text || 'Saved Chat').slice(0, 42);
+        const nm = prompt(existingIdx >= 0 ? 'Update saved chat name:' : 'Name this saved chat (stored locally in your browser):', defaultName);
+        if (!nm || !nm.trim()) return;
+        const snapshot = {
+          ...sess,
+          title: nm.trim(),
+          updatedAt: new Date().toISOString(),
+          messages: sess.messages.map(m => ({ ...m }))
+        };
+        if (existingIdx >= 0) {
+          explorerState.sessions[existingIdx] = snapshot;
+        } else {
+          explorerState.sessions.unshift(snapshot);
+        }
+        explorerState.activeSession.title = snapshot.title;
+        explorerState.activeSessionId = snapshot.id;
+        persistExplorerLocal();
+        renderExplorerSidebar();
+        showToast(`💾 Saved chat "${snapshot.title}" locally`);
+      });
       explorerNewChatBtn?.addEventListener('click', () => {
-        explorerState.activeSessionId = null;
-        getActiveExplorerSession();
+        resetExplorerChat();
         renderExplorerSidebar();
         renderExplorerFeed();
         explorerPromptInput?.focus();
+        showToast('🧹 Cleared chat & reset query context');
+      });
+      explorerClearSavedChatsBtn?.addEventListener('click', () => {
+        if (!confirm(`Delete all ${explorerState.sessions.length} locally saved chat(s)? (Saved Queries & Match Tags are untouched.)`)) return;
+        explorerState.sessions = [];
+        explorerState.activeSessionId = null;
+        persistExplorerLocal();
+        renderExplorerSidebar();
+        showToast('🧹 Cleared all locally saved chats');
       });
       explorerCopyRpcSqlBtn?.addEventListener('click', async () => {
         try {
