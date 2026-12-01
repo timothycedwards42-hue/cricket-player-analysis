@@ -5963,8 +5963,7 @@
 
           <div class="report-tabs" role="tablist">
             <button type="button" class="tab-btn active" role="tab" data-tab="overview">Technique &amp; Strengths/Weaknesses</button>
-            <button type="button" class="tab-btn" role="tab" data-tab="improvements">Improvements &amp; Drills</button>
-            <button type="button" class="tab-btn attack-tab" role="tab" data-tab="attack" id="attackTabBtn">⚔️ Avenues of Attack</button>
+            <button type="button" class="tab-btn" role="tab" data-tab="improvements">Technical Adjustments</button>
           </div>
 
           <!-- TAB 1: OVERVIEW + STRENGTHS & WEAKNESSES + PHASES -->
@@ -5988,47 +5987,11 @@
             </div>
           </div>
 
-          <!-- TAB 2: IMPROVEMENTS & DRILLS -->
+          <!-- TAB 2: TECHNICAL ADJUSTMENTS -->
           <div class="tab-panel" id="tab-improvements">
             <div class="info-card">
-              <h3>🛠️ Priority Technical Adjustments &amp; Practice Drills</h3>
+              <h3>🛠️ Priority Technical Adjustments <span class="help-text" style="font-weight:500;">(Full theme-linked drills live in the Session AI Summary above)</span></h3>
               <div class="drill-list" id="drillList"></div>
-            </div>
-          </div>
-
-          <!-- TAB 3: AVENUES OF ATTACK -->
-          <div class="tab-panel" id="tab-attack">
-            <div class="attack-hero">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <h3 id="attackHeadline" style="font-size:0.96rem;">⚔️ How to Attack This Player</h3>
-                <span class="badge badge-blue" id="attackModeBadge">Matchup Playbook</span>
-              </div>
-              <p id="attackSummary" style="font-size:0.84rem; color:#d8ecf8;"></p>
-            </div>
-
-            <div class="tactical-grid">
-              <div class="pitch-map-card">
-                <h4 id="pitchMapTitle">Target Pitch Map</h4>
-                <svg id="pitchMapSvg" viewBox="0 0 220 310" width="210" height="296" aria-label="Cricket pitch tactical target map"></svg>
-                <div class="pitch-legend">
-                  <span><i class="legend-dot" style="background:#ef5350;"></i>Primary Attack</span>
-                  <span><i class="legend-dot" style="background:#ffb74d;"></i>Secondary / Trap</span>
-                  <span><i class="legend-dot" style="background:#4caf50;"></i>Avoid / Danger</span>
-                </div>
-              </div>
-
-              <div style="display:flex; flex-direction:column; gap:12px;">
-                <div class="info-card attack-card">
-                  <h3 id="plansHeading">🎯 Setup &amp; Execution Plans</h3>
-                  <div class="plan-list" id="attackPlansList"></div>
-                </div>
-
-                <div class="info-card">
-                  <h3 id="tacticalExtrasHeading">📋 Field Placements &amp; Key Matchup Cues</h3>
-                  <div class="field-chips" id="fieldChips"></div>
-                  <ul class="bullet-list" id="tacticalCuesList" style="margin-top:6px;"></ul>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -6774,10 +6737,7 @@
           <input type="checkbox" id="emailIncSW" checked style="width:auto; accent-color:var(--accent-bright);"> Strengths &amp; Weaknesses
         </label>
         <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
-          <input type="checkbox" id="emailIncDrills" checked style="width:auto; accent-color:var(--accent-bright);"> Training Plan &amp; Drills
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
-          <input type="checkbox" id="emailIncAttack" checked style="width:auto; accent-color:var(--accent-bright);"> Avenues of Attack
+          <input type="checkbox" id="emailIncDrills" checked style="width:auto; accent-color:var(--accent-bright);"> Adjustments &amp; Cues
         </label>
       </div>
 
@@ -7537,7 +7497,6 @@
       const emailIncSummary = document.getElementById('emailIncSummary');
       const emailIncSW = document.getElementById('emailIncSW');
       const emailIncDrills = document.getElementById('emailIncDrills');
-      const emailIncAttack = document.getElementById('emailIncAttack');
       const trainingPlanDialog = document.getElementById('trainingPlanDialog');
       const trainingPlanTitle = document.getElementById('trainingPlanTitle');
       const trainingPlanSubtitle = document.getElementById('trainingPlanSubtitle');
@@ -8486,7 +8445,7 @@
         emailDialog.addEventListener('click', (e) => {
           if (e.target === emailDialog) emailDialog.close();
         });
-        [emailPlayerNameInput, emailIncSummary, emailIncSW, emailIncDrills, emailIncAttack].forEach(ctrl => {
+        [emailPlayerNameInput, emailIncSummary, emailIncSW, emailIncDrills].forEach(ctrl => {
           ctrl.addEventListener('input', populateEmailDraft);
           ctrl.addEventListener('change', populateEmailDraft);
         });
@@ -11986,33 +11945,9 @@ Return ONLY valid JSON matching this exact schema:
         ]
       }
     }
-  ],
-  "avenuesOfAttack": {
-    "headline": "${isBatting ? 'How to Bowl to This Batter' : 'How to Bat Against This Bowler'}",
-    "summary": "2-3 sentence tactical game plan explaining ${attackPerspective}.",
-    "pitchZones": [
-      {
-        "label": "Short zone name (e.g. Top of Off / Full on Pads / Wide Yorker)",
-        "type": "primary | secondary | avoid",
-        "x": 0.55,
-        "y": 0.35,
-        "reason": "1-sentence tactical reason"
-      }
-    ],
-    "plans": [
-      { "title": "Named tactical sequence or matchup plan", "execution": "Exact ball-by-ball setup or batting response", "tag": "Primary Plan | Setup Trap | Variation | Pressure Release" }
-    ],
-    "fieldOrGuard": ["4-6 concise tags: key fielders if bowling to a batter, OR guard/crease/scoring-area cues if batting against a bowler"],
-    "tacticalCues": [
-      { "title": "Key matchup cue", "detail": "Actionable tactical tip" }
-    ]
-  }
+  ]
 }
 
-For pitchZones coordinates:
-- x is across the pitch from 0.12 (wide leg-side for RHB / wide off-side for LHB) to 0.88 (wide off-side for RHB / wide leg-side for LHB), with 0.50 being middle stump.
-- y is length from batter's stumps: 0.14 (Yorker), 0.28 (Full), 0.48 (Good length), 0.68 (Back of a length), 0.84 (Short/Bouncer).
-Include 3 to 5 pitchZones covering at least one "primary", one "secondary", and one "avoid" zone.
 For each improvement's diagram (top-down net/pitch view):
 - x is 0.10 to 0.90 left-to-right (0.50 center of pitch); y is 0.15 (top/batter crease) to 0.88 (bottom/bowler or feeder end).
 - Include 3 to 5 elements (player, coach/feeder, cones, target zone) and 1 to 3 arrows showing ball feed, footwork, or target trajectory.`;
@@ -12053,7 +11988,6 @@ For each improvement's diagram (top-down net/pitch view):
         if (r.overview) chunks.push(r.overview);
         if (r.weaknesses?.[0]) chunks.push(`Key weakness: ${r.weaknesses[0].title}. ${r.weaknesses[0].detail}`);
         if (r.improvements?.[0]) chunks.push(`Top coaching cue: ${r.improvements[0].cue || r.improvements[0].title}.`);
-        if (r.avenuesOfAttack?.summary) chunks.push(`Matchup plan: ${r.avenuesOfAttack.summary}`);
 
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(chunks.join(' '));
@@ -12292,11 +12226,6 @@ For each improvement's diagram (top-down net/pitch view):
           }
         }
 
-        // Attack tab label
-        document.getElementById('attackTabBtn').textContent = isBatting
-          ? '⚔️ How to Bowl to Them'
-          : '⚔️ How to Bat Against Them';
-
         // Scorecard
         const scoreGrid = document.getElementById('scorecardGrid');
         scoreGrid.textContent = '';
@@ -12503,48 +12432,6 @@ For each improvement's diagram (top-down net/pitch view):
           div.append(head, bodyGrid);
           drillList.appendChild(div);
         });
-
-        // Avenues of Attack
-        const attack = report.avenuesOfAttack || {};
-        document.getElementById('attackHeadline').textContent = `⚔️ ${attack.headline || (isBatting ? 'How to Bowl to This Batter' : 'How to Bat Against This Bowler')}`;
-        document.getElementById('attackModeBadge').textContent = isBatting ? 'Bowling Plan vs. Batter' : 'Batting Plan vs. Bowler';
-        document.getElementById('attackSummary').textContent = attack.summary || '';
-        document.getElementById('pitchMapTitle').textContent = isBatting ? 'Target Bowling Zones' : 'Target Lengths to Punish / Respect';
-        document.getElementById('plansHeading').textContent = isBatting ? '🎯 Dismissal & Pressure Sequences' : '🏏 Scoring & Counter-Attack Plans';
-        document.getElementById('tacticalExtrasHeading').textContent = isBatting ? '📍 Suggested Fielders & Matchup Cues' : '📍 Guard, Crease & Matchup Cues';
-
-        renderPitchMap(attack.pitchZones || [], meta.handedness || handednessSelect.value);
-
-        const plansList = document.getElementById('attackPlansList');
-        plansList.textContent = '';
-        (attack.plans || []).forEach(plan => {
-          const div = document.createElement('div');
-          div.className = 'plan-item';
-          const head = document.createElement('div');
-          head.className = 'plan-head';
-          const title = document.createElement('strong');
-          title.textContent = plan.title;
-          const tag = document.createElement('span');
-          tag.className = 'badge badge-blue';
-          tag.textContent = plan.tag || 'Plan';
-          head.append(title, tag);
-
-          const body = document.createElement('p');
-          body.textContent = plan.execution || '';
-          div.append(head, body);
-          plansList.appendChild(div);
-        });
-
-        const chipsEl = document.getElementById('fieldChips');
-        chipsEl.textContent = '';
-        (attack.fieldOrGuard || []).forEach(c => {
-          const chip = document.createElement('span');
-          chip.className = 'field-chip';
-          chip.textContent = c;
-          chipsEl.appendChild(chip);
-        });
-
-        renderBulletList('tacticalCuesList', attack.tacticalCues || []);
       }
 
       function renderBulletList(elementId, items) {
@@ -12711,10 +12598,11 @@ For each improvement's diagram (top-down net/pitch view):
       }
 
       // --- SVG TACTICAL PITCH MAP ---
-      function renderPitchMap(zones, handedness) {
-        const svg = document.getElementById('pitchMapSvg');
+      function renderPitchMap() {}
+      function _legacyPitchMapUnused() {
+        const svg = null;
         const ns = 'http://www.w3.org/2000/svg';
-        svg.textContent = '';
+        if (!svg) return;
 
         const el = (tag, attrs = {}, text = null) => {
           const node = document.createElementNS(ns, tag);
@@ -16753,25 +16641,214 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             if (portalSessionAiStamp) portalSessionAiStamp.textContent = ai.generatedAt ? `Generated ${ai.generatedAt}` : '';
             portalSessionAiBody.textContent = '';
 
-            if (ai.sessionRating !== undefined || ai.consistencyScore !== undefined) {
-              const badgeRow = document.createElement('div');
-              badgeRow.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
-              if (ai.sessionRating !== undefined && !isNaN(Number(ai.sessionRating))) {
-                const sr = Number(ai.sessionRating);
+            // Helper to render a discipline block (Batting or Bowling) or legacy flat summary
+            const renderDisciplineSummaryBlock = (discObj, headingLabel, accentColor) => {
+              if (!discObj) return;
+              const wrap = document.createElement('div');
+              wrap.style.cssText = `display:flex; flex-direction:column; gap:7px; padding:9px 10px; background:rgba(12,22,34,0.65); border:1px solid var(--border-strong); border-left:3px solid ${accentColor}; border-radius:7px;`;
+
+              const topBar = document.createElement('div');
+              topBar.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;';
+              const hTitle = document.createElement('strong');
+              hTitle.style.cssText = `font-size:0.82rem; color:${accentColor};`;
+              hTitle.textContent = headingLabel;
+              const bGroup = document.createElement('div');
+              bGroup.style.cssText = 'display:flex; gap:5px; flex-wrap:wrap;';
+              if (discObj.sessionRating !== undefined && !isNaN(Number(discObj.sessionRating))) {
+                const sr = Number(discObj.sessionRating);
                 const b = document.createElement('span');
                 b.className = `badge ${sr >= 7.5 ? 'badge-green' : sr >= 5.5 ? 'badge-amber' : 'badge-red'}`;
-                b.textContent = `⭐ Session Rating: ${sr.toFixed(1)}/10`;
-                badgeRow.appendChild(b);
+                b.textContent = `⭐ Rating: ${sr.toFixed(1)}/10`;
+                bGroup.appendChild(b);
               }
-              if (ai.consistencyScore !== undefined && !isNaN(Number(ai.consistencyScore))) {
-                const cs = Number(ai.consistencyScore);
+              if (discObj.consistencyScore !== undefined && !isNaN(Number(discObj.consistencyScore))) {
+                const cs = Number(discObj.consistencyScore);
                 const b = document.createElement('span');
                 b.className = `badge ${cs >= 7.5 ? 'badge-blue' : cs >= 5.5 ? 'badge-amber' : 'badge-red'}`;
                 b.textContent = `🎯 Repeatability: ${cs.toFixed(1)}/10`;
-                badgeRow.appendChild(b);
+                bGroup.appendChild(b);
               }
-              portalSessionAiBody.appendChild(badgeRow);
-            }
+              topBar.append(hTitle, bGroup);
+              wrap.appendChild(topBar);
+
+              if (discObj.summary) {
+                const sp = document.createElement('p');
+                sp.style.cssText = 'margin:0; font-size:0.78rem; color:#e7eaf4; line-height:1.45;';
+                sp.textContent = discObj.summary;
+                wrap.appendChild(sp);
+              }
+
+              if (Array.isArray(discObj.rankedThemes) && discObj.rankedThemes.length > 0) {
+                const h = document.createElement('strong');
+                h.style.cssText = 'color:#b3e5fc; font-size:0.76rem;';
+                h.textContent = '🏆 Ranked Key Themes (Priority Order):';
+                wrap.appendChild(h);
+                const listWrap = document.createElement('div');
+                listWrap.style.cssText = 'display:flex; flex-direction:column; gap:5px;';
+                [...discObj.rankedThemes].sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99)).forEach((th, idx) => {
+                  const cat = String(th.category || 'weakness').toLowerCase();
+                  const row = document.createElement('div');
+                  row.className = `ranked-finding-row cat-${cat === 'strength' ? 'strength' : cat === 'risk' ? 'risk' : 'weakness'}`;
+                  const rp = document.createElement('span');
+                  rp.className = 'ranked-rank-pill';
+                  rp.textContent = `#${th.rank || idx + 1}`;
+                  const col = document.createElement('div');
+                  col.style.cssText = 'display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;';
+                  const top = document.createElement('div');
+                  top.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+                  const ic = cat === 'strength' ? '✅' : cat === 'risk' ? '🚨' : '⚠️';
+                  const tEl = document.createElement('strong');
+                  tEl.style.color = '#f0f6fc';
+                  tEl.textContent = `${ic} ${th.theme || 'Theme'}`;
+                  top.appendChild(tEl);
+                  if (th.frequency) {
+                    const fB = document.createElement('span');
+                    fB.className = 'badge badge-blue';
+                    fB.style.fontSize = '0.62rem';
+                    fB.textContent = th.frequency;
+                    top.appendChild(fB);
+                  }
+                  if (th.pillar) {
+                    const pB = document.createElement('span');
+                    pB.className = 'badge badge-pitch';
+                    pB.style.fontSize = '0.62rem';
+                    pB.textContent = th.pillar;
+                    top.appendChild(pB);
+                  }
+                  if (th.impactScore !== undefined) {
+                    const iB = document.createElement('span');
+                    const impN = Number(th.impactScore) || 0;
+                    iB.className = `badge ${cat === 'strength' ? 'badge-green' : impN >= 8 ? 'badge-red' : 'badge-amber'}`;
+                    iB.style.fontSize = '0.62rem';
+                    iB.textContent = `Impact ${impN}/10`;
+                    top.appendChild(iB);
+                  }
+                  col.appendChild(top);
+                  if (th.evidence) {
+                    const ev = document.createElement('div');
+                    ev.style.color = '#d8e4f0';
+                    ev.textContent = th.evidence;
+                    col.appendChild(ev);
+                  }
+                  if (th.rootCause && cat !== 'strength') {
+                    const rc = document.createElement('div');
+                    rc.className = 'help-text';
+                    rc.style.fontSize = '0.7rem';
+                    rc.textContent = `Root driver: ${th.rootCause}`;
+                    col.appendChild(rc);
+                  }
+                  row.append(rp, col);
+                  listWrap.appendChild(row);
+                });
+                wrap.appendChild(listWrap);
+              }
+
+              const winsPrioritiesGrid = document.createElement('div');
+              winsPrioritiesGrid.className = 'session-two-col';
+              if (Array.isArray(discObj.topWins) && discObj.topWins.length > 0) {
+                const box = document.createElement('div');
+                box.className = 'session-info-box';
+                box.innerHTML = '<span class="s-head" style="color:var(--accent-bright);">✅ Key Wins</span>';
+                const ul = document.createElement('ul');
+                ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
+                discObj.topWins.forEach(w => { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
+                box.appendChild(ul);
+                winsPrioritiesGrid.appendChild(box);
+              }
+              if (Array.isArray(discObj.nextPriorities) && discObj.nextPriorities.length > 0) {
+                const box = document.createElement('div');
+                box.className = 'session-info-box';
+                box.innerHTML = '<span class="s-head" style="color:var(--warning);">🎯 Next-Session Priorities</span>';
+                const ul = document.createElement('ul');
+                ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
+                discObj.nextPriorities.forEach(pr => { const li = document.createElement('li'); li.textContent = pr; ul.appendChild(li); });
+                box.appendChild(ul);
+                winsPrioritiesGrid.appendChild(box);
+              }
+              if (winsPrioritiesGrid.children.length > 0) wrap.appendChild(winsPrioritiesGrid);
+
+              const drillsArr = Array.isArray(discObj.themeDrills) && discObj.themeDrills.length > 0
+                ? discObj.themeDrills
+                : (Array.isArray(discObj.suggestedDrills) ? discObj.suggestedDrills : []);
+              if (drillsArr.length > 0) {
+                const dh = document.createElement('strong');
+                dh.style.cssText = 'color:#6ee7b7; font-size:0.78rem; margin-top:2px;';
+                dh.textContent = '🏋️ Session Drills for Key Themes:';
+                wrap.appendChild(dh);
+                drillsArr.forEach((dr, di) => {
+                  const dCard = document.createElement('div');
+                  dCard.style.cssText = 'display:flex; flex-direction:column; gap:4px; background:var(--surface); border:1px solid var(--border-strong); border-left:3px solid #2eb872; border-radius:6px; padding:7px 9px;';
+                  const dTop = document.createElement('div');
+                  dTop.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;';
+                  const dLeft = document.createElement('div');
+                  dLeft.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+                  const dName = document.createElement('strong');
+                  dName.style.cssText = 'font-size:0.78rem; color:#f0f6fc;';
+                  dName.textContent = `${di + 1}. ${dr.name || dr.drill || 'Drill'}`;
+                  dLeft.appendChild(dName);
+                  if (dr.targetTheme) {
+                    const tBadge = document.createElement('span');
+                    tBadge.className = 'badge badge-amber';
+                    tBadge.style.fontSize = '0.62rem';
+                    tBadge.textContent = `🎯 ${dr.targetTheme}`;
+                    dLeft.appendChild(tBadge);
+                  }
+                  if (dr.priority) {
+                    const pBadge = document.createElement('span');
+                    pBadge.className = `badge ${String(dr.priority).toLowerCase() === 'high' ? 'badge-red' : 'badge-pitch'}`;
+                    pBadge.style.fontSize = '0.62rem';
+                    pBadge.textContent = `${dr.priority}`;
+                    dLeft.appendChild(pBadge);
+                  }
+                  if (dr.volume) {
+                    const vBadge = document.createElement('span');
+                    vBadge.className = 'badge badge-blue';
+                    vBadge.style.fontSize = '0.62rem';
+                    vBadge.textContent = dr.volume;
+                    dLeft.appendChild(vBadge);
+                  }
+                  const addBtn = document.createElement('button');
+                  addBtn.type = 'button';
+                  addBtn.className = 'btn-sm btn-primary';
+                  addBtn.style.cssText = 'padding:2px 7px; font-size:0.68rem;';
+                  addBtn.textContent = '➕ Add to Plan';
+                  addBtn.addEventListener('click', () => addSuggestedDrillToPlayerPlan(pName, {
+                    name: dr.name || dr.drill,
+                    volume: dr.volume || '',
+                    purpose: dr.why || dr.purpose || (dr.targetTheme ? `Targets: ${dr.targetTheme}` : '')
+                  }));
+                  dTop.append(dLeft, addBtn);
+                  dCard.appendChild(dTop);
+
+                  if (dr.why || dr.purpose) {
+                    const whyEl = document.createElement('div');
+                    whyEl.style.cssText = 'font-size:0.74rem; color:#d8e4f0;';
+                    whyEl.textContent = dr.why || dr.purpose;
+                    dCard.appendChild(whyEl);
+                  }
+                  if (Array.isArray(dr.steps) && dr.steps.length > 0) {
+                    const ol = document.createElement('ol');
+                    ol.style.cssText = 'margin:2px 0 0 18px; padding:0; font-size:0.72rem; color:var(--text-muted); line-height:1.4;';
+                    dr.steps.forEach(st => {
+                      const li = document.createElement('li');
+                      li.textContent = String(st).replace(/^Step\s*\d+\s*[:.-]\s*/i, '');
+                      ol.appendChild(li);
+                    });
+                    dCard.appendChild(ol);
+                  }
+                  if (dr.cue) {
+                    const cueEl = document.createElement('div');
+                    cueEl.style.cssText = 'font-size:0.72rem; color:#fde68a; font-weight:600;';
+                    cueEl.textContent = `💬 Coaching Cue: "${dr.cue}"`;
+                    dCard.appendChild(cueEl);
+                  }
+                  wrap.appendChild(dCard);
+                });
+              }
+
+              portalSessionAiBody.appendChild(wrap);
+            };
+
             if (ai.verdict) {
               const v = document.createElement('p');
               v.style.cssText = 'margin:0; font-weight:600; color:#e7eaf4;';
@@ -16790,70 +16867,22 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
               fa.textContent = `🎯 Focus Alignment: ${ai.focusAlignment}`;
               portalSessionAiBody.appendChild(fa);
             }
-            if (Array.isArray(ai.rankedThemes) && ai.rankedThemes.length > 0) {
-              const h = document.createElement('strong');
-              h.style.color = '#b3e5fc';
-              h.textContent = '🏆 Ranked Cross-Clip Themes (Priority Order):';
-              portalSessionAiBody.appendChild(h);
-              const listWrap = document.createElement('div');
-              listWrap.style.cssText = 'display:flex; flex-direction:column; gap:5px;';
-              [...ai.rankedThemes].sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99)).forEach((th, idx) => {
-                const cat = String(th.category || 'weakness').toLowerCase();
-                const row = document.createElement('div');
-                row.className = `ranked-finding-row cat-${cat === 'strength' ? 'strength' : cat === 'risk' ? 'risk' : 'weakness'}`;
-                const rp = document.createElement('span');
-                rp.className = 'ranked-rank-pill';
-                rp.textContent = `#${th.rank || idx + 1}`;
-                const col = document.createElement('div');
-                col.style.cssText = 'display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;';
-                const top = document.createElement('div');
-                top.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
-                const ic = cat === 'strength' ? '✅' : cat === 'risk' ? '🚨' : '⚠️';
-                const tEl = document.createElement('strong');
-                tEl.style.color = '#f0f6fc';
-                tEl.textContent = `${ic} ${th.theme || 'Theme'}`;
-                top.appendChild(tEl);
-                if (th.frequency) {
-                  const fB = document.createElement('span');
-                  fB.className = 'badge badge-blue';
-                  fB.style.fontSize = '0.62rem';
-                  fB.textContent = th.frequency;
-                  top.appendChild(fB);
-                }
-                if (th.pillar) {
-                  const pB = document.createElement('span');
-                  pB.className = 'badge badge-pitch';
-                  pB.style.fontSize = '0.62rem';
-                  pB.textContent = th.pillar;
-                  top.appendChild(pB);
-                }
-                if (th.impactScore !== undefined) {
-                  const iB = document.createElement('span');
-                  const impN = Number(th.impactScore) || 0;
-                  iB.className = `badge ${cat === 'strength' ? 'badge-green' : impN >= 8 ? 'badge-red' : 'badge-amber'}`;
-                  iB.style.fontSize = '0.62rem';
-                  iB.textContent = `Impact ${impN}/10`;
-                  top.appendChild(iB);
-                }
-                col.appendChild(top);
-                if (th.evidence) {
-                  const ev = document.createElement('div');
-                  ev.style.color = '#d8e4f0';
-                  ev.textContent = th.evidence;
-                  col.appendChild(ev);
-                }
-                if (th.rootCause && cat !== 'strength') {
-                  const rc = document.createElement('div');
-                  rc.className = 'help-text';
-                  rc.style.fontSize = '0.7rem';
-                  rc.textContent = `Root driver: ${th.rootCause}`;
-                  col.appendChild(rc);
-                }
-                row.append(rp, col);
-                listWrap.appendChild(row);
-              });
-              portalSessionAiBody.appendChild(listWrap);
+
+            // Render Discipline-Separated Sections (Batting & Bowling) if present, else fallback to legacy flat summary
+            if (ai.batting || ai.bowling) {
+              if (ai.batting) renderDisciplineSummaryBlock(ai.batting, '🏏 Batting Session Analysis & Drills', '#4ade80');
+              if (ai.bowling) renderDisciplineSummaryBlock(ai.bowling, '⚡ Bowling Session Analysis & Drills', '#38bdf8');
+            } else {
+              renderDisciplineSummaryBlock({
+                sessionRating: ai.sessionRating,
+                consistencyScore: ai.consistencyScore,
+                rankedThemes: ai.rankedThemes,
+                topWins: ai.topWins,
+                nextPriorities: ai.nextPriorities,
+                suggestedDrills: ai.suggestedDrills
+              }, '📋 Session Analysis & Drills', '#b3e5fc');
             }
+
             if (Array.isArray(ai.crossClipPatterns) && ai.crossClipPatterns.length > 0) {
               const h = document.createElement('strong');
               h.style.color = '#b3e5fc';
@@ -16866,49 +16895,6 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                 ul.appendChild(li);
               });
               portalSessionAiBody.append(h, ul);
-            }
-            const grid = document.createElement('div');
-            grid.className = 'session-two-col';
-            if (Array.isArray(ai.topWins) && ai.topWins.length > 0) {
-              const box = document.createElement('div');
-              box.className = 'session-info-box';
-              box.innerHTML = '<span class="s-head" style="color:var(--accent-bright);">✅ Key Wins</span>';
-              const ul = document.createElement('ul');
-              ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
-              ai.topWins.forEach(w => { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
-              box.appendChild(ul);
-              grid.appendChild(box);
-            }
-            if (Array.isArray(ai.nextPriorities) && ai.nextPriorities.length > 0) {
-              const box = document.createElement('div');
-              box.className = 'session-info-box';
-              box.innerHTML = '<span class="s-head" style="color:var(--warning);">🎯 Next-Session Priorities</span>';
-              const ul = document.createElement('ul');
-              ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
-              ai.nextPriorities.forEach(pr => { const li = document.createElement('li'); li.textContent = pr; ul.appendChild(li); });
-              box.appendChild(ul);
-              grid.appendChild(box);
-            }
-            if (grid.children.length > 0) portalSessionAiBody.appendChild(grid);
-
-            if (Array.isArray(ai.suggestedDrills) && ai.suggestedDrills.length > 0) {
-              const h = document.createElement('strong');
-              h.style.color = '#b3e5fc';
-              h.textContent = '🏋️ Suggested Training Plan Drills:';
-              portalSessionAiBody.appendChild(h);
-              ai.suggestedDrills.forEach(dr => {
-                const row = document.createElement('div');
-                row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:5px 8px; flex-wrap:wrap;';
-                const txt = document.createElement('span');
-                txt.textContent = `${dr.name || dr.drill}${dr.volume ? ` (${dr.volume})` : ''}${dr.purpose ? ` — ${dr.purpose}` : ''}`;
-                const addBtn = document.createElement('button');
-                addBtn.type = 'button';
-                addBtn.className = 'btn-sm';
-                addBtn.textContent = '➕ Add to Plan';
-                addBtn.addEventListener('click', () => addSuggestedDrillToPlayerPlan(pName, dr));
-                row.append(txt, addBtn);
-                portalSessionAiBody.appendChild(row);
-              });
             }
 
             if (ai.playerMessage) {
@@ -16968,7 +16954,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         }
 
         const fmtListItem = (x) => typeof x === 'string' ? x : `${x?.title || ''}${x?.detail ? `: ${x.detail}` : ''}`;
-        const clipSummariesText = clipsInSession.map((c, idx) => {
+        const formatClipBlock = (list) => list.map((c, idx) => {
           const rep = c.report || {};
           const m = rep._meta || {};
           const isAnalyzed = c.hasAnalysis !== false && Boolean(c.report) && !rep._framesOnly;
@@ -16989,9 +16975,42 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           ].filter(Boolean).join('\n');
         }).join('\n\n');
 
+        const battingClips = clipsInSession.filter(c => (c.role || 'batting') === 'batting');
+        const bowlingClips = clipsInSession.filter(c => c.role === 'bowling');
         const analyzedCount = clipsInSession.filter(c => c.hasAnalysis !== false && Boolean(c.report) && !c.report._framesOnly).length;
 
-        const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into one high-signal, prioritized Session Debrief.
+        const disciplineSchemaHint = `{
+    "sessionRating": 7.4,
+    "consistencyScore": 7.0,
+    "summary": "2-sentence summary specifically for this discipline.",
+    "rankedThemes": [
+      {
+        "rank": 1,
+        "theme": "Canonical recurring theme name",
+        "pillar": "Standardized biomechanical pillar",
+        "category": "weakness | strength | risk",
+        "frequency": "e.g. 3 of 4 clips",
+        "impactScore": 9,
+        "rootCause": "Core mechanical driver (or 'Anchor strength')",
+        "evidence": "Specific evidence citing Clip #s / tags"
+      }
+    ],
+    "topWins": ["win 1", "win 2"],
+    "nextPriorities": ["priority 1 for next session", "priority 2"],
+    "themeDrills": [
+      {
+        "name": "Specific Coaching Drill Name",
+        "targetTheme": "Exact theme from rankedThemes that this drill fixes",
+        "priority": "High | Medium",
+        "why": "1-sentence biomechanical reason this drill fixes the root cause",
+        "steps": ["Setup distance/markers & starting posture", "Execution cue during reps", "Progression"],
+        "volume": "e.g. 3 sets × 12 balls",
+        "cue": "Short 3-6 word coaching cue"
+      }
+    ]
+  }`;
+
+        const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into a high-signal, discipline-separated Session Debrief & Drill Plan.
 Player: ${pName}
 Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
 Session Date: ${dateKey}
@@ -17002,39 +17021,25 @@ Coach Outcomes / Takeaways: ${meta.outcomes || 'None specified'}
 Overall Coaching Notes / Focus Instructions: ${overallNotes || 'None provided'}
 Current Active Training Plan Drills: ${activeDrills.join(', ') || 'None'}
 
-INDIVIDUAL CLIP ANALYSES IN THIS SESSION (${clipsInSession.length} clips total, ${analyzedCount} AI-analyzed):
-${clipSummariesText || 'No clips attached yet.'}
+=== BATTING CLIPS IN THIS SESSION (${battingClips.length}) ===
+${battingClips.length ? formatClipBlock(battingClips) : 'None in this session.'}
+
+=== BOWLING CLIPS IN THIS SESSION (${bowlingClips.length}) ===
+${bowlingClips.length ? formatClipBlock(bowlingClips) : 'None in this session.'}
 
 SYNTHESIS RULES:
-1. Synthesize across all clips — identify recurring themes, separate root causes from one-off delivery symptoms, and rank the top 3-5 themes in "rankedThemes" from #1 (highest coaching leverage / impact) down.
-2. Cite exact clip numbers/tags and frequency (e.g. "3 of 4 clips") in each theme's evidence.
-3. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and any per-clip coach notes.
+1. Keep BATTING and BOWLING completely separate — NEVER mix batting themes with bowling themes. Set "batting" to null if there are 0 batting clips; set "bowling" to null if there are 0 bowling clips.
+2. For each active discipline, rank the top 3-5 recurring themes in "rankedThemes" from #1 (highest coaching leverage / impact) down, citing exact clip numbers/tags and frequency (e.g. "3 of 4 clips").
+3. THIS SESSION SUMMARY IS THE PRIMARY HOME FOR DRILLS: in "themeDrills" for each active discipline, provide 2 to 4 clear, practical drills mapped directly via "targetTheme" to the top weaknesses/risks in "rankedThemes".
+4. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and per-clip coach notes.
 
 Return STRICT JSON matching this exact schema:
 {
   "verdict": "2-3 sentence executive summary of the overall session",
-  "sessionRating": 7.4,
-  "consistencyScore": 7.0,
   "focusAlignment": "1-2 sentences evaluating how well the session achieved its planned focus areas",
   "coachNotesResponse": "Direct 1-2 sentence response addressing the Overall Coaching Notes and per-clip notes (or empty string if none were provided)",
-  "rankedThemes": [
-    {
-      "rank": 1,
-      "theme": "Canonical recurring theme name",
-      "pillar": "Standardized biomechanical pillar",
-      "category": "weakness | strength | risk",
-      "frequency": "e.g. 4 of 5 clips",
-      "impactScore": 9,
-      "rootCause": "Core mechanical driver (or 'Anchor strength')",
-      "evidence": "Specific evidence citing Clip #s / tags"
-    }
-  ],
-  "crossClipPatterns": ["pattern 1 observed across clips/notes", "pattern 2"],
-  "topWins": ["win 1", "win 2"],
-  "nextPriorities": ["priority 1 for next session", "priority 2"],
-  "suggestedDrills": [
-    { "name": "Drill Name", "volume": "e.g. 3 x 12 balls", "purpose": "short why" }
-  ],
+  "batting": ${battingClips.length > 0 ? disciplineSchemaHint : 'null'},
+  "bowling": ${bowlingClips.length > 0 ? disciplineSchemaHint : 'null'},
   "playerMessage": "Encouraging 4-5 line WhatsApp/email recap message addressed directly to the player"
 }`;
 
@@ -17856,16 +17861,25 @@ Return STRICT JSON matching this exact schema:
           if (sm.plan) lines.push(`Session Plan: ${sm.plan}`);
           if (sm.outcomes) lines.push(`Coach Outcomes: ${sm.outcomes}`);
           if (aiSum) {
-            lines.push(`SESSION AI SUMMARY:${aiSum.sessionRating ? ` Rating ${aiSum.sessionRating}/10` : ''}${aiSum.consistencyScore ? `, Repeatability ${aiSum.consistencyScore}/10` : ''}`);
+            lines.push(`SESSION AI SUMMARY:`);
             if (aiSum.verdict) lines.push(`  Verdict: ${aiSum.verdict}`);
-            if (Array.isArray(aiSum.rankedThemes) && aiSum.rankedThemes.length) {
-              lines.push('  Ranked Session Themes:');
-              aiSum.rankedThemes.forEach(th => {
-                lines.push(`    #${th.rank} [${th.category || ''} | ${th.frequency || ''} | Impact ${th.impactScore ?? '?'}/10 | ${th.pillar || ''}] ${th.theme}: ${th.evidence || ''}${th.rootCause ? ` (Root: ${th.rootCause})` : ''}`);
-              });
-            }
-            if (Array.isArray(aiSum.nextPriorities) && aiSum.nextPriorities.length) {
-              lines.push(`  Next Priorities: ${aiSum.nextPriorities.join('; ')}`);
+            const pushDiscSummary = (label, dObj) => {
+              if (!dObj) return;
+              lines.push(`  [${label}]${dObj.sessionRating ? ` Rating ${dObj.sessionRating}/10` : ''}${dObj.consistencyScore ? `, Repeatability ${dObj.consistencyScore}/10` : ''}${dObj.summary ? ` — ${dObj.summary}` : ''}`);
+              if (Array.isArray(dObj.rankedThemes) && dObj.rankedThemes.length) {
+                dObj.rankedThemes.forEach(th => {
+                  lines.push(`    #${th.rank} [${th.category || ''} | ${th.frequency || ''} | Impact ${th.impactScore ?? '?'}/10 | ${th.pillar || ''}] ${th.theme}: ${th.evidence || ''}${th.rootCause ? ` (Root: ${th.rootCause})` : ''}`);
+                });
+              }
+              if (Array.isArray(dObj.nextPriorities) && dObj.nextPriorities.length) {
+                lines.push(`    Next Priorities: ${dObj.nextPriorities.join('; ')}`);
+              }
+            };
+            if (aiSum.batting || aiSum.bowling) {
+              pushDiscSummary('BATTING', aiSum.batting);
+              pushDiscSummary('BOWLING', aiSum.bowling);
+            } else {
+              pushDiscSummary('SESSION', aiSum);
             }
           }
           if (dateClips.length > 0) {
@@ -24265,15 +24279,6 @@ Return ONLY valid JSON matching this exact schema:
           });
         }
 
-        if (emailIncAttack.checked && r.avenuesOfAttack) {
-          lines.push('');
-          lines.push(`=== ${(r.avenuesOfAttack.headline || 'AVENUES OF ATTACK').toUpperCase()} ===`);
-          if (r.avenuesOfAttack.summary) lines.push(r.avenuesOfAttack.summary);
-          (r.avenuesOfAttack.plans || []).forEach(p => {
-            lines.push(`- ${p.title} (${p.tag}): ${p.execution}`);
-          });
-        }
-
         lines.push('');
         lines.push('Generated via Cricket Player Analysis');
         emailBodyPreview.value = lines.join('\n');
@@ -24303,24 +24308,14 @@ Return ONLY valid JSON matching this exact schema:
           `## Phase-by-Phase Breakdown`,
           ...(r.phases || []).map(p => `- **${p.phase}** (${p.timestamp}): ${p.observation}`),
           ``,
-          `## Coaching Adjustments & Drills`,
+          `## Coaching Adjustments`,
           ...(r.improvements || []).map((i, idx) => {
             const stepsMd = Array.isArray(i.steps) && i.steps.length
               ? i.steps.map((s, si) => `     ${si + 1}. ${s}`).join('\n')
               : `     - ${i.drill || ''}`;
             const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(i.videoSearchQuery || `cricket coaching drill ${i.drillName || i.title}`)}`;
             return `${idx + 1}. **${i.title}${i.drillName ? ` — ${i.drillName}` : ''}**${i.reps ? ` (${i.reps})` : ''}\n   - *Why:* ${i.why}\n   - *Equipment:* ${(i.equipment || []).join(', ') || 'Standard net gear'}\n   - *Steps:*\n${stepsMd}\n   - *Success Checkpoint:* ${i.checkpoint || 'Consistent execution'}\n   - *Cue:* "${i.cue}"\n   - *Drill Videos:* ${ytUrl}`;
-          }),
-          ``,
-          `## ${r.avenuesOfAttack?.headline || 'Avenues of Attack'}`,
-          r.avenuesOfAttack?.summary || '',
-          ``,
-          `### Tactical Plans`,
-          ...(r.avenuesOfAttack?.plans || []).map(p => `- **${p.title}** (${p.tag}): ${p.execution}`),
-          ``,
-          `### Field / Matchup Cues`,
-          `Tags: ${(r.avenuesOfAttack?.fieldOrGuard || []).join(', ')}`,
-          ...(r.avenuesOfAttack?.tacticalCues || []).map(c => `- **${c.title}**: ${c.detail}`)
+          })
         ];
 
         const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
