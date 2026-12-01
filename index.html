@@ -933,17 +933,6 @@
       flex-direction: column;
       gap: 10px;
     }
-    #fpPitchModalCanvas {
-      background: #14171d;
-      border-radius: 8px;
-      cursor: crosshair;
-      margin: 0 auto;
-      touch-action: none;
-      width: 100%;
-      max-width: 350px;
-      height: auto;
-      display: block;
-    }
     .fp-db-list {
       display: flex;
       flex-direction: column;
@@ -6220,7 +6209,6 @@
           </div>
           <div class="fp-top-group">
             <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout Opponent</button>
-            <button type="button" class="btn-sm fp-btn-pitch" id="fpOpenPitchBtn" title="Open zoomed-in 22-yard pitch pop-out to place bowling targets">🎯 Pitch View</button>
             <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Zen / Presentation Mode (Press F or Esc)">📺 Zen</button>
             <button type="button" class="btn-sm" id="fpShareBtn" title="Copy shareable link with exact field &amp; pitch target">🔗 Share</button>
             <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG with squad team sheet">⬇ Export PNG</button>
@@ -6400,36 +6388,6 @@
       </div>
 
       <!-- Field Planner Modals -->
-      <div id="fpPitchModalOverlay" class="fp-modal-overlay">
-        <div class="fp-modal-card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <h3 style="font-size:1rem; color:#faedcd;">22-Yard Pitch &amp; Bowling Plan</h3>
-              <span class="help-text">Tap on pitch to set bowling impact target</span>
-            </div>
-            <button type="button" class="btn-sm" id="fpClosePitchModalBtn">✕</button>
-          </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <span style="font-size:0.74rem; font-weight:700; color:#cfd8dc;">DELIVERY ANGLE:</span>
-            <div class="fp-segmented" style="width:240px;">
-              <button type="button" class="fp-seg-btn" id="fpBtnBowlerLeft">Left of Stumps</button>
-              <button type="button" class="fp-seg-btn active" id="fpBtnBowlerRight">Right of Stumps</button>
-            </div>
-          </div>
-          <canvas id="fpPitchModalCanvas" width="400" height="500"></canvas>
-          <div style="background:var(--bg); border:1px solid var(--border); padding:8px 10px; border-radius:6px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <div style="font-size:0.68rem; color:var(--text-muted);">TARGET LENGTH &amp; LINE:</div>
-              <div id="fpPitchTargetText" style="font-weight:700; font-size:0.8rem; color:#ffd54f;">Tap on pitch to place marker</div>
-            </div>
-            <button type="button" class="btn-sm" id="fpClearPitchTargetBtn">Clear Target</button>
-          </div>
-          <div style="display:flex; justify-content:flex-end;">
-            <button type="button" class="btn-sm btn-primary" id="fpSavePitchModalBtn">Save &amp; Return to Field</button>
-          </div>
-        </div>
-      </div>
-
       <div id="fpSaveScenarioModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card" style="max-width:440px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -6507,7 +6465,6 @@
             <li><strong>⚡ Snap Squad &amp; 🪞 Mirror:</strong> Check any gray Generic Field template and tap <em>⚡ Snap Squad to Template</em>, or use <em>🪞 Mirror Fielders</em> / <em>Auto-mirror on RHB↔LHB</em> to flip fielders, arrows, and bowling targets instantly.</li>
             <li><strong>⚡ Per-Bowler Scenarios:</strong> Mark a squad player as Bowler (<code>B</code>), save scenarios tagged to them, and toggle the <em>⚡ Bowler</em> filter pill on the bottom ribbon to switch between each bowler's preset fields.</li>
             <li><strong>🔍 Opposition Batter Scout:</strong> Tap <em>🔍 Scout Opponent</em> to inspect any PlayCricket opposition team's top batters, dot-ball %, and dismissal modes, pin a batter card on the canvas, and click <em>⚡ Apply Suggested Trap</em>.</li>
-            <li><strong>🎯 Pitch View &amp; Delivery Angle:</strong> Tap <em>🎯 Pitch View</em> to mark target length/line and set Left vs Right of Stumps release angle.</li>
             <li><strong>🟡 Scoring Gaps &amp; Shot Lines:</strong> Toggle <em>Show Scoring Gaps</em> (distance-scaled fielder reach) and <em>Show Shot Lines</em> (RA Fast / Leg / Off) to spot open scoring channels.</li>
             <li><strong>➔ Attached Arrows:</strong> In <em>Arrow</em> mode, click a fielder first to anchor the arrow tail to them — dragging the fielder moves the tail while keeping the target fixed.</li>
             <li><strong>📺 Zen Mode:</strong> Click <em>📺 Zen</em> (or press <code>F</code> / <code>Esc</code>) for full-screen team talks.</li>
@@ -24381,8 +24338,6 @@ Return ONLY valid JSON matching this exact schema:
         const DISTANCE_CONFIG = { closeMaxPx: 90, ringEllipseX: 180, ringEllipseY: 210 };
         const COVERAGE_CONFIG = { minDistPx: 40, maxDistPx: 420, minRadiusPx: 26, maxRadiusPx: 126, bowlerRadiusPx: 31 };
         const GROUND_W = 800, GROUND_H = 920;
-        const PITCH_MODAL_W = 400, PITCH_MODAL_H = 500;
-        const PITCH_MODAL_RECT = { w: 160, h: 400, x: 120, y: 45, creaseOffset: 38 };
         const PITCH_LENGTH_RATIOS = { full: 0.22, good: 0.45, short: 0.70 };
         const CX = 400, CY = 475, PITCH_H = 150, EXCLUSION_RADIUS_PX = 74;
         const BOUNDARY_RADIUS_X = 340, BOUNDARY_RADIUS_Y = 400;
@@ -24524,7 +24479,7 @@ Return ONLY valid JSON matching this exact schema:
           role: null
         }));
 
-        let fpCanvas = null, fpCtx = null, fpPitchCanvas = null, fpPitchCtx = null;
+        let fpCanvas = null, fpCtx = null;
         let coverageLayer = null, coverageCtx = null;
 
         let currentMode = 'dot';
@@ -24674,11 +24629,8 @@ Return ONLY valid JSON matching this exact schema:
           if (pitchTarget) {
             pitchTarget.normX = Math.max(-1, Math.min(1, -Number(pitchTarget.normX || 0)));
             pitchTarget.label = evaluatePitchLocation(pitchTarget.normX, pitchTarget.normY);
-            const ptEl = $('fpPitchTargetText');
-            if (ptEl) ptEl.textContent = pitchTarget.label;
           }
           drawCanvas();
-          drawPitchModal();
           if (!skipSync) scheduleCloudPush();
           if (!silent) showToast('🪞 Mirrored fielders, arrows & pitch target across pitch');
         }
@@ -24694,10 +24646,8 @@ Return ONLY valid JSON matching this exact schema:
             mirrorFieldersHorizontally({ silent: true, skipPush: true, skipSync: true });
           } else if (pitchTarget) {
             pitchTarget.label = evaluatePitchLocation(pitchTarget.normX, pitchTarget.normY);
-            const ptEl = $('fpPitchTargetText');
-            if (ptEl) ptEl.textContent = pitchTarget.label;
           }
-          drawCanvas(); drawPitchModal();
+          drawCanvas();
           if (!skipSync) scheduleCloudPush();
           if (shouldAutoMirror) showToast(`🪞 Switched to ${hand} & auto-mirrored field`);
         }
@@ -24706,15 +24656,11 @@ Return ONLY valid JSON matching this exact schema:
           $('fpBtnEndNorth')?.classList.toggle('active', end === 'top');
           $('fpBtnEndSouth')?.classList.toggle('active', end === 'bottom');
           if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
-          drawPitchModal();
           if (!skipSync) scheduleCloudPush();
         }
         function setBowlingAngle(angle, skipSync = false, skipAutoPos = false) {
           bowlingAngle = angle;
-          $('fpBtnBowlerLeft')?.classList.toggle('active', angle === 'left');
-          $('fpBtnBowlerRight')?.classList.toggle('active', angle === 'right');
           if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
-          drawPitchModal();
           if (!skipSync) scheduleCloudPush();
         }
         function setBowlerType(type, skipSync = false, autoEnable = true) {
@@ -25567,64 +25513,6 @@ Return ONLY valid JSON matching this exact schema:
           else line = 'Down Leg Side';
           return `${len} • ${line}`;
         }
-        function drawPitchModal() {
-          if (!fpPitchCtx) return;
-          fpPitchCtx.clearRect(0, 0, PITCH_MODAL_W, PITCH_MODAL_H);
-          const { w: PW, h: PH, x: PX, y: PY, creaseOffset } = PITCH_MODAL_RECT;
-          fpPitchCtx.fillStyle = '#1e3822'; fpPitchCtx.fillRect(0, 0, PITCH_MODAL_W, PITCH_MODAL_H);
-          fpPitchCtx.fillStyle = '#c7b088'; fpPitchCtx.fillRect(PX, PY, PW, PH);
-          fpPitchCtx.strokeStyle = '#8d7751'; fpPitchCtx.lineWidth = 2; fpPitchCtx.strokeRect(PX, PY, PW, PH);
-          const isLHB = batterHand === 'LHB';
-          const creaseY = PY + creaseOffset, bowlerCreaseY = PY + PH - creaseOffset, pLen = bowlerCreaseY - creaseY;
-          const fullY = creaseY + pLen * PITCH_LENGTH_RATIOS.full, goodY = creaseY + pLen * PITCH_LENGTH_RATIOS.good, shortY = creaseY + pLen * PITCH_LENGTH_RATIOS.short;
-          const offDir = isLHB ? 1 : -1, stumpW = 28, offChanW = 44, legChanW = 38, centerX = PX + PW / 2;
-          const offX = offDir === -1 ? (centerX - stumpW / 2 - offChanW) : (centerX + stumpW / 2);
-          fpPitchCtx.fillStyle = 'rgba(255,183,77,0.24)'; fpPitchCtx.fillRect(offX, creaseY, offChanW, pLen);
-          fpPitchCtx.strokeStyle = 'rgba(255,183,77,0.55)'; fpPitchCtx.lineWidth = 1.2; fpPitchCtx.strokeRect(offX, creaseY, offChanW, pLen);
-          fpPitchCtx.fillStyle = 'rgba(38,198,218,0.2)'; fpPitchCtx.fillRect(centerX - stumpW / 2, creaseY, stumpW, pLen);
-          const legX = offDir === -1 ? (centerX + stumpW / 2) : (centerX - stumpW / 2 - legChanW);
-          fpPitchCtx.fillStyle = 'rgba(240,98,146,0.16)'; fpPitchCtx.fillRect(legX, creaseY, legChanW, pLen);
-          fpPitchCtx.setLineDash([4, 4]); fpPitchCtx.strokeStyle = 'rgba(255,255,255,0.6)'; fpPitchCtx.lineWidth = 1.5;
-          [fullY, goodY, shortY].forEach(y => { fpPitchCtx.beginPath(); fpPitchCtx.moveTo(PX, y); fpPitchCtx.lineTo(PX + PW, y); fpPitchCtx.stroke(); });
-          fpPitchCtx.setLineDash([]);
-          fpPitchCtx.fillStyle = '#fff';
-          fpPitchCtx.fillRect(centerX - 12, creaseY - 14, 24, 6);
-          fpPitchCtx.fillRect(centerX - 12, bowlerCreaseY + 8, 24, 6);
-          fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2.5;
-          fpPitchCtx.beginPath();
-          fpPitchCtx.moveTo(PX - 12, creaseY); fpPitchCtx.lineTo(PX + PW + 12, creaseY);
-          fpPitchCtx.moveTo(PX - 12, bowlerCreaseY); fpPitchCtx.lineTo(PX + PW + 12, bowlerCreaseY);
-          fpPitchCtx.stroke();
-          fpPitchCtx.font = 'bold 9.5px -apple-system, sans-serif'; fpPitchCtx.fillStyle = 'rgba(255,255,255,0.9)';
-          fpPitchCtx.textAlign = offDir === -1 ? 'right' : 'left';
-          const lblX = offDir === -1 ? (PX - 10) : (PX + PW + 10);
-          fpPitchCtx.fillText('YORKER / FULL', lblX, (creaseY + fullY) / 2 + 4);
-          fpPitchCtx.fillText('GOOD LENGTH', lblX, (fullY + goodY) / 2 + 4);
-          fpPitchCtx.fillText('BACK OF LENGTH', lblX, (goodY + shortY) / 2 + 4);
-          fpPitchCtx.fillText('SHORT / BOUNCER', lblX, (shortY + bowlerCreaseY) / 2 + 4);
-          fpPitchCtx.font = 'bold 11px sans-serif'; fpPitchCtx.textAlign = 'center'; fpPitchCtx.fillStyle = '#ff5252';
-          fpPitchCtx.fillText(`BATTER CREASE (${isLHB ? 'LHB' : 'RHB'})`, centerX, creaseY - 22);
-          const bRelX = centerX + (bowlingAngle === 'left' ? -42 : 42);
-          fpPitchCtx.fillStyle = '#81c784';
-          fpPitchCtx.fillText(`BOWLER RELEASE: ${bowlingAngle === 'left' ? 'LEFT OF STUMPS' : 'RIGHT OF STUMPS'}`, centerX, bowlerCreaseY + 30);
-          fpPitchCtx.beginPath(); fpPitchCtx.arc(bRelX, bowlerCreaseY, 6, 0, Math.PI * 2);
-          fpPitchCtx.fillStyle = '#81c784'; fpPitchCtx.fill(); fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
-          fpPitchCtx.fillStyle = '#ffd54f'; fpPitchCtx.font = 'bold 9px sans-serif';
-          fpPitchCtx.fillText('4TH STUMP CHANNEL', offX + offChanW / 2, creaseY - 6);
-          if (pitchTarget) {
-            const tY = creaseY + pitchTarget.normY * pLen;
-            const tX = centerX + Math.max(-1, Math.min(1, pitchTarget.normX)) * (PW / 2 - 8);
-            fpPitchCtx.beginPath(); fpPitchCtx.moveTo(bRelX, bowlerCreaseY);
-            fpPitchCtx.quadraticCurveTo(tX, (bowlerCreaseY + tY) / 2, tX, tY);
-            fpPitchCtx.strokeStyle = 'rgba(255,235,59,0.9)'; fpPitchCtx.lineWidth = 2.5; fpPitchCtx.setLineDash([5, 5]); fpPitchCtx.stroke(); fpPitchCtx.setLineDash([]);
-            fpPitchCtx.beginPath(); fpPitchCtx.moveTo(tX, tY);
-            fpPitchCtx.lineTo(tX + (tX - bRelX) * 0.25, tY + (tY - bowlerCreaseY) * 0.25);
-            fpPitchCtx.strokeStyle = 'rgba(255,82,82,0.75)'; fpPitchCtx.lineWidth = 2; fpPitchCtx.setLineDash([3, 3]); fpPitchCtx.stroke(); fpPitchCtx.setLineDash([]);
-            fpPitchCtx.beginPath(); fpPitchCtx.arc(tX, tY, 14, 0, Math.PI * 2); fpPitchCtx.strokeStyle = 'rgba(255,23,68,0.55)'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
-            fpPitchCtx.beginPath(); fpPitchCtx.arc(tX, tY, 7, 0, Math.PI * 2); fpPitchCtx.fillStyle = '#ff1744'; fpPitchCtx.fill(); fpPitchCtx.strokeStyle = '#fff'; fpPitchCtx.lineWidth = 2; fpPitchCtx.stroke();
-          }
-        }
-
         function undo() {
           if (historyStack.length === 0) return;
           const prev = historyStack.pop();
@@ -25634,17 +25522,15 @@ Return ONLY valid JSON matching this exact schema:
             $('fpBtnRhb')?.classList.toggle('active', batterHand === 'RHB');
             $('fpBtnLhb')?.classList.toggle('active', batterHand === 'LHB');
           }
-          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
           arrowStart = null;
-          renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); scheduleCloudPush();
         }
         function clearField() {
           if (!confirm('Reset all marks on the ground?')) return;
           pushHistory();
           elements = []; arrowStart = null; pitchTarget = null;
-          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = 'Tap on pitch to place marker';
           roster.forEach(p => { p.role = null; });
-          renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal(); scheduleCloudPush();
+          renderRoster(); refreshScenarioRibbon(); drawCanvas(); scheduleCloudPush();
         }
 
         function exportImage() {
@@ -25760,10 +25646,9 @@ Return ONLY valid JSON matching this exact schema:
             if (data.bowlerType) setBowlerType(data.bowlerType, true, false);
             if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
             pitchTarget = data.pitchTarget || null;
-            if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
             historyStack = [];
             setStep('field');
-            renderRoster(); drawCanvas(); drawPitchModal();
+            renderRoster(); drawCanvas();
             return true;
           } catch { return false; }
         }
@@ -25961,10 +25846,9 @@ Return ONLY valid JSON matching this exact schema:
           if (data.bowlerType) setBowlerType(data.bowlerType, true, false);
           if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
           pitchTarget = data.pitchTarget ? JSON.parse(JSON.stringify(data.pitchTarget)) : null;
-          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
           arrowStart = null;
           if (!preserveHistory) historyStack = [];
-          renderRoster(); drawCanvas(); drawPitchModal(); refreshScenarioRibbon();
+          renderRoster(); drawCanvas(); refreshScenarioRibbon();
         }
         function deleteCurrentScenario() {
           if (!activeScenarioName) { showToast('Select a scenario chip first.'); return; }
@@ -26047,9 +25931,8 @@ Return ONLY valid JSON matching this exact schema:
               if (data.data.bowlerType) setBowlerType(data.data.bowlerType, true, false);
               if (typeof data.data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.data.showStandardShots;
               pitchTarget = data.data.pitchTarget || null;
-              if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
               historyStack = [];
-              renderRoster(); refreshScenarioRibbon(); drawCanvas(); drawPitchModal();
+              renderRoster(); refreshScenarioRibbon(); drawCanvas();
               updateSyncUI(true, 'Synced');
             } else {
               localStorage.setItem(getScenarioStorageKey(), JSON.stringify({}));
@@ -26594,41 +26477,25 @@ Return ONLY valid JSON matching this exact schema:
           const normX = Math.max(-1, Math.min(1, batterHand === 'LHB' ? -trap.relX : trap.relX));
           const normY = Math.max(0.05, Math.min(0.95, trap.normY));
           pitchTarget = { normX, normY, label: evaluatePitchLocation(normX, normY) };
-          if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget.label;
           if ($('fpDiagTitle')) $('fpDiagTitle').value = `Trap vs ${activeScoutBatter.name} (${batterHand})`;
           snapSquadToCheckedTemplate({ skipHistory: true, skipToast: true });
-          drawPitchModal();
           showToast(`⚡ Applied trap vs ${activeScoutBatter.name}: ${tpl.name} • ${pitchTarget.label}`);
         }
 
         function initFieldPlanner() {
           if (initialized) return;
           fpCanvas = $('fpGroundCanvas');
-          fpPitchCanvas = $('fpPitchModalCanvas');
-          if (!fpCanvas || !fpPitchCanvas) return;
+          if (!fpCanvas) return;
           initialized = true;
           fpCtx = fpCanvas.getContext('2d');
-          fpPitchCtx = fpPitchCanvas.getContext('2d');
           coverageLayer = document.createElement('canvas');
           coverageLayer.width = GROUND_W; coverageLayer.height = GROUND_H;
           coverageCtx = coverageLayer.getContext('2d');
 
           setupHiDPI(fpCanvas, fpCtx, GROUND_W, GROUND_H);
-          setupHiDPI(fpPitchCanvas, fpPitchCtx, PITCH_MODAL_W, PITCH_MODAL_H);
 
           // Bind Controls
           $('fpDiagTitle')?.addEventListener('input', () => scheduleCloudPush());
-          $('fpOpenPitchBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'flex'; drawPitchModal(); });
-          $('fpClosePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
-          $('fpSavePitchModalBtn')?.addEventListener('click', () => { if ($('fpPitchModalOverlay')) $('fpPitchModalOverlay').style.display = 'none'; drawCanvas(); });
-          $('fpClearPitchTargetBtn')?.addEventListener('click', () => {
-            if (!pitchTarget) return;
-            pushHistory(); pitchTarget = null;
-            if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = 'Tap on pitch to place marker';
-            drawPitchModal(); drawCanvas(); scheduleCloudPush();
-          });
-          $('fpBtnBowlerLeft')?.addEventListener('click', () => setBowlingAngle('left'));
-          $('fpBtnBowlerRight')?.addEventListener('click', () => setBowlingAngle('right'));
 
           $('fpZenBtn')?.addEventListener('click', toggleZenMode);
           $('fpExitZenBtn')?.addEventListener('click', toggleZenMode);
@@ -26765,7 +26632,7 @@ Return ONLY valid JSON matching this exact schema:
           });
 
           // Backdrop click closes modals
-          ['fpPitchModalOverlay', 'fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+          ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
             $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
           });
 
@@ -26874,29 +26741,12 @@ Return ONLY valid JSON matching this exact schema:
             drawCanvas();
           });
 
-          // Pitch Modal Pointer
-          fpPitchCanvas.addEventListener('pointerdown', (e) => {
-            const rect = fpPitchCanvas.getBoundingClientRect();
-            const cx = (e.clientX - rect.left) * (PITCH_MODAL_W / rect.width);
-            const cy = (e.clientY - rect.top) * (PITCH_MODAL_H / rect.height);
-            const { w: PW, h: PH, x: PX, y: PY, creaseOffset } = PITCH_MODAL_RECT;
-            const creaseY = PY + creaseOffset, bowlerCreaseY = PY + PH - creaseOffset;
-            if (cy >= creaseY && cy <= bowlerCreaseY && cx >= PX && cx <= PX + PW) {
-              pushHistory();
-              const normY = Math.max(0, Math.min(1, (cy - creaseY) / (bowlerCreaseY - creaseY)));
-              const normX = Math.max(-1, Math.min(1, (cx - (PX + PW / 2)) / (PW / 2 - 8)));
-              pitchTarget = { normX, normY, label: evaluatePitchLocation(normX, normY) };
-              if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget.label;
-              drawPitchModal(); drawCanvas(); scheduleCloudPush();
-            }
-          });
-
           // Scoped keyboard shortcuts (only active on Step 6 Field Planner!)
           window.addEventListener('keydown', (e) => {
             if (state.step !== 'field') return;
             const tag = document.activeElement?.tagName;
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            const openModal = ['fpPitchModalOverlay', 'fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
+            const openModal = ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
               .find(id => $(id)?.style.display === 'flex');
             if (e.key === 'Escape') {
               if (openModal) $(openModal).style.display = 'none';
