@@ -6430,6 +6430,42 @@
         </div>
       </div>
 
+      <div id="fpSaveScenarioModalOverlay" class="fp-modal-overlay">
+        <div class="fp-modal-card" style="max-width:440px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <h3 style="color:#a5d6a7; font-size:1rem; margin:0;">💾 Save Field Scenario</h3>
+              <span class="help-text" id="fpSaveScenarioTeamHint" style="font-size:0.72rem;">Saves to the selected team in your dropdown</span>
+            </div>
+            <button type="button" class="btn-sm btn-ghost" id="fpCloseSaveScenarioBtn" aria-label="Close">✕</button>
+          </div>
+          <div id="fpSaveScenarioMetaPills" style="display:flex; gap:5px; flex-wrap:wrap;"></div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label for="fpSaveScenarioNameInput" style="font-size:0.74rem; font-weight:700; color:var(--text-muted);">SCENARIO NAME</label>
+            <input type="text" id="fpSaveScenarioNameInput" placeholder="e.g. Powerplay vs RHB, Spin Trap, Death Overs" autocomplete="off" style="padding:8px 10px; font-size:0.84rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;" id="fpSaveScenarioPresets">
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="Powerplay" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">Powerplay</button>
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="New Ball" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">New Ball</button>
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="Middle Overs" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">Middle Overs</button>
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="Spin Trap" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">Spin Trap</button>
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="Death (5 Out)" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">Death (5 Out)</button>
+              <button type="button" class="btn-sm btn-ghost fp-sc-preset-btn" data-preset="Short / Bouncer" style="padding:2px 7px; min-height:22px; font-size:0.68rem;">Short / Bouncer</button>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <label for="fpSaveScenarioBowlerSelect" style="font-size:0.74rem; font-weight:700; color:var(--text-muted);">TAG TO BOWLER (OPTIONAL)</label>
+            <select id="fpSaveScenarioBowlerSelect" style="padding:7px 9px; font-size:0.8rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+              <option value="">-- Any Bowler --</option>
+            </select>
+          </div>
+          <div id="fpSaveScenarioOverwriteHint" style="display:none; font-size:0.72rem; color:#ffd54f; background:rgba(255,213,79,0.1); border:1px solid rgba(255,213,79,0.35); border-radius:6px; padding:5px 8px;"></div>
+          <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:2px;">
+            <button type="button" class="btn-sm btn-ghost" id="fpCancelSaveScenarioBtn">Cancel</button>
+            <button type="button" class="btn-sm btn-primary" id="fpConfirmSaveScenarioBtn">💾 Save Scenario</button>
+          </div>
+        </div>
+      </div>
+
       <div id="fpSquadModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card">
           <h3 style="color:#a5d6a7; font-size:1rem;">📝 Quick Paste Squad Names</h3>
@@ -25785,21 +25821,98 @@ Return ONLY valid JSON matching this exact schema:
             container.appendChild(chip);
           });
         }
+        function updateSaveScenarioOverwriteNotice() {
+          const inp = $('fpSaveScenarioNameInput');
+          const hint = $('fpSaveScenarioOverwriteHint');
+          const confirmBtn = $('fpConfirmSaveScenarioBtn');
+          if (!inp || !hint || !confirmBtn) return;
+          const clean = inp.value.trim();
+          const exists = Boolean(clean && Object.prototype.hasOwnProperty.call(getSavedScenarios(), clean));
+          hint.style.display = exists ? 'block' : 'none';
+          if (exists) hint.textContent = `⚠ Overwrites existing scenario "${clean}"`;
+          confirmBtn.textContent = exists ? '💾 Update Scenario' : '💾 Save Scenario';
+        }
         function saveCurrentScenario() {
+          const overlay = $('fpSaveScenarioModalOverlay');
+          const nameInput = $('fpSaveScenarioNameInput');
+          const bowlerSel = $('fpSaveScenarioBowlerSelect');
+          const teamHint = $('fpSaveScenarioTeamHint');
+          const pillsWrap = $('fpSaveScenarioMetaPills');
+          if (!overlay || !nameInput) return;
+
           const activeBowler = getActiveBowlerName();
           const curTitle = ($('fpDiagTitle')?.value || '').trim();
-          let defTitle = curTitle;
-          if (activeBowler && !curTitle.toLowerCase().includes(activeBowler.toLowerCase())) {
+          let defTitle = activeScenarioName || curTitle;
+          if (!activeScenarioName && activeBowler && !curTitle.toLowerCase().includes(activeBowler.toLowerCase())) {
             const genericTitle = !curTitle || curTitle === 'Match Field Plan' || curTitle.endsWith('— Field Plan');
             defTitle = genericTitle ? `${activeBowler} — ${batterHand} Field` : `${activeBowler} — ${curTitle}`;
+          } else if (defTitle === 'Match Field Plan' || defTitle.endsWith('— Field Plan')) {
+            defTitle = `${batterHand} — Stock Field`;
           }
-          const name = prompt('Name this tactical scenario (e.g. "Powerplay", "Spin Trap"):', defTitle);
-          if (!name || !name.trim()) return;
-          const clean = name.trim();
+
+          nameInput.value = defTitle;
+
+          if (teamHint) {
+            const selOpt = $('fpCoachTeamSelect')?.selectedOptions?.[0];
+            if (activeTeamCode && selOpt && selOpt.value) {
+              teamHint.textContent = `Saving to: ${selOpt.textContent}`;
+              teamHint.style.color = '#a5d6a7';
+            } else {
+              teamHint.textContent = 'Tip: Pick a team in the right-hand dropdown to sync scenarios to Supabase.';
+              teamHint.style.color = '#ffd54f';
+            }
+          }
+
+          if (pillsWrap) {
+            pillsWrap.textContent = '';
+            const items = [
+              `🏏 ${batterHand}`,
+              strikerEnd === 'top' ? 'North End' : 'South End',
+              ...(pitchTarget?.label ? [`🎯 ${pitchTarget.label}`] : []),
+              ...(activeScoutBatter?.name ? [`🔍 vs ${activeScoutBatter.name}`] : [])
+            ];
+            items.forEach(txt => {
+              const s = document.createElement('span');
+              s.style.cssText = 'font-size:0.68rem; font-weight:700; padding:2px 7px; border-radius:999px; background:var(--bg); border:1px solid var(--border); color:#cbd5e1;';
+              s.textContent = txt;
+              pillsWrap.appendChild(s);
+            });
+          }
+
+          if (bowlerSel) {
+            bowlerSel.textContent = '';
+            const noneOpt = document.createElement('option');
+            noneOpt.value = '';
+            noneOpt.textContent = '-- Any Bowler --';
+            bowlerSel.appendChild(noneOpt);
+            roster.forEach(p => {
+              if (!p.name || /^Player\s+\d+$/i.test(p.name)) return;
+              const opt = document.createElement('option');
+              opt.value = p.name;
+              opt.textContent = p.role === 'bowler' ? `⚡ ${p.name} (Current Bowler)` : p.name;
+              if (activeBowler && p.name.toLowerCase() === activeBowler.toLowerCase()) opt.selected = true;
+              bowlerSel.appendChild(opt);
+            });
+          }
+
+          updateSaveScenarioOverwriteNotice();
+          overlay.style.display = 'flex';
+          setTimeout(() => { nameInput.focus(); nameInput.select(); }, 20);
+        }
+        function commitSaveScenario() {
+          const nameInput = $('fpSaveScenarioNameInput');
+          const bowlerSel = $('fpSaveScenarioBowlerSelect');
+          const clean = (nameInput?.value || '').trim();
+          if (!clean) {
+            showToast('Enter a scenario name first.');
+            nameInput?.focus();
+            return;
+          }
+          const taggedBowler = (bowlerSel?.value || '').trim();
           const scenarios = getSavedScenarios();
           scenarios[clean] = {
-            title: $('fpDiagTitle')?.value || clean,
-            bowlerName: activeBowler,
+            title: clean,
+            bowlerName: taggedBowler,
             batterHand, strikerEnd, bowlingAngle, bowlerType,
             showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
             pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
@@ -25808,9 +25921,11 @@ Return ONLY valid JSON matching this exact schema:
           };
           localStorage.setItem(getScenarioStorageKey(), JSON.stringify(scenarios));
           activeScenarioName = clean;
+          if ($('fpDiagTitle')) $('fpDiagTitle').value = clean;
+          if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none';
           refreshScenarioRibbon();
           scheduleCloudPush();
-          showToast(activeBowler ? `✓ Saved "${clean}" (tagged to ${activeBowler})` : `✓ Saved scenario "${clean}"`);
+          showToast(taggedBowler ? `✓ Saved "${clean}" (tagged to ${taggedBowler})` : `✓ Saved scenario "${clean}"`);
         }
         function loadScenarioByName(name) {
           const data = getSavedScenarios()[name];
@@ -26561,6 +26676,25 @@ Return ONLY valid JSON matching this exact schema:
           });
           $('fpSaveScenarioBtn')?.addEventListener('click', saveCurrentScenario);
           $('fpDeleteScenarioBtn')?.addEventListener('click', deleteCurrentScenario);
+          $('fpCloseSaveScenarioBtn')?.addEventListener('click', () => { if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none'; });
+          $('fpCancelSaveScenarioBtn')?.addEventListener('click', () => { if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none'; });
+          $('fpConfirmSaveScenarioBtn')?.addEventListener('click', commitSaveScenario);
+          $('fpSaveScenarioNameInput')?.addEventListener('input', updateSaveScenarioOverwriteNotice);
+          $('fpSaveScenarioNameInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commitSaveScenario(); }
+          });
+          document.querySelectorAll('#fpSaveScenarioPresets .fp-sc-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const inp = $('fpSaveScenarioNameInput');
+              if (!inp) return;
+              const preset = btn.dataset.preset || '';
+              const bowler = ($('fpSaveScenarioBowlerSelect')?.value || '').trim();
+              const shortB = bowler ? bowler.split(/\s+/)[0] : '';
+              inp.value = shortB ? `${shortB} — ${preset} (${batterHand})` : `${preset} (${batterHand})`;
+              updateSaveScenarioOverwriteNotice();
+              inp.focus();
+            });
+          });
 
           // Opposition Batter Scout bindings
           $('fpOpenScoutBtn')?.addEventListener('click', openOppositionScoutModal);
@@ -26609,7 +26743,7 @@ Return ONLY valid JSON matching this exact schema:
           });
 
           // Backdrop click closes modals
-          ['fpPitchModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+          ['fpPitchModalOverlay', 'fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
             $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
           });
 
@@ -26740,7 +26874,7 @@ Return ONLY valid JSON matching this exact schema:
             if (state.step !== 'field') return;
             const tag = document.activeElement?.tagName;
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            const openModal = ['fpPitchModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
+            const openModal = ['fpPitchModalOverlay', 'fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
               .find(id => $(id)?.style.display === 'flex');
             if (e.key === 'Escape') {
               if (openModal) $(openModal).style.display = 'none';
