@@ -541,11 +541,46 @@
     }
 
     body.step-capture #stepCaptureView { display: flex; max-width: 1080px; margin: 0 auto; }
-    body.step-staging #stepStagingView { display: flex; max-width: 1360px; margin: 0 auto; }
     body.step-report #stepReportView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-coach #stepCoachView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-explorer #stepExplorerView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-field #stepFieldView { display: flex; max-width: 1520px; margin: 0 auto; }
+
+    .global-ai-bar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      max-width: 1480px;
+      width: calc(100% - 24px);
+      margin: 8px auto 0;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(79, 195, 247, 0.45);
+      background: rgba(15, 23, 36, 0.96);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      flex-direction: column;
+      gap: 6px;
+    }
+    .global-ai-progress-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .global-ai-progress-fill {
+      height: 100%;
+      width: 40%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #4caf50, #38bdf8);
+      animation: globalAiSlide 1.4s ease-in-out infinite;
+    }
+    @keyframes globalAiSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(280%); }
+    }
 
     /* ===================================================================== */
     /* STEP 6: FIELD PLANNER (SCOPED .fp-* STYLES — ZERO GLOBAL LEAKAGE)     */
@@ -5028,37 +5063,54 @@
     </div>
   </header>
 
-  <!-- 3-STEP WORKFLOW STEPPER (DESKTOP / TABLET) -->
+  <!-- 5-STEP WORKFLOW STEPPER (DESKTOP / TABLET) -->
   <nav class="workflow-stepper" aria-label="Workflow steps">
     <div class="workflow-stepper-inner">
       <button type="button" class="step-tab active" id="stepTabCapture" data-step="capture">
         <span class="step-tab-num">1</span>
         <span>🎬 Capture &amp; Cut</span>
       </button>
-      <button type="button" class="step-tab" id="stepTabStaging" data-step="staging">
-        <span class="step-tab-num">2</span>
-        <span>🗂️ Staged Clips</span>
-        <span class="step-tab-count empty" id="stepperClipsCount">0</span>
-      </button>
       <button type="button" class="step-tab" id="stepTabReport" data-step="report">
-        <span class="step-tab-num">3</span>
+        <span class="step-tab-num">2</span>
         <span>👤 Player Portal</span>
         <span class="mobile-report-dot" id="stepperReportDot"></span>
       </button>
       <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
-        <span class="step-tab-num">4</span>
+        <span class="step-tab-num">3</span>
         <span>🏆 Coach Portal</span>
       </button>
       <button type="button" class="step-tab" id="stepTabExplorer" data-step="explorer">
-        <span class="step-tab-num">5</span>
+        <span class="step-tab-num">4</span>
         <span>🔎 Match Explorer</span>
       </button>
       <button type="button" class="step-tab" id="stepTabField" data-step="field">
-        <span class="step-tab-num">6</span>
+        <span class="step-tab-num">5</span>
         <span>🏟️ Field Planner</span>
       </button>
     </div>
   </nav>
+
+  <!-- GLOBAL NON-BLOCKING AI ANALYSIS PROGRESS BAR (visible across all tabs while AI runs) -->
+  <div id="stagingAnalysisStatusBar" class="global-ai-bar" role="status" aria-live="polite">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; width:100%;">
+      <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:220px;">
+        <span id="stagingAnalysisSpinner" class="spinner" style="width:17px; height:17px; border-width:2px; flex-shrink:0;"></span>
+        <div style="display:flex; flex-direction:column; gap:1px; min-width:0;">
+          <strong id="stagingAnalysisTitle" style="font-size:0.82rem; color:#d4f0fd;">Analyzing clip...</strong>
+          <span id="stagingAnalysisSub" class="help-text" style="color:#b3e5fc; font-size:0.72rem;"></span>
+        </div>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="btn-sm btn-ghost" id="stopBatchAnalyzeBtn" style="display:none; color:var(--danger);">⏹ Stop</button>
+        <button type="button" class="btn-sm btn-primary" id="stagingViewInPortalBtn" style="display:none;">👤 View in Player Portal ↗</button>
+        <button type="button" class="btn-sm btn-ghost" id="stagingDismissStatusBtn" style="display:none;" title="Dismiss">✕</button>
+      </div>
+    </div>
+    <div id="globalAiProgressTrack" class="global-ai-progress-track">
+      <div class="global-ai-progress-fill"></div>
+    </div>
+  </div>
+  <div class="error-banner" id="errorBanner" role="alert" style="max-width:1480px; width:calc(100% - 24px); margin:8px auto 0;"></div>
 
   <main class="workspace">
     <!-- ========================================================= -->
@@ -5075,18 +5127,19 @@
         </div>
 
         <div class="panel-body">
-          <!-- Discipline Selector (Player is assigned per clip in Step 2 Staging) -->
+          <!-- Player & Discipline Selector (Clips save straight to Storage) -->
           <div class="active-player-bar" id="activePlayerBar" style="padding:8px 10px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <span class="help-text" style="font-size:0.76rem;">Upload any video &amp; cut clips first — assign each clip's <strong>Player</strong> in Step 2 Staging.</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%;">
+              <input type="text" id="playerNameInput" list="playerNameList" placeholder="👤 Select or type Player Name (Required to Save)..." autocomplete="off" aria-label="Player Name for saved clips" style="flex:1; min-width:190px; padding:6px 10px; font-size:0.82rem; font-weight:600;">
+              <datalist id="playerNameList"></datalist>
+              <button type="button" class="btn-sm" id="captureNewPlayerBtn" title="Create a new player profile">➕ Player</button>
+              <div class="segmented" role="group" aria-label="Analysis discipline mode" style="width:auto;">
+                <button type="button" id="roleBattingBtn" class="active">🏏 Batting</button>
+                <button type="button" id="roleBowlingBtn">⚡ Bowling</button>
+              </div>
               <span class="badge badge-green" id="activePlayerBadge" style="display:none;">🏏 Batting</span>
             </div>
-            <div class="segmented" role="group" aria-label="Analysis discipline mode">
-              <button type="button" id="roleBattingBtn" class="active">🏏 Batting</button>
-              <button type="button" id="roleBowlingBtn">⚡ Bowling</button>
-            </div>
-            <input type="hidden" id="playerNameInput" value="">
-            <datalist id="playerNameList"></datalist>
+            <span class="help-text" style="font-size:0.74rem;">Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.</span>
           </div>
 
           <div class="studio-work-area" id="studioWorkArea">
@@ -5094,7 +5147,7 @@
             <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload cricket batting or bowling videos">
               <div class="drop-zone-icon">📹</div>
               <h3>Upload or Record a Cricket Video to Cut Clips From</h3>
-              <p>MP4, MOV, or WebM &bull; Load a full net session or single delivery, then cut 1 or many clips into Staging</p>
+              <p>MP4, MOV, or WebM &bull; Load a full net session or single delivery, then save 1 or many clips straight to Storage</p>
               <p style="margin-top:6px; font-size:0.74rem; color:var(--pitch);">Mac Photos tip: Click to browse, then open <strong>Media → Photos</strong> in the left sidebar (or paste with ⌘V)</p>
               <div style="margin-top:12px;">
                 <button type="button" class="btn-sm btn-primary" id="dropRecordBtn">🎥 Record Video with Camera</button>
@@ -5108,7 +5161,7 @@
               <div class="cutter-top-float">
                 <div class="clip-tabs-bar" id="sourceTabsBar" aria-label="Loaded source videos"></div>
                 <div class="btn-group">
-                  <button type="button" class="btn-sm" id="goToStagingQuickBtn" title="Go to Staged Clips">🗂️ Staged (<span id="cutterStagedCount">0</span>)</button>
+                  <button type="button" class="btn-sm" id="goToStagingQuickBtn" title="Open Player Portal to view saved clips">👤 Saved (<span id="cutterStagedCount">0</span>)</button>
                   <button type="button" class="btn-sm btn-primary" id="videoFullscreenBtn" title="Maximize video to full screen while cutting clips">⛶ Maximize</button>
                 </div>
               </div>
@@ -5180,11 +5233,11 @@
                   <div class="btn-group">
                     <span class="trim-readout" id="trimReadout" style="display:none;">0.00s – 0.00s</span>
                     <button type="button" class="btn-sm" id="autoFindToggleBtn" title="Automatically detect deliveries or shots in a long training session video">⚡ Auto-Find Clips</button>
-                    <button type="button" class="btn-sm" id="quickCutFullBtn" title="Stage the entire video as one clip">➕ Stage Full Video</button>
+                    <button type="button" class="btn-sm" id="quickCutFullBtn" title="Save the entire video directly to player storage">💾 Save Full Video</button>
                   </div>
                 </div>
 
-                <!-- ZOOMED CLIP EXTRA CONTROLS: Pin Key Moments, Frame Count & Save to Staging -->
+                <!-- ZOOMED CLIP EXTRA CONTROLS: Pin Key Moments, Frame Count & Save to Storage -->
                 <div id="zoomedClipControls" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px dashed var(--border);">
                   <div class="phase-pin-row" id="phasePinRow" style="border-top:none; padding-top:0;">
                     <div class="btn-group">
@@ -5202,7 +5255,7 @@
 
                   <div class="clip-action-bar" style="border-top:1px dashed var(--border);">
                     <button type="button" class="btn-sm btn-ghost" id="cancelDraftClipBtn">✕ Clear / Whole Video</button>
-                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">✅ Save Clip to Staging</button>
+                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">💾 Save Clip to Storage</button>
                   </div>
                 </div>
 
@@ -5259,19 +5312,19 @@
                         <button type="button" class="btn-sm" id="autoFindSelectAllBtn">Select All</button>
                         <button type="button" class="btn-sm" id="autoFindSelectNoneBtn">Select None</button>
                       </div>
-                      <button type="button" class="btn-sm btn-primary" id="autoFindStageSelectedBtn">✂️ Stage Selected (0)</button>
+                      <button type="button" class="btn-sm btn-primary" id="autoFindStageSelectedBtn">💾 Save Selected (0)</button>
                     </div>
                     <div class="autofind-grid" id="autoFindGrid"></div>
                   </div>
                 </div>
               </div>
 
-              <!-- Mini Staging Tray at bottom of Step 1 -->
+              <!-- Recently Saved Clips Tray at bottom of Step 1 -->
               <div class="mini-staging-bar" id="miniStagingBar">
                 <div class="mini-staging-thumbs" id="miniStagingThumbs">
-                  <span class="help-text">No clips staged yet — scrub to a ball and tap <strong>✂️ Start Clip Here</strong>.</span>
+                  <span class="help-text">No clips saved yet this session — cut a ball and tap <strong>💾 Save Clip to Storage</strong>.</span>
                 </div>
-                <button type="button" class="btn-primary" id="nextToStagingBtn" disabled>Next: Staged Clips (0) →</button>
+                <button type="button" class="btn-primary" id="nextToStagingBtn">👤 Open Player Portal →</button>
               </div>
             </div>
           </div><!-- /#studioWorkArea -->
@@ -5280,155 +5333,7 @@
     </div><!-- /#stepCaptureView -->
 
     <!-- ========================================================= -->
-    <!-- STEP 2: CLIP STAGING AREA (PER-CLIP TAG, AI & STORAGE)    -->
-    <!-- ========================================================= -->
-    <div class="step-view" id="stepStagingView">
-      <div class="staging-toolbar">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <h2 style="font-size:1rem;">🗂️ Step 2: Staged Clips (<span id="stagingHeadingCount">0</span>)</h2>
-          <span class="help-text" id="stagingPlayerContext">Tag each clip, preview playback, analyze with AI, or store to player folder.</span>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn-sm" id="backToCaptureBtn">← Cut More Clips</button>
-        </div>
-      </div>
-
-      <!-- Bulk Assign Player & Batch Storage / AI Actions Bar (shown when 1+ clips are staged) -->
-      <div id="stagingBulkBar" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px;">
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:1; min-width:240px;">
-          <label for="bulkAssignPlayerSelect" style="font-size:0.74rem; font-weight:700; color:var(--pitch); white-space:nowrap;">👤 Bulk Assign:</label>
-          <select id="bulkAssignPlayerSelect" aria-label="Bulk assign player to all staged clips" style="width:auto; min-width:160px; max-width:230px; padding:5px 8px; font-size:0.76rem; font-weight:600;"></select>
-          <select id="bulkAssignRoleSelect" aria-label="Optional discipline for all staged clips" style="width:auto; padding:5px 7px; font-size:0.74rem;">
-            <option value="">Keep Discipline</option>
-            <option value="batting">🏏 All Batting</option>
-            <option value="bowling">⚡ All Bowling</option>
-          </select>
-          <button type="button" class="btn-sm btn-primary" id="bulkAssignPlayerBtn">Apply to All</button>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn-sm" id="storeAllClipsBtn">💾 Save All to Storage</button>
-          <button type="button" class="btn-sm btn-primary" id="analyzeAllIndividuallyBtn">✨ Analyze All Individually</button>
-          <button type="button" class="btn-sm btn-ghost" id="stopBatchAnalyzeBtn" style="display:none; color:var(--danger);">⏹ Stop</button>
-        </div>
-      </div>
-
-      <!-- Live AI Analysis Status Banner in Staging (keeps Player Portal usable while AI runs) -->
-      <div id="stagingAnalysisStatusBar" style="display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:rgba(79,195,247,0.1); border:1px solid rgba(79,195,247,0.4); border-radius:var(--radius-sm); padding:9px 12px;">
-        <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:220px;">
-          <span id="stagingAnalysisSpinner" class="spinner" style="width:18px; height:18px; border-width:2px; flex-shrink:0;"></span>
-          <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
-            <strong id="stagingAnalysisTitle" style="font-size:0.84rem; color:#d4f0fd;">Analyzing clip...</strong>
-            <span id="stagingAnalysisSub" class="help-text" style="color:#b3e5fc;"></span>
-          </div>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn-sm btn-primary" id="stagingViewInPortalBtn" style="display:none;">👤 View in Player Portal ↗</button>
-          <button type="button" class="btn-sm btn-ghost" id="stagingDismissStatusBtn" style="display:none;" title="Dismiss">✕</button>
-        </div>
-      </div>
-
-      <!-- Analysis & Player Profile Settings (applies when running AI on any clip) -->
-      <details class="collapsible-card" id="stagingSettingsDetails">
-        <summary>
-          <span>⚙️ Player Profile, Focus Areas &amp; Coaching Notes (for AI Analysis)</span>
-          <span class="help-text" id="focusCountPill">Optional</span>
-        </summary>
-        <div class="collapsible-body">
-          <div class="form-grid">
-            <div class="field">
-              <label for="handednessSelect">Handedness</label>
-              <select id="handednessSelect">
-                <option value="Right-handed">Right-handed</option>
-                <option value="Left-handed">Left-handed</option>
-              </select>
-            </div>
-            <div class="field" id="styleField">
-              <label for="styleSelect" id="styleLabel">Bowling Style</label>
-              <select id="styleSelect"></select>
-            </div>
-            <div class="field">
-              <label for="formatSelect">Match Context</label>
-              <select id="formatSelect">
-                <option value="All-format / Club">All-format / Club</option>
-                <option value="T20 / White-ball">T20 / White-ball</option>
-                <option value="One-Day (50-over)">One-Day (50-over)</option>
-                <option value="Red-ball / Multi-day">Red-ball / Multi-day</option>
-              </select>
-            </div>
-          </div>
-          <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
-          <div class="field">
-            <label for="notesInput">Custom Coaching Notes (Optional)</label>
-            <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or losing pace in final overs..."></textarea>
-          </div>
-          <!-- Pitch Length (for speed estimation / AI context) -->
-          <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
-            <select id="pitchLengthSelect" aria-label="Pitch length" style="padding:5px 8px; font-size:0.76rem;">
-              <option value="20.12" selected>Pitch: 20.12m (Full Senior / 22 yd)</option>
-              <option value="19">Pitch: 19m (Youth / U15)</option>
-              <option value="18">Pitch: 18m (Junior / U13)</option>
-              <option value="16">Pitch: 16m (Junior / U11)</option>
-            </select>
-            <select id="arrivalPointSelect" aria-label="Speed arrival marker" style="padding:5px 8px; font-size:0.76rem;">
-              <option value="crease" selected>Arrival: Batting Crease / Bat (-2.44m)</option>
-              <option value="stumps">Arrival: Batting Stumps (-1.22m)</option>
-              <option value="full">Arrival: Full Stump-to-Stump (0m)</option>
-            </select>
-          </div>
-        </div>
-      </details>
-
-      <div class="error-banner" id="errorBanner" role="alert"></div>
-
-      <!-- Joined Multi-Clip Analysis Bar (shown when 2+ clips are checked) -->
-      <div class="joined-clips-bar" id="joinedClipsBar">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <strong style="font-size:0.9rem; color:#d4f0fd;" id="joinedClipsTitle">🔗 Joined Clips (2)</strong>
-          <button type="button" class="btn-sm btn-ghost" id="clearJoinedSelectionBtn">✕ Clear Selection</button>
-        </div>
-        <div class="field" style="gap:4px;">
-          <label for="joinedTagInput" style="font-size:0.74rem; color:#b3e5fc;">Tag for Joined Report / Save (Optional)</label>
-          <input type="text" id="joinedTagInput" placeholder="e.g. 5-Ball Consistency Review, Side + Front Angle..." style="padding:7px 10px; font-size:0.84rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); color:var(--text);">
-        </div>
-        <div class="field" style="gap:4px;">
-          <label for="joinedNotesInput" style="font-size:0.74rem; color:#b3e5fc;">Combined Coaching Notes for Joined Clips (Optional)</label>
-          <textarea id="joinedNotesInput" class="staged-clip-note" placeholder="Enter one set of coaching notes to apply across all joined clips (e.g., compare side-on and front-on alignment, or track consistency across 5 balls)..."></textarea>
-        </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <label for="joinedFrameBudgetSelect" style="font-size:0.74rem; color:#b3e5fc; font-weight:700;">Max Frames:</label>
-            <select id="joinedFrameBudgetSelect" aria-label="Max total frames for joined clips" style="width:auto; padding:4px 8px; font-size:0.76rem; font-weight:600;">
-              <option value="48" selected>48 frames (Fast / Mobile)</option>
-              <option value="60">60 frames</option>
-              <option value="90">90 frames</option>
-              <option value="120">120 frames (Max Detail)</option>
-            </select>
-            <span class="help-text" id="joinedFrameBudgetInfo" style="color:#b3e5fc;"></span>
-          </div>
-          <div class="btn-group">
-            <button type="button" class="btn-sm" id="saveJoinedClipsBtn">💾 Save Joined to Storage</button>
-            <button type="button" class="btn-primary" id="analyzeSelectedClipsBtn">✨ Analyze Joined Clips Together</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Empty State -->
-      <div class="staged-clip-empty" id="stagingEmpty">
-        <div style="font-size:2.2rem;">✂️</div>
-        <h3>No Clips in Staging Yet</h3>
-        <p class="help-text" style="max-width:460px;">
-          Go to <strong>Step 1: Capture &amp; Cut</strong>, upload or record a video, and cut out 1 or more clips.
-          Each clip will appear here with its own preview, tag, AI analysis, and storage actions.
-        </p>
-        <button type="button" class="btn-primary" id="emptyGoToCaptureBtn">🎬 Go to Capture &amp; Cut</button>
-      </div>
-
-      <!-- Staged Clips Card Grid -->
-      <div class="staging-grid" id="stagingGrid"></div>
-    </div><!-- /#stepStagingView -->
-
-    <!-- ========================================================= -->
-    <!-- STEP 3: PLAYER PORTAL (PROFILE, PLAN, SESSIONS & REPORT)  -->
+    <!-- STEP 2: PLAYER PORTAL (PROFILE, PLAN, SESSIONS & REPORT)  -->
     <!-- ========================================================= -->
     <div class="step-view" id="stepReportView">
       <section class="panel right-panel" aria-label="Player Portal">
@@ -5437,7 +5342,7 @@
             <h2 id="reportTitle">👤 Player Portal</h2>
           </div>
         <div class="btn-group">
-          <button type="button" class="btn-sm" id="sendReportToStagingBtn" disabled title="Send this loaded clip/report to Step 2 Staging to edit notes, join with other clips, or re-run AI">📥 Send to Staging</button>
+          <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled title="Run AI biomechanical analysis on the currently loaded clip in the background">✨ Run AI Analysis</button>
           <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side (same player or choose another player)">🪞 Split View</button>
           <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
           <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email coaching &amp; training plan">✉️ Email</button>
@@ -5506,9 +5411,60 @@
                 </select>
                 <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
                 <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
-                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Send checked clips to Step 2 Staging to join or analyze">📥 Stage Selected (0)</button>
+                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">✨ Analyze Selected (0)</button>
+                <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">✨ Analyze Each (0)</button>
               </div>
             </div>
+
+            <!-- Collapsible AI Analysis Options (Focus Areas, Coaching Notes & Pitch Length) -->
+            <details class="collapsible-card" id="stagingSettingsDetails" style="margin:0;">
+              <summary style="padding:7px 10px; font-size:0.78rem;">
+                <span>⚙️ AI Analysis Options (Focus Areas, Notes &amp; Pitch Length)</span>
+                <span class="help-text" id="focusCountPill">Optional</span>
+              </summary>
+              <div class="collapsible-body">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="handednessSelect">Handedness</label>
+                    <select id="handednessSelect">
+                      <option value="Right-handed">Right-handed</option>
+                      <option value="Left-handed">Left-handed</option>
+                    </select>
+                  </div>
+                  <div class="field" id="styleField">
+                    <label for="styleSelect" id="styleLabel">Bowling Style</label>
+                    <select id="styleSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="formatSelect">Match Context</label>
+                    <select id="formatSelect">
+                      <option value="All-format / Club">All-format / Club</option>
+                      <option value="T20 / White-ball">T20 / White-ball</option>
+                      <option value="One-Day (50-over)">One-Day (50-over)</option>
+                      <option value="Red-ball / Multi-day">Red-ball / Multi-day</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
+                <div class="field">
+                  <label for="notesInput">Custom Coaching Notes for AI (Optional)</label>
+                  <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or losing pace in final overs..."></textarea>
+                </div>
+                <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
+                  <select id="pitchLengthSelect" aria-label="Pitch length" style="padding:5px 8px; font-size:0.76rem;">
+                    <option value="20.12" selected>Pitch: 20.12m (Full Senior / 22 yd)</option>
+                    <option value="19">Pitch: 19m (Youth / U15)</option>
+                    <option value="18">Pitch: 18m (Junior / U13)</option>
+                    <option value="16">Pitch: 16m (Junior / U11)</option>
+                  </select>
+                  <select id="arrivalPointSelect" aria-label="Speed arrival marker" style="padding:5px 8px; font-size:0.76rem;">
+                    <option value="crease" selected>Arrival: Batting Crease / Bat (-2.44m)</option>
+                    <option value="stumps">Arrival: Batting Stumps (-1.22m)</option>
+                    <option value="full">Arrival: Full Stump-to-Stump (0m)</option>
+                  </select>
+                </div>
+              </div>
+            </details>
 
             <!-- First-Class Coaching Session Brief, Outcomes & Optional AI Summary -->
             <div class="session-overview-card" id="portalSessionOverviewCard">
@@ -5774,7 +5730,7 @@
                   <button type="button" class="btn-sm" id="portalNextClipBtn" title="Load next clip in this session">Next Clip ▶</button>
                 </span>
                 <button type="button" class="btn-sm" id="playSavedFramesQuickBtn" title="Play through all stored frames">▶ Play Frames</button>
-                <button type="button" class="btn-sm btn-primary" id="analyzeStoredFramesBtn" style="display:none;" title="Send these frames to Step 2 Staging to edit notes, join with other clips, or run AI">📥 Send to Staging</button>
+                <button type="button" class="btn-sm btn-primary" id="analyzeStoredFramesBtn" style="display:none;" title="Run AI biomechanical analysis on this clip in the background">✨ Analyze with AI</button>
               </div>
             </div>
             <div class="saved-frame-preview-box" id="savedFramePreviewBox">
@@ -6487,10 +6443,9 @@
     </div><!-- /#stepFieldView -->
   </main>
 
-  <!-- MOBILE / TABLET 6-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Staged Clips, Player Portal, Coach Portal, Match Explorer, and Field Planner">
+  <!-- MOBILE / TABLET 5-STEP BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Match Explorer, and Field Planner">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
-    <button type="button" id="mobileTabStaging">🗂️ Clips <span class="step-tab-count empty" id="mobileClipsCount">0</span></button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
     <button type="button" id="mobileTabCoach">🏆 Coach</button>
     <button type="button" id="mobileTabExplorer">🔎 Explore</button>
@@ -6799,7 +6754,7 @@
           <button type="button" class="btn-sm btn-ghost" id="clearCompareBtn">Clear Selection</button>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-primary" id="sendSelectedToStagingBtn" disabled title="Send all ticked saved clips to Step 2 Staging to browse frames, edit notes, or run a joint AI analysis">📥 Send to Staging</button>
+          <button type="button" class="btn-primary" id="sendSelectedToStagingBtn" disabled title="Run AI biomechanical analysis on all ticked saved clips in the background">✨ Analyze Selected</button>
           <button type="button" id="loadSelectedReportsBtn" disabled title="Load all ticked files into tabs on the Report page to toggle between them or use Split View">📂 Open in Report</button>
         </div>
       </div>
@@ -7192,6 +7147,7 @@
           return { spine: true, hands: true, legs: false, labels: false };
         })(),
         currentReport: null,
+        sessionSavedClips: [],
         apiKey: localStorage.getItem('cpa_gemini_api_key') || '',
         model: migratedModel,
         analysisMode: localStorage.getItem('cpa_analysis_mode') || 'auto'
@@ -7308,17 +7264,7 @@
       const hintsBtn = document.getElementById('hintsBtn');
       const hintsDialog = document.getElementById('hintsDialog');
 
-      // Step 2: Staging DOM elements
-      const stagingGrid = document.getElementById('stagingGrid');
-      const stagingEmpty = document.getElementById('stagingEmpty');
-      const stagingHeadingCount = document.getElementById('stagingHeadingCount');
-      const stagingPlayerContext = document.getElementById('stagingPlayerContext');
-      const backToCaptureBtn = document.getElementById('backToCaptureBtn');
-      const stagingBulkBar = document.getElementById('stagingBulkBar');
-      const bulkAssignPlayerSelect = document.getElementById('bulkAssignPlayerSelect');
-      const bulkAssignRoleSelect = document.getElementById('bulkAssignRoleSelect');
-      const bulkAssignPlayerBtn = document.getElementById('bulkAssignPlayerBtn');
-      const analyzeAllIndividuallyBtn = document.getElementById('analyzeAllIndividuallyBtn');
+      // Global Background AI Analysis Status Bar
       const stopBatchAnalyzeBtn = document.getElementById('stopBatchAnalyzeBtn');
       const stagingAnalysisStatusBar = document.getElementById('stagingAnalysisStatusBar');
       const stagingAnalysisSpinner = document.getElementById('stagingAnalysisSpinner');
@@ -7326,14 +7272,16 @@
       const stagingAnalysisSub = document.getElementById('stagingAnalysisSub');
       const stagingViewInPortalBtn = document.getElementById('stagingViewInPortalBtn');
       const stagingDismissStatusBtn = document.getElementById('stagingDismissStatusBtn');
+      const globalAiProgressTrack = document.getElementById('globalAiProgressTrack');
       let stagingLastAnalyzedPlayer = '';
       let batchAnalyzeRunning = false;
       let batchAnalyzeStopRequested = false;
 
-      function setStagingAnalysisStatus(mode, title = '', subtitle = '', { playerName = '' } = {}) {
+      function setStagingAnalysisStatus(mode, title = '', subtitle = '', { playerName = '', showStop = false } = {}) {
         if (!stagingAnalysisStatusBar) return;
         if (mode === 'hide') {
           stagingAnalysisStatusBar.style.display = 'none';
+          if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
           return;
         }
         stagingAnalysisStatusBar.style.display = 'flex';
@@ -7342,17 +7290,21 @@
         if (playerName) stagingLastAnalyzedPlayer = playerName;
 
         if (mode === 'running') {
-          stagingAnalysisStatusBar.style.background = 'rgba(79,195,247,0.1)';
-          stagingAnalysisStatusBar.style.borderColor = 'rgba(79,195,247,0.4)';
+          stagingAnalysisStatusBar.style.background = 'rgba(13, 30, 44, 0.96)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(79,195,247,0.45)';
           if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#d4f0fd';
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'inline-block';
+          if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'block';
+          if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = (showStop || batchAnalyzeRunning) ? 'inline-flex' : 'none';
           if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
           if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'none';
         } else if (mode === 'done') {
-          stagingAnalysisStatusBar.style.background = 'rgba(46,184,114,0.12)';
-          stagingAnalysisStatusBar.style.borderColor = 'rgba(46,184,114,0.45)';
+          stagingAnalysisStatusBar.style.background = 'rgba(14, 40, 28, 0.96)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(46,184,114,0.5)';
           if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#a7f3d0';
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
+          if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
+          if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
           if (stagingViewInPortalBtn) {
             stagingViewInPortalBtn.style.display = stagingLastAnalyzedPlayer ? 'inline-flex' : 'none';
             stagingViewInPortalBtn.textContent = stagingLastAnalyzedPlayer
@@ -7361,42 +7313,30 @@
           }
           if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
         } else if (mode === 'error') {
-          stagingAnalysisStatusBar.style.background = 'rgba(239,68,68,0.12)';
-          stagingAnalysisStatusBar.style.borderColor = 'rgba(239,68,68,0.45)';
+          stagingAnalysisStatusBar.style.background = 'rgba(46, 18, 18, 0.96)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(239,68,68,0.5)';
           if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#fecaca';
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
+          if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
+          if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
           if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
           if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
         }
       }
-      const emptyGoToCaptureBtn = document.getElementById('emptyGoToCaptureBtn');
-      const analyzeSelectedClipsBtn = document.getElementById('analyzeSelectedClipsBtn');
-      const joinedClipsBar = document.getElementById('joinedClipsBar');
-      const joinedClipsTitle = document.getElementById('joinedClipsTitle');
-      const joinedTagInput = document.getElementById('joinedTagInput');
-      const joinedNotesInput = document.getElementById('joinedNotesInput');
-      const joinedFrameBudgetSelect = document.getElementById('joinedFrameBudgetSelect');
-      const joinedFrameBudgetInfo = document.getElementById('joinedFrameBudgetInfo');
-      const saveJoinedClipsBtn = document.getElementById('saveJoinedClipsBtn');
-      const clearJoinedSelectionBtn = document.getElementById('clearJoinedSelectionBtn');
       const sendSelectedToStagingBtn = document.getElementById('sendSelectedToStagingBtn');
-      const storeAllClipsBtn = document.getElementById('storeAllClipsBtn');
+      const captureNewPlayerBtn = document.getElementById('captureNewPlayerBtn');
 
       // Step navigation elements
       const stepTabCapture = document.getElementById('stepTabCapture');
-      const stepTabStaging = document.getElementById('stepTabStaging');
       const stepTabReport = document.getElementById('stepTabReport');
       const stepTabCoach = document.getElementById('stepTabCoach');
       const stepTabExplorer = document.getElementById('stepTabExplorer');
       const stepTabField = document.getElementById('stepTabField');
-      const stepperClipsCount = document.getElementById('stepperClipsCount');
       const stepperReportDot = document.getElementById('stepperReportDot');
       const mobileTabCapture = document.getElementById('mobileTabCapture');
-      const mobileTabStaging = document.getElementById('mobileTabStaging');
       const mobileTabCoach = document.getElementById('mobileTabCoach');
       const mobileTabExplorer = document.getElementById('mobileTabExplorer');
       const mobileTabField = document.getElementById('mobileTabField');
-      const mobileClipsCount = document.getElementById('mobileClipsCount');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
       const roleBowlingBtn = document.getElementById('roleBowlingBtn');
@@ -7516,21 +7456,16 @@
           activePlayerBadge.textContent = modeTag;
           activePlayerBadge.className = `badge ${modeCls}`;
         }
-        if (stagingPlayerContext) {
-          stagingPlayerContext.textContent = 'Assign a Player to each clip below, then analyze with AI or save to storage.';
-        }
       }
 
       function setStep(step) {
-        const validStep = ['capture', 'staging', 'report', 'coach', 'explorer', 'field'].includes(step) ? step : 'capture';
+        const mapped = step === 'staging' ? 'report' : step;
+        const validStep = ['capture', 'report', 'coach', 'explorer', 'field'].includes(mapped) ? mapped : 'capture';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
         if (validStep !== 'capture' && videoPlayer && !videoPlayer.paused) {
           videoPlayer.pause();
-        }
-        if (validStep !== 'staging') {
-          stopAllStagingPreviews();
         }
         if (validStep !== 'field' && document.body.classList.contains('fp-zen-mode')) {
           document.body.classList.remove('fp-zen-mode');
@@ -7542,13 +7477,11 @@
 
         [
           [stepTabCapture, validStep === 'capture'],
-          [stepTabStaging, validStep === 'staging'],
           [stepTabReport, validStep === 'report'],
           [stepTabCoach, validStep === 'coach'],
           [stepTabExplorer, validStep === 'explorer'],
           [stepTabField, validStep === 'field'],
           [mobileTabCapture, validStep === 'capture'],
-          [mobileTabStaging, validStep === 'staging'],
           [mobileTabReport, validStep === 'report'],
           [mobileTabCoach, validStep === 'coach'],
           [mobileTabExplorer, validStep === 'explorer'],
@@ -7571,17 +7504,13 @@
         if (validStep === 'field') {
           if (typeof FieldPlanner !== 'undefined' && FieldPlanner.onStepEnter) FieldPlanner.onStepEnter();
         }
-        if (validStep === 'staging') {
-          renderStagingArea();
-        }
         if (stepChanged) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       }
 
       function setMobileView(view) {
-        if (view === 'report') setStep('report');
-        else if (view === 'staging') setStep('staging');
+        if (view === 'report' || view === 'staging') setStep('report');
         else setStep('capture');
       }
 
@@ -7700,23 +7629,29 @@
 
       // --- EVENTS ---
       function bindEvents() {
-        // 3-Step Workflow Tabs (Desktop + Mobile) & Fullscreen Clip Cutter
+        // 5-Step Workflow Tabs (Desktop + Mobile) & Fullscreen Clip Cutter
         stepTabCapture?.addEventListener('click', () => setStep('capture'));
-        stepTabStaging?.addEventListener('click', () => setStep('staging'));
         stepTabReport?.addEventListener('click', () => setStep('report'));
         stepTabCoach?.addEventListener('click', () => setStep('coach'));
         stepTabExplorer?.addEventListener('click', () => setStep('explorer'));
         stepTabField?.addEventListener('click', () => setStep('field'));
         mobileTabCapture?.addEventListener('click', () => setStep('capture'));
-        mobileTabStaging?.addEventListener('click', () => setStep('staging'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
         mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
         mobileTabField?.addEventListener('click', () => setStep('field'));
-        backToCaptureBtn?.addEventListener('click', () => setStep('capture'));
-        emptyGoToCaptureBtn?.addEventListener('click', () => setStep('capture'));
-        goToStagingQuickBtn?.addEventListener('click', () => setStep('staging'));
-        nextToStagingBtn?.addEventListener('click', () => setStep('staging'));
+        const openSelectedPlayerInPortal = () => {
+          const pn = (playerNameInput?.value || '').trim();
+          if (pn && typeof openPlayerInPortal === 'function') openPlayerInPortal(pn);
+          else setStep('report');
+        };
+        goToStagingQuickBtn?.addEventListener('click', openSelectedPlayerInPortal);
+        nextToStagingBtn?.addEventListener('click', openSelectedPlayerInPortal);
+        captureNewPlayerBtn?.addEventListener('click', () => openPlayerProfilesDialog());
+        playerNameInput?.addEventListener('change', () => {
+          const pn = (playerNameInput.value || '').trim();
+          if (pn) applyPlayerProfileToControls(pn, state.role);
+        });
 
         videoFullscreenBtn.addEventListener('click', () => setCutterFullscreen(!state.cutterFullscreen));
         document.getElementById('inlineMaximizeBtn')?.addEventListener('click', () => setCutterFullscreen(!state.cutterFullscreen));
@@ -8228,73 +8163,12 @@
           });
         });
 
-        // Step 2: Bulk & Joined Staging Actions
-        if (joinedFrameBudgetSelect) {
-          const savedBudget = localStorage.getItem('cpa_joined_frame_budget');
-          if (savedBudget && ['48', '60', '90', '120'].includes(savedBudget)) {
-            joinedFrameBudgetSelect.value = savedBudget;
-          }
-          joinedFrameBudgetSelect.addEventListener('change', () => {
-            localStorage.setItem('cpa_joined_frame_budget', joinedFrameBudgetSelect.value);
-            renderStagingArea();
-          });
-        }
-        analyzeSelectedClipsBtn?.addEventListener('click', () => {
-          const selected = state.clips.filter(c => c.selected);
-          if (selected.length > 0) {
-            const combinedNote = (joinedNotesInput?.value || '').trim();
-            const combinedTag = (joinedTagInput?.value || '').trim();
-            runAnalysis(null, selected, combinedNote || null, combinedTag || null);
-          }
-        });
-        saveJoinedClipsBtn?.addEventListener('click', async () => {
-          const selected = state.clips.filter(c => c.selected);
-          if (selected.length < 2) return;
-          saveJoinedClipsBtn.disabled = true;
-          saveJoinedClipsBtn.textContent = '⏳ Saving...';
-          await storeJoinedClipsToStorage(
-            selected,
-            (joinedNotesInput?.value || '').trim(),
-            (joinedTagInput?.value || '').trim()
-          );
-          saveJoinedClipsBtn.disabled = false;
-          saveJoinedClipsBtn.textContent = '💾 Save Joined to Storage';
-        });
+        // Background AI Analysis & History Dialog Direct Analysis
         sendSelectedToStagingBtn?.addEventListener('click', () => {
           const selected = state.compareIds
             .map(id => cachedSessions.find(s => s.id === id))
             .filter(Boolean);
-          if (selected.length > 0) sendSessionsToStaging(selected);
-        });
-        clearJoinedSelectionBtn?.addEventListener('click', () => {
-          state.clips.forEach(c => { c.selected = false; });
-          renderStagingArea();
-        });
-        bulkAssignPlayerSelect?.addEventListener('change', () => {
-          if (bulkAssignPlayerSelect.value === '__new_profile__') {
-            bulkAssignPlayerSelect.value = '';
-            openPlayerProfilesDialog({ assignToAllClips: true });
-          }
-        });
-        bulkAssignPlayerBtn?.addEventListener('click', () => {
-          const chosenPlayer = (bulkAssignPlayerSelect?.value || '').trim();
-          const chosenRole = (bulkAssignRoleSelect?.value || '').trim();
-          if (!chosenPlayer || chosenPlayer === '__new_profile__') {
-            showToast('Select a player in the Bulk Assign dropdown first.');
-            return;
-          }
-          if (state.clips.length === 0) return;
-          state.clips.forEach(c => {
-            c.playerName = chosenPlayer;
-            if (chosenRole === 'batting' || chosenRole === 'bowling') {
-              c.role = chosenRole;
-            }
-          });
-          playerNameInput.value = chosenPlayer;
-          if (chosenRole === 'batting' || chosenRole === 'bowling') setRole(chosenRole);
-          applyPlayerProfileToControls(chosenPlayer, chosenRole || state.role);
-          renderStagingArea();
-          showToast(`✓ Assigned "${chosenPlayer}" to all ${state.clips.length} staged clip${state.clips.length === 1 ? '' : 's'}`);
+          if (selected.length > 0) analyzeStoredSessions(selected, { individual: false });
         });
         stagingViewInPortalBtn?.addEventListener('click', () => {
           if (stagingLastAnalyzedPlayer) {
@@ -8307,26 +8181,6 @@
         stagingDismissStatusBtn?.addEventListener('click', () => {
           setStagingAnalysisStatus('hide');
         });
-        storeAllClipsBtn?.addEventListener('click', async () => {
-          const toSave = [...state.clips];
-          if (toSave.length === 0) return;
-          const unassigned = toSave.filter(c => !(c.playerName || '').trim());
-          if (unassigned.length > 0) {
-            showError(`${unassigned.length} clip${unassigned.length === 1 ? '' : 's'} have no player assigned. Use "👤 Bulk Assign" above or select a player on each clip first.`);
-            return;
-          }
-          clearError();
-          storeAllClipsBtn.disabled = true;
-          let saved = 0;
-          for (let i = 0; i < toSave.length; i++) {
-            storeAllClipsBtn.textContent = `⏳ Saving ${i + 1}/${toSave.length}...`;
-            const ok = await storeClipToStorage(toSave[i], { silent: true });
-            if (ok) saved++;
-          }
-          storeAllClipsBtn.disabled = false;
-          renderStagingArea();
-          showToast(`✓ Saved ${saved}/${toSave.length} clip${toSave.length === 1 ? '' : 's'} to storage & cleared from Staging`);
-        });
         stopBatchAnalyzeBtn?.addEventListener('click', () => {
           batchAnalyzeStopRequested = true;
           if (stopBatchAnalyzeBtn) {
@@ -8335,67 +8189,13 @@
           }
           showToast('Stopping after current clip finishes...');
         });
-        analyzeAllIndividuallyBtn?.addEventListener('click', async () => {
-          if (batchAnalyzeRunning || state.clips.length === 0) return;
-          if (!state.apiKey) {
-            openApiDialog();
-            showError('Add your Gemini API key in Settings before running AI analysis.');
-            return;
-          }
-          const unanalyzed = state.clips.filter(c => !c.analyzedSessionId && !c.storedHasAnalysis);
-          const targets = unanalyzed.length > 0 ? unanalyzed : [...state.clips];
-          const unassigned = targets.filter(c => !(c.playerName || '').trim());
-          if (unassigned.length > 0) {
-            showError(`${unassigned.length} clip${unassigned.length === 1 ? '' : 's'} have no player assigned. Use "👤 Bulk Assign" above first.`);
-            return;
-          }
-          if (targets.length > 1) {
-            const label = unanalyzed.length > 0 ? `${targets.length} unanalyzed clips` : `all ${targets.length} clips`;
-            if (!confirm(`Send ${label} individually to AI for analysis?\n\nEach clip will be analyzed separately and auto-saved to storage.`)) return;
-          }
-          clearError();
-          batchAnalyzeRunning = true;
-          batchAnalyzeStopRequested = false;
-          analyzeAllIndividuallyBtn.disabled = true;
-          if (storeAllClipsBtn) storeAllClipsBtn.disabled = true;
-          if (stopBatchAnalyzeBtn) {
-            stopBatchAnalyzeBtn.style.display = 'inline-flex';
-            stopBatchAnalyzeBtn.disabled = false;
-            stopBatchAnalyzeBtn.textContent = '⏹ Stop';
-          }
-          let okCount = 0;
-          let failCount = 0;
-          try {
-            for (let i = 0; i < targets.length; i++) {
-              if (batchAnalyzeStopRequested) break;
-              const clip = targets[i];
-              analyzeAllIndividuallyBtn.textContent = `⏳ Analyzing ${i + 1}/${targets.length}...`;
-              const ok = await runAnalysis(null, [clip], null, null, {
-                stayInStaging: true,
-                batchLabel: `Clip ${i + 1}/${targets.length}`
-              });
-              if (ok) okCount++;
-              else failCount++;
-              renderStagingArea();
-            }
-          } finally {
-            batchAnalyzeRunning = false;
-            analyzeAllIndividuallyBtn.disabled = false;
-            if (storeAllClipsBtn) storeAllClipsBtn.disabled = false;
-            if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
-            renderStagingArea();
-            const stoppedNote = batchAnalyzeStopRequested ? ' (stopped early)' : '';
-            showToast(`✓ Individual AI analysis complete: ${okCount} saved${failCount ? `, ${failCount} failed` : ''}${stoppedNote}`);
-            batchAnalyzeStopRequested = false;
-          }
-        });
-        const sendCurrentReportToStaging = () => {
+        const runAiOnCurrentReport = () => {
           const activeSess =
             state.loadedSessions.find(s => s.id === state.activeLoadedSessionId) ||
             cachedSessions.find(s => s.id === state.activeLoadedSessionId) ||
             null;
           if (activeSess) {
-            sendSessionsToStaging([activeSess]);
+            analyzeStoredSessions([activeSess], { individual: false });
             return;
           }
           const frames = state.currentReport?._referenceFrames || state.loadedStoredFrames || [];
@@ -8404,7 +8204,7 @@
             return;
           }
           const m = state.currentReport?._meta || {};
-          sendSessionsToStaging([{
+          analyzeStoredSessions([{
             id: `temp_${Date.now()}`,
             savedAt: m.savedAt || new Date().toISOString(),
             fileStamp: m.fileStamp || formatFileTimestamp(),
@@ -8415,9 +8215,9 @@
             report: state.currentReport,
             thumbnail: frames[0]?.dataUrl || null,
             clipsMeta: [{ name: m.sessionTag || 'Report Clip', angle: frames[0]?.angle || 'Auto-detect', duration: 0, frames }]
-          }]);
+          }], { individual: false });
         };
-        analyzeStoredFramesBtn?.addEventListener('click', sendCurrentReportToStaging);
+        analyzeStoredFramesBtn?.addEventListener('click', runAiOnCurrentReport);
         const reportMetaEditor = document.getElementById('reportMetaEditor');
         const reportEditTagInput = document.getElementById('reportEditTagInput');
         const reportEditNotesInput = document.getElementById('reportEditNotesInput');
@@ -8482,7 +8282,7 @@
           renderReport(state.currentReport);
           showToast('✓ Saved Tag & Coaching Notes');
         });
-        document.getElementById('sendReportToStagingBtn')?.addEventListener('click', sendCurrentReportToStaging);
+        document.getElementById('sendReportToStagingBtn')?.addEventListener('click', runAiOnCurrentReport);
         document.getElementById('emptyBatterDemoBtn')?.addEventListener('click', () => loadDemo('batting'));
         document.getElementById('emptyBowlerDemoBtn')?.addEventListener('click', () => loadDemo('bowling'));
         speakReportBtn.addEventListener('click', toggleSpeakReport);
@@ -9405,7 +9205,7 @@
         videoStage.classList.add('clip-zoomed');
         if (zoomedClipControls) zoomedClipControls.style.display = 'flex';
         if (saveClipToStagingBtn) {
-          saveClipToStagingBtn.textContent = editingClipId ? '✅ Update Staged Clip' : '✅ Save Clip to Staging';
+          saveClipToStagingBtn.textContent = '💾 Save Clip to Storage';
         }
 
         // Switch jump buttons to fine ±0.5s in zoomed mode
@@ -9448,10 +9248,17 @@
         const draft = state.draftClip;
         if (!src || !draft || !videoPlayer.duration) return;
 
+        const playerName = (playerNameInput?.value || '').trim();
+        if (!playerName) {
+          showToast('⚠️ Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
+        }
+
         videoPlayer.pause();
         const origLabel = saveClipToStagingBtn.textContent;
         saveClipToStagingBtn.disabled = true;
-        saveClipToStagingBtn.textContent = '⏳ Cutting Clip...';
+        saveClipToStagingBtn.textContent = '⏳ Saving Clip...';
 
         try {
           const start = draft.start;
@@ -9461,53 +9268,36 @@
           const zoomFocusX = state.zoomFocusX ?? 0.5;
           const zoomFocusY = state.zoomFocusY ?? 0.5;
 
-          const existingIdx = draft.editingClipId
-            ? state.clips.findIndex(c => c.id === draft.editingClipId)
-            : -1;
-
-          const clipObj = existingIdx >= 0
-            ? state.clips[existingIdx]
-            : {
-                id: state.nextClipId++,
-                sourceId: src.id,
-                file: src.file,
-                url: src.url,
-                name: src.name,
-                tag: '',
-                note: '',
-                angle: 'Auto-detect',
-                recordedAt: src.recordedAt || new Date().toISOString(),
-                recordedStamp: src.recordedStamp || formatFileTimestamp(),
-                duration: src.duration || videoPlayer.duration,
-                trimStart: start,
-                trimEnd: end,
-                trimCustom: true,
-                zoomLevel,
-                zoomFocusX,
-                zoomFocusY,
-                sampleCount,
-                frames: [],
-                pins: [],
-                thumbnail: null,
-                releaseTime: null,
-                arrivalTime: null,
-                storedSessionId: null,
-                analyzedSessionId: null,
-                selected: false
-              };
-
-          clipObj.trimStart = start;
-          clipObj.trimEnd = end;
-          clipObj.trimCustom = true;
-          clipObj.duration = src.duration || videoPlayer.duration;
-          clipObj.zoomLevel = zoomLevel;
-          clipObj.zoomFocusX = zoomFocusX;
-          clipObj.zoomFocusY = zoomFocusY;
-          clipObj.sampleCount = sampleCount;
-          clipObj.pins = draft.pins.map(p => ({ ...p }));
-          const relPin = draft.pins.find(p => p.label === 'EXACT RELEASE');
-          clipObj.releaseTime = relPin ? relPin.time : null;
-          clipObj.frames = draft.pins.map(p => ({ ...p }));
+          const clipObj = {
+            id: state.nextClipId++,
+            sourceId: src.id,
+            file: src.file,
+            url: src.url,
+            name: src.name,
+            playerName,
+            role: state.role || 'batting',
+            tag: '',
+            note: '',
+            angle: 'Auto-detect',
+            recordedAt: src.recordedAt || new Date().toISOString(),
+            recordedStamp: src.recordedStamp || formatFileTimestamp(),
+            duration: src.duration || videoPlayer.duration,
+            trimStart: start,
+            trimEnd: end,
+            trimCustom: true,
+            zoomLevel,
+            zoomFocusX,
+            zoomFocusY,
+            sampleCount,
+            frames: draft.pins.map(p => ({ ...p })),
+            pins: draft.pins.map(p => ({ ...p })),
+            thumbnail: null,
+            releaseTime: (draft.pins.find(p => p.label === 'EXACT RELEASE') || {}).time ?? null,
+            arrivalTime: null,
+            storedSessionId: null,
+            analyzedSessionId: null,
+            selected: false
+          };
 
           // Extract keyframes + thumbnail (reuse active videoPlayer when same source for fast, reliable iOS Safari/Chrome decoding)
           if (videoPlayer.src && src.url === videoPlayer.src && videoPlayer.readyState >= 1) {
@@ -9518,11 +9308,21 @@
           const midFrame = clipObj.frames[Math.floor(clipObj.frames.length / 2)] || clipObj.frames[0];
           clipObj.thumbnail = midFrame?.dataUrl || null;
 
-          if (existingIdx < 0) {
-            state.clips.push(clipObj);
-            if (autoFindState?.activeCandidateId) {
-              removeAutoFindCandidates([autoFindState.activeCandidateId]);
-            }
+          const ok = await storeClipToStorage(clipObj, { silent: true });
+          if (!ok) return;
+
+          state.sessionSavedClips.push({
+            sessionId: clipObj.storedSessionId,
+            sourceId: src.id,
+            playerName,
+            label: `Clip #${state.sessionSavedClips.length + 1}`,
+            trimStart: start,
+            trimEnd: end,
+            duration: Math.max(0.1, end - start),
+            thumbnail: clipObj.thumbnail
+          });
+          if (autoFindState?.activeCandidateId) {
+            removeAutoFindCandidates([autoFindState.activeCandidateId]);
           }
 
           const jumpAfterEnd = Math.min(videoPlayer.duration || end, end);
@@ -9531,13 +9331,13 @@
           syncCutterScrubberBounds();
           updateTimeReadout();
           renderMiniStagingBar();
-          renderStagingArea();
-          showToast(existingIdx >= 0
-            ? `✓ Updated clip [${start.toFixed(1)}s–${end.toFixed(1)}s]`
-            : `✓ Saved Clip #${state.clips.length} [${start.toFixed(1)}s–${end.toFixed(1)}s] to Staging!`);
+          if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+            renderPlayerPortal(playerName);
+          }
+          showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
         } catch (err) {
           console.error(err);
-          showToast(`Could not cut clip: ${err.message}`);
+          showToast(`Could not save clip: ${err.message}`);
         } finally {
           saveClipToStagingBtn.disabled = false;
           saveClipToStagingBtn.textContent = origLabel;
@@ -9549,11 +9349,18 @@
         const dur = videoPlayer.duration || src?.duration || 0;
         if (!src || !dur) return;
 
+        const playerName = (playerNameInput?.value || '').trim();
+        if (!playerName) {
+          showToast('⚠️ Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
+        }
+
         videoPlayer.pause();
-        const origLabel = quickCutFullBtn ? quickCutFullBtn.textContent : '➕ Stage Full Video';
+        const origLabel = quickCutFullBtn ? quickCutFullBtn.textContent : '💾 Save Full Video';
         if (quickCutFullBtn) {
           quickCutFullBtn.disabled = true;
-          quickCutFullBtn.textContent = '⏳ Staging Full Video...';
+          quickCutFullBtn.textContent = '⏳ Saving Full Video...';
         }
         try {
           const sampleCount = state.sampleCount || 20;
@@ -9563,6 +9370,8 @@
             file: src.file,
             url: src.url,
             name: src.name,
+            playerName,
+            role: state.role || 'batting',
             tag: '',
             note: '',
             angle: 'Auto-detect',
@@ -9594,14 +9403,28 @@
           const midFrame = clipObj.frames[Math.floor(clipObj.frames.length / 2)] || clipObj.frames[0];
           clipObj.thumbnail = midFrame?.dataUrl || null;
 
-          state.clips.push(clipObj);
+          const ok = await storeClipToStorage(clipObj, { silent: true });
+          if (!ok) return;
+
+          state.sessionSavedClips.push({
+            sessionId: clipObj.storedSessionId,
+            sourceId: src.id,
+            playerName,
+            label: 'Full Video',
+            trimStart: 0,
+            trimEnd: dur,
+            duration: dur,
+            thumbnail: clipObj.thumbnail
+          });
           clearDraftClip(false);
           renderMiniStagingBar();
-          renderStagingArea();
-          showToast(`✓ Staged Full Video (0.0s–${dur.toFixed(1)}s) as Clip #${state.clips.length}!`);
+          if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+            renderPlayerPortal(playerName);
+          }
+          showToast(`✓ Saved Full Video (0.0s–${dur.toFixed(1)}s) to ${playerName} in Storage!`);
         } catch (err) {
           console.error(err);
-          showToast(`Could not stage full video: ${err.message}`);
+          showToast(`Could not save full video: ${err.message}`);
         } finally {
           if (quickCutFullBtn) {
             quickCutFullBtn.disabled = false;
@@ -9781,7 +9604,7 @@
         const checkedCount = autoFindState.candidates.filter(c => c.checked).length;
         if (autoFindStageSelectedBtn) {
           autoFindStageSelectedBtn.disabled = checkedCount === 0;
-          autoFindStageSelectedBtn.textContent = `✂️ Stage Selected (${checkedCount})`;
+          autoFindStageSelectedBtn.textContent = `💾 Save Selected (${checkedCount})`;
         }
       }
 
@@ -9885,8 +9708,8 @@
           stageOneBtn.type = 'button';
           stageOneBtn.className = 'btn-sm btn-primary';
           stageOneBtn.style.cssText = 'padding:3px 7px; font-size:0.7rem;';
-          stageOneBtn.textContent = '➕ Stage';
-          stageOneBtn.title = 'Send just this clip to Step 2 Staging';
+          stageOneBtn.textContent = '💾 Save';
+          stageOneBtn.title = 'Save this clip straight to Storage';
           stageOneBtn.addEventListener('click', () => stageAutoFindCandidates([cand], stageOneBtn));
 
           btnRow.append(prevBtn, editBtn, stageOneBtn);
@@ -9915,23 +9738,30 @@
         const selected = (Array.isArray(list) ? list : []).filter(Boolean);
         if (!src || !dur || selected.length === 0) return;
 
+        const playerName = (playerNameInput?.value || '').trim();
+        if (!playerName) {
+          showToast('⚠️ Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
+        }
+
         videoPlayer.pause();
         autoFindState.previewStopTime = null;
         if (autoFindStageSelectedBtn) autoFindStageSelectedBtn.disabled = true;
         if (triggerBtn) triggerBtn.disabled = true;
         const sampleCount = state.sampleCount || 30;
-        const stagedIds = [];
+        const savedIds = [];
 
         try {
           for (let i = 0; i < selected.length; i++) {
             const cand = selected[i];
             if (autoFindStageSelectedBtn && selected.length > 1) {
-              autoFindStageSelectedBtn.textContent = `⏳ Staging ${i + 1}/${selected.length}...`;
+              autoFindStageSelectedBtn.textContent = `⏳ Saving ${i + 1}/${selected.length}...`;
             } else if (triggerBtn) {
               triggerBtn.textContent = '⏳...';
             }
             if (autoFindStatus) {
-              autoFindStatus.textContent = `Extracting ${sampleCount} frames for Clip ${i + 1} of ${selected.length} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)})...`;
+              autoFindStatus.textContent = `Extracting & saving ${sampleCount} frames for Clip ${i + 1} of ${selected.length} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)})...`;
             }
             const candPins = Array.isArray(cand.pins) ? cand.pins.map(p => ({ ...p })) : [];
             const relPin = candPins.find(p => p.label === 'EXACT RELEASE');
@@ -9941,6 +9771,8 @@
               file: src.file,
               url: src.url,
               name: src.name,
+              playerName,
+              role: state.role || 'batting',
               tag: '',
               note: '',
               angle: 'Auto-detect',
@@ -9971,28 +9803,43 @@
             }
             const midFrame = clipObj.frames[Math.floor(clipObj.frames.length / 2)] || clipObj.frames[0];
             clipObj.thumbnail = midFrame?.dataUrl || cand.thumb || null;
-            state.clips.push(clipObj);
-            stagedIds.push(cand.id);
+
+            const ok = await storeClipToStorage(clipObj, { silent: true });
+            if (ok) {
+              state.sessionSavedClips.push({
+                sessionId: clipObj.storedSessionId,
+                sourceId: src.id,
+                playerName,
+                label: `Clip #${state.sessionSavedClips.length + 1}`,
+                trimStart: cand.start,
+                trimEnd: cand.end,
+                duration: Math.max(0.1, cand.end - cand.start),
+                thumbnail: clipObj.thumbnail
+              });
+              savedIds.push(cand.id);
+            }
           }
 
-          if (autoFindState.activeCandidateId && stagedIds.includes(autoFindState.activeCandidateId) && state.draftClip && !state.draftClip.editingClipId) {
+          if (autoFindState.activeCandidateId && savedIds.includes(autoFindState.activeCandidateId) && state.draftClip && !state.draftClip.editingClipId) {
             clearDraftClip(false);
           }
-          removeAutoFindCandidates(stagedIds);
+          removeAutoFindCandidates(savedIds);
           renderMiniStagingBar();
-          renderStagingArea();
           syncCutterScrubberBounds();
+          if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+            renderPlayerPortal(playerName);
+          }
           const remaining = autoFindState.candidates.length;
           if (autoFindStatus) {
             autoFindStatus.textContent = remaining > 0
-              ? `✓ Staged ${stagedIds.length} clip${stagedIds.length === 1 ? '' : 's'} into Step 2 (${remaining} remaining).`
-              : `✓ Staged ${stagedIds.length} clip${stagedIds.length === 1 ? '' : 's'} — all detected clips sent to Step 2 Staging!`;
+              ? `✓ Saved ${savedIds.length} clip${savedIds.length === 1 ? '' : 's'} to ${playerName} (${remaining} remaining).`
+              : `✓ Saved ${savedIds.length} clip${savedIds.length === 1 ? '' : 's'} to ${playerName} in Storage!`;
           }
-          showToast(`✓ Staged ${stagedIds.length} auto-detected clip${stagedIds.length === 1 ? '' : 's'} into Step 2!`);
+          showToast(`✓ Saved ${savedIds.length} auto-detected clip${savedIds.length === 1 ? '' : 's'} to ${playerName}!`);
         } catch (err) {
-          console.error('Batch stage error:', err);
-          if (stagedIds.length > 0) removeAutoFindCandidates(stagedIds);
-          showToast(`Error staging clips: ${err.message}`);
+          console.error('Batch save error:', err);
+          if (savedIds.length > 0) removeAutoFindCandidates(savedIds);
+          showToast(`Error saving clips: ${err.message}`);
         } finally {
           updateAutoFindStageBtnCount();
         }
@@ -10115,7 +9962,7 @@
           await seekVideo(videoPlayer, prevTime);
           renderAutoFindResults();
           if (autoFindStatus) {
-            autoFindStatus.textContent = `✓ Found ${cands.length} likely delivery/shot clip${cands.length === 1 ? '' : 's'}. Preview & uncheck any false triggers, then tap Stage Selected!`;
+            autoFindStatus.textContent = `✓ Found ${cands.length} likely delivery/shot clip${cands.length === 1 ? '' : 's'}. Preview & uncheck any false triggers, then tap Save Selected!`;
           }
         } catch (err) {
           console.error('Auto-find error:', err);
@@ -10172,7 +10019,7 @@
 
         if (!draft || !dur) {
           const src = getActiveSource();
-          const sourceClips = (src && dur) ? state.clips.filter(c => c.sourceId === src.id) : [];
+          const sourceClips = (src && dur) ? state.sessionSavedClips.filter(c => c.sourceId === src.id) : [];
           if (trimBarRange) {
             if (sourceClips.length > 0) {
               // Hide full-width bar so each already-clipped segment stands out clearly
@@ -10215,28 +10062,17 @@
         renderScrubberPinMarkers();
       }
 
-      // --- STEP 2: CLIP STAGING AREA (PER-CLIP PREVIEWS, TAGGING, AI & STORAGE) ---
-      let activeStagingPreviewVideos = [];
-
-      function stopAllStagingPreviews() {
-        activeStagingPreviewVideos.forEach(v => {
-          try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
-        });
-        activeStagingPreviewVideos = [];
-      }
+      // --- DIRECT-TO-STORAGE TRAY & BACKGROUND AI ANALYSIS ---
+      function stopAllStagingPreviews() {}
 
       function updateStagedCounts() {
-        const n = state.clips.length;
-        [stepperClipsCount, mobileClipsCount].forEach(el => {
-          if (!el) return;
-          el.textContent = String(n);
-          el.classList.toggle('empty', n === 0);
-        });
+        const n = state.sessionSavedClips.length;
         if (cutterStagedCount) cutterStagedCount.textContent = String(n);
-        if (stagingHeadingCount) stagingHeadingCount.textContent = String(n);
         if (nextToStagingBtn) {
-          nextToStagingBtn.disabled = n === 0;
-          nextToStagingBtn.textContent = `Next: Staged Clips (${n}) →`;
+          nextToStagingBtn.disabled = false;
+          nextToStagingBtn.textContent = n > 0
+            ? `👤 Open Player Portal (${n} saved) →`
+            : '👤 Open Player Portal →';
         }
       }
 
@@ -10244,25 +10080,35 @@
         updateStagedCounts();
         if (!miniStagingThumbs) return;
         miniStagingThumbs.textContent = '';
-        if (state.clips.length === 0) {
-          miniStagingThumbs.innerHTML = '<span class="help-text">No clips staged yet — scrub to a ball and tap <strong>✂️ Start Clip Here</strong>.</span>';
+        if (state.sessionSavedClips.length === 0) {
+          miniStagingThumbs.innerHTML = '<span class="help-text">No clips saved yet — select a Player above, scrub to a ball and tap <strong>✂️ Start Clip Here</strong>.</span>';
           return;
         }
-        state.clips.forEach((clip, idx) => {
+        state.sessionSavedClips.forEach((item, idx) => {
           const chip = document.createElement('div');
           chip.className = 'mini-staging-chip';
-          chip.title = 'Click to view in Staged Clips';
-          if (clip.thumbnail) {
+          chip.title = `Open ${item.playerName} in Player Portal`;
+          if (item.thumbnail) {
             const img = document.createElement('img');
-            img.src = clip.thumbnail;
-            img.alt = `Clip ${idx + 1}`;
+            img.src = item.thumbnail;
+            img.alt = item.label || `Clip ${idx + 1}`;
             chip.appendChild(img);
           }
           const txt = document.createElement('span');
-          const lbl = clip.tag ? clip.tag : `Clip ${idx + 1}`;
-          txt.textContent = `${lbl} (${(clip.trimEnd - clip.trimStart).toFixed(1)}s)`;
+          txt.textContent = `${item.playerName} · ${item.label || `Clip ${idx + 1}`} (${Number(item.duration || 0).toFixed(1)}s)`;
           chip.appendChild(txt);
-          chip.addEventListener('click', () => setStep('staging'));
+          chip.addEventListener('click', () => {
+            if (item.playerName && typeof openPlayerInPortal === 'function') {
+              openPlayerInPortal(item.playerName);
+              const rec = cachedSessions.find(s => s.id === item.sessionId);
+              if (rec) {
+                loadSavedSession(rec, false);
+                renderPortalSessions(item.playerName);
+              }
+            } else {
+              setStep('report');
+            }
+          });
           miniStagingThumbs.appendChild(chip);
         });
       }
@@ -10270,152 +10116,123 @@
       function removeStagedClip(clipId, { silent = false } = {}) {
         const idx = state.clips.findIndex(c => c.id === clipId);
         if (idx === -1) return;
-        const removedUrl = state.clips[idx].url;
         state.clips.splice(idx, 1);
-        const stillUsed = state.sourceVideos.some(s => s.url === removedUrl) || state.clips.some(c => c.url === removedUrl);
-        if (!stillUsed && removedUrl) {
-          URL.revokeObjectURL(removedUrl);
-        }
         renderMiniStagingBar();
-        renderStagingArea();
-        updateTrimUI();
-        if (!silent) showToast('Removed clip from staging');
       }
 
-      function recutStagedClip(clip) {
-        if (!clip) return;
-        let src = state.sourceVideos.find(s => s.id === clip.sourceId);
-        if (!src && clip.url) {
-          // Restore source video if it was closed
-          src = { id: state.nextSourceId++, file: clip.file, url: clip.url, name: clip.name, duration: clip.duration };
-          state.sourceVideos.push(src);
-          clip.sourceId = src.id;
-          dropZone.style.display = 'none';
-          videoStage.classList.add('active');
-          changeVideoBtn.style.display = 'inline-flex';
-        }
-        if (!src) {
-          showToast('Original video is no longer loaded');
-          return;
-        }
-        setStep('capture');
-        state.zoomLevel = clip.zoomLevel || 1;
-        state.zoomFocusX = clip.zoomFocusX ?? 0.5;
-        state.zoomFocusY = clip.zoomFocusY ?? 0.5;
-        if (zoomSelect) zoomSelect.value = String(state.zoomLevel);
-
-        const openDraft = () => {
-          applyVideoPreviewZoom();
-          startDraftClip(clip.trimStart || 0, clip.trimEnd || videoPlayer.duration || clip.duration, clip.id, clip.pins || []);
+      function sessionToAnalysisClip(s) {
+        const rawFrames = (s.clipsMeta || []).flatMap((cm) =>
+          (cm.frames || []).map(f => ({
+            time: Number(f.time || 0),
+            dataUrl: f.dataUrl,
+            label: f.label || 'Frame',
+            poseSummary: f.poseSummary || ''
+          }))
+        );
+        const frames = rawFrames.length > 0
+          ? rawFrames
+          : (Array.isArray(s.report?._referenceFrames) ? s.report._referenceFrames.map(f => ({ ...f })) : []);
+        const pins = frames.filter(f => f.label && !/^F\d+$/.test(f.label));
+        const firstMeta = (s.clipsMeta && s.clipsMeta[0]) || {};
+        const isAnalyzed = s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly;
+        const dur = Number(firstMeta.duration || 0);
+        return {
+          id: state.nextClipId++,
+          sourceId: null,
+          file: null,
+          url: null,
+          fromStorage: true,
+          storedSessionId: s.id,
+          storedHasAnalysis: isAnalyzed,
+          storedSavedAt: s.savedAt || '',
+          storedFileStamp: s.fileStamp || formatFileTimestamp(new Date(s.savedAt || Date.now())),
+          name: firstMeta.name || s.sessionTag || s.fileStamp || 'Stored Clip',
+          playerName: s.playerName || '',
+          role: (s.role === 'batting' || s.role === 'bowling') ? s.role : (state.role || 'batting'),
+          tag: s.sessionTag || '',
+          note: s.note || s.report?._meta?.coachNotes || firstMeta.notes || '',
+          angle: firstMeta.angle || 'Auto-detect',
+          duration: dur,
+          trimStart: 0,
+          trimEnd: dur,
+          trimCustom: false,
+          zoomLevel: 1,
+          zoomFocusX: 0.5,
+          zoomFocusY: 0.5,
+          sampleCount: frames.length || state.sampleCount,
+          frames,
+          pins,
+          thumbnail: s.thumbnail || frames[Math.floor(frames.length / 2)]?.dataUrl || frames[0]?.dataUrl || null,
+          releaseTime: null,
+          arrivalTime: null,
+          analyzedSessionId: isAnalyzed ? s.id : null,
+          selected: false
         };
-        if (state.activeSourceId === src.id && videoPlayer.duration) {
-          openDraft();
-        } else {
-          state.activeSourceId = src.id;
-          renderSourceTabs();
-          videoPlayer.pause();
-          videoPlayer.addEventListener('loadedmetadata', openDraft, { once: true });
-          videoPlayer.src = src.url;
+      }
+
+      async function analyzeStoredSessions(sessions, { individual = false } = {}) {
+        const list = (Array.isArray(sessions) ? sessions : []).filter(Boolean);
+        if (list.length === 0) return false;
+        if (batchAnalyzeRunning) {
+          showToast('An AI analysis is already running — wait for it to finish or tap Stop.');
+          return false;
         }
+        if (!state.apiKey) {
+          openApiDialog();
+          showError('Add your Gemini API key in Settings before running AI analysis.');
+          return false;
+        }
+
+        const sorted = [...list].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+        const clips = sorted.map(sessionToAnalysisClip).filter(c => c.frames && c.frames.length > 0);
+        if (clips.length === 0) {
+          showToast('Selected clip(s) have no stored video frames to analyze.');
+          return false;
+        }
+
+        if (historyDialog.open) historyDialog.close();
+        state.compareIds = [];
+        updateCompareBarUI();
+
+        if (individual && clips.length > 1) {
+          batchAnalyzeRunning = true;
+          batchAnalyzeStopRequested = false;
+          if (stopBatchAnalyzeBtn) {
+            stopBatchAnalyzeBtn.disabled = false;
+            stopBatchAnalyzeBtn.textContent = '⏹ Stop';
+          }
+          let okCount = 0;
+          let failCount = 0;
+          try {
+            for (let i = 0; i < clips.length; i++) {
+              if (batchAnalyzeStopRequested) break;
+              const ok = await runAnalysis(null, [clips[i]], null, null, {
+                stayInStaging: true,
+                batchLabel: `Clip ${i + 1}/${clips.length}`
+              });
+              if (ok) okCount++;
+              else failCount++;
+            }
+          } finally {
+            batchAnalyzeRunning = false;
+            if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
+            const stoppedNote = batchAnalyzeStopRequested ? ' (stopped early)' : '';
+            showToast(`✓ AI analysis complete: ${okCount} saved${failCount ? `, ${failCount} failed` : ''}${stoppedNote}`);
+            batchAnalyzeStopRequested = false;
+          }
+          return okCount > 0;
+        }
+
+        return await runAnalysis(null, clips, null, null, { stayInStaging: true });
       }
 
       function sendSessionsToStaging(sessions) {
-        const list = (Array.isArray(sessions) ? sessions : []).filter(Boolean);
-        if (list.length === 0) return;
-
-        // Sort chronologically so multi-clip joint analysis sees progression in order
-        const sorted = [...list].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
-
-        // Sync active player & discipline if not already set (or if staging was empty)
-        const first = sorted[0];
-        if (first.playerName && (!hasSelectedPlayer() || state.clips.length === 0)) {
-          playerNameInput.value = first.playerName;
-          updateActivePlayerBadge();
-        }
-        if (first.role && (first.role === 'batting' || first.role === 'bowling') && state.clips.length === 0) {
-          setRole(first.role);
-        }
-
-        let addedCount = 0;
-        const autoSelectForJoin = sorted.length >= 2;
-        if (autoSelectForJoin) {
-          // Clear previous selection so the newly sent batch is cleanly grouped for joining
-          state.clips.forEach(c => { c.selected = false; });
-        }
-
-        sorted.forEach((s) => {
-          const existing = state.clips.find(c => c.storedSessionId === s.id);
-          if (existing) {
-            if (autoSelectForJoin) existing.selected = true;
-            return;
-          }
-          const rawFrames = (s.clipsMeta || []).flatMap((cm) =>
-            (cm.frames || []).map(f => ({
-              time: Number(f.time || 0),
-              dataUrl: f.dataUrl,
-              label: f.label || 'Frame',
-              poseSummary: f.poseSummary || ''
-            }))
-          );
-          const frames = rawFrames.length > 0
-            ? rawFrames
-            : (Array.isArray(s.report?._referenceFrames) ? s.report._referenceFrames.map(f => ({ ...f })) : []);
-          const pins = frames.filter(f => f.label && !/^F\d+$/.test(f.label));
-          const firstMeta = (s.clipsMeta && s.clipsMeta[0]) || {};
-          const isAnalyzed = s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly;
-          const dur = Number(firstMeta.duration || 0);
-
-          state.clips.push({
-            id: state.nextClipId++,
-            sourceId: null,
-            file: null,
-            url: null,
-            fromStorage: true,
-            storedSessionId: s.id,
-            storedHasAnalysis: isAnalyzed,
-            storedSavedAt: s.savedAt || '',
-            storedFileStamp: s.fileStamp || formatFileTimestamp(new Date(s.savedAt || Date.now())),
-            name: firstMeta.name || s.sessionTag || s.fileStamp || 'Stored Clip',
-            playerName: s.playerName || '',
-            role: (s.role === 'batting' || s.role === 'bowling') ? s.role : (state.role || 'batting'),
-            tag: s.sessionTag || '',
-            note: s.note || s.report?._meta?.coachNotes || firstMeta.notes || '',
-            angle: firstMeta.angle || 'Auto-detect',
-            duration: dur,
-            trimStart: 0,
-            trimEnd: dur,
-            trimCustom: false,
-            zoomLevel: 1,
-            zoomFocusX: 0.5,
-            zoomFocusY: 0.5,
-            sampleCount: frames.length || state.sampleCount,
-            frames,
-            pins,
-            thumbnail: s.thumbnail || frames[Math.floor(frames.length / 2)]?.dataUrl || frames[0]?.dataUrl || null,
-            releaseTime: null,
-            arrivalTime: null,
-            analyzedSessionId: isAnalyzed ? s.id : null,
-            selected: autoSelectForJoin
-          });
-          addedCount++;
-        });
-
-        state.compareIds = [];
-        updateCompareBarUI();
-        if (historyDialog.open) historyDialog.close();
-        renderMiniStagingBar();
-        renderStagingArea();
-        setStep('staging');
-        showToast(
-          autoSelectForJoin
-            ? `📥 Sent ${sorted.length} stored clip${sorted.length === 1 ? '' : 's'} to Staging (ready to join & analyze)`
-            : `📥 Sent "${first.sessionTag || first.fileStamp || 'clip'}" to Staging`
-        );
+        return analyzeStoredSessions(sessions, { individual: false });
       }
 
       function getJoinedFrameBudget() {
-        const val = parseInt(joinedFrameBudgetSelect?.value, 10);
-        return [48, 60, 90, 120].includes(val) ? val : 48;
+        const saved = parseInt(localStorage.getItem('cpa_joined_frame_budget') || '48', 10);
+        return [48, 60, 90, 120].includes(saved) ? saved : 48;
       }
 
       function budgetFramesForClips(targetClips, maxTotalFrames = getJoinedFrameBudget()) {
@@ -10447,7 +10264,7 @@
         const playerName = (clip.playerName || '').trim();
         if (!playerName) {
           if (!silent) {
-            showError('Please select a Player on this clip in Step 2 Staging before saving to storage.');
+            showError('Please select a Player before saving to storage.');
           }
           return false;
         }
@@ -10497,7 +10314,7 @@
             }
             removeStagedClip(clip.id, { silent: true });
             if (!silent) {
-              showToast(`✓ Updated "${clipTag || existingRecord.fileStamp || 'Clip'}" in storage — cleared from Staging`);
+              showToast(`✓ Updated "${clipTag || existingRecord.fileStamp || 'Clip'}" in storage`);
             }
             return true;
           }
@@ -10550,7 +10367,7 @@
           clip.storedFileStamp = fileStamp;
           removeStagedClip(clip.id, { silent: true });
           if (!silent) {
-            showToast(`✓ Saved "${clipTag || 'Clip'}" to ${playerName} — cleared from Staging`);
+            showToast(`✓ Saved "${clipTag || 'Clip'}" to ${playerName} in storage`);
           }
           return true;
         } catch (err) {
@@ -10608,7 +10425,7 @@
             await pushSessionToSupabase(record);
           }
           [...clips].forEach(c => removeStagedClip(c.id, { silent: true }));
-          showToast(`✓ Saved ${clips.length} joined clips as "${combinedTag}" — cleared from Staging`);
+          showToast(`✓ Saved ${clips.length} joined clips as "${combinedTag}" to storage`);
           return true;
         } catch (err) {
           showError(`Could not save joined clips: ${err.message}`);
@@ -10805,510 +10622,7 @@
       }
 
       function renderStagingArea() {
-        stopAllStagingPreviews();
-        updateStagedCounts();
-        if (!stagingGrid || !stagingEmpty) return;
-
-        const clips = state.clips;
-        stagingEmpty.style.display = clips.length === 0 ? 'flex' : 'none';
-        stagingGrid.style.display = clips.length === 0 ? 'none' : 'grid';
-
-        const selectedClips = clips.filter(c => c.selected);
-        const selectedCount = selectedClips.length;
-        if (joinedClipsBar) {
-          joinedClipsBar.classList.toggle('active', selectedCount >= 2);
-          if (joinedClipsTitle && selectedCount >= 2) {
-            const labels = selectedClips.map(c => (c.tag || '').trim() || `Clip #${clips.indexOf(c) + 1}`).join(' + ');
-            joinedClipsTitle.textContent = `🔗 Joined Clips (${selectedCount}): ${labels}`;
-          }
-          if (joinedFrameBudgetInfo && selectedCount >= 2) {
-            const budget = budgetFramesForClips(selectedClips, getJoinedFrameBudget());
-            joinedFrameBudgetInfo.textContent = budget.downsampled
-              ? `⚡ Sending ${budget.totalSent} frames across ${selectedCount} clips (~${budget.perClipBudget}/clip + all pins)`
-              : `🎞️ Sending all ${budget.totalSent} frames across ${selectedCount} clips`;
-          }
-        }
-        if (analyzeSelectedClipsBtn) {
-          analyzeSelectedClipsBtn.textContent = `✨ Analyze Joined Clips Together (${selectedCount})`;
-        }
-        const unsavedCount = clips.filter(c => !c.storedSessionId).length;
-        const unanalyzedCount = clips.filter(c => !c.analyzedSessionId && !c.storedHasAnalysis).length;
-        if (stagingBulkBar) {
-          stagingBulkBar.style.display = clips.length > 0 ? 'flex' : 'none';
-        }
-        if (bulkAssignPlayerSelect && clips.length > 0) {
-          const prevVal = bulkAssignPlayerSelect.value;
-          const knownNames = getKnownPlayerNames();
-          bulkAssignPlayerSelect.textContent = '';
-          const ph = document.createElement('option');
-          ph.value = '';
-          ph.textContent = '— Choose player for all —';
-          bulkAssignPlayerSelect.appendChild(ph);
-          knownNames.forEach(name => {
-            const opt = document.createElement('option');
-            opt.value = name;
-            opt.textContent = `👤 ${name}`;
-            if (prevVal && prevVal.toLowerCase() === name.toLowerCase()) opt.selected = true;
-            bulkAssignPlayerSelect.appendChild(opt);
-          });
-          const newOpt = document.createElement('option');
-          newOpt.value = '__new_profile__';
-          newOpt.textContent = '➕ Create New Player Profile...';
-          bulkAssignPlayerSelect.appendChild(newOpt);
-        }
-        if (storeAllClipsBtn && !batchAnalyzeRunning) {
-          storeAllClipsBtn.style.display = clips.length > 0 ? 'inline-flex' : 'none';
-          storeAllClipsBtn.textContent = `💾 Save All to Storage (${clips.length})`;
-        }
-        if (analyzeAllIndividuallyBtn && !batchAnalyzeRunning) {
-          analyzeAllIndividuallyBtn.style.display = clips.length > 0 ? 'inline-flex' : 'none';
-          analyzeAllIndividuallyBtn.textContent = unanalyzedCount > 0
-            ? `✨ Analyze All Individually (${unanalyzedCount})`
-            : `✨ Re-Analyze All Individually (${clips.length})`;
-        }
-
-        stagingGrid.textContent = '';
-        clips.forEach((clip, idx) => {
-          const card = document.createElement('article');
-          card.className = `staged-clip-card${clip.selected ? ' selected' : ''}`;
-          const frames = Array.isArray(clip.frames) ? clip.frames : [];
-          let activeFrameIdx = Math.min(Math.max(0, clip._previewIdx ?? Math.floor(frames.length / 2)), Math.max(0, frames.length - 1));
-
-          // 1. Preview Area (Frame Display + Optional Loop Video Playback)
-          const preview = document.createElement('div');
-          preview.className = 'staged-clip-preview';
-
-          const thumbImg = document.createElement('img');
-          thumbImg.src = frames[activeFrameIdx]?.dataUrl || clip.thumbnail || '';
-          thumbImg.alt = clip.tag || `Clip ${idx + 1}`;
-          thumbImg.title = 'Click to pop out full-size clip preview';
-          thumbImg.addEventListener('click', () => openStagedClipPopout(clip, idx));
-          preview.appendChild(thumbImg);
-
-          const playOverlay = document.createElement('div');
-          playOverlay.className = 'staged-clip-play-overlay';
-          playOverlay.style.background = 'transparent';
-          playOverlay.style.alignItems = 'flex-end';
-          playOverlay.style.justifyContent = 'flex-end';
-          playOverlay.style.gap = '6px';
-          playOverlay.style.padding = '8px';
-          playOverlay.style.pointerEvents = 'none';
-
-          const expandPill = document.createElement('button');
-          expandPill.type = 'button';
-          expandPill.className = 'staged-clip-play-pill';
-          expandPill.style.pointerEvents = 'auto';
-          expandPill.textContent = '🔍 Pop Out';
-          expandPill.title = 'Pop out large detail view with frame scrubber';
-          expandPill.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openStagedClipPopout(clip, idx);
-          });
-          playOverlay.appendChild(expandPill);
-
-          const playPill = document.createElement('button');
-          playPill.type = 'button';
-          playPill.className = 'staged-clip-play-pill';
-          playPill.style.pointerEvents = 'auto';
-          playPill.textContent = '▶ Play Video';
-          if (clip.url) {
-            playOverlay.appendChild(playPill);
-          }
-          preview.appendChild(playOverlay);
-
-          const topBadges = document.createElement('div');
-          topBadges.className = 'staged-clip-preview-badges';
-
-          const selectLbl = document.createElement('label');
-          selectLbl.className = 'clip-window-chip';
-          selectLbl.style.display = 'inline-flex';
-          selectLbl.style.alignItems = 'center';
-          selectLbl.style.gap = '5px';
-          selectLbl.style.cursor = 'pointer';
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = Boolean(clip.selected);
-          chk.addEventListener('click', (e) => e.stopPropagation());
-          chk.addEventListener('change', () => {
-            clip.selected = chk.checked;
-            renderStagingArea();
-          });
-          const numSpan = document.createElement('span');
-          numSpan.textContent = `Join #${idx + 1}`;
-          selectLbl.append(chk, numSpan);
-
-          const winChip = document.createElement('span');
-          winChip.className = 'clip-window-chip';
-          if (clip.fromStorage) {
-            winChip.textContent = `📁 ${clip.storedFileStamp || 'Stored'}`;
-          } else {
-            const durSec = Math.max(0.1, (clip.trimEnd || clip.duration || 0) - (clip.trimStart || 0));
-            winChip.textContent = `${(clip.trimStart || 0).toFixed(1)}s–${(clip.trimEnd || 0).toFixed(1)}s (${durSec.toFixed(1)}s)`;
-          }
-
-          topBadges.append(selectLbl, winChip);
-          preview.appendChild(topBadges);
-
-          // Tap Play Video pill to play looping clip video inline
-          let previewVideo = null;
-          playPill.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (!clip.url) return;
-            stopAllStagingPreviews();
-            previewVideo = document.createElement('video');
-            previewVideo.src = clip.url;
-            previewVideo.playsInline = true;
-            previewVideo.setAttribute('playsinline', '');
-            previewVideo.setAttribute('webkit-playsinline', '');
-            previewVideo.muted = true;
-            previewVideo.playbackRate = 0.5;
-            if (clip.zoomLevel > 1) {
-              previewVideo.style.transformOrigin = `${((clip.zoomFocusX ?? 0.5) * 100).toFixed(1)}% ${((clip.zoomFocusY ?? 0.5) * 100).toFixed(1)}%`;
-              previewVideo.style.transform = `scale(${clip.zoomLevel})`;
-            }
-            const stopBar = document.createElement('div');
-            stopBar.style.cssText = 'position:absolute; bottom:8px; left:8px; right:8px; display:flex; justify-content:space-between; align-items:center; z-index:5;';
-            const speedBtn = document.createElement('button');
-            speedBtn.type = 'button';
-            speedBtn.className = 'btn-sm';
-            speedBtn.textContent = '0.5×';
-            speedBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              const next = previewVideo.playbackRate === 0.5 ? 0.25 : previewVideo.playbackRate === 0.25 ? 1.0 : 0.5;
-              previewVideo.playbackRate = next;
-              speedBtn.textContent = `${next}×`;
-            });
-            const stopBtn = document.createElement('button');
-            stopBtn.type = 'button';
-            stopBtn.className = 'btn-sm';
-            stopBtn.textContent = '⏹ Frames';
-            stopBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              previewVideo.pause();
-              previewVideo.remove();
-              stopBar.remove();
-              thumbImg.style.display = 'block';
-              playOverlay.style.display = 'flex';
-            });
-            stopBar.append(speedBtn, stopBtn);
-
-            previewVideo.addEventListener('loadedmetadata', () => {
-              previewVideo.currentTime = clip.trimStart || 0;
-              previewVideo.play().catch(() => {});
-            }, { once: true });
-            previewVideo.addEventListener('timeupdate', () => {
-              if (clip.trimEnd && previewVideo.currentTime >= clip.trimEnd) {
-                previewVideo.currentTime = clip.trimStart || 0;
-              }
-            });
-
-            thumbImg.style.display = 'none';
-            playOverlay.style.display = 'none';
-            preview.append(previewVideo, stopBar);
-            activeStagingPreviewVideos.push(previewVideo);
-          });
-
-          // 1b. Interactive Frame Browser (Scrubber + Prev/Next + Full Filmstrip of All Frames)
-          let frameNav = null;
-          let miniStrip = null;
-          if (frames.length > 0) {
-            frameNav = document.createElement('div');
-            frameNav.className = 'staged-frame-nav';
-
-            const prevFBtn = document.createElement('button');
-            prevFBtn.type = 'button';
-            prevFBtn.className = 'btn-sm';
-            prevFBtn.textContent = '◀';
-            prevFBtn.title = 'Previous frame';
-
-            const frameSlider = document.createElement('input');
-            frameSlider.type = 'range';
-            frameSlider.min = '0';
-            frameSlider.max = String(Math.max(0, frames.length - 1));
-            frameSlider.step = '1';
-            frameSlider.value = String(activeFrameIdx);
-            frameSlider.setAttribute('aria-label', `Scrub frames for Clip ${idx + 1}`);
-
-            const nextFBtn = document.createElement('button');
-            nextFBtn.type = 'button';
-            nextFBtn.className = 'btn-sm';
-            nextFBtn.textContent = '▶';
-            nextFBtn.title = 'Next frame';
-
-            const frameLbl = document.createElement('span');
-            frameLbl.className = 'staged-frame-readout';
-
-            miniStrip = document.createElement('div');
-            miniStrip.className = 'staged-mini-strip';
-            const thumbButtons = [];
-
-            const showFrameAt = (newIdx, scrollStrip = false) => {
-              activeFrameIdx = Math.max(0, Math.min(frames.length - 1, newIdx));
-              clip._previewIdx = activeFrameIdx;
-              const f = frames[activeFrameIdx];
-              if (f) {
-                thumbImg.src = f.dataUrl;
-                frameLbl.textContent = `${f.label || `F${activeFrameIdx + 1}`} · ${activeFrameIdx + 1}/${frames.length} (${Number(f.time || 0).toFixed(2)}s)`;
-              }
-              frameSlider.value = String(activeFrameIdx);
-              thumbButtons.forEach((tb, ti) => tb.classList.toggle('active', ti === activeFrameIdx));
-              if (scrollStrip && thumbButtons[activeFrameIdx]) {
-                thumbButtons[activeFrameIdx].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-              }
-            };
-
-            frames.forEach((f, fIdx) => {
-              const tb = document.createElement('button');
-              tb.type = 'button';
-              const isPinned = f.label && !/^F\d+$/.test(f.label);
-              tb.className = `staged-mini-thumb${isPinned ? ' pinned' : ''}${fIdx === activeFrameIdx ? ' active' : ''}`;
-              tb.title = `${f.label || `F${fIdx + 1}`} @ ${Number(f.time || 0).toFixed(2)}s`;
-              const tImg = document.createElement('img');
-              tImg.src = f.dataUrl;
-              tImg.alt = f.label || `F${fIdx + 1}`;
-              const tLbl = document.createElement('span');
-              tLbl.className = 'staged-mini-thumb-lbl';
-              tLbl.textContent = isPinned ? f.label.replace('EXACT ', '').slice(0, 6) : `${fIdx + 1}`;
-              tb.append(tImg, tLbl);
-              tb.addEventListener('click', () => showFrameAt(fIdx, false));
-              thumbButtons.push(tb);
-              miniStrip.appendChild(tb);
-            });
-
-            prevFBtn.addEventListener('click', () => showFrameAt(activeFrameIdx - 1, true));
-            nextFBtn.addEventListener('click', () => showFrameAt(activeFrameIdx + 1, true));
-            frameSlider.addEventListener('input', () => showFrameAt(parseInt(frameSlider.value, 10) || 0, true));
-
-            frameNav.append(prevFBtn, frameSlider, nextFBtn, frameLbl);
-            showFrameAt(activeFrameIdx, false);
-          }
-
-          // 2. Body: Per-Clip Player Assignment (Required), Tag, Coaching Notes, Angle, Pins, Actions
-          const body = document.createElement('div');
-          body.className = 'staged-clip-body';
-
-          // Per-Clip Player & Discipline Selector (Required before Save / AI)
-          const playerRow = document.createElement('div');
-          playerRow.style.cssText = 'display:flex; gap:6px; align-items:center; flex-wrap:wrap;';
-          const playerSel = document.createElement('select');
-          playerSel.setAttribute('aria-label', `Select Player for Clip ${idx + 1}`);
-          const hasPlayer = Boolean((clip.playerName || '').trim());
-          playerSel.style.cssText = `flex:1; min-width:140px; padding:6px 8px; font-size:0.8rem; font-weight:600; border-color:${hasPlayer ? 'var(--accent-bright)' : 'var(--warning)'};`;
-
-          const phOpt = document.createElement('option');
-          phOpt.value = '';
-          phOpt.textContent = '⚠️ Select Player (Required) ▾';
-          playerSel.appendChild(phOpt);
-
-          const knownPlayers = getKnownPlayerNames();
-          knownPlayers.forEach(pName => {
-            const opt = document.createElement('option');
-            opt.value = pName;
-            opt.textContent = `👤 ${pName}`;
-            if ((clip.playerName || '').trim().toLowerCase() === pName.toLowerCase()) opt.selected = true;
-            playerSel.appendChild(opt);
-          });
-          if (hasPlayer && !knownPlayers.some(n => n.toLowerCase() === clip.playerName.trim().toLowerCase())) {
-            const curOpt = document.createElement('option');
-            curOpt.value = clip.playerName.trim();
-            curOpt.textContent = `👤 ${clip.playerName.trim()}`;
-            curOpt.selected = true;
-            playerSel.appendChild(curOpt);
-          }
-          const newPlayerOpt = document.createElement('option');
-          newPlayerOpt.value = '__new_profile__';
-          newPlayerOpt.textContent = '➕ Create New Player Profile...';
-          playerSel.appendChild(newPlayerOpt);
-
-          playerSel.addEventListener('change', () => {
-            if (playerSel.value === '__new_profile__') {
-              playerSel.value = clip.playerName || '';
-              openPlayerProfilesDialog({ assignToClip: clip });
-              return;
-            }
-            clip.playerName = playerSel.value;
-            if (clip.playerName) {
-              playerNameInput.value = clip.playerName;
-              applyPlayerProfileToControls(clip.playerName, clip.role || state.role);
-            }
-            renderStagingArea();
-          });
-
-          const roleSel = document.createElement('select');
-          roleSel.setAttribute('aria-label', `Discipline for Clip ${idx + 1}`);
-          roleSel.style.cssText = 'width:auto; padding:6px 7px; font-size:0.76rem; font-weight:600;';
-          const curRole = clip.role || state.role || 'batting';
-          [
-            { v: 'batting', t: '🏏 Batting' },
-            { v: 'bowling', t: '⚡ Bowling' }
-          ].forEach(r => {
-            const o = document.createElement('option');
-            o.value = r.v;
-            o.textContent = r.t;
-            if (curRole === r.v) o.selected = true;
-            roleSel.appendChild(o);
-          });
-          roleSel.addEventListener('change', () => {
-            clip.role = roleSel.value;
-            setRole(clip.role);
-            if (clip.playerName) applyPlayerProfileToControls(clip.playerName, clip.role);
-          });
-
-          playerRow.append(playerSel, roleSel);
-          body.appendChild(playerRow);
-
-          const clipProfile = hasPlayer ? getPlayerProfile(clip.playerName) : null;
-          if (clipProfile) {
-            const profSummary = formatPlayerProfileSummary(clipProfile);
-            if (profSummary) {
-              const profHint = document.createElement('div');
-              profHint.className = 'help-text';
-              profHint.style.cssText = 'font-size:0.71rem; color:#b3e5fc; margin-top:-2px;';
-              profHint.textContent = `Profile: ${profSummary}`;
-              body.appendChild(profHint);
-            }
-          }
-
-          // Per-Clip Tag Input
-          const tagRow = document.createElement('div');
-          tagRow.className = 'staged-clip-tag-row';
-          const tagInput = document.createElement('input');
-          tagInput.type = 'text';
-          tagInput.value = clip.tag || '';
-          tagInput.placeholder = `🏷️ Tag Clip #${idx + 1} (e.g. Ball ${idx + 1}, Cover Drive, Yorker)`;
-          tagInput.setAttribute('aria-label', `Tag for Clip ${idx + 1}`);
-          tagInput.addEventListener('input', () => {
-            clip.tag = tagInput.value;
-            renderMiniStagingBar();
-          });
-          tagRow.appendChild(tagInput);
-
-          // Per-Clip Coaching Notes
-          const clipNoteInput = document.createElement('textarea');
-          clipNoteInput.className = 'staged-clip-note';
-          clipNoteInput.rows = 2;
-          clipNoteInput.value = clip.note || '';
-          clipNoteInput.placeholder = `📝 Coaching notes for Clip #${idx + 1} (optional — sent to AI & saved with clip)...`;
-          clipNoteInput.setAttribute('aria-label', `Coaching notes for Clip ${idx + 1}`);
-          clipNoteInput.addEventListener('input', () => {
-            clip.note = clipNoteInput.value;
-          });
-
-          // Meta row: Camera Angle + Frame count + Zoom
-          const metaRow = document.createElement('div');
-          metaRow.className = 'staged-clip-meta-row';
-          const angleSel = document.createElement('select');
-          angleSel.setAttribute('aria-label', 'Camera angle');
-          angleSel.style.cssText = 'width:auto; padding:4px 7px; font-size:0.74rem;';
-          ['Auto-detect', ...DEFAULT_ANGLES].forEach(a => {
-            const opt = document.createElement('option');
-            opt.value = a;
-            opt.textContent = a;
-            if (clip.angle === a) opt.selected = true;
-            angleSel.appendChild(opt);
-          });
-          angleSel.addEventListener('change', () => { clip.angle = angleSel.value; });
-
-          const infoSpan = document.createElement('span');
-          const filmedLabel = clip.recordedStamp || clip.storedFileStamp || '';
-          infoSpan.textContent = `${filmedLabel ? `📅 ${filmedLabel} · ` : ''}${frames.length}f${clip.zoomLevel > 1 ? ` · ${clip.zoomLevel}×` : ''}`;
-          metaRow.append(angleSel, infoSpan);
-
-          // Pinned Key Moments + Saved/Analyzed Status Badges
-          const pinsWrap = document.createElement('div');
-          pinsWrap.className = 'staged-clip-pins';
-          (clip.pins || []).forEach(p => {
-            const pinTag = document.createElement('span');
-            pinTag.className = 'staged-clip-pin-tag';
-            pinTag.textContent = `📌 ${p.label.replace('EXACT ', '')} ${p.time.toFixed(2)}s`;
-            pinsWrap.appendChild(pinTag);
-          });
-          if (clip.fromStorage) {
-            const fromStorageBadge = document.createElement('span');
-            fromStorageBadge.className = 'badge badge-pitch';
-            fromStorageBadge.textContent = '📁 From Storage';
-            pinsWrap.appendChild(fromStorageBadge);
-          } else if (clip.storedSessionId) {
-            const storedBadge = document.createElement('span');
-            storedBadge.className = 'badge badge-green';
-            storedBadge.textContent = '💾 Saved';
-            pinsWrap.appendChild(storedBadge);
-          }
-          if (clip.storedHasAnalysis || clip.analyzedSessionId) {
-            const analyzedBadge = document.createElement('span');
-            analyzedBadge.className = 'badge badge-blue';
-            analyzedBadge.textContent = clip.storedHasAnalysis ? '✨ Has Report' : '✨ Analyzed';
-            pinsWrap.appendChild(analyzedBadge);
-          }
-
-          // Primary Per-Clip Actions: Analyze with AI & Save/Update in Storage
-          const actions = document.createElement('div');
-          actions.className = 'staged-clip-actions';
-
-          const analyzeClipBtn = document.createElement('button');
-          analyzeClipBtn.type = 'button';
-          analyzeClipBtn.className = 'btn-primary';
-          analyzeClipBtn.textContent = clip.storedHasAnalysis ? '🔄 Re-Analyze with AI' : '✨ Analyze with AI';
-          analyzeClipBtn.addEventListener('click', () => runAnalysis(null, [clip]));
-
-          const storeClipBtn = document.createElement('button');
-          storeClipBtn.type = 'button';
-          storeClipBtn.textContent = clip.storedSessionId ? '💾 Update in Storage' : '💾 Save to Storage';
-          if (!hasPlayer) {
-            storeClipBtn.title = 'Select a Player above first to save to storage';
-            storeClipBtn.style.opacity = '0.65';
-          }
-          storeClipBtn.addEventListener('click', async () => {
-            if (!(clip.playerName || '').trim()) {
-              showToast('⚠️ Select a Player on this clip before saving to storage');
-              playerSel.focus();
-              return;
-            }
-            storeClipBtn.disabled = true;
-            storeClipBtn.textContent = '⏳ Saving...';
-            await storeClipToStorage(clip);
-            storeClipBtn.disabled = false;
-          });
-
-          actions.append(analyzeClipBtn, storeClipBtn);
-
-          // Secondary row: Re-cut (only when raw video is loaded) & Remove from Staging
-          const secRow = document.createElement('div');
-          secRow.className = 'staged-clip-secondary-actions';
-          if (clip.url) {
-            const recutBtn = document.createElement('button');
-            recutBtn.type = 'button';
-            recutBtn.className = 'btn-sm btn-ghost';
-            recutBtn.textContent = '✂️ Re-cut / Pins';
-            recutBtn.addEventListener('click', () => recutStagedClip(clip));
-            secRow.appendChild(recutBtn);
-          } else {
-            const spacer = document.createElement('span');
-            spacer.className = 'help-text';
-            spacer.style.fontSize = '0.7rem';
-            spacer.textContent = 'Stored frames';
-            secRow.appendChild(spacer);
-          }
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'btn-sm btn-ghost';
-          delBtn.style.color = 'var(--danger)';
-          delBtn.textContent = clip.fromStorage ? '✕ Remove from Staging' : '🗑️ Delete';
-          delBtn.addEventListener('click', () => removeStagedClip(clip.id));
-
-          secRow.appendChild(delBtn);
-
-          body.append(tagRow, clipNoteInput, metaRow);
-          if (pinsWrap.childNodes.length > 0) body.appendChild(pinsWrap);
-          body.append(actions, secRow);
-
-          card.appendChild(preview);
-          if (frameNav) card.appendChild(frameNav);
-          if (miniStrip) card.appendChild(miniStrip);
-          card.appendChild(body);
-          stagingGrid.appendChild(card);
-        });
+        renderMiniStagingBar();
       }
 
       // Safe no-op stubs for legacy references
@@ -12002,17 +11316,14 @@
           ? storedFramesOverride
           : (targetClips.length === 0 && state.loadedStoredFrames.length > 0 ? state.loadedStoredFrames : null);
         const usingStoredFrames = Boolean(effectiveStoredFrames && effectiveStoredFrames.length > 0);
-        // Always stay in Staging when analyzing staged clips so the Player Portal remains usable!
-        const stayInStaging = options && options.stayInStaging !== undefined
-          ? Boolean(options.stayInStaging)
-          : !usingStoredFrames;
+        // Always run non-blocking with the global top progress bar so the user can keep using the app!
+        const stayInStaging = true;
         const batchPrefix = options && options.batchLabel ? `[${options.batchLabel}] ` : '';
 
         const clipAssignedPlayer = targetClips.find(c => (c.playerName || '').trim())?.playerName?.trim() || '';
         const playerName = clipAssignedPlayer || (playerNameInput.value || '').trim();
         if (!playerName) {
-          showError('Select a Player on the clip in Step 2 Staging before running AI analysis.');
-          setStep('staging');
+          showError('Select a Player before running AI analysis.');
           return false;
         }
         if (targetClips[0]?.role && (targetClips[0].role === 'batting' || targetClips[0].role === 'bowling')) {
@@ -12022,7 +11333,7 @@
         applyPlayerProfileToControls(playerName, state.role);
 
         if (!usingStoredFrames && targetClips.length === 0) {
-          showError('Please cut at least one clip into Staging first (or open Player Portal to send stored clips to Staging).');
+          showError('Please select a saved clip in Player Portal (or cut & save a clip in Step 1) before running AI analysis.');
           return false;
         }
 
@@ -12358,19 +11669,23 @@
             } else {
               renderStagingArea();
             }
-            // Refresh Player Portal list silently if the user is viewing this player
+            // Refresh Player Portal list silently if the user is viewing this player, and live-reload if viewing this clip
             if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
-              renderPlayerPortal();
+              renderPlayerPortal(playerName);
+              if (savedId && state.activeLoadedSessionId === savedId) {
+                const updatedRec = cachedSessions.find(s => s.id === savedId);
+                if (updatedRec) loadSavedSession(updatedRec, false);
+              }
             }
             if (stayInStaging) {
               setStagingAnalysisStatus(
                 'done',
                 `✓ ${batchPrefix}Analyzed & saved "${clipDisplayName}" for ${playerName}`,
-                `Clip marked analyzed, saved to storage & cleared from Staging. Bring it back anytime from the Player Portal.`,
+                `AI report saved to ${playerName}'s Player Portal.`,
                 { playerName }
               );
               if (!options.batchLabel) {
-                showToast(`✓ Analyzed & saved "${clipDisplayName}" for ${playerName} — cleared from Staging`);
+                showToast(`✓ Analyzed & saved "${clipDisplayName}" for ${playerName}`);
               }
             } else {
               showToast(upgradeExistingId
@@ -12389,12 +11704,7 @@
           console.error(err);
           showError(`Analysis failed: ${err.message}`);
           showToast(`Analysis failed: ${err.message}`);
-          if (stayInStaging) {
-            setStagingAnalysisStatus('error', `⚠️ Analysis failed for ${clipDisplayName}`, err.message);
-          } else {
-            setLoading(false);
-            setStep('staging');
-          }
+          setStagingAnalysisStatus('error', `⚠️ Analysis failed for ${clipDisplayName}`, err.message);
           return false;
         }
       }
@@ -14622,7 +13932,7 @@ For each improvement's diagram (top-down net/pitch view):
         savedFramePreviewBox.classList.remove('active');
         if (analyzeStoredFramesBtn) {
           analyzeStoredFramesBtn.style.display = savedFramePlayer.frames.length > 0 ? 'inline-flex' : 'none';
-          analyzeStoredFramesBtn.textContent = '📥 Send to Staging';
+          analyzeStoredFramesBtn.textContent = '✨ Analyze with AI';
         }
         const sendReportBtn = document.getElementById('sendReportToStagingBtn');
         if (sendReportBtn) {
@@ -15779,6 +15089,7 @@ create policy "Allow anon read/write for personal lab"
       const portalDiscFilter = document.getElementById('portalDiscFilter');
       const portalEditDateBtn = document.getElementById('portalEditDateBtn');
       const portalSendSelectedBtn = document.getElementById('portalSendSelectedBtn');
+      const portalAnalyzeIndividuallyBtn = document.getElementById('portalAnalyzeIndividuallyBtn');
       const portalClipsGrid = document.getElementById('portalClipsGrid');
       const portalClipsLayoutToggleBtn = document.getElementById('portalClipsLayoutToggleBtn');
       const portalClipStepperWrap = document.getElementById('portalClipStepperWrap');
@@ -17500,6 +16811,7 @@ Return STRICT JSON matching this exact schema:
         if (byDate.size === 0) {
           if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
           if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
+          if (portalAnalyzeIndividuallyBtn) portalAnalyzeIndividuallyBtn.style.display = 'none';
           renderPortalSessionOverview(pName, 'all', []);
           const empty = document.createElement('p');
           empty.className = 'help-text';
@@ -17551,12 +16863,17 @@ Return STRICT JSON matching this exact schema:
         const visibleClips = (portalState.selectedDate === 'all' ? playerClips : (byDate.get(portalState.selectedDate) || []))
           .filter(s => portalState.discFilter === 'all' || (s.role || 'batting') === portalState.discFilter);
 
-        // Update multi-select Send to Staging button
+        // Update multi-select AI Analysis buttons
         const updatePortalSelectBtn = () => {
-          if (!portalSendSelectedBtn) return;
           const cnt = portalState.selectedIds.size;
-          portalSendSelectedBtn.style.display = cnt > 0 ? 'inline-flex' : 'none';
-          portalSendSelectedBtn.textContent = `📥 Stage Selected (${cnt})`;
+          if (portalSendSelectedBtn) {
+            portalSendSelectedBtn.style.display = cnt > 0 ? 'inline-flex' : 'none';
+            portalSendSelectedBtn.textContent = cnt >= 2 ? `✨ Analyze Together (${cnt})` : `✨ Analyze (${cnt})`;
+          }
+          if (portalAnalyzeIndividuallyBtn) {
+            portalAnalyzeIndividuallyBtn.style.display = cnt >= 2 ? 'inline-flex' : 'none';
+            portalAnalyzeIndividuallyBtn.textContent = `✨ Analyze Each (${cnt})`;
+          }
         };
         updatePortalSelectBtn();
 
@@ -17595,7 +16912,7 @@ Return STRICT JSON matching this exact schema:
           const chk = document.createElement('input');
           chk.type = 'checkbox';
           chk.checked = portalState.selectedIds.has(sess.id);
-          chk.title = 'Select clip to send to Staging';
+          chk.title = 'Select clip for AI analysis';
           chk.addEventListener('click', (e) => e.stopPropagation());
           chk.addEventListener('change', () => {
             if (chk.checked) portalState.selectedIds.add(sess.id);
@@ -17627,13 +16944,13 @@ Return STRICT JSON matching this exact schema:
 
           const stageBtn = document.createElement('button');
           stageBtn.type = 'button';
-          stageBtn.className = 'btn-sm';
+          stageBtn.className = 'btn-sm btn-primary';
           stageBtn.style.cssText = 'padding:2px 6px; font-size:0.68rem;';
-          stageBtn.textContent = '📥 Stage';
-          stageBtn.title = 'Send this clip to Step 2 Staging';
+          stageBtn.textContent = isAnalyzed ? '✨ Re-Run' : '✨ Analyze';
+          stageBtn.title = isAnalyzed ? 'Re-run AI analysis in the background' : 'Run AI analysis in the background';
           stageBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            sendSessionsToStaging([sess], false);
+            analyzeStoredSessions([sess], { individual: false });
           });
 
           const rightBtns = document.createElement('div');
@@ -17814,7 +17131,15 @@ Return STRICT JSON matching this exact schema:
         const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
         if (selected.length === 0) return;
         portalState.selectedIds.clear();
-        sendSessionsToStaging(selected, selected.length >= 2);
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+        analyzeStoredSessions(selected, { individual: false });
+      });
+      portalAnalyzeIndividuallyBtn?.addEventListener('click', () => {
+        const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
+        if (selected.length === 0) return;
+        portalState.selectedIds.clear();
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+        analyzeStoredSessions(selected, { individual: true });
       });
 
       // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
@@ -21611,9 +20936,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
               const stageOneBtn = document.createElement('button');
               stageOneBtn.type = 'button';
               stageOneBtn.className = 'btn-sm';
-              stageOneBtn.textContent = '📥 Stage';
-              stageOneBtn.title = 'Send this clip to Step 2 Staging to browse frames, edit notes, or re-run AI';
-              stageOneBtn.addEventListener('click', () => sendSessionsToStaging([s]));
+              stageOneBtn.textContent = '✨ Analyze';
+              stageOneBtn.title = 'Run AI biomechanical analysis on this clip in the background';
+              stageOneBtn.addEventListener('click', () => analyzeStoredSessions([s], { individual: false }));
 
               const movePlayerBtn = document.createElement('button');
               movePlayerBtn.type = 'button';
@@ -23199,7 +22524,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           compareBar.classList.remove('active');
           if (sendSelectedToStagingBtn) {
             sendSelectedToStagingBtn.disabled = true;
-            sendSelectedToStagingBtn.textContent = '📥 Send to Staging';
+            sendSelectedToStagingBtn.textContent = '✨ Analyze Selected';
           }
           if (loadSelectedReportsBtn) {
             loadSelectedReportsBtn.disabled = true;
@@ -23215,7 +22540,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
         if (sendSelectedToStagingBtn) {
           sendSelectedToStagingBtn.disabled = selected.length === 0;
-          sendSelectedToStagingBtn.textContent = `📥 Send ${selected.length} to Staging`;
+          sendSelectedToStagingBtn.textContent = selected.length >= 2 ? `✨ Analyze ${selected.length} Together` : '✨ Analyze Selected';
         }
         if (loadSelectedReportsBtn) {
           loadSelectedReportsBtn.disabled = selected.length === 0;
@@ -23224,9 +22549,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
         if (selected.length === 1) {
           const s1 = selected[0];
-          compareBarTitle.textContent = `☑️ Selected 1 (${s1.playerName} · ${s1.fileStamp || ''}) — send to Staging or open in Report`;
+          compareBarTitle.textContent = `☑️ Selected 1 (${s1.playerName} · ${s1.fileStamp || ''}) — run AI analysis or open in Player Portal`;
         } else {
-          compareBarTitle.textContent = `☑️ Selected ${selected.length} clips — send to Staging to join/analyze or open in Report`;
+          compareBarTitle.textContent = `☑️ Selected ${selected.length} clips — analyze together with AI or open in Player Portal`;
         }
       }
 
