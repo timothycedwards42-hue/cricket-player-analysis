@@ -24758,6 +24758,27 @@ Return ONLY valid JSON matching this exact schema:
           if (player.role === role) {
             player.role = null;
           } else {
+            // If selecting a new bowler who already has saved scenario(s), auto-switch to their first matching scenario
+            if (role === 'bowler' && player.name) {
+              const scenarios = getSavedScenarios();
+              const matchingNames = Object.keys(scenarios).filter(n => scenarioMatchesBowler(n, scenarios[n], player.name));
+              if (matchingNames.length > 0) {
+                const handMatch = matchingNames.find(n => (scenarios[n]?.batterHand || 'RHB') === batterHand);
+                const chosen = handMatch || matchingNames[0];
+                const bowlerNameLower = player.name.trim().toLowerCase();
+                loadScenarioByName(chosen, { preserveHistory: true });
+                // Ensure the selected player is marked as the active bowler on the loaded roster
+                const loadedBowler = roster.find(p => String(p.name || '').trim().toLowerCase() === bowlerNameLower);
+                if (loadedBowler && loadedBowler.role !== 'bowler') {
+                  roster.forEach(p => { if (p.role === 'bowler') p.role = null; });
+                  loadedBowler.role = 'bowler';
+                  renderRoster(); refreshScenarioRibbon(); drawCanvas();
+                }
+                scheduleCloudPush();
+                showToast(`⚡ Loaded "${chosen}" for ${player.name}`);
+                return;
+              }
+            }
             roster.forEach(p => { if (p.role === role) p.role = null; });
             player.role = role;
             const autoPos = getAutoPositions();
@@ -25927,7 +25948,7 @@ Return ONLY valid JSON matching this exact schema:
           scheduleCloudPush();
           showToast(taggedBowler ? `✓ Saved "${clean}" (tagged to ${taggedBowler})` : `✓ Saved scenario "${clean}"`);
         }
-        function loadScenarioByName(name) {
+        function loadScenarioByName(name, { preserveHistory = false } = {}) {
           const data = getSavedScenarios()[name];
           if (!data) return;
           activeScenarioName = name;
@@ -25941,7 +25962,8 @@ Return ONLY valid JSON matching this exact schema:
           if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
           pitchTarget = data.pitchTarget ? JSON.parse(JSON.stringify(data.pitchTarget)) : null;
           if ($('fpPitchTargetText')) $('fpPitchTargetText').textContent = pitchTarget ? (pitchTarget.label || 'Custom Target') : 'Tap on pitch to place marker';
-          arrowStart = null; historyStack = [];
+          arrowStart = null;
+          if (!preserveHistory) historyStack = [];
           renderRoster(); drawCanvas(); drawPitchModal(); refreshScenarioRibbon();
         }
         function deleteCurrentScenario() {
