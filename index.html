@@ -673,6 +673,58 @@
       transform: translateY(-1px);
     }
 
+    /* Coaching Philosophy & AI Directives Dialog */
+    .phil-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      background: rgba(14, 24, 36, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    .phil-section-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #b3e5fc;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .phil-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+    }
+    .phil-row:first-of-type { border-top: none; padding-top: 0; }
+    .phil-choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 5px;
+    }
+    .phil-choice-btn {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .phil-choice-btn strong { font-size: 0.74rem; color: #f0f6fc; }
+    .phil-choice-btn span { font-size: 0.67rem; color: var(--text-muted); line-height: 1.3; }
+    .phil-choice-btn.active {
+      border-color: var(--accent-bright);
+      background: rgba(46, 184, 114, 0.16);
+    }
+    .phil-choice-btn.active strong { color: #a7f3d0; }
+
     /* ===================================================================== */
     /* STEP 6: FIELD PLANNER (SCOPED .fp-* STYLES — ZERO GLOBAL LEAKAGE)     */
     /* ===================================================================== */
@@ -5144,6 +5196,7 @@
 
     <div class="top-actions">
       <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">👤 Players</button>
+      <button type="button" id="coachingStyleBtn" title="Configure your Coaching Philosophy &amp; high-level AI directives (Modern vs Traditional approaches)">🧠 Style</button>
       <button type="button" class="status-pill" id="apiStatusBtn" title="Configure Gemini API key for real video analysis">
         <span class="status-dot"></span>
         <span id="apiStatusText">AI Key Not Set</span>
@@ -5590,7 +5643,10 @@
                 </div>
                 <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
                 <div class="field">
-                  <label for="notesInput">Overall Coaching Notes for AI (Optional — guides Individual Clips, Session Summaries &amp; Cross-Session Progress)</label>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <label for="notesInput">Overall Coaching Notes for AI (Optional — guides Individual Clips, Session Summaries &amp; Cross-Session Progress)</label>
+                    <button type="button" class="btn-sm" id="portalEditPhilosophyBtn" title="Configure your persistent Coaching Philosophy &amp; AI directives">🧠 Coaching Style: <span id="portalPhilosophyBadge">Modern</span></button>
+                  </div>
                   <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or checking if front-leg brace improved since last month..."></textarea>
                 </div>
                 <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
@@ -7178,6 +7234,50 @@
         </div>
       </div>
       <div class="staged-popout-strip" id="stagedPopoutStrip"></div>
+    </div>
+  </dialog>
+
+  <!-- COACHING PHILOSOPHY & AI DIRECTIVES DIALOG -->
+  <dialog id="coachingPhilosophyDialog" aria-labelledby="coachingPhilosophyTitle" style="width:min(760px, 96vw);">
+    <div class="dialog-header">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h3 id="coachingPhilosophyTitle">🧠 Coaching Philosophy &amp; AI Directives</h3>
+        <span class="badge badge-green" id="philPresetBadge">Modern High-Performance</span>
+      </div>
+      <button type="button" class="btn-sm btn-ghost" id="closeCoachingPhilosophyBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:10px; max-height:76vh; overflow-y:auto;">
+      <p class="help-text" style="margin:0;">Choose where you sit on modern vs. traditional cricket coaching approaches and add your own high-level directives. Saved locally &amp; synced to cloud — automatically guides <strong>every</strong> Individual Clip, Session Summary, Drill, and Cross-Session Progress Report.</p>
+
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <span class="help-text" style="font-weight:700; font-size:0.74rem;">Quick Presets:</span>
+        <button type="button" class="btn-sm" id="philPresetModernBtn">🚀 Modern High-Performance</button>
+        <button type="button" class="btn-sm" id="philPresetBalancedBtn">⚖️ Balanced Club Coach</button>
+        <button type="button" class="btn-sm" id="philPresetTraditionalBtn">🏛️ Traditional / Classical</button>
+        <button type="button" class="btn-sm" id="philPresetJuniorClaBtn">🌱 Junior / Constraints-Led</button>
+      </div>
+
+      <div id="philSpectrumsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+      <div class="phil-section">
+        <div class="phil-section-title">⚖️ Coaching Trade-Offs &amp; Custom Directives</div>
+        <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.76rem; color:#e7eaf4; cursor:pointer;">
+          <input type="checkbox" id="philFlagTradeoffsChk" style="width:auto; margin-top:2px; accent-color:var(--accent-bright);">
+          <span><strong>Surface Modern vs. Traditional Trade-Offs</strong> — When a clip shows a technique where coaching schools genuinely disagree (e.g. open stance, looping backlift, short stride), briefly note the trade-off instead of assuming one textbook rule.</span>
+        </label>
+        <div class="field" style="gap:4px;">
+          <label for="philCustomDirectivesInput" style="font-size:0.74rem;">My High-Level Coaching Directives &amp; Non-Negotiables (Optional)</label>
+          <textarea id="philCustomDirectivesInput" rows="3" placeholder="e.g. Prioritize eyes/head over the ball and balanced base rather than forcing a huge stride to the pitch; keep cues simple and external; never over-coach natural flair if contact is clean..."></textarea>
+        </div>
+        <details style="font-size:0.72rem; color:var(--text-muted);">
+          <summary style="cursor:pointer; color:#93c5fd;">👁️ Preview exact AI directive block sent to Gemini</summary>
+          <pre id="philPromptPreview" style="margin:6px 0 0; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:6px; white-space:pre-wrap; font-size:0.7rem; color:#d8e4f0; max-height:180px; overflow-y:auto;"></pre>
+        </details>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="cancelCoachingPhilosophyBtn">Cancel</button>
+      <button type="button" class="btn-primary" id="saveCoachingPhilosophyBtn">💾 Save Coaching Philosophy</button>
     </div>
   </dialog>
 
@@ -12223,9 +12323,12 @@
         const standardPillars = isBatting
           ? ['Head Stability & Balance', 'Stance & Trigger', 'Footwork & Alignment', 'Bat Path & Contact', 'Weight Transfer & Follow-Through']
           : ['Run-Up & Rhythm', 'Gather & Alignment', 'Front-Leg Brace', 'Release & Seam/Wrist', 'Follow-Through & Injury Load'];
+        const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
+          ? formatCoachingPhilosophyForPrompt(state.role)
+          : '';
 
         return `You are an elite international cricket biomechanics coach analyzing a single ${state.role.toUpperCase()} clip.
-${multiAngleNote}${focusInstruction}
+${multiAngleNote}${focusInstruction}${philosophyBlock ? '\n\n' + philosophyBlock : ''}
 
 Player Context:
 - Mode: ${state.role}
@@ -15286,6 +15389,8 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _coachTeam: true, teamMeta: record.teamMeta || {} };
           } else if (record.role === 'progress_report') {
             cleanReport = { _progressReport: true, progressMeta: record.progressMeta || {} };
+          } else if (record.role === 'coach_philosophy') {
+            cleanReport = { _coachPhilosophy: true, philosophy: record.philosophy || {} };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
           } else {
@@ -15394,27 +15499,29 @@ create policy "Allow anon read/write for personal lab"
             const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
             const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
             const isProgressReport = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && (row.discipline === 'progress_report' || Boolean(row.report && row.report._progressReport));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && Boolean(row.report && row.report._framesOnly);
+            const isCoachPhilosophy = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && (row.discipline === 'coach_philosophy' || Boolean(row.report && row.report._coachPhilosophy));
+            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && Boolean(row.report && row.report._framesOnly);
             const merged = {
               id: row.id,
               savedAt: row.saved_at,
               fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
               playerName: row.player_name,
               sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : (row.discipline || 'batting'),
+              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : (row.discipline || 'batting'),
               handedness: row.handedness || '',
               style: row.style || '',
               thumbnail: row.thumbnail || null,
               clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
               includeVideo: existing?.includeVideo || false,
               videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport,
+              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy,
               planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
               customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
               profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
               sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
               teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
               progressMeta: isProgressReport ? (row.report?.progressMeta || {}) : undefined,
+              philosophy: isCoachPhilosophy ? (row.report?.philosophy || {}) : undefined,
               note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
               report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
               synced: true
@@ -15474,7 +15581,7 @@ create policy "Allow anon read/write for personal lab"
         const namesByLower = new Map();
         const addName = (raw) => {
           const clean = (raw || '').trim();
-          if (!clean || clean === '__custom_drills__' || clean.toLowerCase() === 'test - not saved') return;
+          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean.toLowerCase() === 'test - not saved') return;
           const key = clean.toLowerCase();
           if (!namesByLower.has(key)) namesByLower.set(key, clean);
         };
@@ -15482,7 +15589,7 @@ create policy "Allow anon read/write for personal lab"
           if (s.role === 'player_profile') addName(s.playerName);
         });
         cachedSessions.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'coach_team') return;
+          if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
           addName(s.playerName);
         });
@@ -17671,8 +17778,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
     ]
   }`;
 
+        const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
+          ? formatCoachingPhilosophyForPrompt(battingClips.length && bowlingClips.length ? 'both' : (bowlingClips.length ? 'bowling' : 'batting'))
+          : '';
         const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into a high-signal, discipline-separated Session Debrief & Drill Plan.
-Player: ${pName}
+${philosophyBlock ? philosophyBlock + '\n\n' : ''}Player: ${pName}
 Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
 Session Date: ${dateKey}
 Session Title: ${meta.title || 'Training Session'}
@@ -18690,8 +18800,11 @@ Return STRICT JSON matching this exact schema:
     "nextBlockPlan": ["Concrete 2-4 week priority & measurable checkpoint 1", "Priority 2"]
   }`;
 
+        const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
+          ? formatCoachingPhilosophyForPrompt(disciplineMode)
+          : '';
         const promptText = `You are an elite international cricket head coach producing a discipline-separated longitudinal Cross-Session Progress Report across ${dates.length} session(s) (${dates[0]} to ${dates[dates.length - 1]}).
-Player: ${pName}
+${philosophyBlock ? philosophyBlock + '\n\n' : ''}Player: ${pName}
 Discipline Scope: ${disciplineMode}
 Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
 Active Training Plan Drills: ${activeDrillsLines.length ? activeDrillsLines.join('; ') : 'None'}
@@ -19062,6 +19175,339 @@ Return STRICT JSON matching this exact schema:
         const discMode = progressDisciplineSelect?.value || 'both';
         runCrossSessionProgressReport(portalState.playerName, chosen, notes, discMode);
       });
+
+      // --- COACHING PHILOSOPHY & AI DIRECTIVES ENGINE ---
+      const COACHING_PHILOSOPHY_STORAGE_KEY = 'cpa_coaching_philosophy_v1';
+      const COACHING_PHILOSOPHY_SPECTRUMS = [
+        {
+          section: '🏏 Batting Philosophy',
+          scope: 'batting',
+          items: [
+            {
+              key: 'batFootwork',
+              label: 'Head & Eyes vs. Getting Foot to the Pitch',
+              options: [
+                { value: 'modern', title: '🚀 Head, Eyes & Base First (Modern)', desc: 'Prioritize eye-level tracking, head over ball & balanced base; do NOT over-penalize a shorter stride if access is clean.', directive: 'BATTING FOOTWORK (Modern Head/Eyes First): Prioritize eye-level ball tracking, head stability at impact, and a balanced athletic base over forcing a large stride to the pitch of the ball. Do NOT penalize a shorter stride or slightly open base if the batter transfers weight cleanly and meets the ball under their eyes.' },
+                { value: 'balanced', title: '⚖️ Balanced', desc: 'Eyes & head lead, paired with decisive forward/back movement against swing & spin.', directive: 'BATTING FOOTWORK (Balanced): Lead with head and eye stability while still coaching decisive forward/back weight transfer to counter swing and spin.' },
+                { value: 'traditional', title: '🏛️ Stride to Pitch of Ball (Traditional)', desc: 'Classic coaching: big decisive stride to pitch of the ball, front toe aligned to target.', directive: 'BATTING FOOTWORK (Traditional): Emphasize striding decisively to the pitch of the ball with front toe aligned toward the intended shot.' }
+              ]
+            },
+            {
+              key: 'batBacklift',
+              label: 'Backlift & Downswing Path',
+              options: [
+                { value: 'modern', title: '🚀 Downswing Face > Backlift Shape', desc: 'Varied/looping backlifts (point/gully) are fine if the downswing delivers a clean bat face.', directive: 'BATTING BACKLIFT (Modern Functional): Accept natural or lateral/looping backlifts (e.g. pointing toward gully/point) as long as the downswing arc delivers a clean, controlled bat face at impact.' },
+                { value: 'balanced', title: '⚖️ Functional with Clean Arc', desc: 'Allow natural variation unless it causes playing around the pad or closing the face.', directive: 'BATTING BACKLIFT (Balanced): Allow natural backlift variation unless it visibly causes playing across the line or closing the bat face early.' },
+                { value: 'traditional', title: '🏛️ Straight Toward Slips', desc: 'Classic vertical backlift toward 1st/2nd slip and straight downswing.', directive: 'BATTING BACKLIFT (Traditional): Coach a straight vertical backlift pointing toward 1st/2nd slip to promote a classic straight downswing.' }
+              ]
+            },
+            {
+              key: 'batPower',
+              label: 'Stance, Trigger & Power Model',
+              options: [
+                { value: 'modern', title: '🚀 Dynamic Base & 360° Power', desc: 'Open stances, dynamic triggers & rotational bat-speed welcome if balanced at release.', directive: 'BATTING STANCE & POWER (Modern): Accept individualized triggers, slightly open stances, and rotational bat-speed / 360-degree scoring options provided the head stabilizes before release/impact.' },
+                { value: 'balanced', title: '⚖️ Adaptable All-Format', desc: 'Solid classical base with modern power options on hittable lengths.', directive: 'BATTING STANCE & POWER (Balanced): Build a repeatable, balanced base while encouraging modern power/scoring options on hittable deliveries.' },
+                { value: 'traditional', title: '🏛️ Orthodox Still Stance & V-Shape', desc: 'Classic side-on stance, high front elbow, play straight in the V first.', directive: 'BATTING STANCE & POWER (Traditional): Favor an orthodox side-on stance, high front elbow, and playing straight in the V before expanding.' }
+              ]
+            }
+          ]
+        },
+        {
+          section: '⚡ Bowling Philosophy',
+          scope: 'bowling',
+          items: [
+            {
+              key: 'bowlAction',
+              label: 'Bowling Action Model',
+              options: [
+                { value: 'modern', title: '🚀 Functional & Injury-Safe', desc: 'Respect individual styles (front-on, semi-open, side-on, slingy); judge by alignment & lumbar safety.', directive: 'BOWLING ACTION (Modern Functional): Respect individualized actions (front-on, semi-open, side-on) rather than forcing a textbook template — focus on hip-shoulder alignment, energy transfer, and avoiding dangerous mixed-action counter-rotation/lumbar load.' },
+                { value: 'balanced', title: '⚖️ Aligned Functional', desc: 'Allow natural variety while guiding toward clean hip-shoulder alignment.', directive: 'BOWLING ACTION (Balanced): Allow natural action variety while coaching clean alignment through gather and release.' },
+                { value: 'traditional', title: '🏛️ Classical Textbook Alignment', desc: 'Coach toward classic side-on or front-on high-arm textbook mechanics.', directive: 'BOWLING ACTION (Traditional): Coach toward classical textbook side-on or front-on high-arm alignment.' }
+              ]
+            },
+            {
+              key: 'bowlBrace',
+              label: 'Front-Leg Brace Mechanics',
+              options: [
+                { value: 'modern', title: '🚀 Flexor-Extender Braking', desc: 'Slight shock-absorbing flex on landing then explosive extension (never cue a rigid locked knee).', directive: 'FRONT-LEG BRACE (Modern Biomechanics): Expect a slight shock-absorbing knee flex on initial Front Foot Contact followed by firm hip/knee extension to catapult the arm — do NOT cue a rigidly locked leg on landing.' },
+                { value: 'balanced', title: '⚖️ Stable Deceleration', desc: 'Firm braking without collapsing, allowing natural shock absorption.', directive: 'FRONT-LEG BRACE (Balanced): Prioritize stable braking without knee collapse while allowing natural shock absorption.' },
+                { value: 'traditional', title: '🏛️ Straight Rigid Front Leg', desc: 'Classic straight, braced front leg as a firm lever.', directive: 'FRONT-LEG BRACE (Traditional): Emphasize landing on a straight, firmly braced front leg.' }
+              ]
+            },
+            {
+              key: 'bowlPriority',
+              label: 'Bowling Development Priority',
+              options: [
+                { value: 'pace', title: '🚀 Pace / Revs & Energy Transfer', desc: 'Prioritize speed/revs and kinetic chain whip first; refine accuracy around it.', directive: 'BOWLING PRIORITY (Pace/Revs First): Prioritize kinetic chain energy transfer, hip drive, and arm speed/spin revolutions over conservative line-and-length restriction.' },
+                { value: 'balanced', title: '⚖️ Balanced Speed & Control', desc: 'Build repeatable rhythm, speed/revs, and line/length together.', directive: 'BOWLING PRIORITY (Balanced): Balance repeatable rhythm and energy transfer with consistent line and length.' },
+                { value: 'control', title: '🏛️ Accuracy & Repeatability First', desc: 'Prioritize hitting top of off and repeatable shape over raw pace.', directive: 'BOWLING PRIORITY (Control First): Prioritize repeatable line, length, and seam/spin control over raw velocity.' }
+              ]
+            },
+            {
+              key: 'bowlSpin',
+              label: 'Spin Bowling Mechanics',
+              options: [
+                { value: 'modern', title: '🚀 Discipline-Specific Kinematics', desc: 'Distinct models for off-spin (speed/drift/height) vs leg-spin (rotational pivot/RPMs).', directive: 'SPIN BOWLING (Modern Kinematics): Apply distinct biomechanical models for finger spin (approach speed, release height, body drift) vs wrist spin (rotational pivot, lateral trunk flexion, high RPMs) rather than generic seam-bowling templates.' },
+                { value: 'traditional', title: '🏛️ Classic Side-On Pivot & Loop', desc: 'Classic side-on gather, high arm, big pivot & flight.', directive: 'SPIN BOWLING (Traditional): Emphasize classic side-on gather, high arm, big front-foot pivot, and flight.' }
+              ]
+            }
+          ]
+        },
+        {
+          section: '🎯 Drill Design & Coaching Communication',
+          scope: 'all',
+          items: [
+            {
+              key: 'drillMethod',
+              label: 'Practice & Drill Design Methodology',
+              options: [
+                { value: 'cla', title: '🚀 Constraints-Led / Game-Like (CLA)', desc: 'Task/space/equipment constraints (narrow bat, target zones, variable feeds) > static blocked reps.', directive: 'DRILL DESIGN (Constraints-Led Approach / CLA): Prefer representative, game-like drills using task, space, or equipment constraints (e.g. narrow bat, scoring-zone restrictions, variable feeds, decision pressure) so functional technique emerges naturally rather than static repetitive blocked drills.' },
+                { value: 'balanced', title: '⚖️ Hybrid (Technical + Constraints)', desc: 'Pair one focused groove drill with a variable game-like progression.', directive: 'DRILL DESIGN (Hybrid): Pair a clean technical feel drill with a variable game-like constraint progression.' },
+                { value: 'traditional', title: '🏛️ Structured Repetitive / Blocked', desc: 'Clear step-by-step groove drills (cones, tee, drop feeds, structured sets).', directive: 'DRILL DESIGN (Structured Repetitive): Favor clear, step-by-step repetitive technical drills (cones, drop feeds, groove sets) to ingrain mechanics.' }
+              ]
+            },
+            {
+              key: 'cueStyle',
+              label: 'Coaching Cues Style',
+              options: [
+                { value: 'external', title: '🚀 External Focus Cues', desc: 'Outcome/target cues ("hit through bowler\'s head") > micromanaging body parts.', directive: 'COACHING CUES (External Focus): Write coaching cues using external focus / task outcomes (e.g. "punch through the bowler\'s head", "drive the ball through the target gate") rather than internal body-part micromanagement ("lock your knee", "raise your left elbow") to avoid paralysis by analysis.' },
+                { value: 'balanced', title: '⚖️ External + 1 Simple Check', desc: 'Lead with an external cue backed by one simple physical checkpoint.', directive: 'COACHING CUES (Balanced): Lead with an external focus cue paired with one simple, clear physical checkpoint.' },
+                { value: 'internal', title: '🏛️ Explicit Mechanical Cues', desc: 'Direct body-part alignment instructions (elbow, knee, shoulder angles).', directive: 'COACHING CUES (Explicit Mechanical): Give direct, explicit body-part alignment instructions.' }
+              ]
+            },
+            {
+              key: 'feedbackTone',
+              label: 'Feedback Depth',
+              options: [
+                { value: 'concise', title: '🎯 Minimalist (1–2 Key Fixes)', desc: 'Focus strictly on the 1–2 highest-leverage root causes; avoid over-coaching.', directive: 'FEEDBACK DEPTH (Minimalist): Focus strictly on the 1-2 highest-leverage root drivers and avoid nitpicking secondary quirks or over-coaching.' },
+                { value: 'detailed', title: '🔬 Detailed Biomechanical', desc: 'Full kinetic-chain breakdown across all phases and pillars.', directive: 'FEEDBACK DEPTH (Detailed): Provide thorough kinetic-chain biomechanical detail across all phases.' }
+              ]
+            }
+          ]
+        }
+      ];
+
+      const COACHING_PHILOSOPHY_PRESETS = {
+        modern: {
+          presetName: 'Modern High-Performance',
+          batFootwork: 'modern', batBacklift: 'modern', batPower: 'modern',
+          bowlAction: 'modern', bowlBrace: 'modern', bowlPriority: 'pace', bowlSpin: 'modern',
+          drillMethod: 'cla', cueStyle: 'external', feedbackTone: 'concise',
+          flagTradeoffs: true
+        },
+        balanced: {
+          presetName: 'Balanced Club Coach',
+          batFootwork: 'balanced', batBacklift: 'balanced', batPower: 'balanced',
+          bowlAction: 'balanced', bowlBrace: 'balanced', bowlPriority: 'balanced', bowlSpin: 'modern',
+          drillMethod: 'balanced', cueStyle: 'balanced', feedbackTone: 'concise',
+          flagTradeoffs: true
+        },
+        traditional: {
+          presetName: 'Traditional / Classical',
+          batFootwork: 'traditional', batBacklift: 'traditional', batPower: 'traditional',
+          bowlAction: 'traditional', bowlBrace: 'traditional', bowlPriority: 'control', bowlSpin: 'traditional',
+          drillMethod: 'traditional', cueStyle: 'internal', feedbackTone: 'detailed',
+          flagTradeoffs: false
+        },
+        junior_cla: {
+          presetName: 'Junior / Constraints-Led',
+          batFootwork: 'modern', batBacklift: 'modern', batPower: 'balanced',
+          bowlAction: 'modern', bowlBrace: 'modern', bowlPriority: 'balanced', bowlSpin: 'modern',
+          drillMethod: 'cla', cueStyle: 'external', feedbackTone: 'concise',
+          flagTradeoffs: true
+        }
+      };
+
+      const DEFAULT_COACHING_PHILOSOPHY = {
+        ...COACHING_PHILOSOPHY_PRESETS.modern,
+        customDirectives: ''
+      };
+
+      function getCoachingPhilosophy() {
+        try {
+          const raw = localStorage.getItem(COACHING_PHILOSOPHY_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return { ...DEFAULT_COACHING_PHILOSOPHY, ...parsed };
+          }
+        } catch {}
+        // Check synced cloud record if localStorage is empty
+        const cloudRec = cachedSessions.find(s => s.role === 'coach_philosophy' && s.philosophy);
+        if (cloudRec?.philosophy) {
+          const merged = { ...DEFAULT_COACHING_PHILOSOPHY, ...cloudRec.philosophy };
+          try { localStorage.setItem(COACHING_PHILOSOPHY_STORAGE_KEY, JSON.stringify(merged)); } catch {}
+          return merged;
+        }
+        return { ...DEFAULT_COACHING_PHILOSOPHY };
+      }
+
+      async function saveCoachingPhilosophy(philObj) {
+        const clean = { ...DEFAULT_COACHING_PHILOSOPHY, ...(philObj || {}), updatedAt: new Date().toISOString() };
+        try { localStorage.setItem(COACHING_PHILOSOPHY_STORAGE_KEY, JSON.stringify(clean)); } catch {}
+        const record = {
+          id: 'coach_philosophy_global',
+          savedAt: clean.updatedAt,
+          fileStamp: formatFileTimestamp(new Date(clean.updatedAt)),
+          playerName: '__COACH_PHILOSOPHY__',
+          sessionTag: clean.presetName || 'Custom Coaching Philosophy',
+          role: 'coach_philosophy',
+          handedness: '',
+          style: '',
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          philosophy: clean,
+          report: { _coachPhilosophy: true, philosophy: clean },
+          synced: false
+        };
+        try {
+          await putSession(record);
+          await refreshSavedCount();
+          if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+        } catch {}
+        updatePhilosophyBadgesUI();
+      }
+
+      function formatCoachingPhilosophyForPrompt(disciplineMode = 'both', philOverride = null) {
+        const p = philOverride || getCoachingPhilosophy();
+        const includeBat = disciplineMode === 'both' || disciplineMode === 'batting';
+        const includeBowl = disciplineMode === 'both' || disciplineMode === 'bowling';
+        const lines = [];
+        COACHING_PHILOSOPHY_SPECTRUMS.forEach(sec => {
+          if (sec.scope === 'batting' && !includeBat) return;
+          if (sec.scope === 'bowling' && !includeBowl) return;
+          sec.items.forEach(item => {
+            const chosen = item.options.find(o => o.value === p[item.key]) || item.options[0];
+            if (chosen?.directive) lines.push(`- ${chosen.directive}`);
+          });
+        });
+        if (p.flagTradeoffs) {
+          lines.push('- COACHING TRADE-OFFS: Whenever a technique represents a genuine Modern vs. Traditional coaching trade-off (e.g. shorter stride with strong head/eyes, looping backlift with clean downswing, open stance), explicitly note the trade-off rather than assuming one rigid textbook rule.');
+        }
+        if ((p.customDirectives || '').trim()) {
+          lines.push(`- COACH'S CUSTOM NON-NEGOTIABLE DIRECTIVES: ${p.customDirectives.trim()}`);
+        }
+        if (lines.length === 0) return '';
+        return `=== COACH'S PHILOSOPHY & HIGH-LEVEL DIRECTIVES (FOLLOW STRICTLY) ===\n${lines.join('\n')}`;
+      }
+
+      function updatePhilosophyBadgesUI() {
+        const p = getCoachingPhilosophy();
+        const label = p.presetName || 'Custom';
+        const portalBadge = document.getElementById('portalPhilosophyBadge');
+        if (portalBadge) portalBadge.textContent = label;
+        const modalBadge = document.getElementById('philPresetBadge');
+        if (modalBadge) modalBadge.textContent = label;
+      }
+
+      let draftCoachingPhilosophy = null;
+      const coachingPhilosophyDialog = document.getElementById('coachingPhilosophyDialog');
+      const philSpectrumsContainer = document.getElementById('philSpectrumsContainer');
+      const philFlagTradeoffsChk = document.getElementById('philFlagTradeoffsChk');
+      const philCustomDirectivesInput = document.getElementById('philCustomDirectivesInput');
+      const philPromptPreview = document.getElementById('philPromptPreview');
+
+      function renderCoachingPhilosophyDialogUI() {
+        if (!philSpectrumsContainer || !draftCoachingPhilosophy) return;
+        philSpectrumsContainer.textContent = '';
+        COACHING_PHILOSOPHY_SPECTRUMS.forEach(sec => {
+          const secEl = document.createElement('div');
+          secEl.className = 'phil-section';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'phil-section-title';
+          titleEl.textContent = sec.section;
+          secEl.appendChild(titleEl);
+
+          sec.items.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'phil-row';
+            const lbl = document.createElement('strong');
+            lbl.style.cssText = 'font-size:0.74rem; color:var(--pitch);';
+            lbl.textContent = item.label;
+            const grid = document.createElement('div');
+            grid.className = 'phil-choice-grid';
+
+            item.options.forEach(opt => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = `phil-choice-btn${draftCoachingPhilosophy[item.key] === opt.value ? ' active' : ''}`;
+              const st = document.createElement('strong');
+              st.textContent = opt.title;
+              const sp = document.createElement('span');
+              sp.textContent = opt.desc;
+              btn.append(st, sp);
+              btn.addEventListener('click', () => {
+                draftCoachingPhilosophy[item.key] = opt.value;
+                draftCoachingPhilosophy.presetName = 'Custom';
+                renderCoachingPhilosophyDialogUI();
+              });
+              grid.appendChild(btn);
+            });
+            row.append(lbl, grid);
+            secEl.appendChild(row);
+          });
+          philSpectrumsContainer.appendChild(secEl);
+        });
+
+        if (philFlagTradeoffsChk) philFlagTradeoffsChk.checked = Boolean(draftCoachingPhilosophy.flagTradeoffs);
+        if (philCustomDirectivesInput && document.activeElement !== philCustomDirectivesInput) {
+          philCustomDirectivesInput.value = draftCoachingPhilosophy.customDirectives || '';
+        }
+        const modalBadge = document.getElementById('philPresetBadge');
+        if (modalBadge) modalBadge.textContent = draftCoachingPhilosophy.presetName || 'Custom';
+        if (philPromptPreview) {
+          philPromptPreview.textContent = formatCoachingPhilosophyForPrompt('both', draftCoachingPhilosophy);
+        }
+      }
+
+      function openCoachingPhilosophyDialog() {
+        if (!coachingPhilosophyDialog) return;
+        draftCoachingPhilosophy = getCoachingPhilosophy();
+        renderCoachingPhilosophyDialogUI();
+        coachingPhilosophyDialog.showModal();
+      }
+
+      document.getElementById('coachingStyleBtn')?.addEventListener('click', openCoachingPhilosophyDialog);
+      document.getElementById('portalEditPhilosophyBtn')?.addEventListener('click', openCoachingPhilosophyDialog);
+      document.getElementById('closeCoachingPhilosophyBtn')?.addEventListener('click', () => { if (coachingPhilosophyDialog?.open) coachingPhilosophyDialog.close(); });
+      document.getElementById('cancelCoachingPhilosophyBtn')?.addEventListener('click', () => { if (coachingPhilosophyDialog?.open) coachingPhilosophyDialog.close(); });
+      document.getElementById('philPresetModernBtn')?.addEventListener('click', () => {
+        draftCoachingPhilosophy = { ...draftCoachingPhilosophy, ...COACHING_PHILOSOPHY_PRESETS.modern };
+        renderCoachingPhilosophyDialogUI();
+      });
+      document.getElementById('philPresetBalancedBtn')?.addEventListener('click', () => {
+        draftCoachingPhilosophy = { ...draftCoachingPhilosophy, ...COACHING_PHILOSOPHY_PRESETS.balanced };
+        renderCoachingPhilosophyDialogUI();
+      });
+      document.getElementById('philPresetTraditionalBtn')?.addEventListener('click', () => {
+        draftCoachingPhilosophy = { ...draftCoachingPhilosophy, ...COACHING_PHILOSOPHY_PRESETS.traditional };
+        renderCoachingPhilosophyDialogUI();
+      });
+      document.getElementById('philPresetJuniorClaBtn')?.addEventListener('click', () => {
+        draftCoachingPhilosophy = { ...draftCoachingPhilosophy, ...COACHING_PHILOSOPHY_PRESETS.junior_cla };
+        renderCoachingPhilosophyDialogUI();
+      });
+      philFlagTradeoffsChk?.addEventListener('change', () => {
+        if (!draftCoachingPhilosophy) return;
+        draftCoachingPhilosophy.flagTradeoffs = philFlagTradeoffsChk.checked;
+        if (philPromptPreview) philPromptPreview.textContent = formatCoachingPhilosophyForPrompt('both', draftCoachingPhilosophy);
+      });
+      philCustomDirectivesInput?.addEventListener('input', () => {
+        if (!draftCoachingPhilosophy) return;
+        draftCoachingPhilosophy.customDirectives = philCustomDirectivesInput.value;
+        if (philPromptPreview) philPromptPreview.textContent = formatCoachingPhilosophyForPrompt('both', draftCoachingPhilosophy);
+      });
+      document.getElementById('saveCoachingPhilosophyBtn')?.addEventListener('click', async () => {
+        if (!draftCoachingPhilosophy) return;
+        draftCoachingPhilosophy.flagTradeoffs = Boolean(philFlagTradeoffsChk?.checked);
+        draftCoachingPhilosophy.customDirectives = (philCustomDirectivesInput?.value || '').trim();
+        await saveCoachingPhilosophy(draftCoachingPhilosophy);
+        if (coachingPhilosophyDialog?.open) coachingPhilosophyDialog.close();
+        showToast(`🧠 Saved Coaching Philosophy (${draftCoachingPhilosophy.presetName || 'Custom'})`);
+      });
+      updatePhilosophyBadgesUI();
 
       // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
       const coachSeasonSelect = document.getElementById('coachSeasonSelect');
@@ -22211,7 +22657,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report').length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
@@ -22650,7 +23096,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report' || s.role === 'coach_philosophy') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
