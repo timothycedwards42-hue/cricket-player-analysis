@@ -5184,6 +5184,28 @@
                   </div>
                 </div>
 
+                <!-- ZOOMED CLIP EXTRA CONTROLS: Pin Key Moments, Frame Count & Save to Staging -->
+                <div id="zoomedClipControls" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px dashed var(--border);">
+                  <div class="phase-pin-row" id="phasePinRow" style="border-top:none; padding-top:0;">
+                    <div class="btn-group">
+                      <span class="phase-pin-label">📌 Pin Key Moments:</span>
+                      <div class="btn-group" id="phasePinButtons"></div>
+                    </div>
+                    <select id="sampleCountSelect" aria-label="Keyframe sample count" style="width:auto; padding:3px 6px; font-size:0.74rem;">
+                      <option value="12">12 frames</option>
+                      <option value="16">16 frames</option>
+                      <option value="20">20 frames</option>
+                      <option value="24">24 frames</option>
+                      <option value="30" selected>30 frames</option>
+                    </select>
+                  </div>
+
+                  <div class="clip-action-bar" style="border-top:1px dashed var(--border);">
+                    <button type="button" class="btn-sm btn-ghost" id="cancelDraftClipBtn">✕ Clear / Whole Video</button>
+                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">✅ Save Clip to Staging</button>
+                  </div>
+                </div>
+
                 <!-- AUTO-FIND CLIPS PANEL (Audio Spike / Motion Burst Detector for Long Session Videos) -->
                 <div class="autofind-panel" id="autoFindPanel">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -5240,28 +5262,6 @@
                       <button type="button" class="btn-sm btn-primary" id="autoFindStageSelectedBtn">✂️ Stage Selected (0)</button>
                     </div>
                     <div class="autofind-grid" id="autoFindGrid"></div>
-                  </div>
-                </div>
-
-                <!-- ZOOMED CLIP EXTRA CONTROLS: Pin Key Moments, Frame Count & Save to Staging -->
-                <div id="zoomedClipControls" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px dashed var(--border);">
-                  <div class="phase-pin-row" id="phasePinRow" style="border-top:none; padding-top:0;">
-                    <div class="btn-group">
-                      <span class="phase-pin-label">📌 Pin Key Moments:</span>
-                      <div class="btn-group" id="phasePinButtons"></div>
-                    </div>
-                    <select id="sampleCountSelect" aria-label="Keyframe sample count" style="width:auto; padding:3px 6px; font-size:0.74rem;">
-                      <option value="12">12 frames</option>
-                      <option value="16">16 frames</option>
-                      <option value="20">20 frames</option>
-                      <option value="24">24 frames</option>
-                      <option value="30" selected>30 frames</option>
-                    </select>
-                  </div>
-
-                  <div class="clip-action-bar" style="border-top:1px dashed var(--border);">
-                    <button type="button" class="btn-sm btn-ghost" id="cancelDraftClipBtn">✕ Clear / Whole Video</button>
-                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">✅ Save Clip to Staging</button>
                   </div>
                 </div>
               </div>
@@ -8645,8 +8645,18 @@
               return;
             }
             const already = activeDraft.pins.find(f => f.label === item.label);
+            const syncPinsToAutoFind = () => {
+              if (autoFindState?.activeCandidateId) {
+                const activeCand = autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId);
+                if (activeCand) {
+                  activeCand.pins = activeDraft.pins.map(p => ({ ...p }));
+                  renderAutoFindResults();
+                }
+              }
+            };
             if (already) {
               activeDraft.pins = activeDraft.pins.filter(f => f.label !== item.label);
+              syncPinsToAutoFind();
               renderPhasePinButtons();
               renderScrubberPinMarkers();
               showToast(`Removed ${item.label} pin`);
@@ -8656,6 +8666,7 @@
             const dataUrl = grabVideoFrameDataUrl(videoPlayer);
             activeDraft.pins.push({ label: item.label, time: t, dataUrl });
             activeDraft.pins.sort((a, b2) => a.time - b2.time);
+            syncPinsToAutoFind();
             renderPhasePinButtons();
             renderScrubberPinMarkers();
             showToast(`✓ Pinned ${item.label} @ ${t.toFixed(2)}s`);
@@ -9807,7 +9818,8 @@
           rightTop.style.cssText = 'display:inline-flex; align-items:center; gap:4px;';
           const strengthBadge = document.createElement('span');
           strengthBadge.className = 'help-text';
-          strengthBadge.textContent = cand.mode === 'audio' ? `🔊 ${pctStr}` : `🏃 ${pctStr}`;
+          const pinCount = Array.isArray(cand.pins) ? cand.pins.length : 0;
+          strengthBadge.textContent = `${cand.mode === 'audio' ? '🔊' : '🏃'} ${pctStr}${pinCount > 0 ? ` · 📌${pinCount}` : ''}`;
           const delCandBtn = document.createElement('button');
           delCandBtn.type = 'button';
           delCandBtn.className = 'btn-sm btn-ghost';
@@ -9862,10 +9874,10 @@
             autoFindState.previewStopTime = null;
             autoFindState.activeCandidateId = cand.id;
             videoPlayer.pause();
-            startDraftClip(cand.start, cand.end, null, [], true);
+            startDraftClip(cand.start, cand.end, null, cand.pins || [], true);
             videoStage?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             renderAutoFindResults();
-            showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — drag ◂ START / END ▸ flags to adjust`);
+            showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — pin key moments or drag flags`);
           });
 
           const stageOneBtn = document.createElement('button');
@@ -9920,6 +9932,8 @@
             if (autoFindStatus) {
               autoFindStatus.textContent = `Extracting ${sampleCount} frames for Clip ${i + 1} of ${selected.length} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)})...`;
             }
+            const candPins = Array.isArray(cand.pins) ? cand.pins.map(p => ({ ...p })) : [];
+            const relPin = candPins.find(p => p.label === 'EXACT RELEASE');
             const clipObj = {
               id: state.nextClipId++,
               sourceId: src.id,
@@ -9939,10 +9953,10 @@
               zoomFocusX: state.zoomFocusX ?? 0.5,
               zoomFocusY: state.zoomFocusY ?? 0.5,
               sampleCount,
-              frames: [],
-              pins: [],
+              frames: candPins.map(p => ({ ...p })),
+              pins: candPins,
               thumbnail: cand.thumb || null,
-              releaseTime: null,
+              releaseTime: relPin ? relPin.time : null,
               arrivalTime: null,
               storedSessionId: null,
               analyzedSessionId: null,
@@ -9960,6 +9974,9 @@
             stagedIds.push(cand.id);
           }
 
+          if (autoFindState.activeCandidateId && stagedIds.includes(autoFindState.activeCandidateId) && state.draftClip && !state.draftClip.editingClipId) {
+            clearDraftClip(false);
+          }
           removeAutoFindCandidates(stagedIds);
           renderMiniStagingBar();
           renderStagingArea();
@@ -9984,7 +10001,7 @@
         if (!cand || !videoPlayer) return;
         autoFindState.activeCandidateId = cand.id;
         autoFindState.previewCardId = cand.id;
-        startDraftClip(cand.start, cand.end, null, [], true);
+        startDraftClip(cand.start, cand.end, null, cand.pins || [], true);
         autoFindState.previewStopTime = cand.end;
         videoPlayer.currentTime = cand.start;
         videoPlayer.play().catch(() => {});
