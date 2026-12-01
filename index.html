@@ -772,21 +772,21 @@
       right: 12px;
       z-index: 30;
       pointer-events: none;
-      background: rgba(20, 22, 28, 0.88);
+      background: rgba(16, 19, 26, 0.86);
       backdrop-filter: blur(10px);
-      border: 1px solid var(--border);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 10px;
-      padding: 7px 11px;
+      padding: 5px 10px;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
-      min-width: 175px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.42);
+      min-width: 0;
     }
-    .fp-quota-hud.alert { border-color: var(--danger); box-shadow: 0 0 14px rgba(239,83,80,0.35); }
-    .fp-hud-header { font-size: 0.7rem; font-weight: 700; color: #fff; display: flex; justify-content: space-between; gap: 8px; }
-    .fp-hud-sub { font-size: 0.68rem; color: var(--text-muted); }
-    .fp-hud-alert { font-size: 0.66rem; font-weight: 700; color: var(--danger); margin-top: 2px; }
+    .fp-quota-hud.alert { border-color: var(--danger); box-shadow: 0 0 14px rgba(239,83,80,0.4); }
+    .fp-hud-header { font-size: 0.68rem; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+    .fp-hud-sub { font-size: 0.64rem; color: var(--text-muted); white-space: nowrap; }
+    .fp-hud-alert { font-size: 0.65rem; font-weight: 700; color: var(--danger); margin-top: 2px; }
     .fp-scenario-ribbon {
       position: absolute;
       bottom: 12px;
@@ -6275,6 +6275,10 @@
                 <span>10m Safety Arc</span>
                 <input type="checkbox" id="fpToggleExclusion" checked>
               </label>
+              <label class="fp-toggle-row" title="Use a clean uniform jersey palette (White fielders, Gold WK, Sky-Blue Bowler) instead of per-player rainbow colors">
+                <span>Uniform Team Color</span>
+                <input type="checkbox" id="fpToggleUniformColor" checked>
+              </label>
             </div>
 
             <div class="fp-section-title">Standard Shots</div>
@@ -6336,12 +6340,13 @@
 
             <div class="fp-quota-hud" id="fpQuotaHud">
               <div class="fp-hud-header">
-                <span>FIELD QUOTA</span>
-                <span id="fpHudTotal">0 on Field</span>
+                <span id="fpHudTotal" style="color:#a5d6a7;">0 on Field</span>
+                <span style="opacity:0.35;">|</span>
+                <span class="fp-hud-sub" id="fpHudBreakdown">D:0 · R:0 · S:0</span>
+                <span style="opacity:0.35;">|</span>
+                <span class="fp-hud-sub" id="fpHudCombined" style="color:#cfead1; font-weight:700;">D+S: 0</span>
               </div>
-              <div class="fp-hud-sub" id="fpHudBreakdown">Deep: 0 | Ring: 0 | Slips: 0</div>
-              <div class="fp-hud-sub" id="fpHudCombined" style="color:#a5d6a7; font-weight:700;">Deep + Slips/Gully: 0</div>
-              <div class="fp-hud-alert" id="fpHudAlert" style="display:none;">⚠ Safety: Fielder inside 10m arc!</div>
+              <div class="fp-hud-alert" id="fpHudAlert" style="display:none;">⚠ Fielder inside 10m safety arc!</div>
             </div>
 
             <!-- Active Opposition Batter Scout HUD (non-blocking, pinned when scouting a batter) -->
@@ -24858,6 +24863,25 @@ Return ONLY valid JSON matching this exact schema:
           const t = Math.max(0, Math.min(1, (distFromStriker - COVERAGE_CONFIG.minDistPx) / (COVERAGE_CONFIG.maxDistPx - COVERAGE_CONFIG.minDistPx)));
           return COVERAGE_CONFIG.minRadiusPx + t * (COVERAGE_CONFIG.maxRadiusPx - COVERAGE_CONFIG.minRadiusPx);
         }
+        function formatShortFielderName(fullName) {
+          const clean = String(fullName || '').trim();
+          if (!clean) return 'Fielder';
+          if (/^Player\s+\d+$/i.test(clean)) return clean;
+          const parts = clean.split(/\s+/).filter(Boolean);
+          if (parts.length <= 1) return clean.slice(0, 12);
+          const first = parts[0].length > 9 ? parts[0].slice(0, 8) + '.' : parts[0];
+          const lastInit = parts[parts.length - 1][0] ? `${parts[parts.length - 1][0].toUpperCase()}.` : '';
+          return `${first} ${lastInit}`.trim();
+        }
+        function getEffectiveFielderColor(rawColor, roleOrInfo) {
+          const useUniform = Boolean($('fpToggleUniformColor')?.checked);
+          if (!useUniform) return rawColor || '#f8fafc';
+          const isWk = roleOrInfo === 'keeper' || roleOrInfo?.isKeeper;
+          const isBwl = roleOrInfo === 'bowler' || roleOrInfo?.isBowler;
+          if (isWk) return '#ffd54f';
+          if (isBwl) return '#38bdf8';
+          return '#f8fafc';
+        }
         function drawScoringZones(striker) {
           if (!fpCtx || !coverageCtx) return;
           fpCtx.save();
@@ -24868,27 +24892,40 @@ Return ONLY valid JSON matching this exact schema:
             x: f.x, y: f.y,
             radius: getFielderCoverageRadius(Math.hypot(f.x - striker.x, f.y - striker.y), isBowlerPosition(f.x, f.y, f.playerId))
           }));
+
+          // 1. Warm amber highlight only in unprotected open scoring gaps (soft feathered cutout)
           coverageCtx.clearRect(0, 0, GROUND_W, GROUND_H);
           coverageCtx.globalCompositeOperation = 'source-over';
           coverageCtx.beginPath();
           coverageCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X - 2, BOUNDARY_RADIUS_Y - 2, 0, 0, Math.PI * 2);
-          coverageCtx.fillStyle = 'rgba(255, 215, 0, 0.14)';
+          coverageCtx.fillStyle = 'rgba(255, 213, 79, 0.16)';
           coverageCtx.fill();
           coverageCtx.globalCompositeOperation = 'destination-out';
-          coverageCtx.fillStyle = '#000';
-          fielders.forEach(f => { coverageCtx.beginPath(); coverageCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); coverageCtx.fill(); });
+          fielders.forEach(f => {
+            const cutGrad = coverageCtx.createRadialGradient(f.x, f.y, f.radius * 0.55, f.x, f.y, f.radius);
+            cutGrad.addColorStop(0, 'rgba(0,0,0,1)');
+            cutGrad.addColorStop(1, 'rgba(0,0,0,0)');
+            coverageCtx.fillStyle = cutGrad;
+            coverageCtx.beginPath();
+            coverageCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+            coverageCtx.fill();
+          });
           fpCtx.drawImage(coverageLayer, 0, 0, GROUND_W, GROUND_H);
+
+          // 2. Soft radial-gradient emerald coverage glow around each fielder (no muddy dark discs)
           if (fielders.length > 0) {
-            coverageCtx.clearRect(0, 0, GROUND_W, GROUND_H);
-            coverageCtx.globalCompositeOperation = 'source-over';
-            coverageCtx.fillStyle = '#0a0c10';
-            fielders.forEach(f => { coverageCtx.beginPath(); coverageCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); coverageCtx.fill(); });
-            fpCtx.save();
-            fpCtx.globalAlpha = 0.34;
-            fpCtx.drawImage(coverageLayer, 0, 0, GROUND_W, GROUND_H);
-            fpCtx.restore();
-            fpCtx.strokeStyle = 'rgba(129, 199, 132, 0.40)';
-            fpCtx.lineWidth = 1.25;
+            fielders.forEach(f => {
+              const g = fpCtx.createRadialGradient(f.x, f.y, 6, f.x, f.y, f.radius);
+              g.addColorStop(0, 'rgba(129, 199, 132, 0.20)');
+              g.addColorStop(0.75, 'rgba(129, 199, 132, 0.08)');
+              g.addColorStop(1, 'rgba(129, 199, 132, 0.0)');
+              fpCtx.fillStyle = g;
+              fpCtx.beginPath();
+              fpCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+              fpCtx.fill();
+            });
+            fpCtx.strokeStyle = 'rgba(165, 214, 167, 0.30)';
+            fpCtx.lineWidth = 1;
             fpCtx.setLineDash([4, 4]);
             fielders.forEach(f => { fpCtx.beginPath(); fpCtx.arc(f.x, f.y, f.radius, 0, Math.PI * 2); fpCtx.stroke(); });
             fpCtx.setLineDash([]);
@@ -24969,17 +25006,17 @@ Return ONLY valid JSON matching this exact schema:
             if (!tpl) return;
             tpl.positions.forEach(spot => {
               const pos = resolveGenericSpot(spot, striker);
-              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 11, 0, Math.PI * 2);
-              fpCtx.fillStyle = 'rgba(210, 216, 226, 0.32)'; fpCtx.fill();
-              fpCtx.lineWidth = 1.6; fpCtx.setLineDash([3, 2]); fpCtx.strokeStyle = 'rgba(225, 232, 242, 0.78)'; fpCtx.stroke(); fpCtx.setLineDash([]);
-              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 2.5, 0, Math.PI * 2);
-              fpCtx.fillStyle = 'rgba(230, 236, 245, 0.85)'; fpCtx.fill();
-              fpCtx.font = '600 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 7.5, 0, Math.PI * 2);
+              fpCtx.fillStyle = 'rgba(215, 224, 236, 0.26)'; fpCtx.fill();
+              fpCtx.lineWidth = 1.3; fpCtx.setLineDash([3, 2]); fpCtx.strokeStyle = 'rgba(225, 232, 242, 0.72)'; fpCtx.stroke(); fpCtx.setLineDash([]);
+              fpCtx.beginPath(); fpCtx.arc(pos.x, pos.y, 2, 0, Math.PI * 2);
+              fpCtx.fillStyle = 'rgba(235, 240, 248, 0.85)'; fpCtx.fill();
+              fpCtx.font = '600 8px -apple-system, BlinkMacSystemFont, sans-serif';
               fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
-              const boxW = fpCtx.measureText(spot.label).width + 8, tagY = pos.y + 18;
-              fpCtx.fillStyle = 'rgba(28, 32, 40, 0.72)';
-              fpCtx.beginPath(); fpCtx.roundRect(pos.x - boxW / 2, tagY - 6.5, boxW, 13, 3); fpCtx.fill();
-              fpCtx.fillStyle = 'rgba(215, 222, 232, 0.88)'; fpCtx.fillText(spot.label, pos.x, tagY);
+              const boxW = fpCtx.measureText(spot.label).width + 8, tagY = pos.y + 15;
+              fpCtx.fillStyle = 'rgba(22, 26, 34, 0.72)';
+              fpCtx.beginPath(); fpCtx.roundRect(pos.x - boxW / 2, tagY - 6, boxW, 12, 3); fpCtx.fill();
+              fpCtx.fillStyle = 'rgba(215, 224, 236, 0.88)'; fpCtx.fillText(spot.label, pos.x, tagY);
             });
           });
           fpCtx.restore();
@@ -25058,63 +25095,175 @@ Return ONLY valid JSON matching this exact schema:
           fpCtx.restore();
         }
         function drawArrow(x1, y1, x2, y2, color) {
-          const h = 12, ang = Math.atan2(y2 - y1, x2 - x1);
-          fpCtx.save(); fpCtx.strokeStyle = color; fpCtx.fillStyle = color; fpCtx.lineWidth = 3;
-          fpCtx.beginPath(); fpCtx.moveTo(x1, y1); fpCtx.lineTo(x2, y2); fpCtx.stroke();
+          const drawColor = $('fpToggleUniformColor')?.checked ? '#ffd54f' : color;
+          const h = 10, ang = Math.atan2(y2 - y1, x2 - x1);
+          fpCtx.save();
+          fpCtx.shadowColor = 'rgba(0,0,0,0.45)';
+          fpCtx.shadowBlur = 4;
+          fpCtx.strokeStyle = drawColor;
+          fpCtx.fillStyle = drawColor;
+          fpCtx.lineWidth = 2.4;
+          fpCtx.lineCap = 'round';
+          fpCtx.beginPath(); fpCtx.moveTo(x1, y1); fpCtx.lineTo(x2 - Math.cos(ang) * 4, y2 - Math.sin(ang) * 4); fpCtx.stroke();
           fpCtx.beginPath(); fpCtx.moveTo(x2, y2);
           fpCtx.lineTo(x2 - h * Math.cos(ang - Math.PI / 6), y2 - h * Math.sin(ang - Math.PI / 6));
           fpCtx.lineTo(x2 - h * Math.cos(ang + Math.PI / 6), y2 - h * Math.sin(ang + Math.PI / 6));
-          fpCtx.closePath(); fpCtx.fill(); fpCtx.restore();
+          fpCtx.closePath(); fpCtx.fill();
+          fpCtx.restore();
         }
         function drawCanvas() {
           if (!fpCtx) return;
           fpCtx.clearRect(0, 0, GROUND_W, GROUND_H);
-          fpCtx.fillStyle = '#12141a'; fpCtx.fillRect(0, 0, GROUND_W, GROUND_H);
-          for (let r = BOUNDARY_RADIUS_Y; r >= 100; r -= 60) {
+
+          // 1. Stadium dark surround + outer boundary apron
+          fpCtx.fillStyle = '#0e1117';
+          fpCtx.fillRect(0, 0, GROUND_W, GROUND_H);
+          fpCtx.beginPath();
+          fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X + 12, BOUNDARY_RADIUS_Y + 12, 0, 0, Math.PI * 2);
+          fpCtx.fillStyle = '#15341b';
+          fpCtx.fill();
+
+          // 2. Broadcast oval turf (radial vignette + subtle vertical mowed stripes + mowing rings)
+          fpCtx.save();
+          fpCtx.beginPath();
+          fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X, BOUNDARY_RADIUS_Y, 0, 0, Math.PI * 2);
+          fpCtx.clip();
+          const turfGrad = fpCtx.createRadialGradient(CX, CY, 35, CX, CY, BOUNDARY_RADIUS_Y);
+          turfGrad.addColorStop(0, '#2e6d39');
+          turfGrad.addColorStop(0.55, '#255c2f');
+          turfGrad.addColorStop(1, '#1c4823');
+          fpCtx.fillStyle = turfGrad;
+          fpCtx.fillRect(CX - BOUNDARY_RADIUS_X, CY - BOUNDARY_RADIUS_Y, BOUNDARY_RADIUS_X * 2, BOUNDARY_RADIUS_Y * 2);
+          for (let sx = CX - BOUNDARY_RADIUS_X; sx < CX + BOUNDARY_RADIUS_X; sx += 32) {
+            fpCtx.fillStyle = ((Math.round((sx - (CX - BOUNDARY_RADIUS_X)) / 32)) % 2 === 0)
+              ? 'rgba(255, 255, 255, 0.028)'
+              : 'rgba(0, 0, 0, 0.025)';
+            fpCtx.fillRect(sx, CY - BOUNDARY_RADIUS_Y, 32, BOUNDARY_RADIUS_Y * 2);
+          }
+          for (let r = BOUNDARY_RADIUS_Y - 50; r >= 120; r -= 70) {
             fpCtx.beginPath();
             fpCtx.ellipse(CX, CY, (r / BOUNDARY_RADIUS_Y) * BOUNDARY_RADIUS_X, r, 0, 0, Math.PI * 2);
-            fpCtx.fillStyle = r % 120 === 0 ? '#27592f' : '#224e29';
-            fpCtx.fill();
+            fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+            fpCtx.lineWidth = 18;
+            fpCtx.stroke();
           }
-          fpCtx.beginPath(); fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X, BOUNDARY_RADIUS_Y, 0, 0, Math.PI * 2);
-          fpCtx.lineWidth = 3.5; fpCtx.strokeStyle = '#e8f5e9'; fpCtx.stroke();
-          fpCtx.beginPath(); fpCtx.ellipse(CX, CY, DISTANCE_CONFIG.ringEllipseX, DISTANCE_CONFIG.ringEllipseY, 0, 0, Math.PI * 2);
-          fpCtx.lineWidth = 1.8; fpCtx.setLineDash([8, 8]); fpCtx.strokeStyle = 'rgba(255,255,255,0.45)'; fpCtx.stroke(); fpCtx.setLineDash([]);
+
+          // Center square (mowed table around pitch)
+          fpCtx.fillStyle = 'rgba(204, 232, 172, 0.08)';
+          fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+          fpCtx.lineWidth = 1;
+          fpCtx.fillRect(CX - 56, CY - 88, 112, 176);
+          fpCtx.strokeRect(CX - 56, CY - 88, 112, 176);
+          fpCtx.restore();
+
+          // 3. Crisp boundary rope with subtle outer glow
+          fpCtx.save();
+          fpCtx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+          fpCtx.shadowBlur = 6;
+          fpCtx.beginPath();
+          fpCtx.ellipse(CX, CY, BOUNDARY_RADIUS_X, BOUNDARY_RADIUS_Y, 0, 0, Math.PI * 2);
+          fpCtx.lineWidth = 3;
+          fpCtx.strokeStyle = '#eef6ef';
+          fpCtx.stroke();
+          fpCtx.restore();
+
+          // 4. True Cricket 30-Yard Inner Circle (two semicircles joined by straight lines)
+          const r30 = 172, cOff = 42;
+          fpCtx.save();
+          fpCtx.beginPath();
+          fpCtx.arc(CX, CY - cOff, r30, Math.PI, 0, false);
+          fpCtx.lineTo(CX + r30, CY + cOff);
+          fpCtx.arc(CX, CY + cOff, r30, 0, Math.PI, false);
+          fpCtx.closePath();
+          fpCtx.lineWidth = 1.5;
+          fpCtx.setLineDash([6, 6]);
+          fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.50)';
+          fpCtx.stroke();
+          fpCtx.setLineDash([]);
+          fpCtx.restore();
 
           const striker = getStrikerCoords(), isLHB = batterHand === 'LHB';
           if ($('fpToggleScoringZones')?.checked) drawScoringZones(striker);
           if ($('fpToggleStandardShots')?.checked) drawStandardShots(striker);
           drawGenericFieldTemplates(striker);
 
+          // 5. OFF SIDE / LEG SIDE outfield watermarks (auto-flip for RHB/LHB & North/South)
+          const offSideIsLeft = (!striker.isBottom) ? !isLHB : isLHB;
+          fpCtx.save();
+          fpCtx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+          fpCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          fpCtx.textAlign = 'center';
+          fpCtx.textBaseline = 'middle';
+          fpCtx.fillText(offSideIsLeft ? 'O F F   S I D E' : 'L E G   S I D E', CX - 242, CY);
+          fpCtx.fillText(offSideIsLeft ? 'L E G   S I D E' : 'O F F   S I D E', CX + 242, CY);
+          fpCtx.restore();
+
+          // 6. Realistic Pitch Strip, Creases & Stumps
           const pitchW = 46, pitchLeft = CX - pitchW / 2, pitchTop = CY - PITCH_H / 2;
-          fpCtx.fillStyle = '#c7b088'; fpCtx.fillRect(pitchLeft, pitchTop, pitchW, PITCH_H);
-          fpCtx.strokeStyle = '#9e8660'; fpCtx.lineWidth = 1.5; fpCtx.strokeRect(pitchLeft, pitchTop, pitchW, PITCH_H);
+          const pitchGrad = fpCtx.createLinearGradient(pitchLeft, pitchTop, pitchLeft + pitchW, pitchTop + PITCH_H);
+          pitchGrad.addColorStop(0, '#d5bf95');
+          pitchGrad.addColorStop(0.5, '#c5ab7d');
+          pitchGrad.addColorStop(1, '#d1ba8f');
+          fpCtx.save();
+          fpCtx.shadowColor = 'rgba(0,0,0,0.3)';
+          fpCtx.shadowBlur = 4;
+          fpCtx.fillStyle = pitchGrad;
+          fpCtx.fillRect(pitchLeft, pitchTop, pitchW, PITCH_H);
+          fpCtx.restore();
+          fpCtx.strokeStyle = '#9e8660'; fpCtx.lineWidth = 1.2; fpCtx.strokeRect(pitchLeft, pitchTop, pitchW, PITCH_H);
           if ($('fpTogglePitchZones')?.checked) drawPitchZones(pitchLeft, pitchTop, pitchW, PITCH_H, striker);
 
-          const topCreaseY = CY - PITCH_H / 2 + 20, botCreaseY = CY + PITCH_H / 2 - 20;
-          fpCtx.strokeStyle = '#fff'; fpCtx.lineWidth = 2;
+          const topPopY = CY - PITCH_H / 2 + 20, botPopY = CY + PITCH_H / 2 - 20;
+          const topBowlY = topPopY - 12, botBowlY = botPopY + 12;
+          const retHalfW = 14;
+          fpCtx.save();
+          fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          fpCtx.lineWidth = 1.6;
           fpCtx.beginPath();
-          fpCtx.moveTo(CX - pitchW / 2, topCreaseY); fpCtx.lineTo(CX + pitchW / 2, topCreaseY);
-          fpCtx.moveTo(CX - pitchW / 2, botCreaseY); fpCtx.lineTo(CX + pitchW / 2, botCreaseY);
+          // Popping creases (extend slightly beyond pitch edges)
+          fpCtx.moveTo(pitchLeft - 6, topPopY); fpCtx.lineTo(pitchLeft + pitchW + 6, topPopY);
+          fpCtx.moveTo(pitchLeft - 6, botPopY); fpCtx.lineTo(pitchLeft + pitchW + 6, botPopY);
+          // Bowling creases
+          fpCtx.moveTo(CX - retHalfW, topBowlY); fpCtx.lineTo(CX + retHalfW, topBowlY);
+          fpCtx.moveTo(CX - retHalfW, botBowlY); fpCtx.lineTo(CX + retHalfW, botBowlY);
+          // Return creases
+          fpCtx.moveTo(CX - retHalfW, topPopY); fpCtx.lineTo(CX - retHalfW, topBowlY - 5);
+          fpCtx.moveTo(CX + retHalfW, topPopY); fpCtx.lineTo(CX + retHalfW, topBowlY - 5);
+          fpCtx.moveTo(CX - retHalfW, botPopY); fpCtx.lineTo(CX - retHalfW, botBowlY + 5);
+          fpCtx.moveTo(CX + retHalfW, botPopY); fpCtx.lineTo(CX + retHalfW, botBowlY + 5);
           fpCtx.stroke();
+          // 3 Mini Stumps at both ends
+          [-4, 0, 4].forEach(dx => {
+            fpCtx.fillStyle = '#fff8e1';
+            fpCtx.beginPath(); fpCtx.arc(CX + dx, topBowlY, 1.5, 0, Math.PI * 2); fpCtx.fill();
+            fpCtx.beginPath(); fpCtx.arc(CX + dx, botBowlY, 1.5, 0, Math.PI * 2); fpCtx.fill();
+          });
+          fpCtx.restore();
 
-          fpCtx.fillStyle = '#ff5252'; fpCtx.font = 'bold 11px sans-serif'; fpCtx.textAlign = 'center';
-          if (!striker.isBottom) {
-            fpCtx.fillText(`BATTER (${isLHB ? 'LHB' : 'RHB'})`, CX, striker.y - 24);
-            fpCtx.beginPath(); fpCtx.moveTo(CX, striker.y - 4); fpCtx.lineTo(CX - 5, striker.y - 16); fpCtx.lineTo(CX + 5, striker.y - 16); fpCtx.closePath(); fpCtx.fill();
-          } else {
-            fpCtx.fillText(`BATTER (${isLHB ? 'LHB' : 'RHB'})`, CX, striker.y + 28);
-            fpCtx.beginPath(); fpCtx.moveTo(CX, striker.y + 4); fpCtx.lineTo(CX - 5, striker.y + 16); fpCtx.lineTo(CX + 5, striker.y + 16); fpCtx.closePath(); fpCtx.fill();
-          }
+          // Clean Batter Stance Pill
+          fpCtx.save();
+          const batTagY = !striker.isBottom ? (striker.y - 25) : (striker.y + 25);
+          const batLabel = `🏏 ${isLHB ? 'LHB' : 'RHB'}`;
+          fpCtx.font = '700 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
+          fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+          const batW = fpCtx.measureText(batLabel).width + 12;
+          fpCtx.fillStyle = 'rgba(183, 28, 28, 0.88)';
+          fpCtx.strokeStyle = 'rgba(255, 138, 128, 0.7)';
+          fpCtx.lineWidth = 1;
+          fpCtx.beginPath(); fpCtx.roundRect(CX - batW / 2, batTagY - 7.5, batW, 15, 7.5); fpCtx.fill(); fpCtx.stroke();
+          fpCtx.fillStyle = '#ffffff';
+          fpCtx.fillText(batLabel, CX, batTagY);
+          fpCtx.restore();
 
           if ($('fpToggleExclusion')?.checked) {
             fpCtx.save();
             fpCtx.beginPath();
             if (!striker.isBottom) fpCtx.arc(striker.x, striker.y, EXCLUSION_RADIUS_PX, 0, Math.PI);
             else fpCtx.arc(striker.x, striker.y, EXCLUSION_RADIUS_PX, Math.PI, 0);
-            fpCtx.strokeStyle = 'rgba(255, 238, 88, 0.65)'; fpCtx.lineWidth = 2; fpCtx.setLineDash([5, 5]); fpCtx.stroke();
-            fpCtx.fillStyle = 'rgba(255, 238, 88, 0.85)'; fpCtx.font = '9px sans-serif';
-            fpCtx.fillText('10m Junior Arc', CX, !striker.isBottom ? striker.y + EXCLUSION_RADIUS_PX + 12 : striker.y - EXCLUSION_RADIUS_PX - 5);
+            fpCtx.strokeStyle = 'rgba(255, 238, 88, 0.58)'; fpCtx.lineWidth = 1.6; fpCtx.setLineDash([5, 5]); fpCtx.stroke();
+            fpCtx.fillStyle = 'rgba(255, 238, 88, 0.82)'; fpCtx.font = '600 8.5px -apple-system, sans-serif';
+            fpCtx.textAlign = 'center';
+            fpCtx.fillText('10m Junior Arc', CX, !striker.isBottom ? striker.y + EXCLUSION_RADIUS_PX + 11 : striker.y - EXCLUSION_RADIUS_PX - 5);
             fpCtx.restore();
           }
 
@@ -25123,6 +25272,11 @@ Return ONLY valid JSON matching this exact schema:
           let deep = 0, ring = 0, slips = 0, breach = false, dots = 0;
 
           elements.forEach(el => { if (el.type === 'arrow') drawArrow(el.x1, el.y1, el.x2, el.y2, el.color); });
+
+          // 7. Sleek Proportionate Fielder Markers + Collect Labels for Anti-Overlap Pass
+          const labelBoxes = [];
+          const activeP = roster[activePlayerIndex];
+
           elements.forEach(el => {
             if (el.type !== 'dot') return;
             dots++;
@@ -25132,55 +25286,186 @@ Return ONLY valid JSON matching this exact schema:
             if (info.isSlipsGully) slips++;
             if (info.isInside10m) breach = true;
 
-            fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 11, 0, Math.PI * 2);
-            fpCtx.fillStyle = el.color; fpCtx.fill();
-            fpCtx.lineWidth = 2; fpCtx.strokeStyle = info.isInside10m ? '#ff1744' : '#111'; fpCtx.stroke();
-            fpCtx.save(); fpCtx.fillStyle = getContrastTextColor(el.color); fpCtx.font = 'bold 10px sans-serif';
-            fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle'; fpCtx.fillText(el.playerId, el.x, el.y); fpCtx.restore();
+            const fillColor = getEffectiveFielderColor(el.color, info);
+            const txtColor = getContrastTextColor(fillColor);
+            const isSelected = activeP && el.playerId === activeP.id;
 
-            const activeP = roster[activePlayerIndex];
-            if (activeP && el.playerId === activeP.id) {
-              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 16, 0, Math.PI * 2);
-              fpCtx.strokeStyle = '#fff'; fpCtx.lineWidth = 2; fpCtx.stroke();
-            }
-
-            const posName = getPositionName(el.x, el.y, el.playerId);
-            const labelText = (showNames && showPos) ? `${el.playerName || 'Fielder'}: ${posName}` : (showNames ? (el.playerName || '') : (showPos ? posName : ''));
-            if (labelText) {
+            // Active selection halo (sleek 12.5px ring)
+            if (isSelected) {
               fpCtx.save();
-              fpCtx.font = '600 9.5px -apple-system, BlinkMacSystemFont, sans-serif';
-              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
-              const boxW = fpCtx.measureText(labelText).width + 12, tagY = el.y + 19;
-              fpCtx.fillStyle = info.isInside10m ? 'rgba(220,20,20,0.95)' : 'rgba(18,20,28,0.92)';
-              fpCtx.beginPath(); fpCtx.roundRect(el.x - boxW / 2, tagY - 7.5, boxW, 15, 4); fpCtx.fill();
-              fpCtx.fillStyle = '#fff'; fpCtx.fillText(labelText, el.x, tagY);
+              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 12.5, 0, Math.PI * 2);
+              fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+              fpCtx.lineWidth = 1.8;
+              fpCtx.stroke();
               fpCtx.restore();
             }
+
+            fpCtx.save();
+            fpCtx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+            fpCtx.shadowBlur = 5;
+            fpCtx.shadowOffsetY = 1.5;
+
+            if (info.isKeeper) {
+              // Wicketkeeper: sleek rotated diamond marker
+              const dR = 9;
+              fpCtx.beginPath();
+              fpCtx.moveTo(el.x, el.y - dR);
+              fpCtx.lineTo(el.x + dR, el.y);
+              fpCtx.lineTo(el.x, el.y + dR);
+              fpCtx.lineTo(el.x - dR, el.y);
+              fpCtx.closePath();
+              fpCtx.fillStyle = fillColor;
+              fpCtx.fill();
+              fpCtx.shadowBlur = 0;
+              fpCtx.lineWidth = 1.6;
+              fpCtx.strokeStyle = '#0f172a';
+              fpCtx.stroke();
+              fpCtx.fillStyle = txtColor;
+              fpCtx.font = '800 7px -apple-system, sans-serif';
+              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+              fpCtx.fillText('WK', el.x, el.y + 0.5);
+            } else if (info.isBowler) {
+              // Bowler: sleek 8.5px circle with subtle outer accent ring
+              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 8.5, 0, Math.PI * 2);
+              fpCtx.fillStyle = fillColor; fpCtx.fill();
+              fpCtx.shadowBlur = 0;
+              fpCtx.lineWidth = 1.6; fpCtx.strokeStyle = '#0f172a'; fpCtx.stroke();
+              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 11, 0, Math.PI * 2);
+              fpCtx.strokeStyle = 'rgba(56, 189, 248, 0.65)'; fpCtx.lineWidth = 1.3; fpCtx.stroke();
+              fpCtx.fillStyle = txtColor;
+              fpCtx.font = '800 8px -apple-system, sans-serif';
+              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+              fpCtx.fillText('B', el.x, el.y + 0.5);
+            } else {
+              // Fielder: sleek 8px marker (drag hit-box remains generous)
+              fpCtx.beginPath(); fpCtx.arc(el.x, el.y, 8, 0, Math.PI * 2);
+              fpCtx.fillStyle = fillColor; fpCtx.fill();
+              fpCtx.shadowBlur = 0;
+              fpCtx.lineWidth = info.isInside10m ? 2.2 : 1.5;
+              fpCtx.strokeStyle = info.isInside10m ? '#ff1744' : '#0f172a';
+              fpCtx.stroke();
+              fpCtx.fillStyle = txtColor;
+              fpCtx.font = '700 8.5px -apple-system, sans-serif';
+              fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+              fpCtx.fillText(String(el.playerId), el.x, el.y + 0.4);
+            }
+            fpCtx.restore();
+
+            // Build compact 1-line or 2-line label box
+            const posName = getPositionName(el.x, el.y, el.playerId);
+            const shortName = formatShortFielderName(el.playerName || 'Fielder');
+            if (showNames || showPos) {
+              fpCtx.save();
+              let w = 0, h = 13, line1 = '', line2 = '';
+              if (showNames && showPos) {
+                line1 = shortName;
+                line2 = posName;
+                fpCtx.font = '700 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+                const w1 = fpCtx.measureText(line1).width;
+                fpCtx.font = '600 7.5px -apple-system, BlinkMacSystemFont, sans-serif';
+                const w2 = fpCtx.measureText(line2).width;
+                w = Math.max(w1, w2) + 10;
+                h = 22;
+              } else {
+                line1 = showNames ? shortName : posName;
+                fpCtx.font = '600 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+                w = fpCtx.measureText(line1).width + 10;
+                h = 13.5;
+              }
+              fpCtx.restore();
+              const defaultY = el.y + (h > 15 ? 20 : 15);
+              labelBoxes.push({
+                x: el.x, y: defaultY, w, h,
+                anchorX: el.x, anchorY: el.y,
+                line1, line2, isBreach: info.isInside10m
+              });
+            }
           });
+
+          // Anti-overlap relaxation pass (2 iterations keep slips/gully/WK readable)
+          for (let iter = 0; iter < 3; iter++) {
+            for (let i = 0; i < labelBoxes.length; i++) {
+              for (let j = i + 1; j < labelBoxes.length; j++) {
+                const a = labelBoxes[i], b = labelBoxes[j];
+                const overlapX = (a.w + b.w) / 2 + 3 - Math.abs(a.x - b.x);
+                const overlapY = (a.h + b.h) / 2 + 2 - Math.abs(a.y - b.y);
+                if (overlapX > 0 && overlapY > 0) {
+                  if (overlapY <= overlapX) {
+                    const pushY = overlapY / 2 + 0.5;
+                    if (a.y <= b.y) { a.y -= pushY; b.y += pushY; }
+                    else { a.y += pushY; b.y -= pushY; }
+                  } else {
+                    const pushX = overlapX / 2 + 0.5;
+                    if (a.x <= b.x) { a.x -= pushX; b.x += pushX; }
+                    else { a.x += pushX; b.x -= pushX; }
+                  }
+                }
+              }
+            }
+          }
+
+          // Render anti-overlapped fielder labels
+          labelBoxes.forEach(box => {
+            box.x = Math.max(box.w / 2 + 6, Math.min(GROUND_W - box.w / 2 - 6, box.x));
+            box.y = Math.max(box.h / 2 + 6, Math.min(GROUND_H - box.h / 2 - 6, box.y));
+            const distFromDot = Math.hypot(box.x - box.anchorX, box.y - box.anchorY);
+            fpCtx.save();
+            if (distFromDot > 24) {
+              fpCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+              fpCtx.lineWidth = 1;
+              fpCtx.beginPath();
+              fpCtx.moveTo(box.anchorX, box.anchorY + 8);
+              fpCtx.lineTo(box.x, box.y - box.h / 2);
+              fpCtx.stroke();
+            }
+            fpCtx.fillStyle = box.isBreach ? 'rgba(211, 47, 47, 0.94)' : 'rgba(14, 17, 24, 0.88)';
+            fpCtx.strokeStyle = box.isBreach ? 'rgba(255, 138, 128, 0.7)' : 'rgba(255, 255, 255, 0.14)';
+            fpCtx.lineWidth = 0.8;
+            fpCtx.beginPath();
+            fpCtx.roundRect(box.x - box.w / 2, box.y - box.h / 2, box.w, box.h, 4);
+            fpCtx.fill();
+            fpCtx.stroke();
+            fpCtx.textAlign = 'center';
+            fpCtx.textBaseline = 'middle';
+            if (box.line2) {
+              fpCtx.font = '700 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.fillStyle = '#f8fafc';
+              fpCtx.fillText(box.line1, box.x, box.y - 4.5);
+              fpCtx.font = '600 7.2px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.fillStyle = '#94a3b8';
+              fpCtx.fillText(box.line2, box.x, box.y + 5.2);
+            } else {
+              fpCtx.font = '600 8.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              fpCtx.fillStyle = '#f8fafc';
+              fpCtx.fillText(box.line1, box.x, box.y + 0.3);
+            }
+            fpCtx.restore();
+          });
+
           elements.forEach(el => {
             if (el.type !== 'label') return;
             fpCtx.save();
-            fpCtx.font = 'bold 12px sans-serif'; fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
+            fpCtx.font = 'bold 11px -apple-system, sans-serif'; fpCtx.textAlign = 'center'; fpCtx.textBaseline = 'middle';
             const bW = fpCtx.measureText(el.text).width + 14;
-            fpCtx.fillStyle = 'rgba(18,20,28,0.92)'; fpCtx.strokeStyle = '#81c784'; fpCtx.lineWidth = 1;
+            fpCtx.fillStyle = 'rgba(14, 17, 24, 0.92)'; fpCtx.strokeStyle = '#81c784'; fpCtx.lineWidth = 1;
             fpCtx.beginPath(); fpCtx.roundRect(el.x - bW / 2, el.y - 9, bW, 18, 4); fpCtx.fill(); fpCtx.stroke();
             fpCtx.fillStyle = '#fff'; fpCtx.fillText(el.text, el.x, el.y);
             fpCtx.restore();
           });
 
           if ($('fpHudTotal')) $('fpHudTotal').textContent = `${dots} on Field`;
-          if ($('fpHudBreakdown')) $('fpHudBreakdown').textContent = `Deep: ${deep} | Ring: ${ring} | Slips: ${slips}`;
-          if ($('fpHudCombined')) $('fpHudCombined').textContent = `Deep + Slips/Gully: ${deep + slips}`;
+          if ($('fpHudBreakdown')) $('fpHudBreakdown').textContent = `D:${deep} · R:${ring} · S:${slips}`;
+          if ($('fpHudCombined')) $('fpHudCombined').textContent = `D+S: ${deep + slips}`;
           $('fpQuotaHud')?.classList.toggle('alert', breach);
           if ($('fpHudAlert')) $('fpHudAlert').style.display = breach ? 'block' : 'none';
 
           if (arrowStart && currentMode === 'arrow') {
             fpCtx.save();
             if (arrowStart.playerId != null) {
-              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 17, 0, Math.PI * 2);
-              fpCtx.strokeStyle = arrowStart.color || '#ffd54f'; fpCtx.lineWidth = 2.5; fpCtx.setLineDash([4, 3]); fpCtx.stroke();
+              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 13, 0, Math.PI * 2);
+              fpCtx.strokeStyle = arrowStart.color || '#ffd54f'; fpCtx.lineWidth = 2; fpCtx.setLineDash([4, 3]); fpCtx.stroke();
             } else {
-              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 6, 0, Math.PI * 2);
+              fpCtx.beginPath(); fpCtx.arc(arrowStart.x, arrowStart.y, 5, 0, Math.PI * 2);
               fpCtx.fillStyle = arrowStart.color || roster[activePlayerIndex]?.color || '#fff'; fpCtx.fill();
             }
             fpCtx.restore();
@@ -25308,25 +25593,76 @@ Return ONLY valid JSON matching this exact schema:
         function exportImage() {
           const exp = document.createElement('canvas');
           const eCtx = exp.getContext('2d');
-          const headerH = 44, rowsCount = Math.ceil(roster.length / 5), legendH = 60 + rowsCount * 26;
+          const headerH = 66, rowsCount = Math.ceil(roster.length / 5), legendH = 56 + rowsCount * 24;
           exp.width = GROUND_W * 2; exp.height = (headerH + GROUND_H + legendH) * 2;
           eCtx.scale(2, 2);
-          eCtx.fillStyle = '#121318'; eCtx.fillRect(0, 0, GROUND_W, headerH);
-          eCtx.fillStyle = '#fff'; eCtx.font = 'bold 18px -apple-system, BlinkMacSystemFont, sans-serif';
-          const diagName = $('fpDiagTitle')?.value || 'Match Field Plan';
-          eCtx.fillText(diagName, 25, 28);
+
+          // Broadcast header banner
+          eCtx.fillStyle = '#0e1117';
+          eCtx.fillRect(0, 0, GROUND_W, headerH);
+          eCtx.fillStyle = '#4caf50';
+          eCtx.fillRect(0, 0, 5, headerH);
+          eCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+          eCtx.lineWidth = 1;
+          eCtx.beginPath(); eCtx.moveTo(0, headerH - 0.5); eCtx.lineTo(GROUND_W, headerH - 0.5); eCtx.stroke();
+
+          const diagName = ($('fpDiagTitle')?.value || 'Match Field Plan').trim();
+          eCtx.fillStyle = '#f8fafc';
+          eCtx.font = '800 17px -apple-system, BlinkMacSystemFont, sans-serif';
+          eCtx.textAlign = 'left'; eCtx.textBaseline = 'middle';
+          eCtx.fillText(diagName, 20, 23);
+
+          // Metadata pills row
+          let deep = 0, ring = 0, slips = 0;
+          elements.forEach(el => {
+            if (el.type !== 'dot') return;
+            const info = classifyFielder(el.x, el.y, el.playerId);
+            if (info.isDeep) deep++;
+            if (info.isRing) ring++;
+            if (info.isSlipsGully) slips++;
+          });
+          const activeBowler = getActiveBowlerName();
+          const pills = [
+            { text: `🏏 ${batterHand}`, bg: 'rgba(183, 28, 28, 0.35)', fg: '#ffcdd2' },
+            { text: strikerEnd === 'top' ? 'North End' : 'South End', bg: 'rgba(255,255,255,0.08)', fg: '#cbd5e1' },
+            ...(activeBowler ? [{ text: `⚡ ${activeBowler}`, bg: 'rgba(56, 189, 248, 0.2)', fg: '#bae6fd' }] : []),
+            ...(pitchTarget?.label ? [{ text: `🎯 ${pitchTarget.label}`, bg: 'rgba(255, 213, 79, 0.18)', fg: '#ffe082' }] : []),
+            { text: `Deep ${deep} · Ring ${ring} · Slips ${slips}`, bg: 'rgba(76, 175, 80, 0.18)', fg: '#c8f7c5' },
+            ...(activeScoutBatter?.name ? [{ text: `🔍 vs ${activeScoutBatter.name}`, bg: 'rgba(79, 195, 247, 0.2)', fg: '#b3e5fc' }] : [])
+          ];
+          let pxCursor = 20;
+          eCtx.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif';
+          pills.forEach(pill => {
+            const pw = eCtx.measureText(pill.text).width + 14;
+            if (pxCursor + pw > GROUND_W - 14) return;
+            eCtx.fillStyle = pill.bg;
+            eCtx.beginPath(); eCtx.roundRect(pxCursor, 39, pw, 18, 9); eCtx.fill();
+            eCtx.fillStyle = pill.fg;
+            eCtx.fillText(pill.text, pxCursor + 7, 48.5);
+            pxCursor += pw + 6;
+          });
+
+          // Oval canvas
           eCtx.drawImage(fpCanvas, 0, headerH, GROUND_W, GROUND_H);
+
+          // Team Sheet Footer
           const footerTop = headerH + GROUND_H;
-          eCtx.fillStyle = '#121318'; eCtx.fillRect(0, footerTop, GROUND_W, legendH);
-          eCtx.fillStyle = '#a5d6a7'; eCtx.font = 'bold 13px -apple-system, BlinkMacSystemFont, sans-serif';
-          eCtx.fillText(`MATCH TEAM SHEET & SQUAD ROSTER (${roster.length})`, 25, footerTop + 24);
+          eCtx.fillStyle = '#0e1117';
+          eCtx.fillRect(0, footerTop, GROUND_W, legendH);
+          eCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+          eCtx.beginPath(); eCtx.moveTo(0, footerTop + 0.5); eCtx.lineTo(GROUND_W, footerTop + 0.5); eCtx.stroke();
+          eCtx.fillStyle = '#a5d6a7';
+          eCtx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+          eCtx.textAlign = 'left'; eCtx.textBaseline = 'middle';
+          eCtx.fillText(`MATCH TEAM SHEET & SQUAD ROSTER (${roster.length})`, 20, footerTop + 20);
           roster.forEach((p, i) => {
-            const px = 25 + (i % 5) * 150, py = footerTop + 45 + Math.floor(i / 5) * 26;
-            eCtx.beginPath(); eCtx.arc(px + 6, py + 6, 6, 0, Math.PI * 2);
-            eCtx.fillStyle = p.color; eCtx.fill(); eCtx.strokeStyle = '#fff'; eCtx.lineWidth = 1; eCtx.stroke();
-            eCtx.fillStyle = '#fff'; eCtx.font = '11px -apple-system, sans-serif'; eCtx.textAlign = 'left';
+            const px = 20 + (i % 5) * 154, py = footerTop + 42 + Math.floor(i / 5) * 24;
+            const dotCol = getEffectiveFielderColor(p.color, p.role);
+            eCtx.beginPath(); eCtx.arc(px + 5, py, 5, 0, Math.PI * 2);
+            eCtx.fillStyle = dotCol; eCtx.fill(); eCtx.strokeStyle = 'rgba(255,255,255,0.45)'; eCtx.lineWidth = 1; eCtx.stroke();
+            eCtx.fillStyle = '#e2e8f0'; eCtx.font = '600 10.5px -apple-system, sans-serif';
             const roleTag = p.role === 'keeper' ? ' (WK)' : (p.role === 'bowler' ? ' (B)' : '');
-            eCtx.fillText(`${p.id}. ${p.name}${roleTag}`, px + 18, py + 10);
+            eCtx.fillText(`${p.id}. ${p.name}${roleTag}`, px + 14, py + 0.5);
           });
           const fname = (diagName.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'cricket-field-plan') + '.png';
           exp.toBlob((blob) => {
@@ -26180,6 +26516,17 @@ Return ONLY valid JSON matching this exact schema:
           ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
             $(id)?.addEventListener('change', drawCanvas);
           });
+          const uniformColEl = $('fpToggleUniformColor');
+          if (uniformColEl) {
+            try {
+              const savedUni = localStorage.getItem('fp_uniform_color');
+              if (savedUni !== null) uniformColEl.checked = savedUni === '1';
+            } catch {}
+            uniformColEl.addEventListener('change', () => {
+              try { localStorage.setItem('fp_uniform_color', uniformColEl.checked ? '1' : '0'); } catch {}
+              drawCanvas();
+            });
+          }
           $('fpToggleStandardShots')?.addEventListener('change', () => { drawCanvas(); scheduleCloudPush(); });
           $('fpBtnBowlRaFast')?.addEventListener('click', () => setBowlerType('ra_fast'));
           $('fpBtnBowlRaLeg')?.addEventListener('click', () => setBowlerType('ra_leg_spin'));
