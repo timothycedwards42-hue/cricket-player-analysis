@@ -7805,13 +7805,33 @@
         mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
         mobileTabField?.addEventListener('click', () => setStep('field'));
         const openSelectedPlayerInPortal = () => {
-          const pn = (playerNameInput?.value || '').trim();
-          if (pn && typeof openPlayerInPortal === 'function') openPlayerInPortal(pn);
-          else setStep('report');
+          const typedName = (playerNameInput?.value || '').trim();
+          const lastSavedForTyped = typedName
+            ? [...state.sessionSavedClips].reverse().find(c => (c.playerName || '').trim().toLowerCase() === typedName.toLowerCase())
+            : null;
+          const lastSavedAny = state.sessionSavedClips.length > 0
+            ? state.sessionSavedClips[state.sessionSavedClips.length - 1]
+            : null;
+          const pn = typedName || lastSavedAny?.playerName || '';
+          const matchedSaved = lastSavedForTyped || (!typedName ? lastSavedAny : null);
+          const activeSrc = getActiveSource();
+          const overrideDate = (captureDateOverrideInput?.value || '').trim();
+          const dateKey = matchedSaved?.dateKey
+            || (/^\d{4}-\d{2}-\d{2}$/.test(overrideDate) ? overrideDate : '')
+            || (activeSrc?.recordedDateKey || '');
+          const sessionId = matchedSaved?.sessionId || '';
+          if (pn && typeof openPlayerInPortal === 'function') {
+            openPlayerInPortal(pn, { dateKey, sessionId });
+          } else {
+            setStep('report');
+          }
         };
         goToStagingQuickBtn?.addEventListener('click', openSelectedPlayerInPortal);
         nextToStagingBtn?.addEventListener('click', openSelectedPlayerInPortal);
         captureNewPlayerBtn?.addEventListener('click', () => openPlayerProfilesDialog());
+        captureDateOverrideInput?.addEventListener('change', () => {
+          captureDateOverrideInput.dataset.userEdited = captureDateOverrideInput.value ? 'true' : '';
+        });
         playerNameInput?.addEventListener('change', () => {
           const pn = (playerNameInput.value || '').trim();
           if (pn) applyPlayerProfileToControls(pn, state.role);
@@ -9131,22 +9151,61 @@
         state.loadedStoredLabel = label || '';
       }
 
-      // --- ORIGINAL VIDEO FILMED DATE PARSER (MP4 / MOV mvhd atom + lastModified fallback) ---
+      // --- ORIGINAL VIDEO FILMED DATE PARSER (MP4/MOV atom walker: QuickTime creationdate ISO + mvhd + filename + lastModified fallback) ---
       async function extractOriginalVideoDate(file) {
-        const fallbackMs = (file && typeof file.lastModified === 'number' && file.lastModified > 946684800000)
+        const pad = (n) => String(n).padStart(2, '0');
+        const buildResultFromLocalDate = (d, source) => {
+          const dateKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          const stamp = `${dateKey} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+          return { date: d, iso: d.toISOString(), dateKey, stamp, source };
+        };
+        const minValidMs = 946684800000; // 2000-01-01
+        const maxValidMs = Date.now() + 86400000 * 2;
+        const fallbackMs = (file && typeof file.lastModified === 'number' && file.lastModified > minValidMs)
           ? file.lastModified
           : Date.now();
-        if (!file || typeof file.slice !== 'function') {
-          return new Date(fallbackMs);
-        }
+
+        const scanBufferForQuickTimeIso = (buf) => {
+          const bytes = new Uint8Array(buf);
+          let ascii = '';
+          for (let i = 0; i < bytes.length; i++) {
+            const b = bytes[i];
+            ascii += (b >= 32 && b <= 126) ? String.fromCharCode(b) : ' ';
+          }
+          // Prefer full ISO-8601 filmed timestamps with timezone (e.g. Apple QuickTime "2026-11-22T10:09:31+1100")
+          const re = /\b(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:Z|([+-]\d{2}):?(\d{2}))\b/g;
+          let m;
+          while ((m = re.exec(ascii)) !== null) {
+            const yr = parseInt(m[1], 10), mo = parseInt(m[2], 10), dy = parseInt(m[3], 10);
+            const hh = parseInt(m[4], 10), mm = parseInt(m[5], 10), ss = parseInt(m[6] || '0', 10);
+            if (mo < 1 || mo > 12 || dy < 1 || dy > 31 || hh > 23 || mm > 59) continue;
+            const normIso = m[7]
+              ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}${m[7]}:${m[8]}`
+              : `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}Z`;
+            const parsed = new Date(normIso);
+            if (isNaN(parsed.getTime()) || parsed.getTime() < minValidMs || parsed.getTime() > maxValidMs) continue;
+            // Preserve the camera's explicit local wall-clock date/time when timezone offset is present
+            if (m[7]) {
+              const dateKey = `${m[1]}-${m[2]}-${m[3]}`;
+              const stamp = `${dateKey} ${m[4]}:${m[5]}`;
+              return { date: parsed, iso: parsed.toISOString(), dateKey, stamp, source: 'quicktime-iso' };
+            }
+            return buildResultFromLocalDate(parsed, 'quicktime-iso');
+          }
+          return null;
+        };
+
         const scanBufferForMvhd = (buf) => {
           const bytes = new Uint8Array(buf);
           const view = new DataView(buf);
           const MAC_EPOCH_OFFSET_SEC = 2082844800; // 1904-01-01 to 1970-01-01
-          for (let i = 0; i < bytes.length - 24; i++) {
+          for (let i = 4; i < bytes.length - 24; i++) {
             // 'mvhd' = 0x6D 0x76 0x68 0x64
             if (bytes[i] === 0x6d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x68 && bytes[i + 3] === 0x64) {
+              const boxSize = view.getUint32(i - 4, false);
               const version = bytes[i + 4];
+              if (version !== 0 && version !== 1) continue;
+              if (boxSize < 96 || boxSize > 4096) continue;
               let createdSec = 0;
               if (version === 0 && i + 12 <= bytes.length) {
                 createdSec = view.getUint32(i + 8, false);
@@ -9157,10 +9216,8 @@
               }
               if (createdSec > MAC_EPOCH_OFFSET_SEC) {
                 const unixMs = (createdSec - MAC_EPOCH_OFFSET_SEC) * 1000;
-                const minValid = 946684800000; // 2000-01-01
-                const maxValid = Date.now() + 86400000 * 2;
-                if (unixMs >= minValid && unixMs <= maxValid) {
-                  return new Date(unixMs);
+                if (unixMs >= minValidMs && unixMs <= maxValidMs) {
+                  return buildResultFromLocalDate(new Date(unixMs), 'mvhd');
                 }
               }
             }
@@ -9168,30 +9225,115 @@
           return null;
         };
 
-        try {
-          // Check head (faststart MP4/MOV) and tail (iPhone/QuickTime MOV puts moov at end)
-          const headChunk = await file.slice(0, Math.min(file.size, 262144)).arrayBuffer();
-          const fromHead = scanBufferForMvhd(headChunk);
-          if (fromHead) return fromHead;
-
-          if (file.size > 262144) {
-            const tailSize = Math.min(file.size, 524288);
-            const tailChunk = await file.slice(file.size - tailSize, file.size).arrayBuffer();
-            const fromTail = scanBufferForMvhd(tailChunk);
-            if (fromTail) return fromTail;
+        const parseFilenameDate = (name) => {
+          const s = String(name || '');
+          // e.g. VID_20261122_100931.mp4, PXL_20261122_..., 2026-11-22_10-09
+          let m = s.match(/(20\d{2})[-_](\d{2})[-_](\d{2})(?:[T _-](\d{2})[:_-]?(\d{2}))?/);
+          if (!m) m = s.match(/(?:^|[^0-9])(20\d{2})(\d{2})(\d{2})[_-]?(\d{2})?(\d{2})?(?:[^0-9]|$)/);
+          if (m) {
+            const yr = parseInt(m[1], 10), mo = parseInt(m[2], 10), dy = parseInt(m[3], 10);
+            const hh = m[4] ? Math.min(23, parseInt(m[4], 10)) : 12;
+            const mm = m[5] ? Math.min(59, parseInt(m[5], 10)) : 0;
+            if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
+              const d = new Date(yr, mo - 1, dy, hh, mm, 0);
+              if (!isNaN(d.getTime()) && d.getTime() >= minValidMs && d.getTime() <= maxValidMs) {
+                return buildResultFromLocalDate(d, 'filename');
+              }
+            }
           }
-        } catch {}
+          return null;
+        };
 
-        return new Date(fallbackMs);
+        if (file && typeof file.slice === 'function' && file.size >= 16) {
+          try {
+            // 1. Walk top-level MP4/QuickTime boxes cleanly (works for ANY file size, even 4GB+ with multi-MB moov atoms!)
+            let pos = 0;
+            let steps = 0;
+            let moovOffset = -1;
+            let moovSize = 0;
+            while (pos + 8 <= file.size && steps < 48) {
+              steps++;
+              const hdrBuf = await file.slice(pos, Math.min(file.size, pos + 16)).arrayBuffer();
+              if (hdrBuf.byteLength < 8) break;
+              const v = new DataView(hdrBuf);
+              let size = v.getUint32(0, false);
+              const type = String.fromCharCode(v.getUint8(4), v.getUint8(5), v.getUint8(6), v.getUint8(7));
+              let hdrSize = 8;
+              if (size === 1 && hdrBuf.byteLength >= 16) {
+                const hi = v.getUint32(8, false);
+                const lo = v.getUint32(12, false);
+                size = hi * 4294967296 + lo;
+                hdrSize = 16;
+              } else if (size === 0) {
+                size = file.size - pos;
+              }
+              if (type === 'moov') {
+                moovOffset = pos;
+                moovSize = size;
+                break;
+              }
+              if (size < hdrSize || !/^[\x20-\x7e]{4}$/.test(type)) break;
+              pos += size;
+            }
+
+            if (moovOffset >= 0 && moovSize > 16) {
+              // Read head AND tail of moov (mvhd is at moov start; QuickTime meta/creationdate is often at moov end!)
+              const maxChunk = 1048576; // 1 MB
+              const headEnd = Math.min(file.size, moovOffset + Math.min(moovSize, maxChunk));
+              const moovHead = await file.slice(moovOffset, headEnd).arrayBuffer();
+              let moovTail = null;
+              if (moovSize > maxChunk) {
+                const tailStart = Math.max(moovOffset, moovOffset + moovSize - maxChunk);
+                moovTail = await file.slice(tailStart, Math.min(file.size, moovOffset + moovSize)).arrayBuffer();
+              }
+              // Priority 1: Apple QuickTime / ISO creationdate with exact camera local timezone
+              const qtIso = (moovTail && scanBufferForQuickTimeIso(moovTail)) || scanBufferForQuickTimeIso(moovHead);
+              if (qtIso) return qtIso;
+              // Priority 2: Standard mvhd creation_time atom inside moov
+              const fromMvhd = scanBufferForMvhd(moovHead) || (moovTail && scanBufferForMvhd(moovTail));
+              if (fromMvhd) return fromMvhd;
+            }
+
+            // Fallback chunk scan for non-standard containers
+            const headChunk = await file.slice(0, Math.min(file.size, 262144)).arrayBuffer();
+            const hRes = scanBufferForQuickTimeIso(headChunk) || scanBufferForMvhd(headChunk);
+            if (hRes) return hRes;
+            if (file.size > 262144) {
+              const tailSize = Math.min(file.size, 524288);
+              const tailChunk = await file.slice(file.size - tailSize, file.size).arrayBuffer();
+              const tRes = scanBufferForQuickTimeIso(tailChunk) || scanBufferForMvhd(tailChunk);
+              if (tRes) return tRes;
+            }
+          } catch {}
+        }
+
+        // Priority 3: Filename date (e.g. Android/GoPro/WhatsApp VID_20261122_100931.mp4)
+        const fromName = parseFilenameDate(file?.name);
+        if (fromName) return fromName;
+
+        // Last resort: file.lastModified or now
+        return buildResultFromLocalDate(new Date(fallbackMs), 'lastModified');
+      }
+
+      function syncCaptureDateInputToSource(src) {
+        if (!captureDateOverrideInput || !src) return;
+        if (captureDateOverrideInput.dataset.userEdited === 'true') return;
+        if (src.recordedDateKey && /^\d{4}-\d{2}-\d{2}$/.test(src.recordedDateKey)) {
+          captureDateOverrideInput.value = src.recordedDateKey;
+        }
       }
 
       // --- STEP 1: SOURCE VIDEOS (RAW VIDEOS TO CUT CLIPS FROM) ---
       function addVideoFiles(files) {
         clearError();
         let firstNewId = null;
+        if (captureDateOverrideInput) {
+          captureDateOverrideInput.dataset.userEdited = '';
+        }
         files.forEach((file) => {
           const id = state.nextSourceId++;
           const initDate = new Date((file && file.lastModified > 946684800000) ? file.lastModified : Date.now());
+          const initStamp = formatFileTimestamp(initDate);
           const src = {
             id,
             file,
@@ -9199,23 +9341,27 @@
             name: file.name,
             duration: 0,
             recordedAt: initDate.toISOString(),
-            recordedStamp: formatFileTimestamp(initDate)
+            recordedStamp: initStamp,
+            recordedDateKey: initStamp.slice(0, 10),
+            recordedDateSource: 'pending',
+            recordedDatePromise: null
           };
           state.sourceVideos.push(src);
           if (firstNewId === null) firstNewId = id;
 
-          // Parse true MP4/MOV camera creation date asynchronously and update source + any clips cut from it
-          extractOriginalVideoDate(file).then((trueDate) => {
-            if (!trueDate) return;
-            src.recordedAt = trueDate.toISOString();
-            src.recordedStamp = formatFileTimestamp(trueDate);
-            state.clips.forEach(c => {
-              if (c.sourceId === src.id && !c.fromStorage) {
-                c.recordedAt = src.recordedAt;
-                c.recordedStamp = src.recordedStamp;
+          // Parse true MP4/MOV camera filmed date asynchronously (awaited before any clip is saved!)
+          src.recordedDatePromise = extractOriginalVideoDate(file).then((info) => {
+            if (!info) return;
+            src.recordedAt = info.iso;
+            src.recordedStamp = info.stamp;
+            src.recordedDateKey = info.dateKey;
+            src.recordedDateSource = info.source;
+            if (state.activeSourceId === src.id) {
+              syncCaptureDateInputToSource(src);
+              if (info.source === 'quicktime-iso' || info.source === 'mvhd') {
+                showToast(`📅 Filmed date detected: ${info.stamp}`);
               }
-            });
-            if (state.step === 'staging') renderStagingArea();
+            }
           }).catch(() => {});
         });
 
@@ -9234,6 +9380,7 @@
         const src = state.sourceVideos.find(s => s.id === sourceId);
         if (!src) return;
         state.activeSourceId = src.id;
+        syncCaptureDateInputToSource(src);
         clearDraftClip(false);
         videoPlayer.pause();
         videoPlayer.src = src.url;
@@ -9407,20 +9554,31 @@
         }
       }
 
-      function getCaptureTimestampOverride(src) {
+      async function getCaptureTimestampOverride(src) {
+        if (src?.recordedDatePromise) {
+          try { await src.recordedDatePromise; } catch {}
+        }
         const overrideDate = (captureDateOverrideInput?.value || '').trim();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(overrideDate)) {
-          const now = new Date();
-          const hh = String(now.getHours()).padStart(2, '0');
-          const mm = String(now.getMinutes()).padStart(2, '0');
+        const userEdited = captureDateOverrideInput?.dataset?.userEdited === 'true';
+        if (userEdited && /^\d{4}-\d{2}-\d{2}$/.test(overrideDate)) {
+          const timePart = (src?.recordedStamp && /^\d{4}-\d{2}-\d{2}\s+(\d{2}:\d{2})/.test(src.recordedStamp))
+            ? src.recordedStamp.slice(11, 16)
+            : formatFileTimestamp().slice(11, 16);
+          const [yr, mo, dy] = overrideDate.split('-').map(Number);
+          const [hh, mm] = timePart.split(':').map(Number);
+          const localDt = new Date(yr, mo - 1, dy, hh || 12, mm || 0, 0);
           return {
-            recordedAt: `${overrideDate}T${hh}:${mm}:00.000Z`,
-            recordedStamp: `${overrideDate} ${hh}:${mm}`
+            recordedAt: localDt.toISOString(),
+            recordedStamp: `${overrideDate} ${timePart}`,
+            dateKey: overrideDate
           };
         }
+        const stamp = src?.recordedStamp || formatFileTimestamp();
+        const dateKey = src?.recordedDateKey || stamp.slice(0, 10);
         return {
           recordedAt: src?.recordedAt || new Date().toISOString(),
-          recordedStamp: src?.recordedStamp || formatFileTimestamp()
+          recordedStamp: stamp,
+          dateKey
         };
       }
 
@@ -9449,7 +9607,7 @@
           const zoomFocusX = state.zoomFocusX ?? 0.5;
           const zoomFocusY = state.zoomFocusY ?? 0.5;
 
-          const tsOverride = getCaptureTimestampOverride(src);
+          const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
           const clipObj = {
@@ -9499,6 +9657,7 @@
             sessionId: clipObj.storedSessionId,
             sourceId: src.id,
             playerName,
+            dateKey: tsOverride.dateKey,
             label: clipTagVal || `Clip #${state.sessionSavedClips.length + 1}`,
             trimStart: start,
             trimEnd: end,
@@ -9550,7 +9709,7 @@
         }
         try {
           const sampleCount = state.sampleCount || 20;
-          const tsOverride = getCaptureTimestampOverride(src);
+          const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
           const clipObj = {
@@ -9599,6 +9758,7 @@
             sessionId: clipObj.storedSessionId,
             sourceId: src.id,
             playerName,
+            dateKey: tsOverride.dateKey,
             label: 'Full Video',
             trimStart: 0,
             trimEnd: dur,
@@ -9954,7 +10114,7 @@
             }
             const candPins = Array.isArray(cand.pins) ? cand.pins.map(p => ({ ...p })) : [];
             const relPin = candPins.find(p => p.label === 'EXACT RELEASE');
-            const tsOverride = getCaptureTimestampOverride(src);
+            const tsOverride = await getCaptureTimestampOverride(src);
             const clipObj = {
               id: state.nextClipId++,
               sourceId: src.id,
@@ -10000,6 +10160,7 @@
                 sessionId: clipObj.storedSessionId,
                 sourceId: src.id,
                 playerName,
+                dateKey: tsOverride.dateKey,
                 label: `Clip #${state.sessionSavedClips.length + 1}`,
                 trimStart: cand.start,
                 trimEnd: cand.end,
@@ -10289,12 +10450,7 @@
           chip.appendChild(txt);
           chip.addEventListener('click', () => {
             if (item.playerName && typeof openPlayerInPortal === 'function') {
-              openPlayerInPortal(item.playerName);
-              const rec = cachedSessions.find(s => s.id === item.sessionId);
-              if (rec) {
-                loadSavedSession(rec, false);
-                renderPortalSessions(item.playerName);
-              }
+              openPlayerInPortal(item.playerName, { dateKey: item.dateKey || '', sessionId: item.sessionId || '' });
             } else {
               setStep('report');
             }
@@ -18932,6 +19088,45 @@ Return STRICT JSON matching this exact schema:
         if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
         if (!silent) showToast(`✓ Saved "${clean}" to your Players list`);
         return true;
+      }
+
+      async function openPlayerInPortal(playerName, { dateKey = '', sessionId = '' } = {}) {
+        const clean = (playerName || '').trim();
+        if (!clean) {
+          setStep('report');
+          return;
+        }
+        await refreshSavedCount();
+        portalState.playerName = clean;
+        portalState.selectedDate = dateKey || 'all';
+        portalState._explicitAll = false;
+        portalState.selectedIds.clear();
+        state.activeLoadedSessionId = null;
+        state.currentReport = null;
+        setStep('report');
+        renderPlayerPortal(clean);
+
+        // If a specific clip or filmed session date was requested, select and open it cleanly
+        const targetRec = sessionId
+          ? cachedSessions.find(s => s.id === sessionId)
+          : (dateKey && dateKey !== 'all'
+              ? cachedSessions
+                  .filter(s =>
+                    s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' &&
+                    (s.playerName || '').trim().toLowerCase() === clean.toLowerCase() &&
+                    getPortalSessionDateKey(s) === dateKey
+                  )
+                  .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0))[0]
+              : null);
+        if (targetRec) {
+          const recDateKey = getPortalSessionDateKey(targetRec);
+          if (recDateKey && recDateKey !== 'Undated') {
+            portalState.selectedDate = recDateKey;
+          }
+          loadSavedSession(targetRec, false);
+          renderPortalSessions(clean);
+          scrollPortalStripToActiveCard();
+        }
       }
 
       async function jumpToPlayerPortal(playerName, dateKey = 'all') {
