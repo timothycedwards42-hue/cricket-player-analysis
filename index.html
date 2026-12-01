@@ -7900,23 +7900,52 @@
             videoPlayer.pause();
           }
         });
+        function seekCutterWithZoomExpand(targetTime) {
+          const dur = videoPlayer.duration || 0;
+          if (!dur) return;
+          const clamped = Math.max(0, Math.min(dur, targetTime));
+          const draft = state.draftClip;
+          if (draft) {
+            let expanded = false;
+            if (clamped < draft.zoomRangeStart) {
+              draft.zoomRangeStart = Math.max(0, clamped - 0.5);
+              expanded = true;
+            }
+            if (clamped > draft.zoomRangeEnd) {
+              draft.zoomRangeEnd = Math.min(dur, clamped + 0.5);
+              expanded = true;
+            }
+            // If skipping outside the current [start, end] window while playing, pause so loop doesn't yank back
+            if (!videoPlayer.paused && (clamped < draft.start || clamped >= draft.end)) {
+              videoPlayer.pause();
+            }
+            videoPlayer.currentTime = clamped;
+            if (expanded) {
+              syncCutterScrubberBounds();
+              updateTrimUI();
+            } else if (videoScrubber) {
+              videoScrubber.value = String(clamped);
+            }
+            updateTimeReadout();
+            return;
+          }
+          videoPlayer.currentTime = clamped;
+          if (videoScrubber) videoScrubber.value = String(clamped);
+          updateTimeReadout();
+        }
         document.getElementById('jumpBack5Btn').addEventListener('click', () => {
-          const minT = state.draftClip ? state.draftClip.zoomRangeStart : 0;
-          videoPlayer.currentTime = Math.max(minT, videoPlayer.currentTime - (state.draftClip ? 0.5 : 5));
+          seekCutterWithZoomExpand(videoPlayer.currentTime - (state.draftClip ? 0.5 : 5));
         });
         stepBackBtn.addEventListener('click', () => {
           videoPlayer.pause();
-          const minT = state.draftClip ? state.draftClip.zoomRangeStart : 0;
-          videoPlayer.currentTime = Math.max(minT, videoPlayer.currentTime - 1 / 30);
+          seekCutterWithZoomExpand(videoPlayer.currentTime - 1 / 30);
         });
         stepFwdBtn.addEventListener('click', () => {
           videoPlayer.pause();
-          const maxT = state.draftClip ? state.draftClip.zoomRangeEnd : (videoPlayer.duration || 0);
-          videoPlayer.currentTime = Math.min(maxT, videoPlayer.currentTime + 1 / 30);
+          seekCutterWithZoomExpand(videoPlayer.currentTime + 1 / 30);
         });
         document.getElementById('jumpFwd5Btn').addEventListener('click', () => {
-          const maxT = state.draftClip ? state.draftClip.zoomRangeEnd : (videoPlayer.duration || 0);
-          videoPlayer.currentTime = Math.min(maxT, videoPlayer.currentTime + (state.draftClip ? 0.5 : 5));
+          seekCutterWithZoomExpand(videoPlayer.currentTime + (state.draftClip ? 0.5 : 5));
         });
         speedSelect.addEventListener('change', () => {
           videoPlayer.playbackRate = parseFloat(speedSelect.value);
@@ -8107,6 +8136,10 @@
             const draft = state.draftClip;
             draft.start = Math.min(t, Math.max(0, draft.end - 0.1));
             draft.zoomRangeStart = Math.max(0, Math.min(draft.zoomRangeStart, draft.start - 0.5));
+            if (autoFindState?.activeCandidateId) {
+              const activeCand = autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId);
+              if (activeCand) { activeCand.start = draft.start; renderAutoFindResults(); }
+            }
             syncCutterScrubberBounds();
             updateTrimUI();
             showToast(`✓ Clip Start updated to ${draft.start.toFixed(2)}s`);
@@ -8161,6 +8194,10 @@
           draft.end = Math.max(t, Math.min(dur, draft.start + 0.1));
           draft.endSet = true;
           draft.zoomRangeEnd = Math.min(dur, Math.max(draft.zoomRangeEnd, draft.end + 0.5));
+          if (autoFindState?.activeCandidateId) {
+            const activeCand = autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId);
+            if (activeCand) { activeCand.end = draft.end; renderAutoFindResults(); }
+          }
           syncCutterScrubberBounds();
           updateTrimUI();
           showToast(`✓ Clip End set to ${draft.end.toFixed(2)}s — ready to save!`);
@@ -8691,6 +8728,16 @@
                 dotEl.removeEventListener('pointermove', onMove);
                 dotEl.removeEventListener('pointerup', onEnd);
                 dotEl.removeEventListener('pointercancel', onEnd);
+                // Auto-expand zoomed scrubber if a flag was dragged right to the edge
+                let expandedEdge = false;
+                if (curDraft.start <= curDraft.zoomRangeStart + 0.15 && curDraft.zoomRangeStart > 0) {
+                  curDraft.zoomRangeStart = Math.max(0, curDraft.start - 0.75);
+                  expandedEdge = true;
+                }
+                if (curDraft.end >= curDraft.zoomRangeEnd - 0.15 && curDraft.zoomRangeEnd < curDur) {
+                  curDraft.zoomRangeEnd = Math.min(curDur, curDraft.end + 0.75);
+                  expandedEdge = true;
+                }
                 // If an Auto-Find candidate is currently active, sync its start/end with the dragged flags
                 if (autoFindState.activeCandidateId) {
                   const activeCand = autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId);
@@ -8700,6 +8747,7 @@
                     renderAutoFindResults();
                   }
                 }
+                if (expandedEdge) syncCutterScrubberBounds();
                 updateTrimUI();
               };
 
