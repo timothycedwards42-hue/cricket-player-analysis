@@ -582,6 +582,73 @@
       100% { transform: translateX(280%); }
     }
 
+    /* Ranked Findings & Cross-Session Progress Cards */
+    .ranked-findings-card {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: rgba(16, 26, 40, 0.72);
+      border: 1px solid rgba(79, 195, 247, 0.25);
+      border-radius: 7px;
+    }
+    .ranked-findings-card.active { display: flex; }
+    .ranked-finding-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent-bright);
+      border-radius: 6px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+    }
+    .ranked-finding-row.cat-weakness { border-left-color: #f59e0b; }
+    .ranked-finding-row.cat-risk { border-left-color: #ef4444; }
+    .ranked-finding-row.cat-strength { border-left-color: #2eb872; }
+    .ranked-rank-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 5px;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      background: rgba(79, 195, 247, 0.16);
+      color: #b3e5fc;
+      flex-shrink: 0;
+    }
+    .progress-report-card {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(16, 30, 44, 0.78);
+      border: 1px solid rgba(79, 195, 247, 0.38);
+      border-radius: 8px;
+    }
+    .progress-report-card.active { display: flex; }
+    .progress-pillar-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 6px;
+    }
+    .progress-pillar-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.74rem;
+    }
+
     /* ===================================================================== */
     /* STEP 6: FIELD PLANNER (SCOPED .fp-* STYLES — ZERO GLOBAL LEAKAGE)     */
     /* ===================================================================== */
@@ -5404,17 +5471,37 @@
               <div class="portal-date-pills" id="portalDatePills" role="tablist" aria-label="Player sessions by date"></div>
               <div class="btn-group">
                 <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">➕ New Session</button>
+                <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">📈 Progress Report</button>
                 <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
                   <option value="all">All Clips</option>
                   <option value="batting">🏏 Batting</option>
                   <option value="bowling">⚡ Bowling</option>
                 </select>
+                <button type="button" class="btn-sm btn-ghost" id="portalSelectAllBtn" title="Select or clear all visible clips for joined or bulk AI analysis">☑️ Select All</button>
+                <button type="button" class="btn-sm btn-primary" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">✨ Bulk Analyze</button>
                 <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
                 <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
                 <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">✨ Analyze Selected (0)</button>
                 <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">✨ Analyze Each (0)</button>
               </div>
             </div>
+
+            <!-- Cross-Session Progress Report Card (shown when player has saved progress reports) -->
+            <details class="progress-report-card" id="portalProgressCard">
+              <summary style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; list-style:none;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="font-size:0.84rem; color:#b3e5fc;">📈 Cross-Session Progress Report</strong>
+                  <span class="badge badge-green" id="portalProgressTrajectoryBadge" style="display:none;"></span>
+                  <span class="help-text" id="portalProgressDateRange" style="font-size:0.72rem;"></span>
+                </div>
+                <div class="btn-group" onclick="event.stopPropagation();">
+                  <select id="portalProgressHistorySelect" aria-label="Saved progress reports" style="display:none; width:auto; padding:3px 6px; font-size:0.72rem;"></select>
+                  <button type="button" class="btn-sm" id="portalCopyProgressBtn" title="Copy cross-session progress report">📋 Copy</button>
+                  <button type="button" class="btn-sm btn-primary" id="portalNewProgressInlineBtn" title="Generate a new cross-session progress report">✨ New Report</button>
+                </div>
+              </summary>
+              <div id="portalProgressBody" style="display:flex; flex-direction:column; gap:8px; padding-top:4px;"></div>
+            </details>
 
             <!-- Collapsible AI Analysis Options (Focus Areas, Coaching Notes & Pitch Length) -->
             <details class="collapsible-card" id="stagingSettingsDetails" style="margin:0;">
@@ -5447,8 +5534,8 @@
                 </div>
                 <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
                 <div class="field">
-                  <label for="notesInput">Custom Coaching Notes for AI (Optional)</label>
-                  <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or losing pace in final overs..."></textarea>
+                  <label for="notesInput">Overall Coaching Notes for AI (Optional — guides Individual Clips, Session Summaries &amp; Cross-Session Progress)</label>
+                  <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or checking if front-leg brace improved since last month..."></textarea>
                 </div>
                 <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
                   <select id="pitchLengthSelect" aria-label="Pitch length" style="padding:5px 8px; font-size:0.76rem;">
@@ -5717,6 +5804,7 @@
             </div>
             <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
             <p id="reportOverview" style="font-size:0.86rem; color:#e7eaf4;"></p>
+            <div class="ranked-findings-card" id="reportRankedFindings"></div>
           </div>
 
           <!-- Saved Video Reference Frames Viewer (shown when opening a saved session or after analysis) -->
@@ -7073,6 +7161,56 @@
         </div>
       </div>
       <div class="staged-popout-strip" id="stagedPopoutStrip"></div>
+    </div>
+  </dialog>
+
+  <!-- QUICK PER-CLIP TAG & NOTES DIALOG -->
+  <dialog id="clipNotesDialog" aria-labelledby="clipNotesDialogTitle" style="width:min(500px, 95vw);">
+    <div class="dialog-header">
+      <h3 id="clipNotesDialogTitle">📝 Clip Tag &amp; Coaching Notes</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeClipNotesDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:10px;">
+      <p class="help-text" id="clipNotesDialogSub" style="margin:0;">Optional per-clip notes are sent to AI when analyzing this clip and included in Session &amp; Cross-Session summaries.</p>
+      <div class="field">
+        <label for="clipNotesTagInput">Clip Tag (Optional)</label>
+        <input type="text" id="clipNotesTagInput" placeholder="e.g. Ball 3 — Cover Drive, Yorker, Off-Break" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="clipNotesTextInput">Per-Clip Coaching Notes (Optional)</label>
+        <textarea id="clipNotesTextInput" rows="4" placeholder="e.g. Slow ball on leg stump, tried to work through mid-wicket, check head stability at impact..."></textarea>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="cancelClipNotesBtn">Cancel</button>
+      <button type="button" class="btn-primary" id="saveClipNotesBtn">💾 Save Notes</button>
+    </div>
+  </dialog>
+
+  <!-- CROSS-SESSION PROGRESS REPORT DIALOG -->
+  <dialog id="progressReportDialog" aria-labelledby="progressReportDialogTitle" style="width:min(580px, 95vw);">
+    <div class="dialog-header">
+      <h3 id="progressReportDialogTitle">📈 Generate Cross-Session Progress Report</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeProgressReportDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:10px;">
+      <p class="help-text" style="margin:0;">Synthesizes all <strong>Session AI Summaries</strong> and <strong>Individual Clip Analyses</strong> (including ranked findings &amp; pillar scores) chronologically across sessions to track improvement, resolved issues, and persistent themes.</p>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <strong style="font-size:0.78rem; color:var(--pitch);">Select Sessions to Include (Chronological)</strong>
+        <div class="btn-group">
+          <button type="button" class="btn-sm btn-ghost" id="progressSelectAllSessionsBtn">All</button>
+          <button type="button" class="btn-sm btn-ghost" id="progressClearSessionsBtn">None</button>
+        </div>
+      </div>
+      <div id="progressSessionCheckList" style="display:flex; flex-direction:column; gap:5px; max-height:210px; overflow-y:auto; padding:6px; background:var(--bg); border:1px solid var(--border); border-radius:6px;"></div>
+      <div class="field">
+        <label for="progressOverallNotesInput">Overall Coaching Notes &amp; Progress Focus (Optional)</label>
+        <textarea id="progressOverallNotesInput" rows="3" placeholder="e.g. Evaluate whether front-leg brace &amp; head alignment have improved over the last 3 sessions; highlight readiness for 1st XI..."></textarea>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="cancelProgressReportBtn">Cancel</button>
+      <button type="button" class="btn-primary" id="runProgressReportBtn">✨ Generate Progress Report</button>
     </div>
   </dialog>
 
@@ -11772,6 +11910,10 @@
         const effectiveCoachNotes = noteChunks.length > 0 ? noteChunks.join(' | ') : 'None provided';
 
         const styleVal = state.role === 'batting' ? 'General Batting' : (styleSelect.value || '');
+        const standardPillars = isBatting
+          ? ['Head Stability & Balance', 'Stance & Trigger', 'Footwork & Alignment', 'Bat Path & Contact', 'Weight Transfer & Follow-Through']
+          : ['Run-Up & Rhythm', 'Gather & Alignment', 'Front-Leg Brace', 'Release & Seam/Wrist', 'Follow-Through & Injury Load'];
+
         return `You are an elite international cricket biomechanics coach and tactical analyst.
 ${multiAngleNote}${focusInstruction}
 
@@ -11786,11 +11928,28 @@ ${styleVal && state.role !== 'batting' ? `- Style / Bowler Angle: ${styleVal}\n`
 - Coach Notes: ${effectiveCoachNotes}
 
 Be honest, specific, and grounded strictly in what is visible in the video/frames (mention camera limitations if a specific body part or ball impact is partially occluded).
+IMPORTANT FOR CROSS-CLIP & CROSS-SESSION SYNTHESIS:
+- Use these exact 5 standardized scorecard pillars so scores can be tracked across clips and sessions: ${standardPillars.join(', ')}.
+- In "rankedFindings", rank the 3 to 5 MOST IMPORTANT biomechanical observations from #1 (highest coaching leverage / match or injury impact) down to #5. Use short canonical "themeKey" labels (2-5 words, e.g. "Head falling off-side", "Collapsed front knee", "Clean high elbow") and clearly separate root causes from symptoms so session-level synthesis can accurately spot recurring themes.
+
 Return ONLY valid JSON matching this exact schema:
 {
   "overview": "2-3 sentence executive summary.",
+  "overallRating": 7.2,
+  "clipType": "${isBatting ? 'e.g. Front-Foot Cover Drive / Pull Shot / Forward Defense' : 'e.g. Stock Seam Delivery / Outswinger / Off-Break'}",
+  "rankedFindings": [
+    {
+      "rank": 1,
+      "category": "weakness | strength | risk",
+      "impactScore": 9,
+      "pillar": "${standardPillars[0]}",
+      "themeKey": "Short canonical 2-5 word theme label",
+      "summary": "1-sentence concrete observation grounded in this clip",
+      "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)"
+    }
+  ],
   "scorecard": [
-    { "metric": "Short pillar name (5 items total)", "score": 7.5, "note": "Brief 1-line observation" }
+    { "metric": "One of the 5 standardized pillar names above (5 items total)", "score": 7.5, "note": "Brief 1-line observation" }
   ],
   "strengths": [
     { "title": "Strength title", "detail": "Why this works well biomechanically and in matches" }
@@ -12016,6 +12175,16 @@ For each improvement's diagram (top-down net/pitch view):
         if (meta.measuredSpeed) {
           badgeList.push({ text: `⚡ ${meta.measuredSpeed}`, cls: 'badge-green' });
         }
+        if (report.clipType) {
+          badgeList.push({ text: `🎬 ${report.clipType}`, cls: 'badge-pitch' });
+        }
+        if (typeof report.overallRating === 'number' && !isNaN(report.overallRating)) {
+          const rVal = Math.max(0, Math.min(10, report.overallRating));
+          badgeList.push({
+            text: `⭐ ${rVal.toFixed(1)}/10`,
+            cls: rVal >= 7.5 ? 'badge-green' : rVal >= 5.5 ? 'badge-amber' : 'badge-red'
+          });
+        }
         badgeList.forEach(b => {
           const span = document.createElement('span');
           span.className = `badge ${b.cls}`;
@@ -12045,6 +12214,83 @@ For each improvement's diagram (top-down net/pitch view):
           }
         }
         document.getElementById('reportOverview').textContent = report.overview || '';
+
+        // Ranked Key Findings (Priority Order for Cross-Clip & Cross-Session Synthesis)
+        const rankedEl = document.getElementById('reportRankedFindings');
+        if (rankedEl) {
+          rankedEl.textContent = '';
+          const findings = Array.isArray(report.rankedFindings)
+            ? [...report.rankedFindings].sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99))
+            : [];
+          if (!isFramesOnlyView && findings.length > 0) {
+            rankedEl.classList.add('active');
+            const hdr = document.createElement('div');
+            hdr.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;';
+            const hTitle = document.createElement('strong');
+            hTitle.style.cssText = 'font-size:0.78rem; color:#b3e5fc;';
+            hTitle.textContent = '🎯 Ranked Key Findings (Priority Order)';
+            const hSub = document.createElement('span');
+            hSub.className = 'help-text';
+            hSub.style.fontSize = '0.68rem';
+            hSub.textContent = 'Used to synthesize Session & Cross-Session themes';
+            hdr.append(hTitle, hSub);
+            rankedEl.appendChild(hdr);
+
+            findings.forEach((f, idx) => {
+              const cat = String(f.category || 'weakness').toLowerCase();
+              const row = document.createElement('div');
+              row.className = `ranked-finding-row cat-${cat === 'strength' ? 'strength' : cat === 'risk' ? 'risk' : 'weakness'}`;
+              const rankPill = document.createElement('span');
+              rankPill.className = 'ranked-rank-pill';
+              rankPill.textContent = `#${f.rank || idx + 1}`;
+
+              const content = document.createElement('div');
+              content.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;';
+              const topLine = document.createElement('div');
+              topLine.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+              const icon = cat === 'strength' ? '✅' : cat === 'risk' ? '🚨' : '⚠️';
+              const themeStrong = document.createElement('strong');
+              themeStrong.style.color = '#f0f6fc';
+              themeStrong.textContent = `${icon} ${f.themeKey || f.pillar || 'Finding'}`;
+              topLine.appendChild(themeStrong);
+
+              if (f.pillar) {
+                const pTag = document.createElement('span');
+                pTag.className = 'badge badge-pitch';
+                pTag.style.fontSize = '0.62rem';
+                pTag.textContent = f.pillar;
+                topLine.appendChild(pTag);
+              }
+              if (f.impactScore !== undefined && f.impactScore !== null) {
+                const impTag = document.createElement('span');
+                const impNum = Number(f.impactScore) || 0;
+                impTag.className = `badge ${cat === 'strength' ? 'badge-green' : impNum >= 8 ? 'badge-red' : 'badge-amber'}`;
+                impTag.style.fontSize = '0.62rem';
+                impTag.textContent = `Impact ${impNum}/10`;
+                topLine.appendChild(impTag);
+              }
+              content.appendChild(topLine);
+
+              if (f.summary) {
+                const sumP = document.createElement('div');
+                sumP.style.color = '#d8e4f0';
+                sumP.textContent = f.summary;
+                content.appendChild(sumP);
+              }
+              if (f.rootCause && cat !== 'strength') {
+                const rc = document.createElement('div');
+                rc.className = 'help-text';
+                rc.style.fontSize = '0.7rem';
+                rc.textContent = `Root driver: ${f.rootCause}`;
+                content.appendChild(rc);
+              }
+              row.append(rankPill, content);
+              rankedEl.appendChild(row);
+            });
+          } else {
+            rankedEl.classList.remove('active');
+          }
+        }
 
         // Attack tab label
         document.getElementById('attackTabBtn').textContent = isBatting
@@ -14594,6 +14840,8 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _coachingSession: true, sessionMeta: record.sessionMeta || {} };
           } else if (record.role === 'coach_team') {
             cleanReport = { _coachTeam: true, teamMeta: record.teamMeta || {} };
+          } else if (record.role === 'progress_report') {
+            cleanReport = { _progressReport: true, progressMeta: record.progressMeta || {} };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
           } else {
@@ -14701,26 +14949,28 @@ create policy "Allow anon read/write for personal lab"
             const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
             const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
             const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && Boolean(row.report && row.report._framesOnly);
+            const isProgressReport = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && (row.discipline === 'progress_report' || Boolean(row.report && row.report._progressReport));
+            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && Boolean(row.report && row.report._framesOnly);
             const merged = {
               id: row.id,
               savedAt: row.saved_at,
               fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
               playerName: row.player_name,
               sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : (row.discipline || 'batting'),
+              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : (row.discipline || 'batting'),
               handedness: row.handedness || '',
               style: row.style || '',
               thumbnail: row.thumbnail || null,
               clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
               includeVideo: existing?.includeVideo || false,
               videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam,
+              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport,
               planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
               customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
               profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
               sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
               teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
+              progressMeta: isProgressReport ? (row.report?.progressMeta || {}) : undefined,
               note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
               report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
               synced: true
@@ -15090,6 +15340,24 @@ create policy "Allow anon read/write for personal lab"
       const portalEditDateBtn = document.getElementById('portalEditDateBtn');
       const portalSendSelectedBtn = document.getElementById('portalSendSelectedBtn');
       const portalAnalyzeIndividuallyBtn = document.getElementById('portalAnalyzeIndividuallyBtn');
+      const portalSelectAllBtn = document.getElementById('portalSelectAllBtn');
+      const portalBulkAnalyzeBtn = document.getElementById('portalBulkAnalyzeBtn');
+      const portalProgressReportBtn = document.getElementById('portalProgressReportBtn');
+      const portalProgressCard = document.getElementById('portalProgressCard');
+      const portalProgressTrajectoryBadge = document.getElementById('portalProgressTrajectoryBadge');
+      const portalProgressDateRange = document.getElementById('portalProgressDateRange');
+      const portalProgressHistorySelect = document.getElementById('portalProgressHistorySelect');
+      const portalCopyProgressBtn = document.getElementById('portalCopyProgressBtn');
+      const portalNewProgressInlineBtn = document.getElementById('portalNewProgressInlineBtn');
+      const portalProgressBody = document.getElementById('portalProgressBody');
+      const clipNotesDialog = document.getElementById('clipNotesDialog');
+      const clipNotesDialogSub = document.getElementById('clipNotesDialogSub');
+      const clipNotesTagInput = document.getElementById('clipNotesTagInput');
+      const clipNotesTextInput = document.getElementById('clipNotesTextInput');
+      let clipNotesTargetSession = null;
+      const progressReportDialog = document.getElementById('progressReportDialog');
+      const progressSessionCheckList = document.getElementById('progressSessionCheckList');
+      const progressOverallNotesInput = document.getElementById('progressOverallNotesInput');
       const portalClipsGrid = document.getElementById('portalClipsGrid');
       const portalClipsLayoutToggleBtn = document.getElementById('portalClipsLayoutToggleBtn');
       const portalClipStepperWrap = document.getElementById('portalClipStepperWrap');
@@ -16485,17 +16753,106 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             if (portalSessionAiStamp) portalSessionAiStamp.textContent = ai.generatedAt ? `Generated ${ai.generatedAt}` : '';
             portalSessionAiBody.textContent = '';
 
+            if (ai.sessionRating !== undefined || ai.consistencyScore !== undefined) {
+              const badgeRow = document.createElement('div');
+              badgeRow.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;';
+              if (ai.sessionRating !== undefined && !isNaN(Number(ai.sessionRating))) {
+                const sr = Number(ai.sessionRating);
+                const b = document.createElement('span');
+                b.className = `badge ${sr >= 7.5 ? 'badge-green' : sr >= 5.5 ? 'badge-amber' : 'badge-red'}`;
+                b.textContent = `⭐ Session Rating: ${sr.toFixed(1)}/10`;
+                badgeRow.appendChild(b);
+              }
+              if (ai.consistencyScore !== undefined && !isNaN(Number(ai.consistencyScore))) {
+                const cs = Number(ai.consistencyScore);
+                const b = document.createElement('span');
+                b.className = `badge ${cs >= 7.5 ? 'badge-blue' : cs >= 5.5 ? 'badge-amber' : 'badge-red'}`;
+                b.textContent = `🎯 Repeatability: ${cs.toFixed(1)}/10`;
+                badgeRow.appendChild(b);
+              }
+              portalSessionAiBody.appendChild(badgeRow);
+            }
             if (ai.verdict) {
               const v = document.createElement('p');
               v.style.cssText = 'margin:0; font-weight:600; color:#e7eaf4;';
               v.textContent = ai.verdict;
               portalSessionAiBody.appendChild(v);
             }
+            if (ai.coachNotesResponse) {
+              const nr = document.createElement('div');
+              nr.style.cssText = 'background:rgba(79,195,247,0.09); border:1px solid rgba(79,195,247,0.3); border-radius:6px; padding:6px 8px; font-size:0.75rem; color:#d8ecff;';
+              nr.textContent = `📝 Coach Notes Response: ${ai.coachNotesResponse}`;
+              portalSessionAiBody.appendChild(nr);
+            }
             if (ai.focusAlignment) {
               const fa = document.createElement('div');
               fa.style.cssText = 'color:#fde68a; font-size:0.76rem;';
               fa.textContent = `🎯 Focus Alignment: ${ai.focusAlignment}`;
               portalSessionAiBody.appendChild(fa);
+            }
+            if (Array.isArray(ai.rankedThemes) && ai.rankedThemes.length > 0) {
+              const h = document.createElement('strong');
+              h.style.color = '#b3e5fc';
+              h.textContent = '🏆 Ranked Cross-Clip Themes (Priority Order):';
+              portalSessionAiBody.appendChild(h);
+              const listWrap = document.createElement('div');
+              listWrap.style.cssText = 'display:flex; flex-direction:column; gap:5px;';
+              [...ai.rankedThemes].sort((a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99)).forEach((th, idx) => {
+                const cat = String(th.category || 'weakness').toLowerCase();
+                const row = document.createElement('div');
+                row.className = `ranked-finding-row cat-${cat === 'strength' ? 'strength' : cat === 'risk' ? 'risk' : 'weakness'}`;
+                const rp = document.createElement('span');
+                rp.className = 'ranked-rank-pill';
+                rp.textContent = `#${th.rank || idx + 1}`;
+                const col = document.createElement('div');
+                col.style.cssText = 'display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;';
+                const top = document.createElement('div');
+                top.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+                const ic = cat === 'strength' ? '✅' : cat === 'risk' ? '🚨' : '⚠️';
+                const tEl = document.createElement('strong');
+                tEl.style.color = '#f0f6fc';
+                tEl.textContent = `${ic} ${th.theme || 'Theme'}`;
+                top.appendChild(tEl);
+                if (th.frequency) {
+                  const fB = document.createElement('span');
+                  fB.className = 'badge badge-blue';
+                  fB.style.fontSize = '0.62rem';
+                  fB.textContent = th.frequency;
+                  top.appendChild(fB);
+                }
+                if (th.pillar) {
+                  const pB = document.createElement('span');
+                  pB.className = 'badge badge-pitch';
+                  pB.style.fontSize = '0.62rem';
+                  pB.textContent = th.pillar;
+                  top.appendChild(pB);
+                }
+                if (th.impactScore !== undefined) {
+                  const iB = document.createElement('span');
+                  const impN = Number(th.impactScore) || 0;
+                  iB.className = `badge ${cat === 'strength' ? 'badge-green' : impN >= 8 ? 'badge-red' : 'badge-amber'}`;
+                  iB.style.fontSize = '0.62rem';
+                  iB.textContent = `Impact ${impN}/10`;
+                  top.appendChild(iB);
+                }
+                col.appendChild(top);
+                if (th.evidence) {
+                  const ev = document.createElement('div');
+                  ev.style.color = '#d8e4f0';
+                  ev.textContent = th.evidence;
+                  col.appendChild(ev);
+                }
+                if (th.rootCause && cat !== 'strength') {
+                  const rc = document.createElement('div');
+                  rc.className = 'help-text';
+                  rc.style.fontSize = '0.7rem';
+                  rc.textContent = `Root driver: ${th.rootCause}`;
+                  col.appendChild(rc);
+                }
+                row.append(rp, col);
+                listWrap.appendChild(row);
+              });
+              portalSessionAiBody.appendChild(listWrap);
             }
             if (Array.isArray(ai.crossClipPatterns) && ai.crossClipPatterns.length > 0) {
               const h = document.createElement('strong');
@@ -16588,14 +16945,14 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
       async function runAiSessionSummary(pName, dateKey) {
         if (!state.apiKey) {
           openApiDialog();
-          showToast('Add your Gemini API key in Settings to generate an optional AI Session Summary.');
+          showToast('Add your Gemini API key in Settings to generate an AI Session Summary.');
           return;
         }
         const clipsInSession = cachedSessions.filter(s =>
-          s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' &&
+          s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' &&
           (s.playerName || '').trim().toLowerCase() === pName.toLowerCase() &&
           getPortalSessionDateKey(s) === dateKey
-        );
+        ).sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
         const rec = getCoachingSessionRecord(pName, dateKey);
         const meta = rec?.sessionMeta || {};
         const prof = getPlayerProfile(pName);
@@ -16603,29 +16960,38 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         const matchStatsBlock = formatMatchStatsForPrompt(pName);
         const planRec = cachedSessions.find(s => s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pName.toLowerCase());
         const activeDrills = (planRec?.planDrills || []).filter(d => !d.mastered).map(d => d.name || d.drill);
+        const overallNotes = (notesInput?.value || '').trim();
 
         if (clipsInSession.length === 0 && !meta.plan && !meta.outcomes) {
           showToast('Add a session plan, outcomes, or at least one clip first before generating an AI summary.');
           return;
         }
 
+        const fmtListItem = (x) => typeof x === 'string' ? x : `${x?.title || ''}${x?.detail ? `: ${x.detail}` : ''}`;
         const clipSummariesText = clipsInSession.map((c, idx) => {
           const rep = c.report || {};
           const m = rep._meta || {};
+          const isAnalyzed = c.hasAnalysis !== false && Boolean(c.report) && !rep._framesOnly;
           const frameNotes = rep._frameNotes ? Object.entries(rep._frameNotes).map(([k, v]) => `F${Number(k) + 1}: ${v}`).join('; ') : '';
           const scores = Array.isArray(rep.scorecard) ? rep.scorecard.map(sc => `${sc.metric}: ${sc.score}/10`).join(', ') : '';
+          const ranked = Array.isArray(rep.rankedFindings) && rep.rankedFindings.length > 0
+            ? rep.rankedFindings.map(rf => `    #${rf.rank} [${rf.category || 'finding'} | Impact ${rf.impactScore ?? '?'}/10 | ${rf.pillar || ''}] ${rf.themeKey || ''}: ${rf.summary || ''}${rf.rootCause ? ` (Root: ${rf.rootCause})` : ''}`).join('\n')
+            : '';
           return [
-            `CLIP ${idx + 1}: ${c.sessionTag || c.fileStamp} (${c.role || 'batting'})`,
-            (c.note || m.coachNotes) ? `  Coach Note: ${c.note || m.coachNotes}` : '',
+            `CLIP ${idx + 1}: "${c.sessionTag || c.fileStamp}" (${c.role || 'batting'}${rep.clipType ? ` · ${rep.clipType}` : ''}${typeof rep.overallRating === 'number' ? ` · Rating ${rep.overallRating.toFixed(1)}/10` : ''})`,
+            (c.note || m.coachNotes) ? `  Per-Clip Coach Note: ${c.note || m.coachNotes}` : '',
             frameNotes ? `  Frame-Pinned Notes: ${frameNotes}` : '',
-            rep.overview ? `  AI Overview: ${rep.overview}` : '  (No individual AI clip report)',
-            scores ? `  Scores: ${scores}` : '',
-            Array.isArray(rep.strengths) && rep.strengths.length ? `  Strengths: ${rep.strengths.slice(0, 3).join('; ')}` : '',
-            Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).join('; ')}` : ''
+            isAnalyzed && rep.overview ? `  AI Overview: ${rep.overview}` : '  (Not yet individually analyzed by AI)',
+            scores ? `  Pillar Scores: ${scores}` : '',
+            ranked ? `  Ranked Key Findings:\n${ranked}` : '',
+            Array.isArray(rep.strengths) && rep.strengths.length ? `  Strengths: ${rep.strengths.slice(0, 3).map(fmtListItem).join('; ')}` : '',
+            Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).map(fmtListItem).join('; ')}` : ''
           ].filter(Boolean).join('\n');
         }).join('\n\n');
 
-        const promptText = `You are an elite cricket head coach writing a concise overall coaching session debrief.
+        const analyzedCount = clipsInSession.filter(c => c.hasAnalysis !== false && Boolean(c.report) && !c.report._framesOnly).length;
+
+        const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into one high-signal, prioritized Session Debrief.
 Player: ${pName}
 Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
 Session Date: ${dateKey}
@@ -16633,16 +16999,37 @@ Session Title: ${meta.title || 'Training Session'}
 Planned Focus Areas: ${(meta.focusAreas || []).join(', ') || 'None specified'}
 Session Plan: ${meta.plan || 'None specified'}
 Coach Outcomes / Takeaways: ${meta.outcomes || 'None specified'}
+Overall Coaching Notes / Focus Instructions: ${overallNotes || 'None provided'}
 Current Active Training Plan Drills: ${activeDrills.join(', ') || 'None'}
 
-CLIPS & REPORTS FROM THIS SESSION (${clipsInSession.length}):
+INDIVIDUAL CLIP ANALYSES IN THIS SESSION (${clipsInSession.length} clips total, ${analyzedCount} AI-analyzed):
 ${clipSummariesText || 'No clips attached yet.'}
+
+SYNTHESIS RULES:
+1. Synthesize across all clips — identify recurring themes, separate root causes from one-off delivery symptoms, and rank the top 3-5 themes in "rankedThemes" from #1 (highest coaching leverage / impact) down.
+2. Cite exact clip numbers/tags and frequency (e.g. "3 of 4 clips") in each theme's evidence.
+3. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and any per-clip coach notes.
 
 Return STRICT JSON matching this exact schema:
 {
   "verdict": "2-3 sentence executive summary of the overall session",
+  "sessionRating": 7.4,
+  "consistencyScore": 7.0,
   "focusAlignment": "1-2 sentences evaluating how well the session achieved its planned focus areas",
-  "crossClipPatterns": ["pattern 1 observed across clips/notes", "pattern 2", "pattern 3"],
+  "coachNotesResponse": "Direct 1-2 sentence response addressing the Overall Coaching Notes and per-clip notes (or empty string if none were provided)",
+  "rankedThemes": [
+    {
+      "rank": 1,
+      "theme": "Canonical recurring theme name",
+      "pillar": "Standardized biomechanical pillar",
+      "category": "weakness | strength | risk",
+      "frequency": "e.g. 4 of 5 clips",
+      "impactScore": 9,
+      "rootCause": "Core mechanical driver (or 'Anchor strength')",
+      "evidence": "Specific evidence citing Clip #s / tags"
+    }
+  ],
+  "crossClipPatterns": ["pattern 1 observed across clips/notes", "pattern 2"],
   "topWins": ["win 1", "win 2"],
   "nextPriorities": ["priority 1 for next session", "priority 2"],
   "suggestedDrills": [
@@ -16656,21 +17043,26 @@ Return STRICT JSON matching this exact schema:
           portalAiSessionBtn.disabled = true;
           portalAiSessionBtn.textContent = '⏳ Summarizing...';
         }
+        setStagingAnalysisStatus('running', `Synthesizing Session AI Summary (${pName} · ${dateKey})`, `Combining ${analyzedCount} clip report(s), notes & session plan via ${state.model}...`, { playerName: pName });
         try {
           const parsed = await callGeminiJson({
             model: state.model,
             prompt: promptText,
-            temperature: 0.35,
+            temperature: 0.3,
             onRetry: (att, maxAtt) => {
               if (portalAiSessionBtn) portalAiSessionBtn.textContent = `⏳ Retry ${att}/${maxAtt}...`;
+              setStagingAnalysisStatus('running', `Synthesizing Session AI Summary (${pName} · ${dateKey})`, `Retry ${att}/${maxAtt}...`, { playerName: pName });
             }
           });
           parsed.generatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          parsed.clipsAnalyzedCount = analyzedCount;
           await saveCoachingSessionMeta(pName, dateKey, { aiSummary: parsed });
           renderPortalSessions(pName);
+          setStagingAnalysisStatus('done', `✓ Session AI Summary ready (${pName} · ${dateKey})`, `Synthesized ${analyzedCount} individual clip report(s) into ranked session themes.`, { playerName: pName });
           showToast('✨ Generated & saved AI Session Summary');
         } catch (err) {
           console.error('AI Session Summary error:', err);
+          setStagingAnalysisStatus('error', `⚠️ Session AI Summary failed (${pName})`, err.message);
           showToast(`AI Session Summary failed: ${err.message}`);
         } finally {
           if (portalAiSessionBtn) {
@@ -16783,6 +17175,8 @@ Return STRICT JSON matching this exact schema:
             s.role !== 'training_plan' &&
             s.role !== 'custom_drills' &&
             s.role !== 'coaching_session' &&
+            s.role !== 'coach_team' &&
+            s.role !== 'progress_report' &&
             (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
           )
           .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
@@ -16812,6 +17206,8 @@ Return STRICT JSON matching this exact schema:
           if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
           if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
           if (portalAnalyzeIndividuallyBtn) portalAnalyzeIndividuallyBtn.style.display = 'none';
+          if (portalBulkAnalyzeBtn) portalBulkAnalyzeBtn.style.display = 'none';
+          if (portalSelectAllBtn) portalSelectAllBtn.style.display = 'none';
           renderPortalSessionOverview(pName, 'all', []);
           const empty = document.createElement('p');
           empty.className = 'help-text';
@@ -16863,12 +17259,31 @@ Return STRICT JSON matching this exact schema:
         const visibleClips = (portalState.selectedDate === 'all' ? playerClips : (byDate.get(portalState.selectedDate) || []))
           .filter(s => portalState.discFilter === 'all' || (s.role || 'batting') === portalState.discFilter);
 
-        // Update multi-select AI Analysis buttons
+        // Update multi-select & bulk AI Analysis buttons
+        const unanalyzedVisible = visibleClips.filter(s => !(s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly));
         const updatePortalSelectBtn = () => {
           const cnt = portalState.selectedIds.size;
+          if (portalSelectAllBtn) {
+            portalSelectAllBtn.style.display = visibleClips.length > 0 ? 'inline-flex' : 'none';
+            const allSelected = visibleClips.length > 0 && visibleClips.every(c => portalState.selectedIds.has(c.id));
+            portalSelectAllBtn.textContent = allSelected ? '☐ Clear Selection' : `☑️ Select All (${visibleClips.length})`;
+          }
+          if (portalBulkAnalyzeBtn) {
+            if (visibleClips.length > 0 && cnt === 0) {
+              portalBulkAnalyzeBtn.style.display = 'inline-flex';
+              portalBulkAnalyzeBtn.textContent = unanalyzedVisible.length > 0
+                ? `✨ Bulk Analyze (${unanalyzedVisible.length})`
+                : `✨ Re-Analyze All (${visibleClips.length})`;
+              portalBulkAnalyzeBtn.title = unanalyzedVisible.length > 0
+                ? `Send all ${unanalyzedVisible.length} unanalyzed clip(s) individually to AI in the background`
+                : `Re-analyze all ${visibleClips.length} clip(s) individually in the background`;
+            } else {
+              portalBulkAnalyzeBtn.style.display = 'none';
+            }
+          }
           if (portalSendSelectedBtn) {
             portalSendSelectedBtn.style.display = cnt > 0 ? 'inline-flex' : 'none';
-            portalSendSelectedBtn.textContent = cnt >= 2 ? `✨ Analyze Together (${cnt})` : `✨ Analyze (${cnt})`;
+            portalSendSelectedBtn.textContent = cnt >= 2 ? `✨ Analyze Joined (${cnt})` : `✨ Analyze (${cnt})`;
           }
           if (portalAnalyzeIndividuallyBtn) {
             portalAnalyzeIndividuallyBtn.style.display = cnt >= 2 ? 'inline-flex' : 'none';
@@ -16955,6 +17370,18 @@ Return STRICT JSON matching this exact schema:
 
           const rightBtns = document.createElement('div');
           rightBtns.className = 'btn-group';
+          const hasNote = Boolean((sess.note || sess.report?._meta?.coachNotes || sess.clipsMeta?.[0]?.notes || '').trim());
+          const noteBtn = document.createElement('button');
+          noteBtn.type = 'button';
+          noteBtn.className = 'btn-sm btn-ghost';
+          noteBtn.style.cssText = `padding:2px 5px; font-size:0.68rem;${hasNote ? ' color:#93c5fd; border-color:rgba(79,195,247,0.5); background:rgba(79,195,247,0.12);' : ''}`;
+          noteBtn.textContent = '📝';
+          noteBtn.title = hasNote ? `Edit clip tag & notes (${(sess.note || sess.report?._meta?.coachNotes || '').slice(0, 60)})` : 'Add optional clip tag & coaching notes before AI analysis';
+          noteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openClipNotesDialog(sess);
+          });
+
           const dateBtn = document.createElement('button');
           dateBtn.type = 'button';
           dateBtn.className = 'btn-sm btn-ghost';
@@ -16988,7 +17415,7 @@ Return STRICT JSON matching this exact schema:
             renderPlayerPortal(pName);
             showToast('🗑️ Deleted clip');
           });
-          rightBtns.append(dateBtn, delBtn);
+          rightBtns.append(noteBtn, dateBtn, delBtn);
           actRow.append(stageBtn, rightBtns);
 
           meta.append(title, sub, actRow);
@@ -17068,13 +17495,14 @@ Return STRICT JSON matching this exact schema:
         renderPortalProfile(matched);
         renderPortalTrainingPlan(matched);
         renderPortalMatchStats(matched);
+        renderPortalProgressReport(matched);
         renderPortalSessions(matched);
 
         // If no clip is loaded yet (or the loaded clip belongs to another player), auto-open this player's latest clip
         const curMetaName = (state.currentReport?._meta?.playerName || '').trim().toLowerCase();
         if (!state.currentReport || curMetaName !== matched.toLowerCase()) {
           const latestClip = cachedSessions
-            .filter(s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && (s.playerName || '').trim().toLowerCase() === matched.toLowerCase())
+            .filter(s => s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && (s.playerName || '').trim().toLowerCase() === matched.toLowerCase())
             .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0))[0];
           if (latestClip) {
             loadSavedSession(latestClip, false);
@@ -17127,6 +17555,71 @@ Return STRICT JSON matching this exact schema:
           await updatePortalSessionsDate(clipsInDate, dk, `all ${clipsInDate.length} clip(s) on ${dk} for ${pName}`);
         }
       });
+      function openClipNotesDialog(sess) {
+        if (!clipNotesDialog || !sess) return;
+        clipNotesTargetSession = sess;
+        if (clipNotesDialogSub) {
+          clipNotesDialogSub.textContent = `${sess.playerName || 'Player'} · ${sess.fileStamp || ''} — Optional notes are sent to AI on individual analysis and included in Session & Cross-Session summaries.`;
+        }
+        if (clipNotesTagInput) clipNotesTagInput.value = sess.sessionTag || sess.report?._meta?.sessionTag || '';
+        if (clipNotesTextInput) clipNotesTextInput.value = sess.note || sess.report?._meta?.coachNotes || sess.clipsMeta?.[0]?.notes || '';
+        clipNotesDialog.showModal();
+        clipNotesTextInput?.focus();
+      }
+      document.getElementById('closeClipNotesDialogBtn')?.addEventListener('click', () => { if (clipNotesDialog?.open) clipNotesDialog.close(); });
+      document.getElementById('cancelClipNotesBtn')?.addEventListener('click', () => { if (clipNotesDialog?.open) clipNotesDialog.close(); });
+      document.getElementById('saveClipNotesBtn')?.addEventListener('click', async () => {
+        const sess = clipNotesTargetSession;
+        if (!sess) return;
+        const cleanTag = (clipNotesTagInput?.value || '').trim();
+        const cleanNote = (clipNotesTextInput?.value || '').trim();
+        sess.sessionTag = cleanTag;
+        sess.note = cleanNote;
+        if (!sess.report) sess.report = { _framesOnly: true, _meta: {} };
+        if (!sess.report._meta) sess.report._meta = {};
+        sess.report._meta.sessionTag = cleanTag;
+        sess.report._meta.coachNotes = cleanNote;
+        if (Array.isArray(sess.clipsMeta) && sess.clipsMeta[0]) {
+          sess.clipsMeta[0].notes = cleanNote;
+        }
+        sess.synced = false;
+        await putSession(sess);
+        if (supabaseClient) pushSessionToSupabase(sess).catch(() => {});
+        if (clipNotesDialog?.open) clipNotesDialog.close();
+        if (state.activeLoadedSessionId === sess.id && state.currentReport) {
+          if (!state.currentReport._meta) state.currentReport._meta = {};
+          state.currentReport._meta.sessionTag = cleanTag;
+          state.currentReport._meta.coachNotes = cleanNote;
+          renderReport(state.currentReport);
+        }
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+        showToast('✓ Saved clip tag & notes');
+      });
+
+      portalSelectAllBtn?.addEventListener('click', () => {
+        const vis = portalState.visibleClips || [];
+        if (vis.length === 0) return;
+        const allSelected = vis.every(c => portalState.selectedIds.has(c.id));
+        if (allSelected) {
+          vis.forEach(c => portalState.selectedIds.delete(c.id));
+        } else {
+          vis.forEach(c => portalState.selectedIds.add(c.id));
+        }
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalBulkAnalyzeBtn?.addEventListener('click', () => {
+        const vis = portalState.visibleClips || [];
+        if (vis.length === 0) return;
+        const unanalyzed = vis.filter(s => !(s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly));
+        const targets = unanalyzed.length > 0 ? unanalyzed : vis;
+        if (targets.length > 1) {
+          const desc = unanalyzed.length > 0
+            ? `${targets.length} unanalyzed clip(s)`
+            : `all ${targets.length} clip(s)`;
+          if (!confirm(`Send ${desc} individually to AI in the background?\n\nYou can keep using the app while the top progress bar tracks each clip.`)) return;
+        }
+        analyzeStoredSessions(targets, { individual: true });
+      });
       portalSendSelectedBtn?.addEventListener('click', () => {
         const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
         if (selected.length === 0) return;
@@ -17140,6 +17633,381 @@ Return STRICT JSON matching this exact schema:
         portalState.selectedIds.clear();
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
         analyzeStoredSessions(selected, { individual: true });
+      });
+
+      // --- TIER 3: CROSS-SESSION PROGRESS REPORT ENGINE ---
+      function getPlayerProgressReports(pName) {
+        const low = (pName || '').trim().toLowerCase();
+        if (!low) return [];
+        return cachedSessions
+          .filter(s => s.role === 'progress_report' && (s.playerName || '').trim().toLowerCase() === low)
+          .sort((a, b) => new Date(b.savedAt || 0) - new Date(a.savedAt || 0));
+      }
+
+      function renderPortalProgressReport(pName, forceId = '') {
+        if (!portalProgressCard || !portalProgressBody) return;
+        const reports = getPlayerProgressReports(pName);
+        if (reports.length === 0) {
+          portalProgressCard.classList.remove('active');
+          portalProgressCard.open = false;
+          return;
+        }
+        portalProgressCard.classList.add('active');
+        const activeRec = (forceId && reports.find(r => r.id === forceId)) || reports[0];
+        const pm = activeRec.progressMeta || {};
+        const ai = pm.aiReport || {};
+
+        if (portalProgressHistorySelect) {
+          portalProgressHistorySelect.textContent = '';
+          if (reports.length > 1) {
+            portalProgressHistorySelect.style.display = 'inline-flex';
+            reports.forEach(r => {
+              const opt = document.createElement('option');
+              opt.value = r.id;
+              const rng = r.progressMeta?.dateRange || r.fileStamp || '';
+              opt.textContent = `${rng} (${(r.savedAt || '').slice(0, 10)})`;
+              if (r.id === activeRec.id) opt.selected = true;
+              portalProgressHistorySelect.appendChild(opt);
+            });
+          } else {
+            portalProgressHistorySelect.style.display = 'none';
+          }
+        }
+
+        if (portalProgressTrajectoryBadge) {
+          const traj = ai.overallTrajectory || '';
+          portalProgressTrajectoryBadge.style.display = traj ? 'inline-flex' : 'none';
+          portalProgressTrajectoryBadge.textContent = `📈 ${traj}`;
+          const tLow = traj.toLowerCase();
+          portalProgressTrajectoryBadge.className = `badge ${tLow.includes('regress') ? 'badge-red' : tLow.includes('plateau') || tLow.includes('inconsist') ? 'badge-amber' : 'badge-green'}`;
+        }
+        if (portalProgressDateRange) {
+          portalProgressDateRange.textContent = `${pm.dateRange || ''} · ${pm.sessionCount || 0} sessions · ${pm.clipCount || 0} clips`;
+        }
+
+        portalProgressBody.textContent = '';
+        if (ai.executiveSummary) {
+          const p = document.createElement('p');
+          p.style.cssText = 'margin:0; font-size:0.8rem; color:#e7eaf4; font-weight:600; line-height:1.45;';
+          p.textContent = ai.executiveSummary;
+          portalProgressBody.appendChild(p);
+        }
+        if (ai.coachNotesResponse) {
+          const nr = document.createElement('div');
+          nr.style.cssText = 'background:rgba(79,195,247,0.09); border:1px solid rgba(79,195,247,0.3); border-radius:6px; padding:6px 8px; font-size:0.75rem; color:#d8ecff;';
+          nr.textContent = `📝 Coach Notes Response: ${ai.coachNotesResponse}`;
+          portalProgressBody.appendChild(nr);
+        }
+        if (Array.isArray(ai.pillarProgression) && ai.pillarProgression.length > 0) {
+          const pGrid = document.createElement('div');
+          pGrid.className = 'progress-pillar-grid';
+          ai.pillarProgression.forEach(pp => {
+            const tile = document.createElement('div');
+            tile.className = 'progress-pillar-tile';
+            const startN = Number(pp.startScore);
+            const endN = Number(pp.latestScore);
+            const hasNums = !isNaN(startN) && !isNaN(endN);
+            const diff = hasNums ? (endN - startN) : 0;
+            const dColor = diff > 0.25 ? '#4caf50' : diff < -0.25 ? '#ef5350' : '#ffb74d';
+            const sign = diff > 0 ? '+' : '';
+            const head = document.createElement('div');
+            head.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:4px;';
+            const nm = document.createElement('strong');
+            nm.style.color = '#f0f6fc';
+            nm.textContent = pp.pillar || 'Pillar';
+            const sc = document.createElement('span');
+            sc.style.cssText = `font-weight:700; color:${dColor}; white-space:nowrap;`;
+            sc.textContent = hasNums ? `${startN.toFixed(1)} → ${endN.toFixed(1)} (${sign}${diff.toFixed(1)})` : (pp.trend || '');
+            head.append(nm, sc);
+            tile.appendChild(head);
+            if (pp.note) {
+              const nt = document.createElement('div');
+              nt.className = 'help-text';
+              nt.style.fontSize = '0.7rem';
+              nt.textContent = pp.note;
+              tile.appendChild(nt);
+            }
+            pGrid.appendChild(tile);
+          });
+          portalProgressBody.appendChild(pGrid);
+        }
+
+        const twoCol = document.createElement('div');
+        twoCol.className = 'session-two-col';
+        const addListBox = (title, items, color) => {
+          if (!Array.isArray(items) || items.length === 0) return;
+          const box = document.createElement('div');
+          box.className = 'session-info-box';
+          const hd = document.createElement('span');
+          hd.className = 's-head';
+          hd.style.color = color;
+          hd.textContent = title;
+          const ul = document.createElement('ul');
+          ul.style.cssText = 'margin:2px 0 0 15px; padding:0; font-size:0.75rem;';
+          items.forEach(it => {
+            const li = document.createElement('li');
+            li.textContent = typeof it === 'string' ? it : `${it.theme || it.title || ''}${it.detail || it.evidence ? ` — ${it.detail || it.evidence}` : ''}`;
+            ul.appendChild(li);
+          });
+          box.append(hd, ul);
+          twoCol.appendChild(box);
+        };
+        addListBox('✅ Resolved / Improved Issues', ai.resolvedIssues, 'var(--accent-bright)');
+        addListBox('⚠️ Persistent Themes (Priority)', ai.persistentIssues, 'var(--warning)');
+        addListBox('💪 Emerging Strengths', ai.emergingStrengths, '#93c5fd');
+        addListBox('🎯 Next 2–4 Week Block Plan', ai.nextBlockPlan, '#fde68a');
+        if (twoCol.children.length > 0) portalProgressBody.appendChild(twoCol);
+      }
+
+      function openProgressReportDialog(pName) {
+        if (!progressReportDialog || !progressSessionCheckList) return;
+        const low = (pName || '').trim().toLowerCase();
+        if (!low) {
+          showToast('Select a Player first');
+          return;
+        }
+        const clips = cachedSessions.filter(s =>
+          s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' &&
+          (s.playerName || '').trim().toLowerCase() === low
+        );
+        const sessRecs = cachedSessions.filter(s =>
+          s.role === 'coaching_session' && (s.playerName || '').trim().toLowerCase() === low
+        );
+        const byDate = new Map();
+        sessRecs.forEach(sr => {
+          const dk = sr.sessionMeta?.dateKey || getPortalSessionDateKey(sr);
+          if (!byDate.has(dk)) byDate.set(dk, { clips: [], analyzed: 0, hasSummary: false, title: '' });
+          const entry = byDate.get(dk);
+          if (sr.sessionMeta?.aiSummary) entry.hasSummary = true;
+          if (sr.sessionMeta?.title) entry.title = sr.sessionMeta.title;
+        });
+        clips.forEach(c => {
+          const dk = getPortalSessionDateKey(c);
+          if (!byDate.has(dk)) byDate.set(dk, { clips: [], analyzed: 0, hasSummary: false, title: '' });
+          const entry = byDate.get(dk);
+          entry.clips.push(c);
+          if (c.hasAnalysis !== false && Boolean(c.report) && !c.report._framesOnly) entry.analyzed++;
+        });
+
+        const sortedDates = Array.from(byDate.keys()).sort((a, b) => a.localeCompare(b));
+        if (sortedDates.length === 0) {
+          showToast(`No sessions found for ${pName} yet.`);
+          return;
+        }
+
+        progressSessionCheckList.textContent = '';
+        sortedDates.forEach(dk => {
+          const info = byDate.get(dk);
+          const lbl = document.createElement('label');
+          lbl.style.cssText = 'display:flex; align-items:center; gap:8px; padding:5px 7px; border-radius:5px; background:var(--surface); border:1px solid var(--border); cursor:pointer; font-size:0.78rem;';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.value = dk;
+          chk.checked = info.analyzed > 0 || info.hasSummary;
+          chk.style.cssText = 'width:auto; accent-color:var(--accent-bright);';
+          const txt = document.createElement('span');
+          txt.style.flex = '1';
+          txt.textContent = `📅 ${dk}${info.title ? ` — ${info.title}` : ''}`;
+          const metaBadge = document.createElement('span');
+          metaBadge.className = 'help-text';
+          metaBadge.style.fontSize = '0.7rem';
+          metaBadge.textContent = `${info.analyzed}/${info.clips.length} analyzed${info.hasSummary ? ' · ✨ Summary' : ''}`;
+          lbl.append(chk, txt, metaBadge);
+          progressSessionCheckList.appendChild(lbl);
+        });
+
+        if (progressOverallNotesInput) {
+          progressOverallNotesInput.value = (notesInput?.value || '').trim();
+        }
+        progressReportDialog.showModal();
+      }
+
+      async function runCrossSessionProgressReport(pName, selectedDateKeys, overallNotes = '') {
+        if (!state.apiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings to generate a Cross-Session Progress Report.');
+          return;
+        }
+        const dates = [...(selectedDateKeys || [])].sort((a, b) => a.localeCompare(b));
+        if (dates.length === 0) {
+          showToast('Select at least one session date.');
+          return;
+        }
+        const low = pName.trim().toLowerCase();
+        const prof = getPlayerProfile(pName);
+        try { await fetchPlayerMatchStats(pName); } catch {}
+        const matchStatsBlock = formatMatchStatsForPrompt(pName);
+        const fmtListItem = (x) => typeof x === 'string' ? x : `${x?.title || ''}${x?.detail ? `: ${x.detail}` : ''}`;
+
+        let totalClipsIncluded = 0;
+        const chronologicalBlocks = dates.map((dk, sIdx) => {
+          const rec = getCoachingSessionRecord(pName, dk);
+          const sm = rec?.sessionMeta || {};
+          const aiSum = sm.aiSummary || null;
+          const dateClips = cachedSessions.filter(s =>
+            s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' &&
+            (s.playerName || '').trim().toLowerCase() === low &&
+            getPortalSessionDateKey(s) === dk
+          ).sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+          totalClipsIncluded += dateClips.length;
+
+          const lines = [`=== SESSION ${sIdx + 1}: ${dk}${sm.title ? ` (${sm.title})` : ''} ===`];
+          if (sm.focusAreas?.length) lines.push(`Planned Focus: ${sm.focusAreas.join(', ')}`);
+          if (sm.plan) lines.push(`Session Plan: ${sm.plan}`);
+          if (sm.outcomes) lines.push(`Coach Outcomes: ${sm.outcomes}`);
+          if (aiSum) {
+            lines.push(`SESSION AI SUMMARY:${aiSum.sessionRating ? ` Rating ${aiSum.sessionRating}/10` : ''}${aiSum.consistencyScore ? `, Repeatability ${aiSum.consistencyScore}/10` : ''}`);
+            if (aiSum.verdict) lines.push(`  Verdict: ${aiSum.verdict}`);
+            if (Array.isArray(aiSum.rankedThemes) && aiSum.rankedThemes.length) {
+              lines.push('  Ranked Session Themes:');
+              aiSum.rankedThemes.forEach(th => {
+                lines.push(`    #${th.rank} [${th.category || ''} | ${th.frequency || ''} | Impact ${th.impactScore ?? '?'}/10 | ${th.pillar || ''}] ${th.theme}: ${th.evidence || ''}${th.rootCause ? ` (Root: ${th.rootCause})` : ''}`);
+              });
+            }
+            if (Array.isArray(aiSum.nextPriorities) && aiSum.nextPriorities.length) {
+              lines.push(`  Next Priorities: ${aiSum.nextPriorities.join('; ')}`);
+            }
+          }
+          if (dateClips.length > 0) {
+            lines.push(`INDIVIDUAL CLIPS (${dateClips.length}):`);
+            dateClips.forEach((c, ci) => {
+              const rep = c.report || {};
+              const isAnalyzed = c.hasAnalysis !== false && Boolean(c.report) && !rep._framesOnly;
+              const scores = Array.isArray(rep.scorecard) ? rep.scorecard.map(sc => `${sc.metric}: ${sc.score}/10`).join(', ') : '';
+              const ranked = Array.isArray(rep.rankedFindings) && rep.rankedFindings.length
+                ? rep.rankedFindings.map(rf => `#${rf.rank} [${rf.category}|Imp ${rf.impactScore ?? '?'}/10|${rf.pillar || ''}] ${rf.themeKey}: ${rf.summary}`).join(' | ')
+                : '';
+              const cNote = (c.note || rep._meta?.coachNotes || '').trim();
+              lines.push(`  Clip ${ci + 1} (${c.sessionTag || c.fileStamp}, ${c.role || 'batting'}${rep.clipType ? `, ${rep.clipType}` : ''}${typeof rep.overallRating === 'number' ? `, Rating ${rep.overallRating.toFixed(1)}/10` : ''}):${cNote ? ` [Note: ${cNote}]` : ''}${isAnalyzed ? '' : ' (Unanalyzed)'}`);
+              if (scores) lines.push(`    Scores: ${scores}`);
+              if (ranked) lines.push(`    Ranked Findings: ${ranked}`);
+              else if (isAnalyzed) {
+                if (Array.isArray(rep.weaknesses) && rep.weaknesses.length) lines.push(`    Weaknesses: ${rep.weaknesses.slice(0, 2).map(fmtListItem).join('; ')}`);
+                if (Array.isArray(rep.strengths) && rep.strengths.length) lines.push(`    Strengths: ${rep.strengths.slice(0, 2).map(fmtListItem).join('; ')}`);
+              }
+            });
+          }
+          return lines.join('\n');
+        }).join('\n\n');
+
+        const promptText = `You are an elite international cricket head coach producing a longitudinal Cross-Session Progress Report across ${dates.length} session(s) (${dates[0]} to ${dates[dates.length - 1]}).
+Player: ${pName}
+Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
+Overall Coaching Notes / Progress Questions: ${overallNotes || 'None provided'}
+
+CHRONOLOGICAL SESSIONS, SUMMARIES & INDIVIDUAL CLIP ANALYSES:
+${chronologicalBlocks}
+
+ANALYSIS INSTRUCTIONS:
+1. Track progression chronologically from earliest session (${dates[0]}) to latest (${dates[dates.length - 1]}).
+2. Compare standardized biomechanical pillar scores across sessions in "pillarProgression" (startScore vs latestScore).
+3. Identify issues that were previously high-ranked weaknesses and are now RESOLVED/IMPROVED vs themes that remain PERSISTENT across sessions.
+4. Directly answer the Overall Coaching Notes / Progress Questions (if provided).
+
+Return STRICT JSON matching this exact schema:
+{
+  "overallTrajectory": "Strong Improvement | Steady Progress | Plateaued | Inconsistent | Regression",
+  "executiveSummary": "3-4 sentence longitudinal summary of the player's technical trajectory across these sessions.",
+  "coachNotesResponse": "Direct 1-3 sentence response to the Overall Coaching Notes (or empty string if none were provided).",
+  "pillarProgression": [
+    { "pillar": "Pillar Name", "startScore": 6.2, "latestScore": 7.6, "trend": "Improving | Steady | Regressing", "note": "1-sentence evidence across dates" }
+  ],
+  "resolvedIssues": ["Issue resolved/improved with session dates cited"],
+  "persistentIssues": ["Recurring high-priority theme still needing work with dates cited"],
+  "emergingStrengths": ["Strength consolidating or emerging across sessions"],
+  "nextBlockPlan": ["Concrete 2-4 week priority & measurable checkpoint 1", "Priority 2", "Priority 3"]
+}`;
+
+        if (progressReportDialog?.open) progressReportDialog.close();
+        setStagingAnalysisStatus('running', `Generating Cross-Session Progress Report (${pName})`, `Synthesizing ${dates.length} session(s) & ${totalClipsIncluded} clip(s) from ${dates[0]} to ${dates[dates.length - 1]}...`, { playerName: pName });
+        try {
+          const parsed = await callGeminiJson({
+            model: state.model,
+            prompt: promptText,
+            temperature: 0.3,
+            onRetry: (att, maxAtt) => {
+              setStagingAnalysisStatus('running', `Generating Cross-Session Progress Report (${pName})`, `Retry ${att}/${maxAtt}...`, { playerName: pName });
+            }
+          });
+          const nowIso = new Date().toISOString();
+          const dateRange = dates.length > 1 ? `${dates[0]} → ${dates[dates.length - 1]}` : dates[0];
+          const record = {
+            id: `prog_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            savedAt: nowIso,
+            fileStamp: formatFileTimestamp(new Date(nowIso)),
+            playerName: pName,
+            sessionTag: `Progress Report (${dateRange})`,
+            role: 'progress_report',
+            hasAnalysis: false,
+            clipsMeta: [],
+            includeVideo: false,
+            videoBlobs: [],
+            note: overallNotes,
+            synced: false,
+            progressMeta: {
+              dates,
+              dateRange,
+              sessionCount: dates.length,
+              clipCount: totalClipsIncluded,
+              overallNotes,
+              aiReport: parsed
+            },
+            report: { _progressReport: true, progressMeta: { dates, dateRange, sessionCount: dates.length, clipCount: totalClipsIncluded, overallNotes, aiReport: parsed } }
+          };
+          await putSession(record);
+          await refreshSavedCount();
+          if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+          renderPortalProgressReport(pName, record.id);
+          if (portalProgressCard) portalProgressCard.open = true;
+          setStagingAnalysisStatus('done', `✓ Cross-Session Progress Report ready (${pName})`, `Analyzed ${dates.length} sessions (${dateRange}) — saved to Player Portal.`, { playerName: pName });
+          showToast('📈 Generated & saved Cross-Session Progress Report!');
+        } catch (err) {
+          console.error('Cross-Session Progress Report error:', err);
+          setStagingAnalysisStatus('error', `⚠️ Progress Report failed (${pName})`, err.message);
+          showToast(`Progress Report failed: ${err.message}`);
+        }
+      }
+
+      portalProgressReportBtn?.addEventListener('click', () => openProgressReportDialog(portalState.playerName));
+      portalNewProgressInlineBtn?.addEventListener('click', () => openProgressReportDialog(portalState.playerName));
+      portalProgressHistorySelect?.addEventListener('change', () => {
+        if (portalState.playerName) renderPortalProgressReport(portalState.playerName, portalProgressHistorySelect.value);
+      });
+      portalCopyProgressBtn?.addEventListener('click', async () => {
+        const reports = getPlayerProgressReports(portalState.playerName);
+        if (!reports.length) return;
+        const activeId = portalProgressHistorySelect?.value || reports[0].id;
+        const rec = reports.find(r => r.id === activeId) || reports[0];
+        const pm = rec.progressMeta || {};
+        const ai = pm.aiReport || {};
+        const lines = [
+          `📈 ${portalState.playerName} — Cross-Session Progress Report (${pm.dateRange || ''})`,
+          ai.overallTrajectory ? `Trajectory: ${ai.overallTrajectory}` : '',
+          ai.executiveSummary ? `\nSummary:\n${ai.executiveSummary}` : '',
+          ai.coachNotesResponse ? `\nCoach Notes Response:\n${ai.coachNotesResponse}` : '',
+          Array.isArray(ai.resolvedIssues) && ai.resolvedIssues.length ? `\n✅ Resolved / Improved:\n- ${ai.resolvedIssues.join('\n- ')}` : '',
+          Array.isArray(ai.persistentIssues) && ai.persistentIssues.length ? `\n⚠️ Persistent Themes:\n- ${ai.persistentIssues.join('\n- ')}` : '',
+          Array.isArray(ai.nextBlockPlan) && ai.nextBlockPlan.length ? `\n🎯 Next 2-4 Week Plan:\n- ${ai.nextBlockPlan.join('\n- ')}` : ''
+        ].filter(Boolean).join('\n');
+        try {
+          await navigator.clipboard.writeText(lines);
+          showToast('📋 Copied Cross-Session Progress Report!');
+        } catch {
+          showToast('Could not copy automatically');
+        }
+      });
+      document.getElementById('closeProgressReportDialogBtn')?.addEventListener('click', () => { if (progressReportDialog?.open) progressReportDialog.close(); });
+      document.getElementById('cancelProgressReportBtn')?.addEventListener('click', () => { if (progressReportDialog?.open) progressReportDialog.close(); });
+      document.getElementById('progressSelectAllSessionsBtn')?.addEventListener('click', () => {
+        progressSessionCheckList?.querySelectorAll('input[type="checkbox"]').forEach(c => { c.checked = true; });
+      });
+      document.getElementById('progressClearSessionsBtn')?.addEventListener('click', () => {
+        progressSessionCheckList?.querySelectorAll('input[type="checkbox"]').forEach(c => { c.checked = false; });
+      });
+      document.getElementById('runProgressReportBtn')?.addEventListener('click', () => {
+        const chosen = Array.from(progressSessionCheckList?.querySelectorAll('input[type="checkbox"]:checked') || []).map(c => c.value);
+        const notes = (progressOverallNotesInput?.value || '').trim();
+        runCrossSessionProgressReport(portalState.playerName, chosen, notes);
       });
 
       // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
@@ -20251,7 +21119,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team').length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
@@ -20682,7 +21550,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -22047,7 +22915,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && getSessionFramesList(s).length > 0);
       }
 
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
