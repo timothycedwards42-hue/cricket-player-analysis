@@ -648,6 +648,30 @@
       gap: 3px;
       font-size: 0.74rem;
     }
+    .ts-jump-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      margin: 0 2px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+      cursor: pointer;
+      vertical-align: baseline;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .ts-jump-pill:hover {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+      transform: translateY(-1px);
+    }
 
     /* ===================================================================== */
     /* STEP 6: FIELD PLANNER (SCOPED .fp-* STYLES — ZERO GLOBAL LEAKAGE)     */
@@ -11990,7 +12014,8 @@ Return ONLY valid JSON matching this exact schema:
       "impactScore": 9,
       "pillar": "${standardPillars[0]}",
       "themeKey": "Short canonical 2-5 word theme label",
-      "summary": "1-sentence concrete observation grounded in this clip",
+      "timestamp": "e.g. 1.42s (exact timestamp of the key moment visible in frames)",
+      "summary": "1-sentence concrete observation grounded in this clip (cite exact timestamp like 1.42s)",
       "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)"
     }
   ],
@@ -12212,7 +12237,11 @@ Return ONLY valid JSON matching this exact schema:
             instrBox.style.display = 'block';
           }
         }
-        document.getElementById('reportOverview').textContent = report.overview || '';
+        const overviewEl = document.getElementById('reportOverview');
+        if (overviewEl) {
+          overviewEl.textContent = '';
+          appendLinkedAnalysisText(overviewEl, report.overview || '', { defaultSessionId: state.activeLoadedSessionId });
+        }
 
         // Ranked Key Findings (Priority Order for Cross-Clip & Cross-Session Synthesis)
         const rankedEl = document.getElementById('reportRankedFindings');
@@ -12231,7 +12260,7 @@ Return ONLY valid JSON matching this exact schema:
             const hSub = document.createElement('span');
             hSub.className = 'help-text';
             hSub.style.fontSize = '0.68rem';
-            hSub.textContent = 'Used to synthesize Session & Cross-Session themes';
+            hSub.textContent = 'Click any ▶ timestamp to jump preview';
             hdr.append(hTitle, hSub);
             rankedEl.appendChild(hdr);
 
@@ -12253,6 +12282,17 @@ Return ONLY valid JSON matching this exact schema:
               themeStrong.textContent = `${icon} ${f.themeKey || f.pillar || 'Finding'}`;
               topLine.appendChild(themeStrong);
 
+              if (f.timestamp) {
+                const sec = parseStartSecondsFromTimestamp(f.timestamp);
+                if (sec !== null) {
+                  topLine.appendChild(createTimestampJumpButton({
+                    sessionId: state.activeLoadedSessionId,
+                    targetSec: sec,
+                    text: `▶ ${String(f.timestamp).trim()}`,
+                    title: `Jump video preview to ${sec.toFixed(2)}s`
+                  }));
+                }
+              }
               if (f.pillar) {
                 const pTag = document.createElement('span');
                 pTag.className = 'badge badge-pitch';
@@ -12273,14 +12313,15 @@ Return ONLY valid JSON matching this exact schema:
               if (f.summary) {
                 const sumP = document.createElement('div');
                 sumP.style.color = '#d8e4f0';
-                sumP.textContent = f.summary;
+                appendLinkedAnalysisText(sumP, f.summary, { defaultSessionId: state.activeLoadedSessionId });
                 content.appendChild(sumP);
               }
               if (f.rootCause && cat !== 'strength') {
                 const rc = document.createElement('div');
                 rc.className = 'help-text';
                 rc.style.fontSize = '0.7rem';
-                rc.textContent = `Root driver: ${f.rootCause}`;
+                rc.appendChild(document.createTextNode('Root driver: '));
+                appendLinkedAnalysisText(rc, f.rootCause, { defaultSessionId: state.activeLoadedSessionId });
                 content.appendChild(rc);
               }
               row.append(rankPill, content);
@@ -12331,7 +12372,7 @@ Return ONLY valid JSON matching this exact schema:
         renderBulletList('strengthsList', report.strengths || []);
         renderBulletList('weaknessesList', report.weaknesses || []);
 
-        // Phases
+        // Phases (with clickable timestamp jump pills)
         const phaseList = document.getElementById('phaseList');
         phaseList.textContent = '';
         (report.phases || []).forEach(p => {
@@ -12341,13 +12382,24 @@ Return ONLY valid JSON matching this exact schema:
           head.className = 'phase-head';
           const title = document.createElement('strong');
           title.textContent = p.phase;
-          const ts = document.createElement('span');
-          ts.className = 'badge badge-pitch';
-          ts.textContent = p.timestamp || 'Phase';
-          head.append(title, ts);
+          const phaseStart = parseStartSecondsFromTimestamp(p.timestamp);
+          if (phaseStart !== null && savedFramePlayer?.frames?.length > 0) {
+            const tsBtn = createTimestampJumpButton({
+              sessionId: state.activeLoadedSessionId,
+              targetSec: phaseStart,
+              text: `▶ ${p.timestamp}`,
+              title: `Jump preview to start of ${p.phase} (${phaseStart.toFixed(2)}s)`
+            });
+            head.append(title, tsBtn);
+          } else {
+            const ts = document.createElement('span');
+            ts.className = 'badge badge-pitch';
+            ts.textContent = p.timestamp || 'Phase';
+            head.append(title, ts);
+          }
 
           const desc = document.createElement('p');
-          desc.textContent = p.observation || '';
+          appendLinkedAnalysisText(desc, p.observation || '', { defaultSessionId: state.activeLoadedSessionId });
           div.append(head, desc);
           phaseList.appendChild(div);
         });
@@ -12397,7 +12449,8 @@ Return ONLY valid JSON matching this exact schema:
               const why = document.createElement('p');
               const whyLabel = document.createElement('strong');
               whyLabel.textContent = 'Why it matters: ';
-              why.append(whyLabel, document.createTextNode(imp.why));
+              why.appendChild(whyLabel);
+              appendLinkedAnalysisText(why, imp.why, { defaultSessionId: state.activeLoadedSessionId });
               detailsCol.appendChild(why);
             }
             if (imp.cue) {
@@ -12538,7 +12591,8 @@ Return ONLY valid JSON matching this exact schema:
           const strong = document.createElement('span');
           strong.className = 'bullet-title';
           strong.textContent = `${item.title}: `;
-          li.append(strong, document.createTextNode(item.detail || ''));
+          li.appendChild(strong);
+          appendLinkedAnalysisText(li, item.detail || '', { defaultSessionId: state.activeLoadedSessionId });
           ul.appendChild(li);
         });
       }
@@ -14094,6 +14148,164 @@ Return ONLY valid JSON matching this exact schema:
         savedFramePlayer.drawStart = null;
         redrawSavedFrameOverlay();
       });
+
+      function parseStartSecondsFromTimestamp(tsStr) {
+        if (tsStr === null || tsStr === undefined) return null;
+        if (typeof tsStr === 'number' && !isNaN(tsStr)) return Math.max(0, tsStr);
+        const s = String(tsStr).trim();
+        if (!s) return null;
+        // Match mm:ss(.d) first
+        const mmss = s.match(/(\d+):(\d{2}(?:\.\d+)?)/);
+        if (mmss) return parseInt(mmss[1], 10) * 60 + parseFloat(mmss[2]);
+        // Match first numeric seconds value (e.g. "0.42s - 0.95s" -> 0.42)
+        const secM = s.match(/(\d+(?:\.\d+)?)\s*(?:s|sec|secs)?/i);
+        if (secM) return parseFloat(secM[1]);
+        return null;
+      }
+
+      function jumpToClipTimestamp(sessionId, targetSec = null, opts = {}) {
+        const { frameIndex = null, clipNumber = null, label = '' } = opts || {};
+        if (sessionId && state.activeLoadedSessionId !== sessionId) {
+          const targetSess = cachedSessions.find(s => s.id === sessionId);
+          if (targetSess) {
+            loadSavedSession(targetSess, false);
+            if (portalState?.playerName) {
+              renderPortalSessions(portalState.playerName);
+              scrollPortalStripToActiveCard();
+            }
+          } else {
+            showToast('Referenced clip is no longer in storage');
+            return;
+          }
+        }
+        const frames = savedFramePlayer?.frames || [];
+        if (frames.length === 0) {
+          showToast('No video frames available for this clip');
+          return;
+        }
+        let bestIdx = 0;
+        if (typeof frameIndex === 'number' && !isNaN(frameIndex)) {
+          bestIdx = Math.max(0, Math.min(frames.length - 1, frameIndex));
+        } else if (typeof targetSec === 'number' && !isNaN(targetSec)) {
+          const clipPrefixRe = clipNumber ? new RegExp(`^C${clipNumber}\\b`, 'i') : null;
+          const hasClipPrefix = clipPrefixRe && frames.some(fr => clipPrefixRe.test(fr.label || ''));
+          let bestDiff = Infinity;
+          frames.forEach((f, idx) => {
+            if (hasClipPrefix && !clipPrefixRe.test(f.label || '')) return;
+            const diff = Math.abs(Number(f.time || 0) - targetSec);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              bestIdx = idx;
+            }
+          });
+        }
+        stopSavedFramePlayback();
+        showSavedFrameAt(bestIdx);
+        const f = frames[bestIdx];
+        if (savedFramesCard) {
+          savedFramesCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        const tStr = f ? `${Number(f.time || 0).toFixed(2)}s` : '';
+        showToast(`▶ ${label ? `${label} · ` : ''}Frame ${bestIdx + 1}/${frames.length}${tStr ? ` @ ${tStr}` : ''}`);
+      }
+
+      function createTimestampJumpButton({ sessionId = null, targetSec = null, frameIndex = null, clipNumber = null, text = '', title = '' }) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ts-jump-pill';
+        btn.textContent = text;
+        btn.title = title || 'Jump video preview to this moment';
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          jumpToClipTimestamp(sessionId, targetSec, { frameIndex, clipNumber, label: text.replace(/^▶\s*/, '') });
+        });
+        return btn;
+      }
+
+      function appendLinkedAnalysisText(container, text, { defaultSessionId = null, sessionClipRefs = null } = {}) {
+        if (!container) return;
+        const str = String(text || '');
+        if (!str) return;
+        const resolveClipRef = (num) => {
+          if (!Array.isArray(sessionClipRefs)) return null;
+          return sessionClipRefs.find(r => Number(r.index) === Number(num)) || sessionClipRefs[Number(num) - 1] || null;
+        };
+        // Matches:
+        // 1) "Clip #?N ... @/at/( X.XXs(-Y.YYs)?)"
+        // 2) "Clip #?N" (only turned into link if sessionClipRefs resolves it)
+        // 3) Frame refs: "Frame 12" / "F12"
+        // 4) Timestamps / ranges: "0.42s - 0.95s", "1.45s", "0:12.4"
+        const pattern = /(Clip\s*#?(\d+)(?:\s*\([^)]{1,28}\))?\s*(?:@|at|around)\s*(\d+:\d{2}(?:\.\d+)?|\d+(?:\.\d+)?\s*s(?:\s*[-–to]+\s*\d+(?:\.\d+)?\s*s)?))|\b(Clip\s*#?(\d+))\b|\b(?:Frame\s*#?|F)(\d{1,3})\b|(\b\d+:\d{2}(?:\.\d+)?(?:\s*[-–]\s*\d+:\d{2}(?:\.\d+)?)?|\b\d+(?:\.\d+)?s(?:\s*[-–]\s*\d+(?:\.\d+)?s)?)/gi;
+
+        let lastIdx = 0;
+        let match;
+        while ((match = pattern.exec(str)) !== null) {
+          if (match.index > lastIdx) {
+            container.appendChild(document.createTextNode(str.slice(lastIdx, match.index)));
+          }
+          const full = match[0];
+          if (match[1]) {
+            const clipNum = parseInt(match[2], 10);
+            const tsPart = match[3];
+            const sec = parseStartSecondsFromTimestamp(tsPart);
+            const ref = resolveClipRef(clipNum);
+            const targetSessId = ref ? ref.id : defaultSessionId;
+            if (targetSessId || savedFramePlayer?.frames?.length) {
+              const lbl = ref?.label ? `Clip ${clipNum} (${ref.label}) @ ${tsPart.trim()}` : `Clip ${clipNum} @ ${tsPart.trim()}`;
+              container.appendChild(createTimestampJumpButton({
+                sessionId: targetSessId,
+                targetSec: sec,
+                clipNumber: ref ? null : clipNum,
+                text: `▶ ${lbl}`,
+                title: `Open ${ref?.label || `Clip ${clipNum}`} and jump preview to ${sec !== null ? `${sec.toFixed(2)}s` : 'start'}`
+              }));
+            } else {
+              container.appendChild(document.createTextNode(full));
+            }
+          } else if (match[4]) {
+            const clipNum = parseInt(match[5], 10);
+            const ref = resolveClipRef(clipNum);
+            if (ref) {
+              container.appendChild(createTimestampJumpButton({
+                sessionId: ref.id,
+                targetSec: 0,
+                text: `▶ Clip ${clipNum}${ref.label ? ` (${ref.label})` : ''}`,
+                title: `Open ${ref.label || `Clip ${clipNum}`} in preview`
+              }));
+            } else {
+              container.appendChild(document.createTextNode(full));
+            }
+          } else if (match[6]) {
+            const fIdx = Math.max(0, parseInt(match[6], 10) - 1);
+            if (defaultSessionId || savedFramePlayer?.frames?.length) {
+              container.appendChild(createTimestampJumpButton({
+                sessionId: defaultSessionId,
+                frameIndex: fIdx,
+                text: `▶ ${full}`,
+                title: `Jump preview to Frame ${fIdx + 1}`
+              }));
+            } else {
+              container.appendChild(document.createTextNode(full));
+            }
+          } else if (match[7]) {
+            const sec = parseStartSecondsFromTimestamp(match[7]);
+            if (sec !== null && (defaultSessionId || savedFramePlayer?.frames?.length)) {
+              container.appendChild(createTimestampJumpButton({
+                sessionId: defaultSessionId,
+                targetSec: sec,
+                text: `▶ ${match[7].trim()}`,
+                title: `Jump video preview to ${sec.toFixed(2)}s`
+              }));
+            } else {
+              container.appendChild(document.createTextNode(full));
+            }
+          }
+          lastIdx = pattern.lastIndex;
+        }
+        if (lastIdx < str.length) {
+          container.appendChild(document.createTextNode(str.slice(lastIdx)));
+        }
+      }
 
       function showSavedFrameAt(idx) {
         if (!savedFramePlayer.frames.length) return;
@@ -16777,8 +16989,23 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             portalSessionAiBody.textContent = '';
 
             // Helper to render a discipline block (Batting or Bowling) or legacy flat summary
+            const sortedSessionClips = [...(clipsInSession || [])].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+            const getClipRefsForDisc = (discKey) => {
+              if (discKey && Array.isArray(ai.clipRefs?.[discKey]) && ai.clipRefs[discKey].length > 0) {
+                return ai.clipRefs[discKey];
+              }
+              const list = discKey
+                ? sortedSessionClips.filter(c => (c.role || 'batting') === discKey)
+                : sortedSessionClips;
+              return list.map((c, i) => ({
+                index: i + 1,
+                id: c.id,
+                label: c.sessionTag || c.fileStamp || `Clip ${i + 1}`
+              }));
+            };
             const renderDisciplineSummaryBlock = (discObj, headingLabel, accentColor, discKey = '') => {
               if (!discObj) return;
+              const discClipRefs = getClipRefsForDisc(discKey);
               const wrap = document.createElement('div');
               wrap.style.cssText = `display:flex; flex-direction:column; gap:7px; padding:9px 10px; background:rgba(12,22,34,0.65); border:1px solid var(--border-strong); border-left:3px solid ${accentColor}; border-radius:7px;`;
 
@@ -16809,14 +17036,14 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
               if (discObj.summary) {
                 const sp = document.createElement('p');
                 sp.style.cssText = 'margin:0; font-size:0.78rem; color:#e7eaf4; line-height:1.45;';
-                sp.textContent = discObj.summary;
+                appendLinkedAnalysisText(sp, discObj.summary, { sessionClipRefs: discClipRefs });
                 wrap.appendChild(sp);
               }
 
               if (Array.isArray(discObj.rankedThemes) && discObj.rankedThemes.length > 0) {
                 const h = document.createElement('strong');
                 h.style.cssText = 'color:#b3e5fc; font-size:0.76rem;';
-                h.textContent = '🏆 Ranked Key Themes (Priority Order):';
+                h.textContent = '🏆 Ranked Key Themes (Priority Order — click any ▶ clip moment to jump):';
                 wrap.appendChild(h);
                 const listWrap = document.createElement('div');
                 listWrap.style.cssText = 'display:flex; flex-direction:column; gap:5px;';
@@ -16828,7 +17055,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                   rp.className = 'ranked-rank-pill';
                   rp.textContent = `#${th.rank || idx + 1}`;
                   const col = document.createElement('div');
-                  col.style.cssText = 'display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;';
+                  col.style.cssText = 'display:flex; flex-direction:column; gap:3px; flex:1; min-width:0;';
                   const top = document.createElement('div');
                   top.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
                   const ic = cat === 'strength' ? '✅' : cat === 'risk' ? '🚨' : '⚠️';
@@ -16862,8 +17089,28 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                   if (th.evidence) {
                     const ev = document.createElement('div');
                     ev.style.color = '#d8e4f0';
-                    ev.textContent = th.evidence;
+                    appendLinkedAnalysisText(ev, th.evidence, { sessionClipRefs: discClipRefs });
                     col.appendChild(ev);
+                  }
+                  if (Array.isArray(th.examples) && th.examples.length > 0) {
+                    const exWrap = document.createElement('div');
+                    exWrap.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:2px;';
+                    th.examples.forEach(ex => {
+                      const cIdx = Number(ex.clipIndex) || 1;
+                      const ref = discClipRefs.find(r => Number(r.index) === cIdx) || discClipRefs[cIdx - 1] || null;
+                      const sec = parseStartSecondsFromTimestamp(ex.timestamp);
+                      const lbl = ex.clipLabel || ref?.label || `Clip ${cIdx}`;
+                      const pillTxt = `▶ Clip ${cIdx}${lbl && lbl !== `Clip ${cIdx}` ? ` (${lbl})` : ''}${ex.timestamp ? ` @ ${String(ex.timestamp).trim()}` : ''}`;
+                      if (ref) {
+                        exWrap.appendChild(createTimestampJumpButton({
+                          sessionId: ref.id,
+                          targetSec: sec !== null ? sec : 0,
+                          text: pillTxt,
+                          title: `${ex.note ? `${ex.note} — ` : ''}Open ${lbl} & jump to ${sec !== null ? `${sec.toFixed(2)}s` : 'start'}`
+                        }));
+                      }
+                    });
+                    if (exWrap.childNodes.length > 0) col.appendChild(exWrap);
                   }
                   if (th.rootCause && cat !== 'strength') {
                     const rc = document.createElement('div');
@@ -16886,7 +17133,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                 box.innerHTML = '<span class="s-head" style="color:var(--accent-bright);">✅ Key Wins</span>';
                 const ul = document.createElement('ul');
                 ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
-                discObj.topWins.forEach(w => { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); });
+                discObj.topWins.forEach(w => {
+                  const li = document.createElement('li');
+                  appendLinkedAnalysisText(li, w, { sessionClipRefs: discClipRefs });
+                  ul.appendChild(li);
+                });
                 box.appendChild(ul);
                 winsPrioritiesGrid.appendChild(box);
               }
@@ -16896,7 +17147,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                 box.innerHTML = '<span class="s-head" style="color:var(--warning);">🎯 Next-Session Priorities</span>';
                 const ul = document.createElement('ul');
                 ul.style.cssText = 'margin:2px 0 0 15px; padding:0;';
-                discObj.nextPriorities.forEach(pr => { const li = document.createElement('li'); li.textContent = pr; ul.appendChild(li); });
+                discObj.nextPriorities.forEach(pr => {
+                  const li = document.createElement('li');
+                  appendLinkedAnalysisText(li, pr, { sessionClipRefs: discClipRefs });
+                  ul.appendChild(li);
+                });
                 box.appendChild(ul);
                 winsPrioritiesGrid.appendChild(box);
               }
@@ -17111,7 +17366,10 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           const frameNotes = rep._frameNotes ? Object.entries(rep._frameNotes).map(([k, v]) => `F${Number(k) + 1}: ${v}`).join('; ') : '';
           const scores = Array.isArray(rep.scorecard) ? rep.scorecard.map(sc => `${sc.metric}: ${sc.score}/10`).join(', ') : '';
           const ranked = Array.isArray(rep.rankedFindings) && rep.rankedFindings.length > 0
-            ? rep.rankedFindings.map(rf => `    #${rf.rank} [${rf.category || 'finding'} | Impact ${rf.impactScore ?? '?'}/10 | ${rf.pillar || ''}] ${rf.themeKey || ''}: ${rf.summary || ''}${rf.rootCause ? ` (Root: ${rf.rootCause})` : ''}`).join('\n')
+            ? rep.rankedFindings.map(rf => `    #${rf.rank} [${rf.category || 'finding'} | Impact ${rf.impactScore ?? '?'}/10 | ${rf.pillar || ''}${rf.timestamp ? ` | @ ${rf.timestamp}` : ''}] ${rf.themeKey || ''}: ${rf.summary || ''}${rf.rootCause ? ` (Root: ${rf.rootCause})` : ''}`).join('\n')
+            : '';
+          const phaseTimes = Array.isArray(rep.phases) && rep.phases.length > 0
+            ? rep.phases.map(ph => `${ph.phase} (${ph.timestamp || ''})`).join('; ')
             : '';
           return [
             `CLIP ${idx + 1}: "${c.sessionTag || c.fileStamp}" (${c.role || 'batting'}${rep.clipType ? ` · ${rep.clipType}` : ''}${typeof rep.overallRating === 'number' ? ` · Rating ${rep.overallRating.toFixed(1)}/10` : ''})`,
@@ -17119,6 +17377,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             frameNotes ? `  Frame-Pinned Notes: ${frameNotes}` : '',
             isAnalyzed && rep.overview ? `  AI Overview: ${rep.overview}` : '  (Not yet individually analyzed by AI)',
             scores ? `  Pillar Scores: ${scores}` : '',
+            phaseTimes ? `  Key Phase Timestamps: ${phaseTimes}` : '',
             ranked ? `  Ranked Key Findings:\n${ranked}` : '',
             Array.isArray(rep.strengths) && rep.strengths.length ? `  Strengths: ${rep.strengths.slice(0, 3).map(fmtListItem).join('; ')}` : '',
             Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).map(fmtListItem).join('; ')}` : ''
@@ -17142,7 +17401,10 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         "frequency": "e.g. 3 of 4 clips",
         "impactScore": 9,
         "rootCause": "Core mechanical driver (or 'Anchor strength')",
-        "evidence": "Specific evidence citing Clip #s / tags"
+        "evidence": "Specific evidence citing Clip #s and exact timestamps (e.g. 'Clip 1 @ 1.42s and Clip 3 @ 0.88s show head falling off-side')",
+        "examples": [
+          { "clipIndex": 1, "clipLabel": "Short clip tag/name", "timestamp": "1.42s", "note": "What is visible at this exact moment" }
+        ]
       }
     ],
     "topWins": ["win 1", "win 2"],
@@ -17180,7 +17442,7 @@ ${bowlingClips.length ? formatClipBlock(bowlingClips) : 'None in this session.'}
 
 SYNTHESIS RULES:
 1. Keep BATTING and BOWLING completely separate — NEVER mix batting themes with bowling themes. Set "batting" to null if there are 0 batting clips; set "bowling" to null if there are 0 bowling clips.
-2. For each active discipline, rank the top 3-5 recurring themes in "rankedThemes" from #1 (highest coaching leverage / impact) down, citing exact clip numbers/tags and frequency (e.g. "3 of 4 clips").
+2. For each active discipline, rank the top 3-5 recurring themes in "rankedThemes" from #1 (highest coaching leverage / impact) down. Pull specific clip & timestamp examples directly from the individual clip analyses into BOTH "examples" (with exact clipIndex 1..N and timestamp like "1.42s") and "evidence" (formatted like "Clip 1 @ 1.42s") so the coach can click straight into those exact video moments.
 3. THIS SESSION SUMMARY IS THE PRIMARY HOME FOR DRILLS: in "themeDrills" for each active discipline, provide 2 to 4 clear, practical drills mapped directly via "targetTheme" to the top weaknesses/risks in "rankedThemes".
 4. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and per-clip coach notes.
 
@@ -17213,6 +17475,10 @@ Return STRICT JSON matching this exact schema:
           parsed.generatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           parsed.clipsAnalyzedCount = analyzedCount;
           parsed.sourceClipSignature = computeSessionClipSignature(clipsInSession);
+          parsed.clipRefs = {
+            batting: battingClips.map((c, i) => ({ index: i + 1, id: c.id, label: c.sessionTag || c.fileStamp || `Clip ${i + 1}` })),
+            bowling: bowlingClips.map((c, i) => ({ index: i + 1, id: c.id, label: c.sessionTag || c.fileStamp || `Clip ${i + 1}` }))
+          };
           await saveCoachingSessionMeta(pName, dateKey, { aiSummary: parsed });
           renderPortalSessions(pName);
           renderPortalInlineTrends(pName);
