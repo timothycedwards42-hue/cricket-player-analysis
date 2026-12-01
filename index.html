@@ -5193,6 +5193,7 @@
       </div>
       <div class="btn-group">
         <button type="button" class="btn-sm btn-ghost" id="stopBatchAnalyzeBtn" style="display:none; color:var(--danger);">⏹ Stop</button>
+        <button type="button" class="btn-sm btn-primary" id="retryFailedBatchBtn" style="display:none;">🔄 Retry Failed</button>
         <button type="button" class="btn-sm btn-primary" id="stagingViewInPortalBtn" style="display:none;">👤 View in Player Portal ↗</button>
         <button type="button" class="btn-sm btn-ghost" id="stagingDismissStatusBtn" style="display:none;" title="Dismiss">✕</button>
       </div>
@@ -7428,6 +7429,7 @@
 
       // Global Background AI Analysis Status Bar
       const stopBatchAnalyzeBtn = document.getElementById('stopBatchAnalyzeBtn');
+      const retryFailedBatchBtn = document.getElementById('retryFailedBatchBtn');
       const stagingAnalysisStatusBar = document.getElementById('stagingAnalysisStatusBar');
       const stagingAnalysisSpinner = document.getElementById('stagingAnalysisSpinner');
       const stagingAnalysisTitle = document.getElementById('stagingAnalysisTitle');
@@ -7438,12 +7440,15 @@
       let stagingLastAnalyzedPlayer = '';
       let batchAnalyzeRunning = false;
       let batchAnalyzeStopRequested = false;
+      let lastBatchFailedState = null; // { sessions: [], autoSummarizePlayer: '', autoSummarizeDate: '' }
+      let lastRunAnalysisError = '';
 
-      function setStagingAnalysisStatus(mode, title = '', subtitle = '', { playerName = '', showStop = false } = {}) {
+      function setStagingAnalysisStatus(mode, title = '', subtitle = '', { playerName = '', showStop = false, retryCount = 0 } = {}) {
         if (!stagingAnalysisStatusBar) return;
         if (mode === 'hide') {
           stagingAnalysisStatusBar.style.display = 'none';
           if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
+          if (retryFailedBatchBtn) retryFailedBatchBtn.style.display = 'none';
           return;
         }
         stagingAnalysisStatusBar.style.display = 'flex';
@@ -7458,6 +7463,7 @@
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'inline-block';
           if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'block';
           if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = (showStop || batchAnalyzeRunning) ? 'inline-flex' : 'none';
+          if (retryFailedBatchBtn) retryFailedBatchBtn.style.display = 'none';
           if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
           if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'none';
         } else if (mode === 'done') {
@@ -7467,6 +7473,25 @@
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
           if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
           if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
+          if (retryFailedBatchBtn) retryFailedBatchBtn.style.display = 'none';
+          if (stagingViewInPortalBtn) {
+            stagingViewInPortalBtn.style.display = stagingLastAnalyzedPlayer ? 'inline-flex' : 'none';
+            stagingViewInPortalBtn.textContent = stagingLastAnalyzedPlayer
+              ? `👤 Open ${stagingLastAnalyzedPlayer} in Portal ↗`
+              : '👤 View in Player Portal ↗';
+          }
+          if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
+        } else if (mode === 'warn') {
+          stagingAnalysisStatusBar.style.background = 'rgba(52, 36, 12, 0.96)';
+          stagingAnalysisStatusBar.style.borderColor = 'rgba(245,158,11,0.55)';
+          if (stagingAnalysisTitle) stagingAnalysisTitle.style.color = '#fde68a';
+          if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
+          if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
+          if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
+          if (retryFailedBatchBtn) {
+            retryFailedBatchBtn.style.display = retryCount > 0 ? 'inline-flex' : 'none';
+            retryFailedBatchBtn.textContent = `🔄 Retry Failed (${retryCount})`;
+          }
           if (stagingViewInPortalBtn) {
             stagingViewInPortalBtn.style.display = stagingLastAnalyzedPlayer ? 'inline-flex' : 'none';
             stagingViewInPortalBtn.textContent = stagingLastAnalyzedPlayer
@@ -7481,6 +7506,10 @@
           if (stagingAnalysisSpinner) stagingAnalysisSpinner.style.display = 'none';
           if (globalAiProgressTrack) globalAiProgressTrack.style.display = 'none';
           if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
+          if (retryFailedBatchBtn) {
+            retryFailedBatchBtn.style.display = retryCount > 0 ? 'inline-flex' : 'none';
+            retryFailedBatchBtn.textContent = `🔄 Retry Failed (${retryCount})`;
+          }
           if (stagingViewInPortalBtn) stagingViewInPortalBtn.style.display = 'none';
           if (stagingDismissStatusBtn) stagingDismissStatusBtn.style.display = 'inline-flex';
         }
@@ -8372,6 +8401,16 @@
             stopBatchAnalyzeBtn.textContent = '⏹ Stopping...';
           }
           showToast('Stopping after current clip finishes...');
+        });
+        retryFailedBatchBtn?.addEventListener('click', () => {
+          if (!lastBatchFailedState || !lastBatchFailedState.sessions?.length || batchAnalyzeRunning) return;
+          const retryPayload = { ...lastBatchFailedState };
+          lastBatchFailedState = null;
+          analyzeStoredSessions(retryPayload.sessions, {
+            individual: true,
+            autoSummarizePlayer: retryPayload.autoSummarizePlayer,
+            autoSummarizeDate: retryPayload.autoSummarizeDate
+          });
         });
         const runAiOnCurrentReport = () => {
           const activeSess =
@@ -10530,7 +10569,10 @@
         }
 
         const sorted = [...list].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
-        const clips = sorted.map(sessionToAnalysisClip).filter(c => c.frames && c.frames.length > 0);
+        const clipPairs = sorted
+          .map(sess => ({ sess, clip: sessionToAnalysisClip(sess) }))
+          .filter(p => p.clip.frames && p.clip.frames.length > 0);
+        const clips = clipPairs.map(p => p.clip);
         if (clips.length === 0) {
           showToast('Selected clip(s) have no stored video frames to analyze.');
           return false;
@@ -10543,34 +10585,77 @@
         if (individual && (clips.length > 1 || (autoSummarizePlayer && autoSummarizeDate))) {
           batchAnalyzeRunning = true;
           batchAnalyzeStopRequested = false;
+          lastBatchFailedState = null;
           if (stopBatchAnalyzeBtn) {
             stopBatchAnalyzeBtn.disabled = false;
             stopBatchAnalyzeBtn.textContent = '⏹ Stop';
           }
           let okCount = 0;
-          let failCount = 0;
+          const failedSessions = [];
+          const failureReasons = [];
           let wasStopped = false;
+          const batchPlayer = autoSummarizePlayer || clips[0]?.playerName || '';
           try {
-            for (let i = 0; i < clips.length; i++) {
+            for (let i = 0; i < clipPairs.length; i++) {
               if (batchAnalyzeStopRequested) { wasStopped = true; break; }
-              const ok = await runAnalysis(null, [clips[i]], null, null, {
+              // Gentle 1.5s pacing pause between clips in multi-clip batches to avoid Gemini 429 rate-limit bursts
+              if (i > 0 && clipPairs.length >= 3) {
+                setStagingAnalysisStatus(
+                  'running',
+                  `[Clip ${i + 1}/${clipPairs.length}] Preparing next clip (${okCount} saved${failedSessions.length ? `, ${failedSessions.length} failed` : ''})...`,
+                  'Brief 1.5s rate-limit pacing pause between clips.',
+                  { playerName: batchPlayer, showStop: true }
+                );
+                for (let step = 0; step < 5; step++) {
+                  if (batchAnalyzeStopRequested) break;
+                  await new Promise(r => setTimeout(r, 300));
+                }
+                if (batchAnalyzeStopRequested) { wasStopped = true; break; }
+              }
+              lastRunAnalysisError = '';
+              const ok = await runAnalysis(null, [clipPairs[i].clip], null, null, {
                 stayInStaging: true,
-                batchLabel: `Clip ${i + 1}/${clips.length}`
+                batchLabel: `Clip ${i + 1}/${clipPairs.length}`
               });
-              if (ok) okCount++;
-              else failCount++;
+              if (ok) {
+                okCount++;
+              } else {
+                failedSessions.push(clipPairs[i].sess);
+                if (lastRunAnalysisError) failureReasons.push(lastRunAnalysisError);
+              }
             }
           } finally {
             batchAnalyzeRunning = false;
             if (stopBatchAnalyzeBtn) stopBatchAnalyzeBtn.style.display = 'none';
-            const stoppedNote = wasStopped ? ' (stopped early)' : '';
-            if (!(autoSummarizePlayer && autoSummarizeDate && okCount > 0 && !wasStopped)) {
-              showToast(`✓ AI analysis complete: ${okCount} saved${failCount ? `, ${failCount} failed` : ''}${stoppedNote}`);
-            }
             batchAnalyzeStopRequested = false;
           }
-          if (autoSummarizePlayer && autoSummarizeDate && okCount > 0 && !wasStopped) {
+
+          if (failedSessions.length > 0) {
+            lastBatchFailedState = {
+              sessions: failedSessions,
+              autoSummarizePlayer,
+              autoSummarizeDate
+            };
+            const topReason = failureReasons[0] ? ` Last error: ${failureReasons[0].slice(0, 120)}` : '';
+            const stoppedNote = wasStopped ? ' (stopped early)' : '';
+            setStagingAnalysisStatus(
+              okCount > 0 ? 'warn' : 'error',
+              `⚠️ Batch finished${stoppedNote}: ${okCount}/${clipPairs.length} saved · ${failedSessions.length} failed`,
+              `Tap "🔄 Retry Failed (${failedSessions.length})" to finish the remaining clip${failedSessions.length === 1 ? '' : 's'}.${topReason}`,
+              { playerName: batchPlayer, retryCount: failedSessions.length }
+            );
+            showToast(`⚠️ ${okCount}/${clipPairs.length} saved · ${failedSessions.length} failed — click Retry Failed in top bar`);
+          } else if (autoSummarizePlayer && autoSummarizeDate && okCount > 0 && !wasStopped) {
             await runAiSessionSummary(autoSummarizePlayer, autoSummarizeDate);
+          } else {
+            const stoppedNote = wasStopped ? ' (stopped early)' : '';
+            setStagingAnalysisStatus(
+              'done',
+              `✓ Batch complete${stoppedNote}: ${okCount}/${clipPairs.length} clip${okCount === 1 ? '' : 's'} analyzed & saved`,
+              `All completed reports are saved in ${batchPlayer || 'Player'}'s Portal.`,
+              { playerName: batchPlayer }
+            );
+            showToast(`✓ AI analysis complete: ${okCount}/${clipPairs.length} saved${stoppedNote}`);
           }
           return okCount > 0;
         }
@@ -11839,7 +11924,7 @@
           try {
             let res;
             let lastFetchErr = null;
-            const retryDelays = [2500, 5000];
+            const retryDelays = [4000, 10000, 20000];
             for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
               lastFetchErr = null;
               try {
@@ -11852,14 +11937,18 @@
                 if (res.ok || (res.status !== 503 && res.status !== 429) || attempt === retryDelays.length) {
                   break;
                 }
-                const waitMs = retryDelays[attempt];
-                updateProgress(`Gemini busy (${res.status}) — retrying...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
+                const retryAfterSec = parseFloat(res.headers?.get?.('retry-after') || '');
+                const waitMs = (!isNaN(retryAfterSec) && retryAfterSec > 0 && retryAfterSec <= 60)
+                  ? Math.round(retryAfterSec * 1000)
+                  : retryDelays[attempt];
+                const reasonLbl = res.status === 429 ? 'Rate limit (429)' : `Gemini busy (${res.status})`;
+                updateProgress(`${reasonLbl} — backing off...`, `Retry ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(0)}s.`);
                 await new Promise(r => setTimeout(r, waitMs));
               } catch (fetchErr) {
                 lastFetchErr = fetchErr;
                 if (attempt === retryDelays.length) break;
                 const waitMs = retryDelays[attempt];
-                updateProgress(`Network hiccup — retrying (${payloadMb.toFixed(1)} MB)...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(1)}s.`);
+                updateProgress(`Network hiccup — retrying (${payloadMb.toFixed(1)} MB)...`, `Attempt ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(0)}s.`);
                 await new Promise(r => setTimeout(r, waitMs));
               }
             }
@@ -12058,9 +12147,12 @@
           return true;
         } catch (err) {
           console.error(err);
-          showError(`Analysis failed: ${err.message}`);
-          showToast(`Analysis failed: ${err.message}`);
-          setStagingAnalysisStatus('error', `⚠️ Analysis failed for ${clipDisplayName}`, err.message);
+          lastRunAnalysisError = err?.message || 'Unknown error';
+          if (!options?.batchLabel) {
+            showError(`Analysis failed: ${err.message}`);
+            showToast(`Analysis failed: ${err.message}`);
+            setStagingAnalysisStatus('error', `⚠️ Analysis failed for ${clipDisplayName}`, err.message);
+          }
           return false;
         }
       }
