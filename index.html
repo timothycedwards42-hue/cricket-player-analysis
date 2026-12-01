@@ -11744,10 +11744,10 @@
           }
 
           if (!isTestMode) {
-            // Upgrade in-place ONLY if analyzing a single frames-only clip loaded from storage (never overwrite existing reports or multi-clip originals!)
-            const upgradeExistingId = (!usingStoredFrames && targetClips.length === 1 && targetClips[0].fromStorage && !targetClips[0].storedHasAnalysis && targetClips[0].storedSessionId)
+            // Always overwrite in-place when re-analyzing a single stored clip (1 analysis per clip; joined 2+ clips create a new entry)
+            const upgradeExistingId = (!usingStoredFrames && targetClips.length === 1 && targetClips[0].fromStorage && targetClips[0].storedSessionId)
               ? targetClips[0].storedSessionId
-              : null;
+              : (usingStoredFrames && state.activeLoadedSessionId ? state.activeLoadedSessionId : null);
             const effectiveNote = (notesOverride && notesOverride.trim())
               ? notesOverride.trim()
               : (targetClips.length === 1 ? (targetClips[0].note || '').trim() : '');
@@ -21160,17 +21160,25 @@ Respond in STRICT JSON matching ONE of these two shapes:
           ? cachedSessions.find(s => s.id === opts.upgradeSessionId)
           : null;
 
+        // Preserve any existing frame-pinned coach notes when overwriting an individual clip's analysis in-place
+        if (existingUpgrade?.report?._frameNotes && !reportObj._frameNotes) {
+          reportObj._frameNotes = { ...existingUpgrade.report._frameNotes };
+        }
+        const finalClipsMeta = (existingUpgrade && Array.isArray(existingUpgrade.clipsMeta) && existingUpgrade.clipsMeta.length > 0 && clipsMeta.length <= 1)
+          ? existingUpgrade.clipsMeta.map((cm, i) => i === 0 ? { ...cm, name: (sessionTag || '').trim() || cm.name, notes: (opts.note || existingUpgrade.note || cm.notes || '').trim() } : cm)
+          : clipsMeta;
+
         const record = {
           id: existingUpgrade ? existingUpgrade.id : `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           savedAt: existingUpgrade ? existingUpgrade.savedAt : (savedAtIso || new Date().toISOString()),
           fileStamp: existingUpgrade ? existingUpgrade.fileStamp : (fileStamp || formatFileTimestamp()),
           playerName: playerName.trim(),
-          sessionTag: (sessionTag || '').trim(),
-          role: reportObj._meta?.role || state.role,
+          sessionTag: (sessionTag || '').trim() || existingUpgrade?.sessionTag || '',
+          role: reportObj._meta?.role || existingUpgrade?.role || state.role,
           handedness: reportObj._meta?.handedness || handednessSelect.value,
           style: reportObj._meta?.style || styleSelect.value,
-          thumbnail: firstFrame,
-          clipsMeta,
+          thumbnail: existingUpgrade?.thumbnail || firstFrame,
+          clipsMeta: finalClipsMeta,
           note: (opts.note || existingUpgrade?.note || '').trim(),
           includeVideo: false,
           videoBlobs: [],
