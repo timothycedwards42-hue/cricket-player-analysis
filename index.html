@@ -9803,10 +9803,34 @@
           });
           chkLabel.append(chk, document.createTextNode(`#${idx + 1} · ${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)}`));
           const pctStr = `${Math.round((cand.score / maxScore) * 100)}%`;
+          const rightTop = document.createElement('div');
+          rightTop.style.cssText = 'display:inline-flex; align-items:center; gap:4px;';
           const strengthBadge = document.createElement('span');
           strengthBadge.className = 'help-text';
           strengthBadge.textContent = cand.mode === 'audio' ? `🔊 ${pctStr}` : `🏃 ${pctStr}`;
-          topRow.append(chkLabel, strengthBadge);
+          const delCandBtn = document.createElement('button');
+          delCandBtn.type = 'button';
+          delCandBtn.className = 'btn-sm btn-ghost';
+          delCandBtn.style.cssText = 'padding:0 5px; min-height:20px; font-size:0.7rem; color:var(--danger);';
+          delCandBtn.textContent = '✕';
+          delCandBtn.title = 'Delete this auto-found clip';
+          delCandBtn.setAttribute('aria-label', `Delete detected clip #${idx + 1}`);
+          delCandBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wasActive = autoFindState.activeCandidateId === cand.id;
+            if (wasActive && state.draftClip && !state.draftClip.editingClipId) {
+              clearDraftClip(false);
+            }
+            removeAutoFindCandidates([cand.id]);
+            if (autoFindStatus) {
+              const rem = autoFindState.candidates.length;
+              autoFindStatus.textContent = rem > 0
+                ? `${rem} auto-detected clip${rem === 1 ? '' : 's'} remaining.`
+                : 'All auto-detected clips cleared.';
+            }
+          });
+          rightTop.append(strengthBadge, delCandBtn);
+          topRow.append(chkLabel, rightTop);
 
           if (cand.thumb) {
             const img = document.createElement('img');
