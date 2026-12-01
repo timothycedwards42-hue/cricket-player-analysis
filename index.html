@@ -4161,6 +4161,8 @@
       border-radius: var(--radius-sm);
       padding: 10px 12px;
       margin-top: 8px;
+      min-width: 0;
+      max-width: 100%;
     }
     .autofind-panel.active { display: flex; }
     .autofind-controls {
@@ -4171,14 +4173,22 @@
       font-size: 0.76rem;
     }
     .autofind-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
       gap: 8px;
-      max-height: 300px;
-      overflow-y: auto;
-      padding-right: 2px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 6px;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      max-width: 100%;
     }
     .autofind-card {
+      flex: 0 0 218px;
+      min-width: 218px;
+      scroll-snap-align: start;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -9451,6 +9461,9 @@
 
           if (existingIdx < 0) {
             state.clips.push(clipObj);
+            if (autoFindState?.activeCandidateId) {
+              removeAutoFindCandidates([autoFindState.activeCandidateId]);
+            }
           }
 
           const jumpAfterEnd = Math.min(videoPlayer.duration || end, end);
@@ -9758,17 +9771,20 @@
           }
 
           const btnRow = document.createElement('div');
-          btnRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px;';
+          btnRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:4px;';
           const prevBtn = document.createElement('button');
           prevBtn.type = 'button';
           prevBtn.className = 'btn-sm';
-          prevBtn.textContent = '▶ Preview';
+          prevBtn.style.cssText = 'padding:3px 7px; font-size:0.7rem;';
+          prevBtn.textContent = '▶ Play';
+          prevBtn.title = 'Preview this detected clip';
           prevBtn.addEventListener('click', () => previewAutoFindCandidate(cand));
 
           const editBtn = document.createElement('button');
           editBtn.type = 'button';
           editBtn.className = 'btn-sm btn-ghost';
-          editBtn.textContent = '✂️ Fine-Tune';
+          editBtn.style.cssText = 'padding:3px 6px; font-size:0.7rem;';
+          editBtn.textContent = '✂️ Tune';
           editBtn.title = 'Load this window into the manual cutter to adjust start/end';
           editBtn.addEventListener('click', () => {
             autoFindState.previewStopTime = null;
@@ -9780,12 +9796,116 @@
             showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — drag ◂ START / END ▸ flags to adjust`);
           });
 
-          btnRow.append(prevBtn, editBtn);
+          const stageOneBtn = document.createElement('button');
+          stageOneBtn.type = 'button';
+          stageOneBtn.className = 'btn-sm btn-primary';
+          stageOneBtn.style.cssText = 'padding:3px 7px; font-size:0.7rem;';
+          stageOneBtn.textContent = '➕ Stage';
+          stageOneBtn.title = 'Send just this clip to Step 2 Staging';
+          stageOneBtn.addEventListener('click', () => stageAutoFindCandidates([cand], stageOneBtn));
+
+          btnRow.append(prevBtn, editBtn, stageOneBtn);
           card.prepend(topRow);
           card.appendChild(btnRow);
           autoFindGrid.appendChild(card);
         });
         updateAutoFindStageBtnCount();
+      }
+
+      function removeAutoFindCandidates(idsToRemove) {
+        const dropSet = new Set(idsToRemove || []);
+        if (dropSet.size === 0) return;
+        autoFindState.candidates = autoFindState.candidates.filter(c => !dropSet.has(c.id));
+        if (dropSet.has(autoFindState.activeCandidateId)) autoFindState.activeCandidateId = null;
+        if (dropSet.has(autoFindState.previewCardId)) {
+          autoFindState.previewCardId = null;
+          autoFindState.previewStopTime = null;
+        }
+        renderAutoFindResults();
+      }
+
+      async function stageAutoFindCandidates(list, triggerBtn = null) {
+        const src = getActiveSource();
+        const dur = videoPlayer.duration || src?.duration || 0;
+        const selected = (Array.isArray(list) ? list : []).filter(Boolean);
+        if (!src || !dur || selected.length === 0) return;
+
+        videoPlayer.pause();
+        autoFindState.previewStopTime = null;
+        if (autoFindStageSelectedBtn) autoFindStageSelectedBtn.disabled = true;
+        if (triggerBtn) triggerBtn.disabled = true;
+        const sampleCount = state.sampleCount || 30;
+        const stagedIds = [];
+
+        try {
+          for (let i = 0; i < selected.length; i++) {
+            const cand = selected[i];
+            if (autoFindStageSelectedBtn && selected.length > 1) {
+              autoFindStageSelectedBtn.textContent = `⏳ Staging ${i + 1}/${selected.length}...`;
+            } else if (triggerBtn) {
+              triggerBtn.textContent = '⏳...';
+            }
+            if (autoFindStatus) {
+              autoFindStatus.textContent = `Extracting ${sampleCount} frames for Clip ${i + 1} of ${selected.length} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)})...`;
+            }
+            const clipObj = {
+              id: state.nextClipId++,
+              sourceId: src.id,
+              file: src.file,
+              url: src.url,
+              name: src.name,
+              tag: '',
+              note: '',
+              angle: 'Auto-detect',
+              recordedAt: src.recordedAt || new Date().toISOString(),
+              recordedStamp: src.recordedStamp || formatFileTimestamp(),
+              duration: dur,
+              trimStart: cand.start,
+              trimEnd: cand.end,
+              trimCustom: true,
+              zoomLevel: state.zoomLevel || 1,
+              zoomFocusX: state.zoomFocusX ?? 0.5,
+              zoomFocusY: state.zoomFocusY ?? 0.5,
+              sampleCount,
+              frames: [],
+              pins: [],
+              thumbnail: cand.thumb || null,
+              releaseTime: null,
+              arrivalTime: null,
+              storedSessionId: null,
+              analyzedSessionId: null,
+              selected: false
+            };
+
+            if (videoPlayer.readyState >= 1) {
+              await extractKeyframesFromElement(videoPlayer, clipObj, sampleCount);
+            } else {
+              await extractKeyframesOffscreen(clipObj, sampleCount);
+            }
+            const midFrame = clipObj.frames[Math.floor(clipObj.frames.length / 2)] || clipObj.frames[0];
+            clipObj.thumbnail = midFrame?.dataUrl || cand.thumb || null;
+            state.clips.push(clipObj);
+            stagedIds.push(cand.id);
+          }
+
+          removeAutoFindCandidates(stagedIds);
+          renderMiniStagingBar();
+          renderStagingArea();
+          syncCutterScrubberBounds();
+          const remaining = autoFindState.candidates.length;
+          if (autoFindStatus) {
+            autoFindStatus.textContent = remaining > 0
+              ? `✓ Staged ${stagedIds.length} clip${stagedIds.length === 1 ? '' : 's'} into Step 2 (${remaining} remaining).`
+              : `✓ Staged ${stagedIds.length} clip${stagedIds.length === 1 ? '' : 's'} — all detected clips sent to Step 2 Staging!`;
+          }
+          showToast(`✓ Staged ${stagedIds.length} auto-detected clip${stagedIds.length === 1 ? '' : 's'} into Step 2!`);
+        } catch (err) {
+          console.error('Batch stage error:', err);
+          if (stagedIds.length > 0) removeAutoFindCandidates(stagedIds);
+          showToast(`Error staging clips: ${err.message}`);
+        } finally {
+          updateAutoFindStageBtnCount();
+        }
       }
 
       function previewAutoFindCandidate(cand) {
@@ -9918,77 +10038,8 @@
       });
 
       autoFindStageSelectedBtn?.addEventListener('click', async () => {
-        const src = getActiveSource();
-        const dur = videoPlayer.duration || src?.duration || 0;
         const selected = autoFindState.candidates.filter(c => c.checked);
-        if (!src || !dur || selected.length === 0) return;
-
-        videoPlayer.pause();
-        autoFindState.previewStopTime = null;
-        autoFindStageSelectedBtn.disabled = true;
-        const sampleCount = state.sampleCount || 30;
-        let stagedCount = 0;
-
-        try {
-          for (let i = 0; i < selected.length; i++) {
-            const cand = selected[i];
-            autoFindStageSelectedBtn.textContent = `⏳ Staging ${i + 1}/${selected.length}...`;
-            if (autoFindStatus) {
-              autoFindStatus.textContent = `Extracting ${sampleCount} frames for Clip ${i + 1} of ${selected.length} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)})...`;
-            }
-            const clipObj = {
-              id: state.nextClipId++,
-              sourceId: src.id,
-              file: src.file,
-              url: src.url,
-              name: src.name,
-              tag: '',
-              note: '',
-              angle: 'Auto-detect',
-              recordedAt: src.recordedAt || new Date().toISOString(),
-              recordedStamp: src.recordedStamp || formatFileTimestamp(),
-              duration: dur,
-              trimStart: cand.start,
-              trimEnd: cand.end,
-              trimCustom: true,
-              zoomLevel: state.zoomLevel || 1,
-              zoomFocusX: state.zoomFocusX ?? 0.5,
-              zoomFocusY: state.zoomFocusY ?? 0.5,
-              sampleCount,
-              frames: [],
-              pins: [],
-              thumbnail: cand.thumb || null,
-              releaseTime: null,
-              arrivalTime: null,
-              storedSessionId: null,
-              analyzedSessionId: null,
-              selected: false
-            };
-
-            if (videoPlayer.readyState >= 1) {
-              await extractKeyframesFromElement(videoPlayer, clipObj, sampleCount);
-            } else {
-              await extractKeyframesOffscreen(clipObj, sampleCount);
-            }
-            const midFrame = clipObj.frames[Math.floor(clipObj.frames.length / 2)] || clipObj.frames[0];
-            clipObj.thumbnail = midFrame?.dataUrl || cand.thumb || null;
-            state.clips.push(clipObj);
-            stagedCount++;
-          }
-
-          renderMiniStagingBar();
-          renderStagingArea();
-          syncCutterScrubberBounds();
-          if (autoFindStatus) {
-            autoFindStatus.textContent = `✓ Staged ${stagedCount} clip${stagedCount === 1 ? '' : 's'} into Step 2 Staging!`;
-          }
-          showToast(`✓ Staged ${stagedCount} auto-detected clip${stagedCount === 1 ? '' : 's'} into Step 2!`);
-        } catch (err) {
-          console.error('Batch stage error:', err);
-          showToast(`Error staging clips: ${err.message}`);
-        } finally {
-          updateAutoFindStageBtnCount();
-        }
+        await stageAutoFindCandidates(selected);
       });
 
       function updateTimeReadout() {
