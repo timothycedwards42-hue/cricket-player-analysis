@@ -4186,8 +4186,8 @@
       max-width: 100%;
     }
     .autofind-card {
-      flex: 0 0 218px;
-      min-width: 218px;
+      flex: 0 0 234px;
+      min-width: 234px;
       scroll-snap-align: start;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -9800,13 +9800,13 @@
           card.className = `autofind-card${cand.checked ? '' : ' unchecked'}${autoFindState.previewCardId === cand.id ? ' playing' : ''}`;
 
           const topRow = document.createElement('div');
-          topRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px;';
+          topRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:5px; min-width:0;';
           const chkLabel = document.createElement('label');
-          chkLabel.style.cssText = 'display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-weight:700; color:var(--pitch);';
+          chkLabel.style.cssText = 'display:inline-flex; align-items:center; gap:4px; cursor:pointer; font-weight:700; color:var(--pitch); font-size:0.71rem; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
           const chk = document.createElement('input');
           chk.type = 'checkbox';
           chk.checked = cand.checked;
-          chk.style.cssText = 'width:auto; accent-color:var(--accent-bright);';
+          chk.style.cssText = 'width:auto; flex-shrink:0; accent-color:var(--accent-bright);';
           chk.addEventListener('change', () => {
             cand.checked = chk.checked;
             card.classList.toggle('unchecked', !cand.checked);
@@ -9815,15 +9815,16 @@
           chkLabel.append(chk, document.createTextNode(`#${idx + 1} · ${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)}`));
           const pctStr = `${Math.round((cand.score / maxScore) * 100)}%`;
           const rightTop = document.createElement('div');
-          rightTop.style.cssText = 'display:inline-flex; align-items:center; gap:4px;';
+          rightTop.style.cssText = 'display:inline-flex; align-items:center; gap:4px; flex-shrink:0;';
           const strengthBadge = document.createElement('span');
           strengthBadge.className = 'help-text';
+          strengthBadge.style.cssText = 'font-size:0.68rem; white-space:nowrap;';
           const pinCount = Array.isArray(cand.pins) ? cand.pins.length : 0;
-          strengthBadge.textContent = `${cand.mode === 'audio' ? '🔊' : '🏃'} ${pctStr}${pinCount > 0 ? ` · 📌${pinCount}` : ''}`;
+          strengthBadge.textContent = `${cand.mode === 'audio' ? '🔊' : '🏃'}${pctStr}${pinCount > 0 ? ` 📌${pinCount}` : ''}`;
           const delCandBtn = document.createElement('button');
           delCandBtn.type = 'button';
-          delCandBtn.className = 'btn-sm btn-ghost';
-          delCandBtn.style.cssText = 'padding:0 5px; min-height:20px; font-size:0.7rem; color:var(--danger);';
+          delCandBtn.className = 'btn-sm';
+          delCandBtn.style.cssText = 'padding:1px 6px; min-height:21px; font-size:0.72rem; font-weight:800; color:#ff8a80; background:rgba(239,83,80,0.16); border:1px solid rgba(239,83,80,0.5); border-radius:5px; flex-shrink:0; line-height:1;';
           delCandBtn.textContent = '✕';
           delCandBtn.title = 'Delete this auto-found clip';
           delCandBtn.setAttribute('aria-label', `Delete detected clip #${idx + 1}`);
