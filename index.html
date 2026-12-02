@@ -5835,12 +5835,16 @@
         <!-- Inline Side-by-Side 2-Video Viewer (Same Player or Multiple Players) -->
         <div class="inline-sbs-card" id="inlineSbsCard">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <strong style="font-size:0.86rem; color:#b3e5fc;">🎞️ Side-by-Side 2-Video Compare (Same or Different Players)</strong>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:0.86rem; color:#b3e5fc;">🎞️ Side-by-Side 2-Video Compare</strong>
+              <span class="badge badge-pitch" id="inlineSbsContextBadge" style="display:none; font-size:0.68rem;"></span>
+            </div>
             <button type="button" class="btn-sm btn-ghost" id="closeInlineSbsBtn">Hide ✕</button>
           </div>
           <div class="sbs-grid" id="inlineSbsGrid">
             <!-- LEFT VIDEO -->
-            <div class="sbs-pane">
+            <div class="sbs-pane" id="inlineSbsPaneA">
+              <div id="inlineSbsRoleBannerA" style="display:none; padding:5px 9px; font-size:0.72rem; font-weight:800; letter-spacing:0.03em; text-transform:uppercase; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08);"></div>
               <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;">
                 <select id="inlineSbsPlayerA" aria-label="Filter Left Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
                 <select id="inlineSbsSelectA" aria-label="Select Left Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
@@ -5871,7 +5875,8 @@
               </div>
             </div>
             <!-- RIGHT VIDEO -->
-            <div class="sbs-pane">
+            <div class="sbs-pane" id="inlineSbsPaneB">
+              <div id="inlineSbsRoleBannerB" style="display:none; padding:5px 9px; font-size:0.72rem; font-weight:800; letter-spacing:0.03em; text-transform:uppercase; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08);"></div>
               <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;">
                 <select id="inlineSbsPlayerB" aria-label="Filter Right Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
                 <select id="inlineSbsSelectB" aria-label="Select Right Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
@@ -20083,7 +20088,47 @@ Return STRICT JSON matching this exact schema:
         return { selfBest, clubModel, vaultVideos };
       }
 
-      async function openSideBySideComparison(clipAId, clipBId) {
+      function setInlineSbsComparisonBanners({ leftLabel = '', leftTone = 'amber', rightLabel = '', rightTone = 'green', contextLabel = '' } = {}) {
+        const paneA = document.getElementById('inlineSbsPaneA');
+        const paneB = document.getElementById('inlineSbsPaneB');
+        const banA = document.getElementById('inlineSbsRoleBannerA');
+        const banB = document.getElementById('inlineSbsRoleBannerB');
+        const ctxBadge = document.getElementById('inlineSbsContextBadge');
+        const tones = {
+          amber: { bg: 'rgba(245, 158, 11, 0.18)', color: '#fcd34d', border: 'rgba(245, 158, 11, 0.55)' },
+          green: { bg: 'rgba(16, 185, 129, 0.2)', color: '#6ee7b7', border: 'rgba(16, 185, 129, 0.65)' },
+          gold: { bg: 'rgba(251, 191, 36, 0.2)', color: '#fde68a', border: 'rgba(251, 191, 36, 0.65)' },
+          blue: { bg: 'rgba(56, 189, 248, 0.16)', color: '#7dd3fc', border: 'rgba(56, 189, 248, 0.5)' }
+        };
+        const applyBanner = (pane, ban, label, toneKey) => {
+          if (!ban) return;
+          if (!label) {
+            ban.style.display = 'none';
+            ban.textContent = '';
+            if (pane) pane.style.borderColor = '';
+            return;
+          }
+          const t = tones[toneKey] || tones.blue;
+          ban.style.display = 'flex';
+          ban.style.background = t.bg;
+          ban.style.color = t.color;
+          ban.textContent = label;
+          if (pane) pane.style.borderColor = t.border;
+        };
+        applyBanner(paneA, banA, leftLabel, leftTone);
+        applyBanner(paneB, banB, rightLabel, rightTone);
+        if (ctxBadge) {
+          if (contextLabel) {
+            ctxBadge.style.display = 'inline-flex';
+            ctxBadge.textContent = contextLabel;
+          } else {
+            ctxBadge.style.display = 'none';
+            ctxBadge.textContent = '';
+          }
+        }
+      }
+
+      async function openSideBySideComparison(clipAId, clipBId, opts = {}) {
         if (!clipAId && !clipBId) return;
         const leftId = clipAId || clipBId;
         const rightId = clipBId || clipAId;
@@ -20099,6 +20144,13 @@ Return STRICT JSON matching this exact schema:
         populateInlineSbsSelectors();
         populateInlineSbsSideOptions('A', leftId);
         populateInlineSbsSideOptions('B', rightId);
+        setInlineSbsComparisonBanners({
+          leftLabel: opts.leftLabel || '📍 CLIP BEING REVIEWED (LEFT)',
+          leftTone: opts.leftTone || 'amber',
+          rightLabel: opts.rightLabel || '✅ IDEAL MODEL (RIGHT)',
+          rightTone: opts.rightTone || 'green',
+          contextLabel: opts.contextLabel || ''
+        });
         inlineSbsCard?.classList.add('active');
         toggleInlineSbsBtn?.classList.add('btn-active');
         if (window.innerWidth <= 1080) setMobileView('report');
@@ -20108,7 +20160,7 @@ Return STRICT JSON matching this exact schema:
         const sA = cachedSessions.find(s => s.id === leftId);
         const sB = cachedSessions.find(s => s.id === rightId);
         if (sA && sB && leftId !== rightId) {
-          showToast(`🆚 Split View: ${sA.playerName} vs ${sB.playerName} (${sB.sessionTag || sB.fileStamp || 'Model'})`);
+          showToast(`🆚 Left: ${sA.sessionTag || sA.playerName} · Right (Ideal): ${sB.sessionTag || sB.playerName}`);
         }
       }
 
@@ -20147,8 +20199,18 @@ Return STRICT JSON matching this exact schema:
             : `Open ${playerName}'s best rep on ${pillar} (${tag} — ${selfBest.score.toFixed(1)}/10)`;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (currentClipId) openSideBySideComparison(currentClipId, selfBest.session.id);
-            else loadSavedSession(selfBest.session, false);
+            if (currentClipId) {
+              const curScoreStr = currentScore !== null && Number.isFinite(currentScore) ? ` (${currentScore.toFixed(1)}/10)` : '';
+              openSideBySideComparison(currentClipId, selfBest.session.id, {
+                leftLabel: `📍 CURRENT CLIP TO IMPROVE${curScoreStr}`,
+                leftTone: 'amber',
+                rightLabel: `✅ IDEAL — YOUR BEST REP (${selfBest.score.toFixed(1)}/10)`,
+                rightTone: 'green',
+                contextLabel: pillar ? `Comparing: ${pillar}` : ''
+              });
+            } else {
+              loadSavedSession(selfBest.session, false);
+            }
           });
           row.appendChild(btn);
         }
@@ -20161,8 +20223,18 @@ Return STRICT JSON matching this exact schema:
           btn.title = `Compare side-by-side with Club Model clip (${clubModel.sessionTag || clubModel.fileStamp || ''})${clubModel.modelNote ? ` — ${clubModel.modelNote}` : ''}`;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (currentClipId) openSideBySideComparison(currentClipId, clubModel.id);
-            else loadSavedSession(clubModel, false);
+            if (currentClipId) {
+              const curScoreStr = currentScore !== null && Number.isFinite(currentScore) ? ` (${currentScore.toFixed(1)}/10)` : '';
+              openSideBySideComparison(currentClipId, clubModel.id, {
+                leftLabel: `📍 CURRENT CLIP TO IMPROVE${curScoreStr}`,
+                leftTone: 'amber',
+                rightLabel: `⭐ IDEAL — CLUB MODEL (${clubModel.playerName})`,
+                rightTone: 'gold',
+                contextLabel: pillar ? `Comparing: ${pillar}` : ''
+              });
+            } else {
+              loadSavedSession(clubModel, false);
+            }
           });
           row.appendChild(btn);
           if (clubModel.modelNote) cues.push(`⭐ ${clubModel.playerName}: ${clubModel.modelNote}`);
@@ -20317,7 +20389,13 @@ Return STRICT JSON matching this exact schema:
               cmpBtn.addEventListener('click', () => {
                 modelVaultDialog?.close();
                 if (state.activeLoadedSessionId && state.activeLoadedSessionId !== c.id) {
-                  openSideBySideComparison(state.activeLoadedSessionId, c.id);
+                  openSideBySideComparison(state.activeLoadedSessionId, c.id, {
+                    leftLabel: '📍 CURRENT CLIP BEING REVIEWED',
+                    leftTone: 'amber',
+                    rightLabel: `⭐ IDEAL — CLUB MODEL (${c.playerName})`,
+                    rightTone: 'gold',
+                    contextLabel: (c.modelPillars || []).length ? `Model: ${c.modelPillars.join(' · ')}` : ''
+                  });
                 } else {
                   loadSavedSession(c, false);
                 }
@@ -25532,6 +25610,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           showToast('Save at least 1 video with frames first to use Split View');
           return;
         }
+        if (typeof setInlineSbsComparisonBanners === 'function') setInlineSbsComparisonBanners({});
         inlineSbsCard.classList.add('active');
         toggleInlineSbsBtn.classList.add('btn-active');
         if (window.innerWidth <= 1080) setMobileView('report');
