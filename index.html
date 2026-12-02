@@ -9975,7 +9975,7 @@
         return { median, mad };
       }
 
-      function pickNonMaxPeaks(samples, threshold, minGapSec, maxClips = 40) {
+      function pickNonMaxPeaks(samples, threshold, minGapSec, maxClips = 100) {
         const above = samples.filter(s => s.score >= threshold).sort((a, b) => b.score - a.score);
         const chosen = [];
         for (const cand of above) {
@@ -10039,7 +10039,7 @@
         const { median, mad } = computeMedianAndMad(scores);
         const mult = sens === 'low' ? 7.0 : sens === 'high' ? 3.2 : 4.8;
         const threshold = Math.max(0.02, median + Math.max(mad, 0.005) * mult);
-        return pickNonMaxPeaks(samples, threshold, minGapSec, 40);
+        return pickNonMaxPeaks(samples, threshold, minGapSec, 100);
       }
 
       async function detectMotionBurstsFromVideo(vEl, dur, sens, minGapSec) {
@@ -10095,7 +10095,7 @@
         const { median, mad } = computeMedianAndMad(smoothed.map(s => s.score));
         const mult = sens === 'low' ? 3.5 : sens === 'high' ? 1.6 : 2.4;
         const threshold = median + Math.max(mad, 0.8) * mult;
-        return pickNonMaxPeaks(smoothed, threshold, minGapSec, 40);
+        return pickNonMaxPeaks(smoothed, threshold, minGapSec, 100);
       }
 
       function updateAutoFindStageBtnCount() {
