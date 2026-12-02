@@ -673,6 +673,88 @@
       transform: translateY(-1px);
     }
 
+    /* Visual Model Examples Strip ("See What Good Looks Like") */
+    .visual-model-strip {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 4px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(15, 29, 44, 0.72);
+      border: 1px dashed rgba(148, 163, 184, 0.28);
+    }
+    .visual-model-strip-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+    .visual-model-label {
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      margin-right: 2px;
+    }
+    .model-jump-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1.35;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .model-jump-pill:hover { transform: translateY(-1px); }
+    .model-jump-pill.self-best {
+      border: 1px solid rgba(46, 184, 114, 0.55);
+      background: rgba(46, 184, 114, 0.15);
+      color: #6ee7b7;
+    }
+    .model-jump-pill.self-best:hover { background: rgba(46, 184, 114, 0.28); border-color: #34d399; color: #ecfdf5; }
+    .model-jump-pill.club-model {
+      border: 1px solid rgba(251, 191, 36, 0.58);
+      background: rgba(251, 191, 36, 0.14);
+      color: #fde68a;
+    }
+    .model-jump-pill.club-model:hover { background: rgba(251, 191, 36, 0.28); border-color: #fbbf24; color: #fffbeb; }
+    .model-jump-pill.vault-ref {
+      border: 1px solid rgba(167, 139, 250, 0.55);
+      background: rgba(167, 139, 250, 0.15);
+      color: #ddd6fe;
+    }
+    .model-jump-pill.vault-ref:hover { background: rgba(167, 139, 250, 0.28); border-color: #a78bfa; color: #f5f3ff; }
+    .model-jump-pill.pro-model {
+      border: 1px solid rgba(244, 114, 182, 0.5);
+      background: rgba(244, 114, 182, 0.13);
+      color: #fbcfe8;
+    }
+    .model-jump-pill.pro-model:hover { background: rgba(244, 114, 182, 0.26); border-color: #f472b6; color: #fdf2f8; }
+    .visual-model-cue {
+      font-size: 0.69rem;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+    .model-pillar-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(14, 24, 36, 0.72);
+      color: #dce0ee;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .model-pillar-check input { width: auto; accent-color: #fbbf24; }
+
     /* Coaching Philosophy & AI Directives Dialog */
     .phil-section {
       display: flex;
@@ -5568,6 +5650,7 @@
               <div class="btn-group">
                 <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">➕ New Session</button>
                 <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">📈 Progress Report</button>
+                <button type="button" class="btn-sm" id="portalModelVaultBtn" title="Browse starred Club Model Clips & curated Pro Reference Videos showing ideal technique">🌟 Models</button>
                 <button type="button" class="btn-sm btn-primary" id="portalAnalyzeSessionBtn" style="display:none;" title="1-click pipeline: analyze all unanalyzed clips in this session individually, then auto-generate the Session AI Summary">⚡ Analyze Session</button>
                 <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
                   <option value="all">All Clips</option>
@@ -7371,6 +7454,99 @@
     <div class="dialog-footer">
       <button type="button" class="btn-ghost" id="cancelReanalyzeBtn">Cancel</button>
       <button type="button" class="btn-primary" id="confirmReanalyzeBtn">✨ Run Re-Analysis</button>
+    </div>
+  </dialog>
+
+  <!-- STAR AS CLUB MODEL CLIP DIALOG -->
+  <dialog id="modelClipDialog" aria-labelledby="modelClipDialogTitle" style="width:min(520px, 95vw);">
+    <div class="dialog-header">
+      <h3 id="modelClipDialogTitle">⭐ Club Model Clip</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeModelClipDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:10px;">
+      <p class="help-text" id="modelClipSubtitle">Mark a great rep as a visual benchmark so coaches &amp; players can launch it side-by-side whenever this pillar comes up.</p>
+      <label class="model-pillar-check" style="border-color:rgba(251,191,36,0.45); background:rgba(251,191,36,0.08); font-weight:700; color:#fde68a;">
+        <input type="checkbox" id="modelClipEnabledChk">
+        ⭐ Feature this clip in the Club Model Library
+      </label>
+      <div class="field">
+        <label>Which pillar(s) does this clip demonstrate really well?</label>
+        <div id="modelClipPillarsWrap" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;"></div>
+      </div>
+      <div class="field">
+        <label for="modelClipNoteInput">What makes this rep great? (optional 1-line cue for players)</label>
+        <input type="text" id="modelClipNoteInput" placeholder="e.g. Rock-still head at contact, clean high elbow through the ball">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="cancelModelClipBtn">Cancel</button>
+      <button type="button" class="btn-primary" id="saveModelClipBtn">💾 Save Model Clip</button>
+    </div>
+  </dialog>
+
+  <!-- MODEL VAULT DIALOG (CLUB MODEL CLIPS + CURATED PRO REFERENCE VIDEOS) -->
+  <dialog id="modelVaultDialog" aria-labelledby="modelVaultDialogTitle" style="width:min(760px, 96vw);">
+    <div class="dialog-header">
+      <h3 id="modelVaultDialogTitle">🌟 Visual Model Vault</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeModelVaultDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:14px; max-height:74vh; overflow-y:auto;">
+      <p class="help-text" style="margin:0;">Starred Club Model Clips and Curated Pro Video Examples are automatically surfaced in Session Summaries &amp; Clip Reports whenever a matching pillar needs work.</p>
+
+      <!-- Section 1: Starred Club Model Clips -->
+      <div class="phil-section">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:0.84rem; color:#fde68a;">⭐ Starred Club Model Clips</strong>
+          <span class="help-text" id="modelVaultClubCount" style="font-size:0.72rem;">0 clips starred</span>
+        </div>
+        <div id="modelVaultClubList" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+
+      <!-- Section 2: Curated Pro Reference Videos -->
+      <div class="phil-section">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:0.84rem; color:#ddd6fe;">🎬 Curated Pro Video Examples (YouTube)</strong>
+          <span class="help-text" id="modelVaultProCount" style="font-size:0.72rem;">0 saved</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+          <div class="field" style="margin:0;">
+            <label for="vaultTitleInput">Title / Player</label>
+            <input type="text" id="vaultTitleInput" placeholder="e.g. Kane Williamson — Head Stillness">
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="vaultDisciplineSelect">Discipline</label>
+            <select id="vaultDisciplineSelect">
+              <option value="batting">🏏 Batting</option>
+              <option value="bowling">⚡ Bowling</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="vaultPillarSelect">Target Pillar</label>
+            <select id="vaultPillarSelect"></select>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
+          <div class="field" style="margin:0;">
+            <label for="vaultUrlInput">YouTube / Video URL</label>
+            <input type="url" id="vaultUrlInput" placeholder="https://www.youtube.com/watch?v=...">
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="vaultStartTimeInput">Start Time (optional)</label>
+            <input type="text" id="vaultStartTimeInput" placeholder="e.g. 0:42 or 42">
+          </div>
+        </div>
+        <div class="field" style="margin:0;">
+          <label for="vaultWatchForInput">What to watch for (1-line cue shown to player)</label>
+          <input type="text" id="vaultWatchForInput" placeholder="e.g. Watch how his eyes stay completely level and nose stays over the ball at impact">
+        </div>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" class="btn-sm btn-primary" id="addVaultVideoBtn">➕ Add Reference Video</button>
+        </div>
+        <div id="modelVaultProList" style="display:flex; flex-direction:column; gap:6px; margin-top:4px;"></div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-primary" id="doneModelVaultBtn">Done</button>
     </div>
   </dialog>
 
@@ -12424,7 +12600,12 @@ Return ONLY valid JSON matching this exact schema:
       "themeKey": "Short canonical 2-5 word theme label",
       "timestamp": "e.g. 1.42s (exact timestamp of the key moment visible in frames)",
       "summary": "1-sentence concrete observation grounded in this clip (cite exact timestamp like 1.42s)",
-      "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)"
+      "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)",
+      "proModel": {
+        "player": "Real modern pro matching this player's handedness & style who models this pillar cleanly (set proModel to null for strengths)",
+        "watchFor": "Exact 1-sentence visual cue to watch in slow motion",
+        "searchQuery": "Specific YouTube slow-motion biomechanics search phrase (e.g. 'Kane Williamson front foot defense slow motion side on')"
+      }
     }
   ],
   "scorecard": [
@@ -12731,6 +12912,23 @@ Return ONLY valid JSON matching this exact schema:
                 rc.appendChild(document.createTextNode('Root driver: '));
                 appendLinkedAnalysisText(rc, f.rootCause, { defaultSessionId: state.activeLoadedSessionId });
                 content.appendChild(rc);
+              }
+              if (cat !== 'strength' && typeof buildVisualModelStrip === 'function') {
+                const activeSess = cachedSessions.find(s => s.id === state.activeLoadedSessionId);
+                const discForStrip = activeSess?.role === 'bowling' || state.role === 'bowling' ? 'bowling' : 'batting';
+                const pNameForStrip = activeSess?.playerName || report._meta?.playerName || portalState.playerName || '';
+                const curPillarScore = f.pillar && Array.isArray(report.scorecard)
+                  ? Number(report.scorecard.find(sc => pillarMatches(sc.metric, f.pillar))?.score)
+                  : null;
+                const modelStrip = buildVisualModelStrip({
+                  playerName: pNameForStrip,
+                  discipline: discForStrip,
+                  pillar: f.pillar || '',
+                  currentClipId: state.activeLoadedSessionId || '',
+                  currentScore: Number.isFinite(curPillarScore) ? curPillarScore : null,
+                  proModel: f.proModel || null
+                });
+                if (modelStrip) content.appendChild(modelStrip);
               }
               row.append(rankPill, content);
               rankedEl.appendChild(row);
@@ -15448,11 +15646,21 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _progressReport: true, progressMeta: record.progressMeta || {} };
           } else if (record.role === 'coach_philosophy') {
             cleanReport = { _coachPhilosophy: true, philosophy: record.philosophy || {} };
+          } else if (record.role === 'model_vault') {
+            cleanReport = { _modelVault: true, items: Array.isArray(record.vaultItems) ? record.vaultItems : [] };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
+            if (record.isModelClip) {
+              cleanReport._modelMeta = { isModelClip: true, modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+            }
           } else {
             const { _referenceFrames, ...reportWithoutDupFrames } = record.report;
             cleanReport = { ...reportWithoutDupFrames, _note: record.note || record.report._note || '' };
+            if (record.isModelClip) {
+              cleanReport._modelMeta = { isModelClip: true, modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+            } else if (cleanReport._modelMeta) {
+              delete cleanReport._modelMeta;
+            }
           }
 
           const cloudClipsMeta = await prepareCloudClipsMeta(record.clipsMeta || []);
@@ -15498,7 +15706,7 @@ create policy "Allow anon read/write for personal lab"
           return { ok: false, error: 'Not connected' };
         }
         supabaseStatusText.textContent = 'Checking cloud index...';
-        const LIGHT_ROLES = new Set(['training_plan', 'player_profile', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'custom_drills']);
+        const LIGHT_ROLES = new Set(['training_plan', 'player_profile', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'custom_drills', 'model_vault']);
 
         const mergeCloudRowToLocal = async (row) => {
           const existing = cachedSessions.find(s => s.id === row.id);
@@ -15509,21 +15717,23 @@ create policy "Allow anon read/write for personal lab"
           const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
           const isProgressReport = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && (row.discipline === 'progress_report' || Boolean(row.report && row.report._progressReport));
           const isCoachPhilosophy = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && (row.discipline === 'coach_philosophy' || Boolean(row.report && row.report._coachPhilosophy));
-          const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && Boolean(row.report && row.report._framesOnly);
+          const isModelVault = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && (row.discipline === 'model_vault' || Boolean(row.report && row.report._modelVault));
+          const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && !isModelVault && Boolean(row.report && row.report._framesOnly);
+          const modelMeta = row.report && row.report._modelMeta && row.report._modelMeta.isModelClip ? row.report._modelMeta : null;
           const merged = {
             id: row.id,
             savedAt: row.saved_at,
             fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
             playerName: row.player_name,
             sessionTag: row.session_tag || '',
-            role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : (row.discipline || 'batting'),
+            role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : isModelVault ? 'model_vault' : (row.discipline || 'batting'),
             handedness: row.handedness || '',
             style: row.style || '',
             thumbnail: row.thumbnail || null,
             clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
             includeVideo: existing?.includeVideo || false,
             videoBlobs: existing?.videoBlobs || [],
-            hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy,
+            hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && !isModelVault,
             planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
             customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
             profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
@@ -15531,8 +15741,12 @@ create policy "Allow anon read/write for personal lab"
             teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
             progressMeta: isProgressReport ? (row.report?.progressMeta || {}) : undefined,
             philosophy: isCoachPhilosophy ? (row.report?.philosophy || {}) : undefined,
+            vaultItems: isModelVault ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
+            isModelClip: modelMeta ? true : Boolean(existing?.isModelClip),
+            modelPillars: modelMeta ? (Array.isArray(modelMeta.modelPillars) ? modelMeta.modelPillars : []) : (Array.isArray(existing?.modelPillars) ? existing.modelPillars : []),
+            modelNote: modelMeta ? (modelMeta.modelNote || '') : (existing?.modelNote || ''),
             note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-            report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
+            report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam || isModelVault) ? null : row.report,
             synced: true
           };
           await putSession(merged);
@@ -15729,7 +15943,7 @@ create policy "Allow anon read/write for personal lab"
         const namesByLower = new Map();
         const addName = (raw) => {
           const clean = (raw || '').trim();
-          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean.toLowerCase() === 'test - not saved') return;
+          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean === '__MODEL_VAULT__' || clean.toLowerCase() === 'test - not saved') return;
           const key = clean.toLowerCase();
           if (!namesByLower.has(key)) namesByLower.set(key, clean);
         };
@@ -15737,7 +15951,7 @@ create policy "Allow anon read/write for personal lab"
           if (s.role === 'player_profile') addName(s.playerName);
         });
         cachedSessions.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy') return;
+          if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy' || s.role === 'model_vault') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
           addName(s.playerName);
         });
@@ -17594,6 +17808,18 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                     rc.textContent = `Root driver: ${th.rootCause}`;
                     col.appendChild(rc);
                   }
+                  if (cat !== 'strength' && typeof buildVisualModelStrip === 'function') {
+                    const firstExIdx = Array.isArray(th.examples) && th.examples.length > 0 ? (Number(th.examples[0].clipIndex) || 1) : 1;
+                    const firstRef = discClipRefs.find(r => Number(r.index) === firstExIdx) || discClipRefs[0] || null;
+                    const modelStrip = buildVisualModelStrip({
+                      playerName: pName,
+                      discipline: discKey === 'bowling' ? 'bowling' : 'batting',
+                      pillar: th.pillar || '',
+                      currentClipId: firstRef?.id || '',
+                      proModel: th.proModel || null
+                    });
+                    if (modelStrip) col.appendChild(modelStrip);
+                  }
                   row.append(rp, col);
                   listWrap.appendChild(row);
                 });
@@ -17879,7 +18105,12 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         "evidence": "Specific evidence citing Clip #s and exact timestamps (e.g. 'Clip 1 @ 1.42s and Clip 3 @ 0.88s show head falling off-side')",
         "examples": [
           { "clipIndex": 1, "clipLabel": "Short clip tag/name", "timestamp": "1.42s", "note": "What is visible at this exact moment" }
-        ]
+        ],
+        "proModel": {
+          "player": "Real international pro matching this player's handedness & style who excels at this exact pillar (set proModel to null for strengths)",
+          "watchFor": "Exact 1-sentence visual cue the player should look for in slow-motion footage",
+          "searchQuery": "Specific YouTube slow-motion biomechanics search phrase for this pro & skill"
+        }
       }
     ],
     "topWins": ["win 1", "win 2"],
@@ -17923,6 +18154,7 @@ SYNTHESIS RULES:
 2. For each active discipline, rank the top 3-5 recurring themes in "rankedThemes" from #1 (highest coaching leverage / impact) down. Pull specific clip & timestamp examples directly from the individual clip analyses into BOTH "examples" (with exact clipIndex 1..N and timestamp like "1.42s") and "evidence" (formatted like "Clip 1 @ 1.42s") so the coach can click straight into those exact video moments.
 3. THIS SESSION SUMMARY IS THE PRIMARY HOME FOR DRILLS: in "themeDrills" for each active discipline, provide 2 to 4 clear, practical drills mapped directly via "targetTheme" to the top weaknesses/risks in "rankedThemes".
 4. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and per-clip coach notes.
+5. For every weakness/risk in "rankedThemes", populate "proModel" with a real international cricketer matching the player's handedness & style (e.g. left-hand vs right-hand, pace vs spin) + a crisp 1-sentence visual "watchFor" cue + a targeted YouTube slow-motion "searchQuery" so the player can immediately see what ideal execution looks like. Set "proModel" to null for strengths.
 
 Return STRICT JSON matching this exact schema:
 {
@@ -18284,6 +18516,20 @@ Return STRICT JSON matching this exact schema:
 
           const rightBtns = document.createElement('div');
           rightBtns.className = 'btn-group';
+          const isModel = Boolean(sess.isModelClip);
+          const starBtn = document.createElement('button');
+          starBtn.type = 'button';
+          starBtn.className = 'btn-sm btn-ghost';
+          starBtn.style.cssText = `padding:2px 5px; font-size:0.68rem;${isModel ? ' color:#fde68a; border-color:rgba(251,191,36,0.65); background:rgba(251,191,36,0.16);' : ''}`;
+          starBtn.textContent = isModel ? '⭐' : '☆';
+          starBtn.title = isModel
+            ? `Club Model Clip (${(sess.modelPillars || []).join(', ') || 'General'})${sess.modelNote ? ` — ${sess.modelNote}` : ''} · Click to edit`
+            : 'Star as a Club Model Clip showing ideal technique';
+          starBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openModelClipDialog(sess);
+          });
+
           const hasNote = Boolean((sess.note || sess.report?._meta?.coachNotes || sess.clipsMeta?.[0]?.notes || '').trim());
           const noteBtn = document.createElement('button');
           noteBtn.type = 'button';
@@ -18329,7 +18575,7 @@ Return STRICT JSON matching this exact schema:
             renderPlayerPortal(pName);
             showToast('🗑️ Deleted clip');
           });
-          rightBtns.append(noteBtn, dateBtn, delBtn);
+          rightBtns.append(starBtn, noteBtn, dateBtn, delBtn);
           actRow.append(stageBtn, rightBtns);
 
           meta.append(title, sub, actRow);
@@ -19628,6 +19874,544 @@ Return STRICT JSON matching this exact schema:
         showToast(`🧠 Saved Coaching Philosophy (${draftCoachingPhilosophy.presetName || 'Custom'})`);
       });
       updatePhilosophyBadgesUI();
+
+      // --- VISUAL MODEL VAULT, SELF-MODELING & SIDE-BY-SIDE LAUNCHER ---
+      const MODEL_VAULT_STORAGE_KEY = 'cpa_model_vault_v1';
+      const VISUAL_MODEL_PILLARS = {
+        batting: [
+          'Head Stability & Balance',
+          'Stance & Trigger',
+          'Footwork & Alignment',
+          'Bat Path & Contact',
+          'Weight Transfer & Follow-Through'
+        ],
+        bowling: [
+          'Run-Up & Rhythm',
+          'Gather & Alignment',
+          'Front-Leg Brace',
+          'Release & Seam/Wrist',
+          'Follow-Through & Injury Load'
+        ]
+      };
+
+      const portalModelVaultBtn = document.getElementById('portalModelVaultBtn');
+      const modelClipDialog = document.getElementById('modelClipDialog');
+      const modelClipSubtitle = document.getElementById('modelClipSubtitle');
+      const modelClipEnabledChk = document.getElementById('modelClipEnabledChk');
+      const modelClipPillarsWrap = document.getElementById('modelClipPillarsWrap');
+      const modelClipNoteInput = document.getElementById('modelClipNoteInput');
+      const modelVaultDialog = document.getElementById('modelVaultDialog');
+      const modelVaultClubCount = document.getElementById('modelVaultClubCount');
+      const modelVaultClubList = document.getElementById('modelVaultClubList');
+      const modelVaultProCount = document.getElementById('modelVaultProCount');
+      const modelVaultProList = document.getElementById('modelVaultProList');
+      const vaultTitleInput = document.getElementById('vaultTitleInput');
+      const vaultDisciplineSelect = document.getElementById('vaultDisciplineSelect');
+      const vaultPillarSelect = document.getElementById('vaultPillarSelect');
+      const vaultUrlInput = document.getElementById('vaultUrlInput');
+      const vaultStartTimeInput = document.getElementById('vaultStartTimeInput');
+      const vaultWatchForInput = document.getElementById('vaultWatchForInput');
+
+      let activeModelClipSession = null;
+
+      function normalizePillarKey(str) {
+        return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      }
+
+      function pillarMatches(a, b) {
+        const na = normalizePillarKey(a);
+        const nb = normalizePillarKey(b);
+        if (!na || !nb) return false;
+        if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+        const toksA = new Set(na.split(' ').filter(t => t.length >= 3));
+        const toksB = nb.split(' ').filter(t => t.length >= 3);
+        const overlap = toksB.filter(t => toksA.has(t)).length;
+        return overlap >= 1 && (overlap >= Math.min(toksA.size, toksB.length) * 0.5);
+      }
+
+      function parseVaultStartSeconds(raw) {
+        const s = String(raw || '').trim().toLowerCase().replace(/s$/, '');
+        if (!s) return 0;
+        if (/^\d+:\d{1,2}$/.test(s)) {
+          const [m, sec] = s.split(':').map(Number);
+          return (m * 60) + sec;
+        }
+        const n = parseInt(s, 10);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      }
+
+      function buildTimestampedVideoUrl(rawUrl, startTimeStr) {
+        const trimmed = String(rawUrl || '').trim();
+        if (!trimmed) return '';
+        let safeUrl = trimmed;
+        if (!/^https?:\/\//i.test(safeUrl)) safeUrl = 'https://' + safeUrl;
+        const secs = parseVaultStartSeconds(startTimeStr);
+        if (secs <= 0) return safeUrl;
+        try {
+          const u = new URL(safeUrl);
+          u.searchParams.set('t', `${secs}s`);
+          return u.toString();
+        } catch {
+          return safeUrl;
+        }
+      }
+
+      function getModelVaultItems() {
+        const cloudRec = cachedSessions.find(s => s.role === 'model_vault' && Array.isArray(s.vaultItems));
+        let localItems = null;
+        try {
+          const raw = localStorage.getItem(MODEL_VAULT_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) localItems = parsed;
+          }
+        } catch {}
+        if (cloudRec && Array.isArray(cloudRec.vaultItems)) {
+          if (!localItems || (localItems.length === 0 && cloudRec.vaultItems.length > 0)) {
+            try { localStorage.setItem(MODEL_VAULT_STORAGE_KEY, JSON.stringify(cloudRec.vaultItems)); } catch {}
+            return cloudRec.vaultItems;
+          }
+        }
+        return Array.isArray(localItems) ? localItems : [];
+      }
+
+      async function saveModelVaultItems(items) {
+        const clean = Array.isArray(items) ? items : [];
+        const nowIso = new Date().toISOString();
+        try { localStorage.setItem(MODEL_VAULT_STORAGE_KEY, JSON.stringify(clean)); } catch {}
+        const record = {
+          id: 'model_vault_global',
+          savedAt: nowIso,
+          fileStamp: formatFileTimestamp(new Date(nowIso)),
+          playerName: '__MODEL_VAULT__',
+          sessionTag: `Model Vault (${clean.length})`,
+          role: 'model_vault',
+          handedness: '',
+          style: '',
+          thumbnail: null,
+          clipsMeta: [],
+          includeVideo: false,
+          videoBlobs: [],
+          hasAnalysis: false,
+          vaultItems: clean,
+          report: { _modelVault: true, items: clean },
+          synced: false
+        };
+        try {
+          await putSession(record);
+          await refreshSavedCount();
+          if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
+        } catch {}
+      }
+
+      function getSessionPillarScore(sess, pillar) {
+        if (!sess?.report || !Array.isArray(sess.report.scorecard)) return null;
+        const match = sess.report.scorecard.find(sc => pillarMatches(sc.metric, pillar));
+        if (!match) return null;
+        const val = Number(match.score);
+        return Number.isFinite(val) ? val : null;
+      }
+
+      function findVisualModelsForPillar({ playerName = '', discipline = 'batting', pillar = '', excludeSessionId = '', currentScore = null } = {}) {
+        const disc = discipline === 'bowling' ? 'bowling' : 'batting';
+        const pLower = (playerName || '').trim().toLowerCase();
+        const playerProf = playerName ? getPlayerProfile(playerName) : null;
+        const prefHand = (disc === 'bowling' ? (playerProf?.bowlingHand || playerProf?.handedness) : (playerProf?.battingHand || playerProf?.handedness) || '').toLowerCase();
+
+        // 1. Self-Modeling ("Your Best Rep" on this pillar)
+        let selfBest = null;
+        if (pLower && pillar) {
+          cachedSessions.forEach(s => {
+            if (s.id === excludeSessionId) return;
+            if ((s.role || 'batting') !== disc) return;
+            if ((s.playerName || '').trim().toLowerCase() !== pLower) return;
+            if (s.hasAnalysis === false || !s.report || s.report._framesOnly) return;
+            if (getSessionFramesList(s).length === 0) return;
+            const sc = getSessionPillarScore(s, pillar);
+            if (sc === null) return;
+            const qualifies = sc >= 7.0 || (currentScore !== null && Number.isFinite(currentScore) && sc >= currentScore + 0.8 && sc >= 6.0);
+            if (!qualifies) return;
+            if (!selfBest || sc > selfBest.score) {
+              selfBest = { session: s, score: sc };
+            }
+          });
+        }
+
+        // 2. Club Model Clips (coach-starred across any player)
+        const clubCandidates = cachedSessions.filter(s => {
+          if (!s.isModelClip || s.id === excludeSessionId) return false;
+          if ((s.role || 'batting') !== disc) return false;
+          if (getSessionFramesList(s).length === 0) return false;
+          const pillars = Array.isArray(s.modelPillars) ? s.modelPillars : [];
+          if (pillar && pillars.length > 0) return pillars.some(mp => pillarMatches(mp, pillar));
+          return pillars.length === 0;
+        });
+        let clubModel = null;
+        if (clubCandidates.length > 0) {
+          clubCandidates.sort((a, b) => {
+            const aExact = Array.isArray(a.modelPillars) && a.modelPillars.some(mp => pillarMatches(mp, pillar)) ? 1 : 0;
+            const bExact = Array.isArray(b.modelPillars) && b.modelPillars.some(mp => pillarMatches(mp, pillar)) ? 1 : 0;
+            if (bExact !== aExact) return bExact - aExact;
+            const aHand = prefHand && (a.handedness || '').toLowerCase().includes(prefHand.split(' ')[0]) ? 1 : 0;
+            const bHand = prefHand && (b.handedness || '').toLowerCase().includes(prefHand.split(' ')[0]) ? 1 : 0;
+            if (bHand !== aHand) return bHand - aHand;
+            return (b.savedAt || '').localeCompare(a.savedAt || '');
+          });
+          clubModel = clubCandidates[0];
+        }
+
+        // 3. Curated Pro Video Vault
+        const vaultVideos = getModelVaultItems().filter(v => {
+          if ((v.discipline || 'batting') !== disc) return false;
+          if (!pillar) return true;
+          return pillarMatches(v.pillar, pillar);
+        });
+
+        return { selfBest, clubModel, vaultVideos };
+      }
+
+      async function openSideBySideComparison(clipAId, clipBId) {
+        if (!clipAId && !clipBId) return;
+        const leftId = clipAId || clipBId;
+        const rightId = clipBId || clipAId;
+        if (typeof stopInlineSbsPlayback === 'function') stopInlineSbsPlayback();
+        const videoSessions = getInlineSbsVideoSessions();
+        if (videoSessions.length === 0) {
+          showToast('No video frames available for Side-by-Side compare');
+          return;
+        }
+        // Reset player filters to All Players so cross-player Club Model comparisons load cleanly
+        if (inlineSbsPlayerA) inlineSbsPlayerA.value = '';
+        if (inlineSbsPlayerB) inlineSbsPlayerB.value = '';
+        populateInlineSbsSelectors();
+        populateInlineSbsSideOptions('A', leftId);
+        populateInlineSbsSideOptions('B', rightId);
+        inlineSbsCard?.classList.add('active');
+        toggleInlineSbsBtn?.classList.add('btn-active');
+        if (window.innerWidth <= 1080) setMobileView('report');
+        setTimeout(() => {
+          inlineSbsCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        const sA = cachedSessions.find(s => s.id === leftId);
+        const sB = cachedSessions.find(s => s.id === rightId);
+        if (sA && sB && leftId !== rightId) {
+          showToast(`🆚 Split View: ${sA.playerName} vs ${sB.playerName} (${sB.sessionTag || sB.fileStamp || 'Model'})`);
+        }
+      }
+
+      function buildVisualModelStrip({ playerName = '', discipline = 'batting', pillar = '', currentClipId = '', currentScore = null, proModel = null } = {}) {
+        const { selfBest, clubModel, vaultVideos } = findVisualModelsForPillar({
+          playerName,
+          discipline,
+          pillar,
+          excludeSessionId: currentClipId,
+          currentScore
+        });
+        const hasPro = Boolean(proModel && (proModel.player || proModel.searchQuery));
+        if (!selfBest && !clubModel && vaultVideos.length === 0 && !hasPro) return null;
+
+        const strip = document.createElement('div');
+        strip.className = 'visual-model-strip';
+        const row = document.createElement('div');
+        row.className = 'visual-model-strip-row';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'visual-model-label';
+        lbl.textContent = '👁️ Good looks like:';
+        row.appendChild(lbl);
+
+        const cues = [];
+
+        if (selfBest) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'model-jump-pill self-best';
+          const tag = selfBest.session.sessionTag || selfBest.session.fileStamp || 'Best Rep';
+          btn.textContent = `🆚 Your Best (${selfBest.score.toFixed(1)}/10)`;
+          btn.title = currentClipId
+            ? `Compare side-by-side against ${playerName}'s best rep on ${pillar} (${tag} — ${selfBest.score.toFixed(1)}/10)`
+            : `Open ${playerName}'s best rep on ${pillar} (${tag} — ${selfBest.score.toFixed(1)}/10)`;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (currentClipId) openSideBySideComparison(currentClipId, selfBest.session.id);
+            else loadSavedSession(selfBest.session, false);
+          });
+          row.appendChild(btn);
+        }
+
+        if (clubModel) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'model-jump-pill club-model';
+          btn.textContent = `⭐ Club Model: ${clubModel.playerName}`;
+          btn.title = `Compare side-by-side with Club Model clip (${clubModel.sessionTag || clubModel.fileStamp || ''})${clubModel.modelNote ? ` — ${clubModel.modelNote}` : ''}`;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (currentClipId) openSideBySideComparison(currentClipId, clubModel.id);
+            else loadSavedSession(clubModel, false);
+          });
+          row.appendChild(btn);
+          if (clubModel.modelNote) cues.push(`⭐ ${clubModel.playerName}: ${clubModel.modelNote}`);
+        }
+
+        vaultVideos.slice(0, 2).forEach(v => {
+          const a = document.createElement('a');
+          a.className = 'model-jump-pill vault-ref';
+          a.href = buildTimestampedVideoUrl(v.url, v.startTime);
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = `🎬 ${v.title}${v.startTime ? ` @ ${v.startTime}` : ''}`;
+          a.title = v.watchFor ? `Watch for: ${v.watchFor}` : `Open curated reference video: ${v.title}`;
+          a.addEventListener('click', (e) => e.stopPropagation());
+          row.appendChild(a);
+          if (v.watchFor) cues.push(`🎬 ${v.title}: ${v.watchFor}`);
+        });
+
+        if (hasPro) {
+          const q = (proModel.searchQuery || `${proModel.player || ''} cricket ${discipline} ${pillar} slow motion`).trim();
+          const a = document.createElement('a');
+          a.className = 'model-jump-pill pro-model';
+          a.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = `▶ Pro Slow-Mo: ${proModel.player || 'Example'}`;
+          a.title = `Search YouTube slow-motion footage: "${q}"`;
+          a.addEventListener('click', (e) => e.stopPropagation());
+          row.appendChild(a);
+          if (proModel.watchFor) cues.push(`Watch ${proModel.player || 'pro'}: ${proModel.watchFor}`);
+        }
+
+        strip.appendChild(row);
+        if (cues.length > 0) {
+          const cueEl = document.createElement('div');
+          cueEl.className = 'visual-model-cue';
+          cueEl.textContent = cues.slice(0, 2).join(' · ');
+          strip.appendChild(cueEl);
+        }
+        return strip;
+      }
+
+      function populateVaultPillarSelect(disc) {
+        if (!vaultPillarSelect) return;
+        const list = VISUAL_MODEL_PILLARS[disc === 'bowling' ? 'bowling' : 'batting'] || VISUAL_MODEL_PILLARS.batting;
+        vaultPillarSelect.textContent = '';
+        list.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p;
+          opt.textContent = p;
+          vaultPillarSelect.appendChild(opt);
+        });
+      }
+
+      function openModelClipDialog(sess) {
+        if (!sess || !modelClipDialog) return;
+        activeModelClipSession = sess;
+        const disc = sess.role === 'bowling' ? 'bowling' : 'batting';
+        if (modelClipSubtitle) {
+          modelClipSubtitle.textContent = `${sess.playerName} · ${sess.sessionTag || sess.fileStamp || 'Clip'} (${disc === 'bowling' ? '⚡ Bowling' : '🏏 Batting'})`;
+        }
+        if (modelClipEnabledChk) {
+          modelClipEnabledChk.checked = sess.isModelClip !== undefined ? Boolean(sess.isModelClip) : true;
+        }
+        if (modelClipNoteInput) modelClipNoteInput.value = sess.modelNote || '';
+        if (modelClipPillarsWrap) {
+          modelClipPillarsWrap.textContent = '';
+          const existingPillars = new Set(Array.isArray(sess.modelPillars) ? sess.modelPillars : []);
+          // Pre-check any pillar scoring >= 7.5 if not yet starred
+          if (!sess.isModelClip && existingPillars.size === 0 && Array.isArray(sess.report?.scorecard)) {
+            sess.report.scorecard.forEach(sc => {
+              if (Number(sc.score) >= 7.5 && sc.metric) {
+                const std = (VISUAL_MODEL_PILLARS[disc] || []).find(p => pillarMatches(p, sc.metric));
+                if (std) existingPillars.add(std);
+              }
+            });
+          }
+          (VISUAL_MODEL_PILLARS[disc] || []).forEach(p => {
+            const lbl = document.createElement('label');
+            lbl.className = 'model-pillar-check';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = p;
+            cb.checked = existingPillars.has(p);
+            lbl.append(cb, document.createTextNode(p));
+            modelClipPillarsWrap.appendChild(lbl);
+          });
+        }
+        if (!modelClipDialog.open) modelClipDialog.showModal();
+      }
+
+      document.getElementById('closeModelClipDialogBtn')?.addEventListener('click', () => modelClipDialog?.close());
+      document.getElementById('cancelModelClipBtn')?.addEventListener('click', () => modelClipDialog?.close());
+      document.getElementById('saveModelClipBtn')?.addEventListener('click', async () => {
+        if (!activeModelClipSession) return;
+        const enabled = Boolean(modelClipEnabledChk?.checked);
+        const selectedPillars = modelClipPillarsWrap
+          ? Array.from(modelClipPillarsWrap.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value)
+          : [];
+        const note = (modelClipNoteInput?.value || '').trim();
+        activeModelClipSession.isModelClip = enabled;
+        activeModelClipSession.modelPillars = enabled ? selectedPillars : [];
+        activeModelClipSession.modelNote = enabled ? note : '';
+        activeModelClipSession.synced = false;
+        try {
+          await putSession(activeModelClipSession);
+          await refreshSavedCount();
+          if (supabaseClient) pushSessionToSupabase(activeModelClipSession).catch(() => {});
+        } catch {}
+        if (modelClipDialog?.open) modelClipDialog.close();
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+        if (modelVaultDialog?.open) renderModelVaultDialog();
+        showToast(enabled ? '⭐ Saved as Club Model Clip' : 'Removed from Club Model Clips');
+      });
+
+      function renderModelVaultDialog() {
+        // 1. Starred Club Model Clips
+        const clubClips = cachedSessions
+          .filter(s => s.isModelClip && getSessionFramesList(s).length > 0)
+          .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+        if (modelVaultClubCount) modelVaultClubCount.textContent = `${clubClips.length} clip${clubClips.length === 1 ? '' : 's'} starred`;
+        if (modelVaultClubList) {
+          modelVaultClubList.textContent = '';
+          if (clubClips.length === 0) {
+            const emp = document.createElement('p');
+            emp.className = 'help-text';
+            emp.style.margin = '2px 0';
+            emp.textContent = 'No Club Model Clips starred yet. Click the ☆ star button on any great clip in the Player Portal to add it here.';
+            modelVaultClubList.appendChild(emp);
+          } else {
+            clubClips.forEach(c => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 9px; border-radius:6px; background:rgba(251,191,36,0.06); border:1px solid rgba(251,191,36,0.28);';
+              const info = document.createElement('div');
+              info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;';
+              const t = document.createElement('strong');
+              t.style.cssText = 'font-size:0.78rem; color:#fde68a;';
+              t.textContent = `${c.role === 'bowling' ? '⚡' : '🏏'} ${c.playerName} · ${c.sessionTag || c.fileStamp || 'Clip'}`;
+              const sub = document.createElement('div');
+              sub.className = 'help-text';
+              sub.style.fontSize = '0.7rem';
+              sub.textContent = `${(c.modelPillars || []).length ? c.modelPillars.join(' · ') : 'General Model'}${c.modelNote ? ` — "${c.modelNote}"` : ''}`;
+              info.append(t, sub);
+
+              const btns = document.createElement('div');
+              btns.className = 'btn-group';
+              const cmpBtn = document.createElement('button');
+              cmpBtn.type = 'button';
+              cmpBtn.className = 'btn-sm';
+              cmpBtn.textContent = state.activeLoadedSessionId && state.activeLoadedSessionId !== c.id ? '🆚 Compare' : '👁️ View';
+              cmpBtn.addEventListener('click', () => {
+                modelVaultDialog?.close();
+                if (state.activeLoadedSessionId && state.activeLoadedSessionId !== c.id) {
+                  openSideBySideComparison(state.activeLoadedSessionId, c.id);
+                } else {
+                  loadSavedSession(c, false);
+                }
+              });
+              const editBtn = document.createElement('button');
+              editBtn.type = 'button';
+              editBtn.className = 'btn-sm btn-ghost';
+              editBtn.textContent = '✏️';
+              editBtn.title = 'Edit pillars or unstar';
+              editBtn.addEventListener('click', () => openModelClipDialog(c));
+              btns.append(cmpBtn, editBtn);
+              row.append(info, btns);
+              modelVaultClubList.appendChild(row);
+            });
+          }
+        }
+
+        // 2. Curated Pro Video Examples
+        const items = getModelVaultItems();
+        if (modelVaultProCount) modelVaultProCount.textContent = `${items.length} saved`;
+        if (modelVaultProList) {
+          modelVaultProList.textContent = '';
+          if (items.length === 0) {
+            const emp = document.createElement('p');
+            emp.className = 'help-text';
+            emp.style.margin = '2px 0';
+            emp.textContent = 'Add your favorite verified YouTube slow-motion examples above — they will appear automatically on matching Session Summary themes & Clip Reports.';
+            modelVaultProList.appendChild(emp);
+          } else {
+            items.forEach(item => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 9px; border-radius:6px; background:rgba(167,139,250,0.07); border:1px solid rgba(167,139,250,0.28);';
+              const info = document.createElement('div');
+              info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;';
+              const t = document.createElement('strong');
+              t.style.cssText = 'font-size:0.78rem; color:#ddd6fe;';
+              t.textContent = `${item.discipline === 'bowling' ? '⚡' : '🏏'} ${item.title}${item.startTime ? ` @ ${item.startTime}` : ''}`;
+              const sub = document.createElement('div');
+              sub.className = 'help-text';
+              sub.style.fontSize = '0.7rem';
+              sub.textContent = `${item.pillar}${item.watchFor ? ` — ${item.watchFor}` : ''}`;
+              info.append(t, sub);
+
+              const btns = document.createElement('div');
+              btns.className = 'btn-group';
+              const watchA = document.createElement('a');
+              watchA.className = 'btn-sm';
+              watchA.style.textDecoration = 'none';
+              watchA.href = buildTimestampedVideoUrl(item.url, item.startTime);
+              watchA.target = '_blank';
+              watchA.rel = 'noopener noreferrer';
+              watchA.textContent = '▶ Watch';
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.className = 'btn-sm btn-ghost';
+              delBtn.style.color = 'var(--danger)';
+              delBtn.textContent = '🗑️';
+              delBtn.title = 'Remove reference video';
+              delBtn.addEventListener('click', async () => {
+                const next = getModelVaultItems().filter(x => x.id !== item.id);
+                await saveModelVaultItems(next);
+                renderModelVaultDialog();
+                showToast('🗑️ Removed reference video');
+              });
+              btns.append(watchA, delBtn);
+              row.append(info, btns);
+              modelVaultProList.appendChild(row);
+            });
+          }
+        }
+      }
+
+      function openModelVaultDialog() {
+        if (!modelVaultDialog) return;
+        populateVaultPillarSelect(vaultDisciplineSelect?.value || 'batting');
+        renderModelVaultDialog();
+        if (!modelVaultDialog.open) modelVaultDialog.showModal();
+      }
+
+      vaultDisciplineSelect?.addEventListener('change', () => populateVaultPillarSelect(vaultDisciplineSelect.value));
+      portalModelVaultBtn?.addEventListener('click', openModelVaultDialog);
+      document.getElementById('closeModelVaultDialogBtn')?.addEventListener('click', () => modelVaultDialog?.close());
+      document.getElementById('doneModelVaultBtn')?.addEventListener('click', () => modelVaultDialog?.close());
+      document.getElementById('addVaultVideoBtn')?.addEventListener('click', async () => {
+        const title = (vaultTitleInput?.value || '').trim();
+        const url = (vaultUrlInput?.value || '').trim();
+        if (!title || !url) {
+          showToast('Enter both a Title/Player and YouTube URL');
+          return;
+        }
+        const entry = {
+          id: `mv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          discipline: vaultDisciplineSelect?.value === 'bowling' ? 'bowling' : 'batting',
+          pillar: vaultPillarSelect?.value || VISUAL_MODEL_PILLARS.batting[0],
+          url,
+          startTime: (vaultStartTimeInput?.value || '').trim(),
+          watchFor: (vaultWatchForInput?.value || '').trim(),
+          createdAt: new Date().toISOString()
+        };
+        const next = [entry, ...getModelVaultItems()];
+        await saveModelVaultItems(next);
+        if (vaultTitleInput) vaultTitleInput.value = '';
+        if (vaultUrlInput) vaultUrlInput.value = '';
+        if (vaultStartTimeInput) vaultStartTimeInput.value = '';
+        if (vaultWatchForInput) vaultWatchForInput.value = '';
+        renderModelVaultDialog();
+        showToast(`🎬 Added "${entry.title}" to Model Vault`);
+      });
 
       // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
       const coachSeasonSelect = document.getElementById('coachSeasonSelect');
@@ -22777,7 +23561,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy').length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
@@ -23216,7 +24000,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report' || s.role === 'coach_philosophy') return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report' || s.role === 'coach_philosophy' || s.role === 'model_vault') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -24581,7 +25365,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFramesList(s).length > 0);
       }
 
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
