@@ -7525,6 +7525,10 @@
             <select id="vaultPillarSelect"></select>
           </div>
         </div>
+        <div class="field" style="margin:0;">
+          <label for="vaultSubSkillInput">Specific Focus / Detail (optional)</label>
+          <input type="text" id="vaultSubSkillInput" placeholder="e.g. Getting eyes and head in line, late contact under eyes, high front elbow">
+        </div>
         <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
           <div class="field" style="margin:0;">
             <label for="vaultUrlInput">YouTube / Video URL</label>
@@ -12926,7 +12930,8 @@ Return ONLY valid JSON matching this exact schema:
                   pillar: f.pillar || '',
                   currentClipId: state.activeLoadedSessionId || '',
                   currentScore: Number.isFinite(curPillarScore) ? curPillarScore : null,
-                  proModel: f.proModel || null
+                  proModel: f.proModel || null,
+                  contextText: `${f.themeKey || ''} ${f.summary || ''}`
                 });
                 if (modelStrip) content.appendChild(modelStrip);
               }
@@ -17816,7 +17821,8 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                       discipline: discKey === 'bowling' ? 'bowling' : 'batting',
                       pillar: th.pillar || '',
                       currentClipId: firstRef?.id || '',
-                      proModel: th.proModel || null
+                      proModel: th.proModel || null,
+                      contextText: `${th.theme || ''} ${th.evidence || ''} ${th.rootCause || ''}`
                     });
                     if (modelStrip) col.appendChild(modelStrip);
                   }
@@ -19908,6 +19914,7 @@ Return STRICT JSON matching this exact schema:
       const vaultTitleInput = document.getElementById('vaultTitleInput');
       const vaultDisciplineSelect = document.getElementById('vaultDisciplineSelect');
       const vaultPillarSelect = document.getElementById('vaultPillarSelect');
+      const vaultSubSkillInput = document.getElementById('vaultSubSkillInput');
       const vaultUrlInput = document.getElementById('vaultUrlInput');
       const vaultStartTimeInput = document.getElementById('vaultStartTimeInput');
       const vaultWatchForInput = document.getElementById('vaultWatchForInput');
@@ -20012,7 +20019,7 @@ Return STRICT JSON matching this exact schema:
         return Number.isFinite(val) ? val : null;
       }
 
-      function findVisualModelsForPillar({ playerName = '', discipline = 'batting', pillar = '', excludeSessionId = '', currentScore = null } = {}) {
+      function findVisualModelsForPillar({ playerName = '', discipline = 'batting', pillar = '', excludeSessionId = '', currentScore = null, contextText = '' } = {}) {
         const disc = discipline === 'bowling' ? 'bowling' : 'batting';
         const pLower = (playerName || '').trim().toLowerCase();
         const playerProf = playerName ? getPlayerProfile(playerName) : null;
@@ -20060,11 +20067,16 @@ Return STRICT JSON matching this exact schema:
           clubModel = clubCandidates[0];
         }
 
-        // 3. Curated Pro Video Vault
+        // 3. Curated Pro Video Vault (rank sub-skill keyword matches first when multiple videos share a pillar)
+        const ctxTokens = new Set(normalizePillarKey(contextText).split(' ').filter(t => t.length >= 3));
         const vaultVideos = getModelVaultItems().filter(v => {
           if ((v.discipline || 'batting') !== disc) return false;
           if (!pillar) return true;
           return pillarMatches(v.pillar, pillar);
+        }).sort((a, b) => {
+          if (ctxTokens.size === 0) return 0;
+          const scoreSub = (v) => normalizePillarKey(`${v.subSkill || ''} ${v.watchFor || ''}`).split(' ').filter(t => t.length >= 3 && ctxTokens.has(t)).length;
+          return scoreSub(b) - scoreSub(a);
         });
 
         return { selfBest, clubModel, vaultVideos };
@@ -20099,13 +20111,14 @@ Return STRICT JSON matching this exact schema:
         }
       }
 
-      function buildVisualModelStrip({ playerName = '', discipline = 'batting', pillar = '', currentClipId = '', currentScore = null, proModel = null } = {}) {
+      function buildVisualModelStrip({ playerName = '', discipline = 'batting', pillar = '', currentClipId = '', currentScore = null, proModel = null, contextText = '' } = {}) {
         const { selfBest, clubModel, vaultVideos } = findVisualModelsForPillar({
           playerName,
           discipline,
           pillar,
           excludeSessionId: currentClipId,
-          currentScore
+          currentScore,
+          contextText
         });
         const hasPro = Boolean(proModel && (proModel.player || proModel.searchQuery));
         if (!selfBest && !clubModel && vaultVideos.length === 0 && !hasPro) return null;
@@ -20161,10 +20174,11 @@ Return STRICT JSON matching this exact schema:
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           a.textContent = `🎬 ${v.title}${v.startTime ? ` @ ${v.startTime}` : ''}`;
-          a.title = v.watchFor ? `Watch for: ${v.watchFor}` : `Open curated reference video: ${v.title}`;
+          const vDetail = [v.subSkill, v.watchFor].filter(Boolean).join(' — ');
+          a.title = vDetail ? `${v.pillar}: ${vDetail}` : `Open curated reference video: ${v.title}`;
           a.addEventListener('click', (e) => e.stopPropagation());
           row.appendChild(a);
-          if (v.watchFor) cues.push(`🎬 ${v.title}: ${v.watchFor}`);
+          if (vDetail) cues.push(`🎬 ${v.title}: ${vDetail}`);
         });
 
         if (hasPro) {
@@ -20343,7 +20357,7 @@ Return STRICT JSON matching this exact schema:
               const sub = document.createElement('div');
               sub.className = 'help-text';
               sub.style.fontSize = '0.7rem';
-              sub.textContent = `${item.pillar}${item.watchFor ? ` — ${item.watchFor}` : ''}`;
+              sub.textContent = `${item.pillar}${item.subSkill ? ` · ${item.subSkill}` : ''}${item.watchFor ? ` — ${item.watchFor}` : ''}`;
               info.append(t, sub);
 
               const btns = document.createElement('div');
@@ -20398,6 +20412,7 @@ Return STRICT JSON matching this exact schema:
           title,
           discipline: vaultDisciplineSelect?.value === 'bowling' ? 'bowling' : 'batting',
           pillar: vaultPillarSelect?.value || VISUAL_MODEL_PILLARS.batting[0],
+          subSkill: (vaultSubSkillInput?.value || '').trim(),
           url,
           startTime: (vaultStartTimeInput?.value || '').trim(),
           watchFor: (vaultWatchForInput?.value || '').trim(),
@@ -20406,6 +20421,7 @@ Return STRICT JSON matching this exact schema:
         const next = [entry, ...getModelVaultItems()];
         await saveModelVaultItems(next);
         if (vaultTitleInput) vaultTitleInput.value = '';
+        if (vaultSubSkillInput) vaultSubSkillInput.value = '';
         if (vaultUrlInput) vaultUrlInput.value = '';
         if (vaultStartTimeInput) vaultStartTimeInput.value = '';
         if (vaultWatchForInput) vaultWatchForInput.value = '';
