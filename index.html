@@ -5453,6 +5453,18 @@
                         <option value="15">15s</option>
                       </select>
                     </label>
+                    <label style="display:inline-flex; align-items:center; gap:4px; color:var(--text-muted);" title="Filter out weak detections below this confidence % (updates live without re-scanning)">
+                      Min Conf:
+                      <select id="autoFindMinConfSelect" aria-label="Minimum detection confidence" style="width:auto; padding:3px 5px; font-size:0.73rem;">
+                        <option value="0" selected>All (0%)</option>
+                        <option value="15">≥ 15%</option>
+                        <option value="25">≥ 25%</option>
+                        <option value="35">≥ 35%</option>
+                        <option value="50">≥ 50%</option>
+                        <option value="65">≥ 65%</option>
+                        <option value="80">≥ 80%</option>
+                      </select>
+                    </label>
                     <button type="button" class="btn-sm btn-primary" id="autoFindScanBtn">🔍 Scan Video</button>
                     <button type="button" class="btn-sm btn-ghost" id="autoFindCancelBtn" style="display:none; color:var(--danger);">⏹ Stop</button>
                   </div>
@@ -9940,6 +9952,7 @@
       const autoFindBeforeSelect = document.getElementById('autoFindBeforeSelect');
       const autoFindAfterSelect = document.getElementById('autoFindAfterSelect');
       const autoFindGapSelect = document.getElementById('autoFindGapSelect');
+      const autoFindMinConfSelect = document.getElementById('autoFindMinConfSelect');
       const autoFindScanBtn = document.getElementById('autoFindScanBtn');
       const autoFindCancelBtn = document.getElementById('autoFindCancelBtn');
       const autoFindStatus = document.getElementById('autoFindStatus');
@@ -10098,8 +10111,21 @@
         return pickNonMaxPeaks(smoothed, threshold, minGapSec, 100);
       }
 
+      function getAutoFindMinConf() {
+        return Math.max(0, parseInt(autoFindMinConfSelect?.value, 10) || 0);
+      }
+
+      function getVisibleAutoFindCandidates() {
+        const list = autoFindState.candidates || [];
+        if (list.length === 0) return [];
+        const maxScore = Math.max(...list.map(c => c.score), 0.001);
+        const minConf = getAutoFindMinConf();
+        return list.filter(c => Math.round((c.score / maxScore) * 100) >= minConf);
+      }
+
       function updateAutoFindStageBtnCount() {
-        const checkedCount = autoFindState.candidates.filter(c => c.checked).length;
+        const visible = getVisibleAutoFindCandidates();
+        const checkedCount = visible.filter(c => c.checked).length;
         if (autoFindStageSelectedBtn) {
           autoFindStageSelectedBtn.disabled = checkedCount === 0;
           autoFindStageSelectedBtn.textContent = `💾 Save Selected (${checkedCount})`;
@@ -10115,8 +10141,19 @@
         }
         autoFindResultsWrap.style.display = 'flex';
         const maxScore = Math.max(...autoFindState.candidates.map(c => c.score), 0.001);
+        const visible = getVisibleAutoFindCandidates();
 
-        autoFindState.candidates.forEach((cand, idx) => {
+        if (visible.length === 0) {
+          const msg = document.createElement('span');
+          msg.className = 'help-text';
+          msg.style.padding = '8px 4px';
+          msg.textContent = `No clips meet ≥ ${getAutoFindMinConf()}% confidence (${autoFindState.candidates.length} total detected — lower Min Conf to show them).`;
+          autoFindGrid.appendChild(msg);
+          updateAutoFindStageBtnCount();
+          return;
+        }
+
+        visible.forEach((cand, idx) => {
           const card = document.createElement('div');
           card.className = `autofind-card${cand.checked ? '' : ' unchecked'}${autoFindState.previewCardId === cand.id ? ' playing' : ''}`;
 
@@ -10378,12 +10415,22 @@
         autoFindState.cancelled = true;
       });
       autoFindSelectAllBtn?.addEventListener('click', () => {
-        autoFindState.candidates.forEach(c => { c.checked = true; });
+        getVisibleAutoFindCandidates().forEach(c => { c.checked = true; });
         renderAutoFindResults();
       });
       autoFindSelectNoneBtn?.addEventListener('click', () => {
-        autoFindState.candidates.forEach(c => { c.checked = false; });
+        getVisibleAutoFindCandidates().forEach(c => { c.checked = false; });
         renderAutoFindResults();
+      });
+      autoFindMinConfSelect?.addEventListener('change', () => {
+        renderAutoFindResults();
+        if (autoFindStatus && autoFindState.candidates.length > 0) {
+          const vis = getVisibleAutoFindCandidates().length;
+          const minC = getAutoFindMinConf();
+          autoFindStatus.textContent = minC > 0
+            ? `Showing ${vis} of ${autoFindState.candidates.length} detected clips (≥ ${minC}% confidence).`
+            : `Showing all ${autoFindState.candidates.length} detected clips.`;
+        }
       });
 
       autoFindScanBtn?.addEventListener('click', async () => {
@@ -10475,7 +10522,7 @@
       });
 
       autoFindStageSelectedBtn?.addEventListener('click', async () => {
-        const selected = autoFindState.candidates.filter(c => c.checked);
+        const selected = getVisibleAutoFindCandidates().filter(c => c.checked);
         await stageAutoFindCandidates(selected);
       });
 
