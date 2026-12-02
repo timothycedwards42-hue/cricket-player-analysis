@@ -7543,7 +7543,8 @@
           <label for="vaultWatchForInput">What to watch for (1-line cue shown to player)</label>
           <input type="text" id="vaultWatchForInput" placeholder="e.g. Watch how his eyes stay completely level and nose stays over the ball at impact">
         </div>
-        <div style="display:flex; justify-content:flex-end;">
+        <div style="display:flex; justify-content:flex-end; gap:6px;">
+          <button type="button" class="btn-sm btn-ghost" id="cancelEditVaultVideoBtn" style="display:none;">Cancel Edit</button>
           <button type="button" class="btn-sm btn-primary" id="addVaultVideoBtn">➕ Add Reference Video</button>
         </div>
         <div id="modelVaultProList" style="display:flex; flex-direction:column; gap:6px; margin-top:4px;"></div>
@@ -20369,6 +20370,30 @@ Return STRICT JSON matching this exact schema:
               watchA.target = '_blank';
               watchA.rel = 'noopener noreferrer';
               watchA.textContent = '▶ Watch';
+              const editBtn = document.createElement('button');
+              editBtn.type = 'button';
+              editBtn.className = 'btn-sm btn-ghost';
+              editBtn.textContent = '✏️';
+              editBtn.title = 'Edit reference video details';
+              editBtn.addEventListener('click', () => {
+                editingVaultVideoId = item.id;
+                if (vaultTitleInput) vaultTitleInput.value = item.title || '';
+                if (vaultDisciplineSelect) {
+                  vaultDisciplineSelect.value = item.discipline === 'bowling' ? 'bowling' : 'batting';
+                  populateVaultPillarSelect(vaultDisciplineSelect.value);
+                }
+                if (vaultPillarSelect && item.pillar) vaultPillarSelect.value = item.pillar;
+                if (vaultSubSkillInput) vaultSubSkillInput.value = item.subSkill || '';
+                if (vaultUrlInput) vaultUrlInput.value = item.url || '';
+                if (vaultStartTimeInput) vaultStartTimeInput.value = item.startTime || '';
+                if (vaultWatchForInput) vaultWatchForInput.value = item.watchFor || '';
+                const addBtn = document.getElementById('addVaultVideoBtn');
+                const cancelBtn = document.getElementById('cancelEditVaultVideoBtn');
+                if (addBtn) addBtn.textContent = '💾 Save Changes';
+                if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+                renderModelVaultDialog();
+                vaultTitleInput?.focus();
+              });
               const delBtn = document.createElement('button');
               delBtn.type = 'button';
               delBtn.className = 'btn-sm btn-ghost';
@@ -20376,12 +20401,17 @@ Return STRICT JSON matching this exact schema:
               delBtn.textContent = '🗑️';
               delBtn.title = 'Remove reference video';
               delBtn.addEventListener('click', async () => {
+                if (editingVaultVideoId === item.id) resetVaultVideoForm();
                 const next = getModelVaultItems().filter(x => x.id !== item.id);
                 await saveModelVaultItems(next);
                 renderModelVaultDialog();
                 showToast('🗑️ Removed reference video');
               });
-              btns.append(watchA, delBtn);
+              if (editingVaultVideoId === item.id) {
+                row.style.borderColor = '#a78bfa';
+                row.style.background = 'rgba(167,139,250,0.16)';
+              }
+              btns.append(watchA, editBtn, delBtn);
               row.append(info, btns);
               modelVaultProList.appendChild(row);
             });
@@ -20389,8 +20419,24 @@ Return STRICT JSON matching this exact schema:
         }
       }
 
+      let editingVaultVideoId = null;
+
+      function resetVaultVideoForm() {
+        editingVaultVideoId = null;
+        if (vaultTitleInput) vaultTitleInput.value = '';
+        if (vaultSubSkillInput) vaultSubSkillInput.value = '';
+        if (vaultUrlInput) vaultUrlInput.value = '';
+        if (vaultStartTimeInput) vaultStartTimeInput.value = '';
+        if (vaultWatchForInput) vaultWatchForInput.value = '';
+        const addBtn = document.getElementById('addVaultVideoBtn');
+        const cancelBtn = document.getElementById('cancelEditVaultVideoBtn');
+        if (addBtn) addBtn.textContent = '➕ Add Reference Video';
+        if (cancelBtn) cancelBtn.style.display = 'none';
+      }
+
       function openModelVaultDialog() {
         if (!modelVaultDialog) return;
+        resetVaultVideoForm();
         populateVaultPillarSelect(vaultDisciplineSelect?.value || 'batting');
         renderModelVaultDialog();
         if (!modelVaultDialog.open) modelVaultDialog.showModal();
@@ -20398,8 +20444,12 @@ Return STRICT JSON matching this exact schema:
 
       vaultDisciplineSelect?.addEventListener('change', () => populateVaultPillarSelect(vaultDisciplineSelect.value));
       portalModelVaultBtn?.addEventListener('click', openModelVaultDialog);
-      document.getElementById('closeModelVaultDialogBtn')?.addEventListener('click', () => modelVaultDialog?.close());
-      document.getElementById('doneModelVaultBtn')?.addEventListener('click', () => modelVaultDialog?.close());
+      document.getElementById('closeModelVaultDialogBtn')?.addEventListener('click', () => { resetVaultVideoForm(); modelVaultDialog?.close(); });
+      document.getElementById('doneModelVaultBtn')?.addEventListener('click', () => { resetVaultVideoForm(); modelVaultDialog?.close(); });
+      document.getElementById('cancelEditVaultVideoBtn')?.addEventListener('click', () => {
+        resetVaultVideoForm();
+        renderModelVaultDialog();
+      });
       document.getElementById('addVaultVideoBtn')?.addEventListener('click', async () => {
         const title = (vaultTitleInput?.value || '').trim();
         const url = (vaultUrlInput?.value || '').trim();
@@ -20407,8 +20457,10 @@ Return STRICT JSON matching this exact schema:
           showToast('Enter both a Title/Player and YouTube URL');
           return;
         }
+        const existing = getModelVaultItems();
+        const isEditing = Boolean(editingVaultVideoId && existing.some(x => x.id === editingVaultVideoId));
         const entry = {
-          id: `mv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: isEditing ? editingVaultVideoId : `mv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           title,
           discipline: vaultDisciplineSelect?.value === 'bowling' ? 'bowling' : 'batting',
           pillar: vaultPillarSelect?.value || VISUAL_MODEL_PILLARS.batting[0],
@@ -20416,17 +20468,18 @@ Return STRICT JSON matching this exact schema:
           url,
           startTime: (vaultStartTimeInput?.value || '').trim(),
           watchFor: (vaultWatchForInput?.value || '').trim(),
-          createdAt: new Date().toISOString()
+          createdAt: isEditing
+            ? (existing.find(x => x.id === editingVaultVideoId)?.createdAt || new Date().toISOString())
+            : new Date().toISOString(),
+          updatedAt: new Date().toISOString()
         };
-        const next = [entry, ...getModelVaultItems()];
+        const next = isEditing
+          ? existing.map(x => (x.id === editingVaultVideoId ? entry : x))
+          : [entry, ...existing];
         await saveModelVaultItems(next);
-        if (vaultTitleInput) vaultTitleInput.value = '';
-        if (vaultSubSkillInput) vaultSubSkillInput.value = '';
-        if (vaultUrlInput) vaultUrlInput.value = '';
-        if (vaultStartTimeInput) vaultStartTimeInput.value = '';
-        if (vaultWatchForInput) vaultWatchForInput.value = '';
+        resetVaultVideoForm();
         renderModelVaultDialog();
-        showToast(`🎬 Added "${entry.title}" to Model Vault`);
+        showToast(isEditing ? `💾 Updated "${entry.title}"` : `🎬 Added "${entry.title}" to Model Vault`);
       });
 
       // --- STEP 4: COACH PORTAL (TEAMS, RESULTS, CUSTOM GROUPS & PLAYER SESSION JUMP) ---
