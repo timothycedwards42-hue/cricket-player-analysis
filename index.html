@@ -8619,9 +8619,19 @@
           }
           if (btn) { btn.disabled = true; btn.textContent = '⏳ Syncing...'; }
           try {
-            await syncWithSupabase();
+            const res = await syncWithSupabase(false, {
+              onProgress: (msg) => { if (btn) btn.textContent = msg; }
+            });
             renderPlayerPortal();
-            showToast('☁️ Cloud sync complete');
+            if (res && res.ok === false) {
+              showToast(`⚠️ Sync error: ${res.error || 'Check Supabase connection'}`);
+            } else {
+              const parts = [];
+              if (res?.pulledCount) parts.push(`+${res.pulledCount} pulled`);
+              if (res?.pushedCount) parts.push(`+${res.pushedCount} uploaded`);
+              if (res?.prunedCount) parts.push(`${res.prunedCount} removed`);
+              showToast(parts.length ? `☁️ Synced (${parts.join(', ')})` : '☁️ Already up to date');
+            }
           } finally {
             if (btn) { btn.disabled = false; btn.textContent = '☁️ Sync'; }
           }
@@ -15435,35 +15445,77 @@ create policy "Allow anon read/write for personal lab"
         } catch {}
       }
 
-      async function syncWithSupabase(pushAll = false) {
+      async function syncWithSupabase(pushAll = false, { onProgress = null } = {}) {
         if (!supabaseClient) {
           supabaseStatusText.textContent = 'Connect Supabase first to sync.';
-          return;
+          return { ok: false, error: 'Not connected' };
         }
-        supabaseStatusText.textContent = 'Syncing folders with Supabase...';
+        supabaseStatusText.textContent = 'Checking cloud index...';
+        const LIGHT_ROLES = new Set(['training_plan', 'player_profile', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'custom_drills']);
+
+        const mergeCloudRowToLocal = async (row) => {
+          const existing = cachedSessions.find(s => s.id === row.id);
+          const isCustomDrills = row.discipline === 'custom_drills' || Boolean(row.report && row.report._customDrillsLib);
+          const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
+          const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
+          const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
+          const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
+          const isProgressReport = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && (row.discipline === 'progress_report' || Boolean(row.report && row.report._progressReport));
+          const isCoachPhilosophy = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && (row.discipline === 'coach_philosophy' || Boolean(row.report && row.report._coachPhilosophy));
+          const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && Boolean(row.report && row.report._framesOnly);
+          const merged = {
+            id: row.id,
+            savedAt: row.saved_at,
+            fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
+            playerName: row.player_name,
+            sessionTag: row.session_tag || '',
+            role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : (row.discipline || 'batting'),
+            handedness: row.handedness || '',
+            style: row.style || '',
+            thumbnail: row.thumbnail || null,
+            clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
+            includeVideo: existing?.includeVideo || false,
+            videoBlobs: existing?.videoBlobs || [],
+            hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy,
+            planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
+            customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
+            profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
+            sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
+            teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
+            progressMeta: isProgressReport ? (row.report?.progressMeta || {}) : undefined,
+            philosophy: isCoachPhilosophy ? (row.report?.philosophy || {}) : undefined,
+            note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
+            report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
+            synced: true
+          };
+          await putSession(merged);
+        };
+
         try {
-          const PAGE_SIZE = 500;
-          const MAX_PAGES = 20; // Up to 10,000 cloud records without hitting PostgREST row caps
-          const cloudRows = [];
+          // PHASE 1: Lightweight metadata-only index query (no clips_meta/frames/report -> <20KB, never times out on mobile!)
+          const INDEX_PAGE_SIZE = 500;
+          const MAX_PAGES = 20;
+          const cloudIndex = [];
           let reachedEnd = false;
           for (let pageIdx = 0; pageIdx < MAX_PAGES; pageIdx++) {
-            const from = pageIdx * PAGE_SIZE;
+            const from = pageIdx * INDEX_PAGE_SIZE;
             const { data, error } = await supabaseClient
               .from(SUPABASE_TABLE)
-              .select('*')
+              .select('id, saved_at, file_stamp, player_name, discipline, session_tag')
               .order('saved_at', { ascending: false })
-              .range(from, from + PAGE_SIZE - 1);
+              .range(from, from + INDEX_PAGE_SIZE - 1);
             if (error) throw error;
             const batch = Array.isArray(data) ? data : [];
-            cloudRows.push(...batch);
-            if (batch.length < PAGE_SIZE) {
+            cloudIndex.push(...batch);
+            if (batch.length < INDEX_PAGE_SIZE) {
               reachedEnd = true;
               break;
             }
           }
 
-          const cloudIds = new Set(cloudRows.map(r => r.id));
+          const cloudIds = new Set(cloudIndex.map(r => r.id));
           const locals = await getAllSessions();
+          const localById = new Map(locals.map(l => [l.id, l]));
 
           // 1. Prune local sessions that were previously synced to Supabase but have since been deleted on another device
           let prunedCount = 0;
@@ -15471,86 +15523,124 @@ create policy "Allow anon read/write for personal lab"
             for (const loc of locals) {
               if (loc.synced && !cloudIds.has(loc.id)) {
                 await deleteSessionById(loc.id);
+                localById.delete(loc.id);
                 prunedCount++;
               }
             }
           }
 
-          const cloudById = new Map(cloudRows.map(r => [r.id, r]));
           // 2. Push any unsynced local sessions (never resurrect previously-synced records that were deleted in cloud)
           let pushedCount = 0;
           const pushedIds = new Set();
-          let pushErrors = [];
-          for (const loc of locals) {
-            if (isTestPlayerName(loc.playerName)) continue;
+          const pushErrors = [];
+          const toPush = locals.filter(loc => {
+            if (isTestPlayerName(loc.playerName)) return false;
             const wasDeletedInCloud = Boolean(loc.synced && reachedEnd && !cloudIds.has(loc.id));
-            if (wasDeletedInCloud) continue;
-            const cloudRow = cloudById.get(loc.id);
-            const localPlanHasMore = loc.role === 'training_plan' && Array.isArray(loc.planDrills) && loc.planDrills.length > (Array.isArray(cloudRow?.report?.drills) ? cloudRow.report.drills.length : 0);
-            if (!loc.synced || localPlanHasMore || (pushAll && cloudIds.has(loc.id))) {
-              const res = await pushSessionToSupabase(loc);
-              if (res.ok) {
-                pushedCount++;
-                pushedIds.add(loc.id);
-              } else {
-                pushErrors.push(`${loc.playerName}: ${res.error}`);
-              }
+            if (wasDeletedInCloud) return false;
+            const missingInCloud = !cloudIds.has(loc.id);
+            return !loc.synced || missingInCloud || (pushAll && cloudIds.has(loc.id));
+          });
+          for (let i = 0; i < toPush.length; i++) {
+            const loc = toPush[i];
+            if (onProgress) onProgress(`⏳ Uploading ${i + 1}/${toPush.length}...`);
+            const res = await pushSessionToSupabase(loc);
+            if (res.ok) {
+              pushedCount++;
+              pushedIds.add(loc.id);
+            } else {
+              pushErrors.push(`${loc.playerName}: ${res.error}`);
             }
           }
 
-          // 3. Merge cloud rows into local IndexedDB (never overwrite a record we just pushed in Step 2 with stale pre-push cloudRows!)
-          for (const row of cloudRows) {
-            if (pushedIds.has(row.id)) continue;
-            const existing = cachedSessions.find(s => s.id === row.id);
-            const isCustomDrills = row.discipline === 'custom_drills' || Boolean(row.report && row.report._customDrillsLib);
-            const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
-            const isPlayerProfile = !isCustomDrills && !isTrainingPlan && (row.discipline === 'player_profile' || Boolean(row.report && row.report._playerProfile));
-            const isCoachingSession = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && (row.discipline === 'coaching_session' || Boolean(row.report && row.report._coachingSession));
-            const isCoachTeam = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && (row.discipline === 'coach_team' || Boolean(row.report && row.report._coachTeam));
-            const isProgressReport = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && (row.discipline === 'progress_report' || Boolean(row.report && row.report._progressReport));
-            const isCoachPhilosophy = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && (row.discipline === 'coach_philosophy' || Boolean(row.report && row.report._coachPhilosophy));
-            const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && Boolean(row.report && row.report._framesOnly);
-            const merged = {
-              id: row.id,
-              savedAt: row.saved_at,
-              fileStamp: row.file_stamp || formatFileTimestamp(new Date(row.saved_at)),
-              playerName: row.player_name,
-              sessionTag: row.session_tag || '',
-              role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : (row.discipline || 'batting'),
-              handedness: row.handedness || '',
-              style: row.style || '',
-              thumbnail: row.thumbnail || null,
-              clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
-              includeVideo: existing?.includeVideo || false,
-              videoBlobs: existing?.videoBlobs || [],
-              hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy,
-              planDrills: isTrainingPlan ? (Array.isArray(row.report?.drills) ? row.report.drills : []) : undefined,
-              customDrills: isCustomDrills ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
-              profile: isPlayerProfile ? (row.report?.profile || {}) : undefined,
-              sessionMeta: isCoachingSession ? (row.report?.sessionMeta || {}) : undefined,
-              teamMeta: isCoachTeam ? (row.report?.teamMeta || {}) : undefined,
-              progressMeta: isProgressReport ? (row.report?.progressMeta || {}) : undefined,
-              philosophy: isCoachPhilosophy ? (row.report?.philosophy || {}) : undefined,
-              note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-              report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam) ? null : row.report,
-              synced: true
-            };
-            await putSession(merged);
+          // 3. Pull lightweight metadata rows FIRST (training plans, profiles, coaching sessions, progress reports, philosophy)
+          //    Always refresh light rows not just pushed so cross-device edits (e.g. Training Plan drills, Session Summaries) sync immediately!
+          const lightIdsToPull = cloudIndex
+            .filter(r => !pushedIds.has(r.id) && LIGHT_ROLES.has(r.discipline || ''))
+            .map(r => r.id);
+
+          let pulledCount = 0;
+          const pullErrors = [];
+
+          const pullIdBatch = async (ids, chunkSize, label) => {
+            for (let i = 0; i < ids.length; i += chunkSize) {
+              const chunk = ids.slice(i, i + chunkSize);
+              if (onProgress && ids.length > 0) {
+                onProgress(`⏳ ${label} ${Math.min(ids.length, i + chunk.length)}/${ids.length}...`);
+              }
+              try {
+                const { data, error } = await supabaseClient
+                  .from(SUPABASE_TABLE)
+                  .select('*')
+                  .in('id', chunk);
+                if (error) throw error;
+                for (const row of (Array.isArray(data) ? data : [])) {
+                  await mergeCloudRowToLocal(row);
+                  pulledCount++;
+                }
+              } catch (chunkErr) {
+                // Fallback: fetch 1-by-1 so a single oversized clip never blocks the rest of the session!
+                for (const singleId of chunk) {
+                  try {
+                    const { data, error } = await supabaseClient
+                      .from(SUPABASE_TABLE)
+                      .select('*')
+                      .eq('id', singleId)
+                      .maybeSingle();
+                    if (error) throw error;
+                    if (data) {
+                      await mergeCloudRowToLocal(data);
+                      pulledCount++;
+                    }
+                  } catch (singleErr) {
+                    pullErrors.push(singleErr.message || String(singleId));
+                  }
+                }
+              }
+            }
+          };
+
+          if (lightIdsToPull.length > 0) {
+            await pullIdBatch(lightIdsToPull, 30, 'Syncing plans');
           }
+
+          // 4. Pull ONLY missing or changed heavy video-clip rows in small 6-row chunks (avoids PostgREST / mobile timeout!)
+          const heavyIdsToPull = cloudIndex
+            .filter(r => {
+              if (pushedIds.has(r.id) || LIGHT_ROLES.has(r.discipline || '')) return false;
+              const loc = localById.get(r.id);
+              if (!loc) return true; // Missing locally -> pull!
+              // Also pull if metadata changed (e.g. date moved, tag edited) OR if local clip is still Frames-only (may now have AI report in cloud!)
+              if ((loc.fileStamp || '') !== (r.file_stamp || '')) return true;
+              if ((loc.sessionTag || '') !== (r.session_tag || '')) return true;
+              if ((loc.playerName || '') !== (r.player_name || '')) return true;
+              if (!loc.hasAnalysis) return true;
+              return false;
+            })
+            .map(r => r.id);
+
+          if (heavyIdsToPull.length > 0) {
+            await pullIdBatch(heavyIdsToPull, 6, 'Pulling clips');
+          }
+
           dbPlayerNames = [];
           await refreshSavedCount();
           if (typeof updatePhilosophyBadgesUI === 'function') updatePhilosophyBadgesUI();
           if (state.step === 'report' && typeof renderPlayerPortal === 'function') renderPlayerPortal();
           if (historyDialog.open) renderSavedSessionsList();
+
+          const allWarnings = [...pushErrors, ...pullErrors];
           const detailParts = [];
+          if (pulledCount) detailParts.push(`pulled ${pulledCount}`);
           if (pushedCount) detailParts.push(`uploaded ${pushedCount}`);
           if (prunedCount) detailParts.push(`removed ${prunedCount} deleted`);
           const detailSuffix = detailParts.length ? ` (${detailParts.join(', ')})` : '';
-          supabaseStatusText.textContent = pushErrors.length > 0
-            ? `Synced with ${pushErrors.length} warning(s): ${pushErrors[0]}`
+          supabaseStatusText.textContent = allWarnings.length > 0
+            ? `Synced with ${allWarnings.length} warning(s): ${allWarnings[0]}`
             : `✓ Synced ${cachedSessions.length} total item(s)${detailSuffix} with Supabase.`;
+          return { ok: allWarnings.length === 0, error: allWarnings[0] || '', pulledCount, pushedCount, prunedCount };
         } catch (err) {
           supabaseStatusText.textContent = `Supabase sync error: ${err.message} (make sure you ran the Table SQL).`;
+          return { ok: false, error: err.message };
         }
       }
 
