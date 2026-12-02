@@ -15476,22 +15476,31 @@ create policy "Allow anon read/write for personal lab"
             }
           }
 
+          const cloudById = new Map(cloudRows.map(r => [r.id, r]));
           // 2. Push any unsynced local sessions (never resurrect previously-synced records that were deleted in cloud)
           let pushedCount = 0;
+          const pushedIds = new Set();
           let pushErrors = [];
           for (const loc of locals) {
             if (isTestPlayerName(loc.playerName)) continue;
             const wasDeletedInCloud = Boolean(loc.synced && reachedEnd && !cloudIds.has(loc.id));
             if (wasDeletedInCloud) continue;
-            if (!loc.synced || (pushAll && cloudIds.has(loc.id))) {
+            const cloudRow = cloudById.get(loc.id);
+            const localPlanHasMore = loc.role === 'training_plan' && Array.isArray(loc.planDrills) && loc.planDrills.length > (Array.isArray(cloudRow?.report?.drills) ? cloudRow.report.drills.length : 0);
+            if (!loc.synced || localPlanHasMore || (pushAll && cloudIds.has(loc.id))) {
               const res = await pushSessionToSupabase(loc);
-              if (res.ok) pushedCount++;
-              else pushErrors.push(`${loc.playerName}: ${res.error}`);
+              if (res.ok) {
+                pushedCount++;
+                pushedIds.add(loc.id);
+              } else {
+                pushErrors.push(`${loc.playerName}: ${res.error}`);
+              }
             }
           }
 
-          // 3. Merge cloud rows into local IndexedDB
+          // 3. Merge cloud rows into local IndexedDB (never overwrite a record we just pushed in Step 2 with stale pre-push cloudRows!)
           for (const row of cloudRows) {
+            if (pushedIds.has(row.id)) continue;
             const existing = cachedSessions.find(s => s.id === row.id);
             const isCustomDrills = row.discipline === 'custom_drills' || Boolean(row.report && row.report._customDrillsLib);
             const isTrainingPlan = !isCustomDrills && (row.discipline === 'training_plan' || Boolean(row.report && row.report._trainingPlan));
@@ -15530,6 +15539,8 @@ create policy "Allow anon read/write for personal lab"
           }
           dbPlayerNames = [];
           await refreshSavedCount();
+          if (typeof updatePhilosophyBadgesUI === 'function') updatePhilosophyBadgesUI();
+          if (state.step === 'report' && typeof renderPlayerPortal === 'function') renderPlayerPortal();
           if (historyDialog.open) renderSavedSessionsList();
           const detailParts = [];
           if (pushedCount) detailParts.push(`uploaded ${pushedCount}`);
@@ -16137,9 +16148,7 @@ create policy "Allow anon read/write for personal lab"
 
       function renderPortalTrainingPlan(pName) {
         if (!portalPlanBody || !portalPlanCountBadge) return;
-        const planRec = cachedSessions.find(s =>
-          s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pName.toLowerCase()
-        );
+        const planRec = getPlayerPlanRecord(pName);
         const drills = Array.isArray(planRec?.planDrills) ? planRec.planDrills : [];
         const activeCount = drills.filter(d => !d.mastered).length;
         portalPlanCountBadge.textContent = drills.length > 0 ? `${activeCount} active / ${drills.length}` : 'Empty';
@@ -17223,8 +17232,8 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
       async function addSuggestedDrillToPlayerPlan(playerName, drillObj, discipline = '') {
         const cleanName = (playerName || '').trim();
         if (!cleanName || !drillObj) return;
-        const pLow = cleanName.toLowerCase();
-        let planRec = cachedSessions.find(s => s.role === 'training_plan' && (s.playerName || '').trim().toLowerCase() === pLow);
+        const existing = getPlayerPlanRecord(cleanName);
+        const drills = existing && Array.isArray(existing.planDrills) ? [...existing.planDrills] : [];
         const cat = discipline === 'bowling' ? 'Bowling' : discipline === 'batting' ? 'Batting' : (drillObj.category || 'Batting');
         const targetTheme = (drillObj.targetTheme || '').trim();
         const drillName = drillObj.name || drillObj.drill || drillObj.title || 'Coaching Drill';
@@ -17247,34 +17256,8 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           mastered: false,
           addedAt: new Date().toISOString()
         };
-        if (!planRec) {
-          const nowIso = new Date().toISOString();
-          planRec = {
-            id: `plan_${pLow.replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36).slice(-4)}`,
-            savedAt: nowIso,
-            fileStamp: formatFileTimestamp(new Date(nowIso)),
-            playerName: cleanName,
-            sessionTag: 'Training Plan',
-            role: 'training_plan',
-            handedness: '',
-            style: '',
-            thumbnail: null,
-            clipsMeta: [],
-            includeVideo: false,
-            videoBlobs: [],
-            hasAnalysis: false,
-            planDrills: [newDrill],
-            report: { _trainingPlan: true, drills: [newDrill] },
-            synced: false
-          };
-        } else {
-          if (!Array.isArray(planRec.planDrills)) planRec.planDrills = [];
-          planRec.planDrills.push(newDrill);
-          planRec.synced = false;
-        }
-        await putSession(planRec);
-        await refreshSavedCount();
-        if (supabaseClient) pushSessionToSupabase(planRec).catch(() => {});
+        drills.push(newDrill);
+        await savePlayerPlanRecord(cleanName, drills);
         renderPortalTrainingPlan(cleanName);
         showToast(`✓ Added "${newDrill.title}" (${cat}) to ${cleanName}'s Training Plan`);
       }
@@ -25295,17 +25278,38 @@ Return ONLY valid JSON matching this exact schema:
       }
 
       function getPlayerPlanRecord(playerName) {
-        const id = getPlanRecordId(playerName);
-        return cachedSessions.find(s => s.id === id) || null;
+        const clean = String(playerName || '').trim().toLowerCase();
+        if (!clean) return null;
+        const canonicalId = getPlanRecordId(playerName);
+        const matches = cachedSessions.filter(s =>
+          s.role === 'training_plan' && (s.id === canonicalId || (s.playerName || '').trim().toLowerCase() === clean)
+        );
+        if (matches.length === 0) return null;
+        if (matches.length === 1) return matches[0];
+        // Merge drills across any legacy duplicate plan_<slug>_xxxx records so no drills are hidden
+        const seen = new Set();
+        const mergedDrills = [];
+        matches.forEach(m => {
+          (Array.isArray(m.planDrills) ? m.planDrills : []).forEach(d => {
+            const key = d.id || `${(d.title || d.name || '').toLowerCase()}|${d.addedAt || ''}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            mergedDrills.push(d);
+          });
+        });
+        const primary = matches.find(m => m.id === canonicalId) || matches[0];
+        return { ...primary, id: canonicalId, planDrills: mergedDrills };
       }
 
       async function savePlayerPlanRecord(playerName, drills) {
+        const clean = playerName.trim();
+        const canonicalId = getPlanRecordId(clean);
         const nowIso = new Date().toISOString();
         const record = {
-          id: getPlanRecordId(playerName),
+          id: canonicalId,
           savedAt: nowIso,
           fileStamp: formatFileTimestamp(new Date(nowIso)),
-          playerName: playerName.trim(),
+          playerName: clean,
           sessionTag: 'Training Plan',
           role: 'training_plan',
           handedness: '',
@@ -25316,9 +25320,20 @@ Return ONLY valid JSON matching this exact schema:
           videoBlobs: [],
           hasAnalysis: false,
           planDrills: drills,
-          report: null
+          report: { _trainingPlan: true, drills },
+          synced: false
         };
         await putSession(record);
+        // Prune any legacy duplicate random-suffix training_plan records for this player
+        const legacyDups = cachedSessions.filter(s =>
+          s.role === 'training_plan' &&
+          s.id !== canonicalId &&
+          (s.playerName || '').trim().toLowerCase() === clean.toLowerCase()
+        );
+        for (const dup of legacyDups) {
+          await deleteSessionById(dup.id);
+          if (supabaseClient) await deleteSessionFromSupabase(dup.id);
+        }
         await refreshSavedCount();
         if (supabaseClient) await pushSessionToSupabase(record);
         if (historyDialog.open) renderSavedSessionsList();
