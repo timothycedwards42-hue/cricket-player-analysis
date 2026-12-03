@@ -6859,6 +6859,18 @@
           <option value="video">Full Video Inline (Best motion fidelity, max 18 MB)</option>
         </select>
       </div>
+
+      <div class="field">
+        <label for="batchConcurrencySelect">Batch Parallel Speed (Bulk / Analyze Session)</label>
+        <select id="batchConcurrencySelect">
+          <option value="1">1&times; Sequential (Safest for Free Tier keys)</option>
+          <option value="2">2&times; Parallel (Gentle speedup)</option>
+          <option value="3">3&times; Parallel (Recommended &mdash; ~3&times; faster)</option>
+          <option value="4">4&times; Parallel (Fast &mdash; Paid API key)</option>
+          <option value="5">5&times; Parallel (Turbo &mdash; High-quota key)</option>
+        </select>
+        <span class="help-text">Runs multiple clips at once with automatic rate-limit backoff and deferred cloud sync.</span>
+      </div>
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-ghost" id="clearApiKeyBtn">Remove Key</button>
@@ -7611,7 +7623,8 @@
         sessionSavedClips: [],
         apiKey: localStorage.getItem('cpa_gemini_api_key') || '',
         model: migratedModel,
-        analysisMode: localStorage.getItem('cpa_analysis_mode') || 'auto'
+        analysisMode: localStorage.getItem('cpa_analysis_mode') || 'auto',
+        batchConcurrency: Math.min(5, Math.max(1, parseInt(localStorage.getItem('cpa_batch_concurrency') || '3', 10) || 3))
       };
 
       function getActiveSource() {
@@ -8924,10 +8937,13 @@
           state.apiKey = apiKeyInput.value.trim();
           state.model = modelSelect.value;
           state.analysisMode = analysisModeSelect.value;
+          const concSel = document.getElementById('batchConcurrencySelect');
+          state.batchConcurrency = Math.min(5, Math.max(1, parseInt(concSel?.value || '3', 10) || 3));
           if (state.apiKey) localStorage.setItem('cpa_gemini_api_key', state.apiKey);
           else localStorage.removeItem('cpa_gemini_api_key');
           localStorage.setItem('cpa_gemini_model', state.model);
           localStorage.setItem('cpa_analysis_mode', state.analysisMode);
+          localStorage.setItem('cpa_batch_concurrency', String(state.batchConcurrency));
           updateApiStatusUI();
           apiDialog.close();
         });
@@ -9175,6 +9191,8 @@
       function openApiDialog() {
         apiKeyInput.value = state.apiKey;
         analysisModeSelect.value = state.analysisMode;
+        const concSel = document.getElementById('batchConcurrencySelect');
+        if (concSel) concSel.value = String(state.batchConcurrency || 3);
         if (!Array.from(modelSelect.options).some(o => o.value === state.model)) {
           const opt = document.createElement('option');
           opt.value = state.model;
@@ -10936,36 +10954,131 @@
           let okCount = 0;
           const failedSessions = [];
           const failureReasons = [];
+          const savedRecordsForCloud = [];
           let wasStopped = false;
           const batchPlayer = autoSummarizePlayer || clips[0]?.playerName || '';
+          const total = clipPairs.length;
+          const configuredConc = Math.min(5, Math.max(1, Number(state.batchConcurrency) || 3));
+          const workerCount = Math.min(configuredConc, total);
+          const batchStartMs = Date.now();
+          let nextIdx = 0;
+          let inFlight = 0;
+          let lastFinishedLabel = '';
+          let batchThrottleUntil = 0;
+
+          const formatEta = (doneCount) => {
+            const remaining = total - doneCount;
+            if (doneCount <= 0 || remaining <= 0) return '';
+            const elapsedSec = (Date.now() - batchStartMs) / 1000;
+            const ratePerSec = doneCount / Math.max(1, elapsedSec);
+            const remSec = Math.round(remaining / Math.max(0.001, ratePerSec));
+            if (remSec < 60) return ` · ~${remSec}s left`;
+            const m = Math.floor(remSec / 60);
+            const s = remSec % 60;
+            return ` · ~${m}m ${s < 10 ? '0' : ''}${s}s left`;
+          };
+
+          const updateBatchBar = (extraSub = '') => {
+            const doneCount = okCount + failedSessions.length;
+            const parallelTag = workerCount > 1 ? ` · ${workerCount}× parallel` : '';
+            const title = `⚡ Batch AI (${doneCount}/${total} done · ${inFlight} running${parallelTag}${formatEta(doneCount)})`;
+            const sub = extraSub || `${okCount} saved${failedSessions.length ? ` · ${failedSessions.length} failed` : ''}${lastFinishedLabel ? ` · Latest: ${lastFinishedLabel}` : ''}`;
+            setStagingAnalysisStatus('running', title, sub, { playerName: batchPlayer, showStop: true });
+          };
+
           try {
-            for (let i = 0; i < clipPairs.length; i++) {
-              if (batchAnalyzeStopRequested) { wasStopped = true; break; }
-              // Gentle 1.5s pacing pause between clips in multi-clip batches to avoid Gemini 429 rate-limit bursts
-              if (i > 0 && clipPairs.length >= 3) {
-                setStagingAnalysisStatus(
-                  'running',
-                  `[Clip ${i + 1}/${clipPairs.length}] Preparing next clip (${okCount} saved${failedSessions.length ? `, ${failedSessions.length} failed` : ''})...`,
-                  'Brief 1.5s rate-limit pacing pause between clips.',
-                  { playerName: batchPlayer, showStop: true }
-                );
-                for (let step = 0; step < 5; step++) {
-                  if (batchAnalyzeStopRequested) break;
-                  await new Promise(r => setTimeout(r, 300));
+            // Pre-warm PlayCricket match stats once before spawning parallel workers
+            if (batchPlayer && typeof fetchPlayerMatchStats === 'function') {
+              try { await fetchPlayerMatchStats(batchPlayer); } catch {}
+            }
+            updateBatchBar(`Launching ${workerCount} parallel worker${workerCount > 1 ? 's' : ''} (cloud sync deferred until finish)...`);
+
+            const runWorker = async (workerId) => {
+              // Gentle stagger on initial launch so workers don't hit the API on the exact same millisecond
+              if (workerId > 0) {
+                await new Promise(r => setTimeout(r, workerId * 350));
+              }
+              while (true) {
+                if (batchAnalyzeStopRequested) { wasStopped = true; return; }
+                // Respect shared adaptive throttle if another worker recently hit a 429 rate limit
+                const now = Date.now();
+                if (batchThrottleUntil > now) {
+                  const waitLeft = Math.min(15000, batchThrottleUntil - now);
+                  updateBatchBar(`Rate-limit cooldown (${Math.ceil(waitLeft / 1000)}s) before next clip...`);
+                  for (let waited = 0; waited < waitLeft; waited += 300) {
+                    if (batchAnalyzeStopRequested) { wasStopped = true; return; }
+                    await new Promise(r => setTimeout(r, Math.min(300, waitLeft - waited)));
+                  }
+                  if (batchAnalyzeStopRequested) { wasStopped = true; return; }
                 }
-                if (batchAnalyzeStopRequested) { wasStopped = true; break; }
+                const myIdx = nextIdx++;
+                if (myIdx >= total) return;
+
+                const pair = clipPairs[myIdx];
+                const clipName = pair.clip.tag || pair.clip.name || `Clip ${myIdx + 1}`;
+                inFlight++;
+                updateBatchBar();
+                const errBox = { message: '' };
+                const ok = await runAnalysis(null, [pair.clip], null, null, {
+                  stayInStaging: true,
+                  batchLabel: `Clip ${myIdx + 1}/${total}`,
+                  parallelBatch: true,
+                  deferCloudAndUi: true,
+                  errorOut: errBox,
+                  onSavedRecord: (rec) => {
+                    if (rec) savedRecordsForCloud.push(rec);
+                  },
+                  onRateLimit: (waitMs) => {
+                    batchThrottleUntil = Math.max(batchThrottleUntil, Date.now() + Math.max(3000, waitMs || 4000));
+                    updateBatchBar(`Gemini rate limit on ${clipName} — pacing other workers automatically...`);
+                  }
+                });
+                inFlight = Math.max(0, inFlight - 1);
+                if (ok) {
+                  okCount++;
+                  lastFinishedLabel = `✓ ${clipName}`;
+                } else {
+                  failedSessions.push(pair.sess);
+                  if (errBox.message) failureReasons.push(errBox.message);
+                  lastFinishedLabel = `⚠️ ${clipName}`;
+                }
+                updateBatchBar();
               }
-              lastRunAnalysisError = '';
-              const ok = await runAnalysis(null, [clipPairs[i].clip], null, null, {
-                stayInStaging: true,
-                batchLabel: `Clip ${i + 1}/${clipPairs.length}`
-              });
-              if (ok) {
-                okCount++;
-              } else {
-                failedSessions.push(clipPairs[i].sess);
-                if (lastRunAnalysisError) failureReasons.push(lastRunAnalysisError);
-              }
+            };
+
+            await Promise.all(Array.from({ length: workerCount }, (_, wIdx) => runWorker(wIdx)));
+
+            // Single consolidated refresh of IndexedDB cache & Player Portal UI
+            await refreshSavedCount();
+
+            // Deferred parallel Supabase cloud sync for all newly saved reports
+            if (supabaseClient && savedRecordsForCloud.length > 0) {
+              let cloudSynced = 0;
+              const cloudTotal = savedRecordsForCloud.length;
+              let cloudIdx = 0;
+              const cloudWorkers = Math.min(3, cloudTotal);
+              setStagingAnalysisStatus(
+                'running',
+                `☁️ Syncing ${cloudTotal} analyzed report${cloudTotal === 1 ? '' : 's'} to Supabase...`,
+                `All ${okCount} reports are already saved locally.`,
+                { playerName: batchPlayer }
+              );
+              await Promise.all(Array.from({ length: cloudWorkers }, async () => {
+                while (true) {
+                  const idx = cloudIdx++;
+                  if (idx >= cloudTotal) return;
+                  try { await pushSessionToSupabase(savedRecordsForCloud[idx]); } catch {}
+                  cloudSynced++;
+                  if (cloudSynced % 3 === 0 || cloudSynced === cloudTotal) {
+                    setStagingAnalysisStatus(
+                      'running',
+                      `☁️ Syncing reports to Supabase (${cloudSynced}/${cloudTotal})...`,
+                      `All ${okCount} reports are safely saved locally.`,
+                      { playerName: batchPlayer }
+                    );
+                  }
+                }
+              }));
             }
           } finally {
             batchAnalyzeRunning = false;
@@ -12102,6 +12215,7 @@
         const usingStoredFrames = Boolean(effectiveStoredFrames && effectiveStoredFrames.length > 0);
         // Always run non-blocking with the global top progress bar so the user can keep using the app!
         const stayInStaging = true;
+        const isParallelBatch = Boolean(options && options.parallelBatch);
         const batchPrefix = options && options.batchLabel ? `[${options.batchLabel}] ` : '';
 
         const clipAssignedPlayer = targetClips.find(c => (c.playerName || '').trim())?.playerName?.trim() || '';
@@ -12110,11 +12224,14 @@
           showError('Select a Player before running AI analysis.');
           return false;
         }
-        if (targetClips[0]?.role && (targetClips[0].role === 'batting' || targetClips[0].role === 'bowling')) {
-          setRole(targetClips[0].role);
+        const effectiveRole = (targetClips[0]?.role && (targetClips[0].role === 'batting' || targetClips[0].role === 'bowling'))
+          ? targetClips[0].role
+          : state.role;
+        if (!isParallelBatch) {
+          if (effectiveRole !== state.role) setRole(effectiveRole);
+          playerNameInput.value = playerName;
+          applyPlayerProfileToControls(playerName, effectiveRole);
         }
-        playerNameInput.value = playerName;
-        applyPlayerProfileToControls(playerName, state.role);
 
         if (!usingStoredFrames && targetClips.length === 0) {
           showError('Please select a saved clip in Player Portal (or cut & save a clip in Step 1) before running AI analysis.');
@@ -12134,6 +12251,7 @@
               : (targetClips[0].tag || targetClips[0].name || 'Clip'));
 
         const updateProgress = (title, subtitle = '') => {
+          if (isParallelBatch) return;
           if (stayInStaging) {
             setStagingAnalysisStatus('running', `${batchPrefix}${title} (${playerName} · ${clipDisplayName})`, subtitle, { playerName });
           } else {
@@ -12150,11 +12268,11 @@
 
         try {
           // Ensure PlayCricket match stats are cached for this player before building the AI prompt (fast read-only lookup)
-          if (playerName && typeof fetchPlayerMatchStats === 'function') {
+          if (!isParallelBatch && playerName && typeof fetchPlayerMatchStats === 'function') {
             try { await fetchPlayerMatchStats(playerName); } catch {}
           }
           const isMultiClip = !usingStoredFrames && targetClips.length > 1;
-          const parts = [{ text: buildPrompt(targetClips, notesOverride) }];
+          const parts = [{ text: buildPrompt(targetClips, notesOverride, effectiveRole) }];
           let budgetedPerClip = null;
 
           if (usingStoredFrames) {
@@ -12284,6 +12402,9 @@
                 const waitMs = (!isNaN(retryAfterSec) && retryAfterSec > 0 && retryAfterSec <= 60)
                   ? Math.round(retryAfterSec * 1000)
                   : retryDelays[attempt];
+                if (res.status === 429 && typeof options?.onRateLimit === 'function') {
+                  options.onRateLimit(waitMs);
+                }
                 const reasonLbl = res.status === 429 ? 'Rate limit (429)' : `Gemini busy (${res.status})`;
                 updateProgress(`${reasonLbl} — backing off...`, `Retry ${attempt + 2} of ${retryDelays.length + 1} in ${(waitMs / 1000).toFixed(0)}s.`);
                 await new Promise(r => setTimeout(r, waitMs));
@@ -12398,17 +12519,24 @@
                 : '') || (document.getElementById('notesInput')?.value || '').trim();
 
           const parsed = safeParseModelJson(rawText);
+          const profForMeta = getPlayerProfile(playerName);
+          const metaHandedness = effectiveRole === 'bowling'
+            ? (profForMeta?.bowlingHand || handednessSelect.value)
+            : (profForMeta?.battingHand || handednessSelect.value);
+          const metaStyle = effectiveRole === 'bowling'
+            ? (profForMeta?.bowlingStyle || styleSelect.value)
+            : styleSelect.value;
           parsed._meta = {
             playerName,
             sessionTag,
             coachNotes: effectiveCoachNotes,
             fileStamp: autoFileStamp,
             savedAt: nowIso,
-            role: state.role,
-            handedness: handednessSelect.value,
-            style: styleSelect.value,
-            format: formatSelect.value,
-            pitchLength: `${pitchLengthSelect.value}m`,
+            role: effectiveRole,
+            handedness: metaHandedness,
+            style: metaStyle,
+            format: profForMeta?.format || formatSelect.value,
+            pitchLength: `${profForMeta?.pitchLength || pitchLengthSelect.value}m`,
             measuredSpeed: speedInfo ? `${speedInfo.kmh.toFixed(1)} km/h (${speedInfo.mph.toFixed(1)} mph)` : null,
             source: isTestMode
               ? `Test Mode (Not Saved) · ${state.model}`
@@ -12444,7 +12572,9 @@
               : (targetClips.length === 1 ? (targetClips[0].note || '').trim() : '');
             const savedId = await autoSaveAnalysisSession(parsed, playerName, sessionTag, autoFileStamp, nowIso, targetClips, {
               upgradeSessionId: upgradeExistingId,
-              note: effectiveNote
+              note: effectiveNote,
+              deferCloudAndUi: Boolean(options?.deferCloudAndUi),
+              onSavedRecord: options?.onSavedRecord
             });
             targetClips.forEach(c => {
               c.analyzedSessionId = savedId || 'done';
@@ -12452,45 +12582,50 @@
               c.storedHasAnalysis = true;
             });
             // Remove analyzed clip(s) from Staging now that they are safely saved in storage
-            if (!usingStoredFrames) {
-              [...targetClips].forEach(c => removeStagedClip(c.id, { silent: true }));
-            } else {
-              renderStagingArea();
-            }
-            // Refresh Player Portal list silently if the user is viewing this player, and live-reload if viewing this clip
-            if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
-              renderPlayerPortal(playerName);
-              if (savedId && state.activeLoadedSessionId === savedId) {
-                const updatedRec = cachedSessions.find(s => s.id === savedId);
-                if (updatedRec) loadSavedSession(updatedRec, false);
+            if (!isParallelBatch) {
+              if (!usingStoredFrames) {
+                [...targetClips].forEach(c => removeStagedClip(c.id, { silent: true }));
+              } else {
+                renderStagingArea();
               }
-            }
-            if (stayInStaging) {
-              setStagingAnalysisStatus(
-                'done',
-                `✓ ${batchPrefix}Analyzed & saved "${clipDisplayName}" for ${playerName}`,
-                `AI report saved to ${playerName}'s Player Portal.`,
-                { playerName }
-              );
-              if (!options.batchLabel) {
-                showToast(`✓ Analyzed & saved "${clipDisplayName}" for ${playerName}`);
+              // Refresh Player Portal list silently if the user is viewing this player, and live-reload if viewing this clip
+              if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+                renderPlayerPortal(playerName);
+                if (savedId && state.activeLoadedSessionId === savedId) {
+                  const updatedRec = cachedSessions.find(s => s.id === savedId);
+                  if (updatedRec) loadSavedSession(updatedRec, false);
+                }
               }
-            } else {
-              showToast(upgradeExistingId
-                ? `✓ Attached AI report to existing stored clip (${playerName})`
-                : `✓ Auto-saved to ${playerName} / ${state.role}`);
+              if (stayInStaging) {
+                setStagingAnalysisStatus(
+                  'done',
+                  `✓ ${batchPrefix}Analyzed & saved "${clipDisplayName}" for ${playerName}`,
+                  `AI report saved to ${playerName}'s Player Portal.`,
+                  { playerName }
+                );
+                if (!options.batchLabel) {
+                  showToast(`✓ Analyzed & saved "${clipDisplayName}" for ${playerName}`);
+                }
+              } else {
+                showToast(upgradeExistingId
+                  ? `✓ Attached AI report to existing stored clip (${playerName})`
+                  : `✓ Auto-saved to ${playerName} / ${effectiveRole}`);
+              }
             }
           } else {
             targetClips.forEach(c => { c.analyzedSessionId = 'test'; });
-            renderStagingArea();
-            if (stayInStaging) {
-              setStagingAnalysisStatus('done', `✓ Test analysis finished for ${clipDisplayName}`, 'Test mode (not saved).', { playerName });
+            if (!isParallelBatch) {
+              renderStagingArea();
+              if (stayInStaging) {
+                setStagingAnalysisStatus('done', `✓ Test analysis finished for ${clipDisplayName}`, 'Test mode (not saved).', { playerName });
+              }
             }
           }
           return true;
         } catch (err) {
           console.error(err);
           lastRunAnalysisError = err?.message || 'Unknown error';
+          if (options?.errorOut) options.errorOut.message = lastRunAnalysisError;
           if (!options?.batchLabel) {
             showError(`Analysis failed: ${err.message}`);
             showToast(`Analysis failed: ${err.message}`);
@@ -12509,8 +12644,9 @@
         });
       }
 
-      function buildPrompt(targetClips = state.clips, notesOverride = null) {
-        const isBatting = state.role === 'batting';
+      function buildPrompt(targetClips = state.clips, notesOverride = null, roleOverride = null) {
+        const activeRole = roleOverride || state.role;
+        const isBatting = activeRole === 'batting';
         const attackPerspective = isBatting
           ? 'HOW TO BOWL TO THIS BATTER (dismissal plans, lines/lengths to target, field placements, variations, and zones to avoid bowling)'
           : 'HOW TO BAT AGAINST THIS BOWLER (scoring options, guard/trigger adjustments, deliveries to punish vs. respect, and ways to put this bowler under pressure)';
@@ -12525,7 +12661,7 @@
 
         const multiAngleNote = targetClips.length > 1
           ? `You are being given ${targetClips.length} SEPARATE CLIPS / CAMERA ANGLES (${clipSummary}). Cross-reference and synthesize all clips together into ONE unified report, noting which clip confirmed key findings.`
-          : `Analyze the uploaded ${state.role.toUpperCase()} video/frames carefully.`;
+          : `Analyze the uploaded ${activeRole.toUpperCase()} video/frames carefully.`;
 
         const activePlayerForPrompt = (targetClips.find(c => (c.playerName || '').trim())?.playerName || playerNameInput.value || '').trim();
         const savedProf = getPlayerProfile(activePlayerForPrompt);
@@ -12562,21 +12698,24 @@
         }
         const effectiveCoachNotes = noteChunks.length > 0 ? noteChunks.join(' | ') : 'None provided';
 
-        const styleVal = state.role === 'batting' ? 'General Batting' : (styleSelect.value || '');
+        const styleVal = isBatting ? 'General Batting' : (savedProf?.bowlingStyle || styleSelect.value || '');
+        const promptHandedness = isBatting
+          ? (savedProf?.battingHand || handednessSelect.value)
+          : (savedProf?.bowlingHand || handednessSelect.value);
         const standardPillars = isBatting
           ? ['Head Stability & Balance', 'Stance & Trigger', 'Footwork & Alignment', 'Bat Path & Contact', 'Weight Transfer & Follow-Through']
           : ['Run-Up & Rhythm', 'Gather & Alignment', 'Front-Leg Brace', 'Release & Seam/Wrist', 'Follow-Through & Injury Load'];
         const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
-          ? formatCoachingPhilosophyForPrompt(state.role)
+          ? formatCoachingPhilosophyForPrompt(activeRole)
           : '';
 
-        return `You are an elite international cricket biomechanics coach analyzing a single ${state.role.toUpperCase()} clip.
+        return `You are an elite international cricket biomechanics coach analyzing a single ${activeRole.toUpperCase()} clip.
 ${multiAngleNote}${focusInstruction}${philosophyBlock ? '\n\n' + philosophyBlock : ''}
 
 Player Context:
-- Mode: ${state.role}
-- Batter Handedness: ${handednessSelect.value}
-${styleVal && state.role !== 'batting' ? `- Style / Bowler Angle: ${styleVal}\n` : ''}- Pitch Length: ${pitchLengthSelect.value}m
+- Mode: ${activeRole}
+- ${isBatting ? 'Batter' : 'Bowler'} Handedness: ${promptHandedness}
+${styleVal && !isBatting ? `- Style / Bowler Angle: ${styleVal}\n` : ''}- Pitch Length: ${savedProf?.pitchLength || pitchLengthSelect.value}m
 - Bowling Speed: ${speedContextLine}
 - Uploaded Clips: ${clipSummary || '1 clip'} (auto-detect camera angle(s) directly from the frames)
 - Match Format: ${formatSelect.value}
@@ -23755,6 +23894,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
           thumbnail: existingUpgrade?.thumbnail || firstFrame,
           clipsMeta: finalClipsMeta,
           note: (opts.note || existingUpgrade?.note || '').trim(),
+          isModelClip: Boolean(existingUpgrade?.isModelClip),
+          modelPillars: Array.isArray(existingUpgrade?.modelPillars) ? existingUpgrade.modelPillars : [],
+          modelNote: existingUpgrade?.modelNote || '',
           includeVideo: false,
           videoBlobs: [],
           hasAnalysis: true,
@@ -23763,9 +23905,16 @@ Respond in STRICT JSON matching ONE of these two shapes:
         };
         try {
           await putSession(record);
-          await refreshSavedCount();
-          if (supabaseClient) {
-            pushSessionToSupabase(record);
+          if (opts.deferCloudAndUi) {
+            const idx = cachedSessions.findIndex(s => s.id === record.id);
+            if (idx >= 0) cachedSessions[idx] = record;
+            else cachedSessions.unshift(record);
+            if (typeof opts.onSavedRecord === 'function') opts.onSavedRecord(record);
+          } else {
+            await refreshSavedCount();
+            if (supabaseClient) {
+              pushSessionToSupabase(record);
+            }
           }
           return record.id;
         } catch (err) {
