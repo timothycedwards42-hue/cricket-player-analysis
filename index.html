@@ -17197,6 +17197,10 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             cur.wides = row.wides;
             cur.no_balls = row.no_balls;
           }
+          const btCur = String(cur.bowling_type || '').trim().toLowerCase();
+          const btRow = String(row.bowling_type || '').trim().toLowerCase();
+          if (btCur === 'spin' || btRow === 'spin') cur.bowling_type = 'spin';
+          else if (btCur === 'pace' || btRow === 'pace') cur.bowling_type = 'pace';
           cur.catches = Math.max(Number(cur.catches || 0), Number(row.catches || 0));
           cur.catches_wk = Math.max(Number(cur.catches_wk || 0), Number(row.catches_wk || 0));
           cur.run_outs = Math.max(Number(cur.run_outs || 0), Number(row.run_outs || 0));
@@ -17207,7 +17211,109 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           .sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')));
       }
 
-      function dedupePlayerSeasonStats(rawStats) {
+      function aggregateSeasonStatsFromMatchRows(dedupedRows, meta = {}) {
+        const rows = Array.isArray(dedupedRows) ? dedupedRows : [];
+        let innsBat = 0, notOuts = 0, runs = 0, ballsFaced = 0, batDots = 0, fours = 0, sixes = 0, highScore = 0;
+        let innsBowl = 0, ballsBowled = 0, bowlDots = 0, maidens = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0;
+        let bowlingType = String(meta.fallbackBowlingType || '').trim().toLowerCase();
+        const wktCounts = { bowled: 0, lbw: 0, caught_field: 0, caught_behind: 0, caught_and_bowled: 0, stumped: 0, hit_wicket: 0 };
+        rows.forEach(m => {
+          if (m.batted) {
+            innsBat++;
+            if (m.not_out) notOuts++;
+            const r = Number(m.runs || 0);
+            runs += r;
+            if (r > highScore) highScore = r;
+            ballsFaced += Number(m.balls || 0);
+            batDots += Number(m.dot_balls_faced || 0);
+            fours += Number(m.fours || 0);
+            sixes += Number(m.sixes || 0);
+          }
+          if (m.bowled) {
+            innsBowl++;
+            ballsBowled += Number(m.balls_bowled || 0);
+            bowlDots += Number(m.dot_balls_bowled || 0);
+            maidens += Number(m.maidens || 0);
+            runsConceded += Number(m.runs_conceded || 0);
+            wickets += Number(m.wickets || 0);
+            wides += Number(m.wides || 0);
+            noBalls += Number(m.no_balls || 0);
+            const bt = String(m.bowling_type || '').trim().toLowerCase();
+            if (bt === 'spin') bowlingType = 'spin';
+            else if (bt === 'pace' && bowlingType !== 'spin') bowlingType = 'pace';
+            if (m.wickets_detail && typeof m.wickets_detail === 'object') {
+              Object.entries(m.wickets_detail).forEach(([wk, cnt]) => {
+                if (Object.prototype.hasOwnProperty.call(wktCounts, wk)) {
+                  wktCounts[wk] += Number(cnt || 0);
+                }
+              });
+            }
+          }
+        });
+        const dismissals = Math.max(0, innsBat - notOuts);
+        return {
+          season: meta.season || rows[0]?.season || '',
+          team: meta.team || rows[0]?.team || '',
+          player_name: meta.player_name || rows[0]?.player_name || '',
+          matches_played: rows.length,
+          innings_batted: innsBat,
+          not_outs: notOuts,
+          runs,
+          balls_faced: ballsFaced,
+          high_score: highScore,
+          fours,
+          sixes,
+          batting_average: dismissals > 0 ? Number((runs / dismissals).toFixed(2)) : null,
+          strike_rate: ballsFaced > 0 ? Number(((runs * 100) / ballsFaced).toFixed(2)) : null,
+          innings_bowled: innsBowl,
+          bowling_type: bowlingType,
+          balls_bowled: ballsBowled,
+          overs_bowled: ballsToOversText(ballsBowled),
+          maidens,
+          runs_conceded: runsConceded,
+          wickets,
+          wides,
+          no_balls: noBalls,
+          bowling_average: wickets > 0 ? Number((runsConceded / wickets).toFixed(2)) : null,
+          economy: ballsBowled > 0 ? Number(((runsConceded * 6) / ballsBowled).toFixed(2)) : null,
+          dot_ball_pct_batting: ballsFaced > 0 ? Number(((batDots * 100) / ballsFaced).toFixed(1)) : null,
+          dot_ball_pct_bowling: ballsBowled > 0 ? Number(((bowlDots * 100) / ballsBowled).toFixed(1)) : null,
+          wickets_bowled: wktCounts.bowled,
+          wickets_lbw: wktCounts.lbw,
+          wickets_caught_field: wktCounts.caught_field,
+          wickets_caught_behind: wktCounts.caught_behind,
+          wickets_caught_and_bowled: wktCounts.caught_and_bowled,
+          wickets_stumped: wktCounts.stumped,
+          wickets_hit_wicket: wktCounts.hit_wicket
+        };
+      }
+
+      function dedupePlayerSeasonStats(rawStats, dedupedMatchLog = null) {
+        // When per-match rows are available, aggregate from match_key-deduplicated rows so dual-named entries
+        // for the same game (e.g. "Theo Edwards" & "Theodore Edwards") are never double-counted.
+        if (Array.isArray(dedupedMatchLog) && dedupedMatchLog.length > 0) {
+          const fallbackBtByKey = new Map();
+          (rawStats || []).forEach(r => {
+            const k = `${r.season || ''}|${(r.team || '').toLowerCase()}`;
+            const bt = String(r.bowling_type || '').trim().toLowerCase();
+            if (bt === 'spin' || (bt === 'pace' && fallbackBtByKey.get(k) !== 'spin')) {
+              fallbackBtByKey.set(k, bt);
+            }
+          });
+          const groups = new Map();
+          dedupedMatchLog.forEach(m => {
+            const k = `${m.season || ''}|${(m.team || '').toLowerCase()}`;
+            if (!groups.has(k)) groups.set(k, { season: m.season || '', team: m.team || '', rows: [] });
+            groups.get(k).rows.push(m);
+          });
+          return Array.from(groups.entries())
+            .map(([k, g]) => aggregateSeasonStatsFromMatchRows(g.rows, {
+              season: g.season,
+              team: g.team,
+              fallbackBowlingType: fallbackBtByKey.get(k) || ''
+            }))
+            .sort((a, b) => String(b.season || '').localeCompare(String(a.season || '')));
+        }
         const byTeamSeason = new Map();
         (rawStats || []).forEach(row => {
           const k = `${row.season || ''}|${(row.team || '').toLowerCase()}`;
@@ -17243,9 +17349,10 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
               .limit(1000)
           ]);
           const err = seasonRes.error || matchRes.error;
+          const dedupedLog = dedupePlayerMatchLog(Array.isArray(matchRes.data) ? matchRes.data : []);
           const payload = {
-            seasonStats: dedupePlayerSeasonStats(Array.isArray(seasonRes.data) ? seasonRes.data : []),
-            matchLog: dedupePlayerMatchLog(Array.isArray(matchRes.data) ? matchRes.data : []),
+            seasonStats: dedupePlayerSeasonStats(Array.isArray(seasonRes.data) ? seasonRes.data : [], dedupedLog),
+            matchLog: dedupedLog,
             error: err ? err.message : null,
             fetchedAt: Date.now()
           };
@@ -22538,12 +22645,40 @@ Return strict JSON with keys:
             entry.statsByPlayer.clear();
             const appKnownPlayers = getKnownPlayerNames();
             const teamSquadNames = entry.rawRows.map(r => (r.player_name || '').trim()).filter(Boolean);
+            const fallbackSeasonByPlayer = new Map();
             entry.rawRows.forEach(ss => {
               const canonical = resolveCanonicalCoachPlayerName(ss.player_name, appKnownPlayers, teamSquadNames, coachState.allFullNames);
               if (!canonical) return;
               entry.players.add(canonical);
               const k = canonical.toLowerCase();
-              entry.statsByPlayer.set(k, mergeCoachSeasonStats(entry.statsByPlayer.get(k), ss));
+              fallbackSeasonByPlayer.set(k, mergeCoachSeasonStats(fallbackSeasonByPlayer.get(k), ss));
+            });
+            // Compute per-player totals from match_key-deduplicated matchStatsRows so dual-named entries
+            // for the same game (e.g. "Theo Edwards" & "Theodore Edwards") are never double-counted.
+            const matchRowsByCanon = new Map();
+            entry.matchStatsRows.forEach(mr => {
+              const canonical = resolveCanonicalCoachPlayerName(mr.player_name, appKnownPlayers, teamSquadNames, coachState.allFullNames);
+              if (!canonical) return;
+              entry.players.add(canonical);
+              const k = canonical.toLowerCase();
+              if (!matchRowsByCanon.has(k)) matchRowsByCanon.set(k, { name: canonical, rows: [] });
+              matchRowsByCanon.get(k).rows.push(mr);
+            });
+            entry.players.forEach(canonical => {
+              const k = canonical.toLowerCase();
+              const mrEntry = matchRowsByCanon.get(k);
+              const fb = fallbackSeasonByPlayer.get(k);
+              if (mrEntry && mrEntry.rows.length > 0) {
+                const deduped = dedupePlayerMatchLog(mrEntry.rows);
+                entry.statsByPlayer.set(k, aggregateSeasonStatsFromMatchRows(deduped, {
+                  season: activeSeason === 'all' ? '' : activeSeason,
+                  team: entry.team,
+                  player_name: canonical,
+                  fallbackBowlingType: fb?.bowling_type || ''
+                }));
+              } else if (fb) {
+                entry.statsByPlayer.set(k, fb);
+              }
             });
             entry.wicketBreakdowns = buildCoachWicketBreakdowns(entry.matchStatsRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
             entry.playerPositions = buildCoachPlayerPositions(entry.team, entry.matchStatsRows, entry.bowlingOrderRows, appKnownPlayers, teamSquadNames, coachState.allFullNames);
