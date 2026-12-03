@@ -17090,8 +17090,12 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         const ballsBowled = Number(a.balls_bowled || 0) + Number(b.balls_bowled || 0);
         const wickets = Number(a.wickets || 0) + Number(b.wickets || 0);
         const runsConceded = Number(a.runs_conceded || 0) + Number(b.runs_conceded || 0);
+        const btA = String(a.bowling_type || '').trim().toLowerCase();
+        const btB = String(b.bowling_type || '').trim().toLowerCase();
+        const mergedBowlingType = (btA === 'spin' || btB === 'spin') ? 'spin' : ((btA === 'pace' || btB === 'pace') ? 'pace' : '');
         return {
           ...a,
+          bowling_type: mergedBowlingType,
           matches_played: Number(a.matches_played || 0) + Number(b.matches_played || 0),
           innings_batted: innsBat,
           not_outs: notOuts,
@@ -21136,7 +21140,7 @@ Return STRICT JSON matching this exact schema:
           let mQ = supabaseClient.from('matches').select('*').eq('team', teamName).order('match_date', { ascending: false }).limit(250);
           let pmQ = supabaseClient
             .from('player_match_stats')
-            .select('player_name, match_key, match_date, season, team, opponent, batted, batting_order, not_out, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, bowled, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail, wides, no_balls, catches, catches_wk, run_outs, stumpings')
+            .select('player_name, match_key, match_date, season, team, opponent, batted, batting_order, not_out, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, bowled, bowling_type, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail, wides, no_balls, catches, catches_wk, run_outs, stumpings')
             .eq('team', teamName)
             .limit(1000);
           if (activeSeason && activeSeason !== 'all') {
@@ -21346,6 +21350,13 @@ Return STRICT JSON matching this exact schema:
           let innsBat = 0, notOuts = 0, runs = 0, balls = 0, batDots = 0, fours = 0, sixes = 0, highScore = 0, highNotOut = false;
           let orderSum = 0, orderCnt = 0;
           let innsBowl = 0, ballsBowled = 0, bowlDots = 0, runsConceded = 0, wickets = 0, wides = 0, noBalls = 0, maidens = 0;
+          let bowlingType = '';
+          const mergeBt = (raw) => {
+            const v = String(raw || '').trim().toLowerCase();
+            if (v === 'spin') bowlingType = 'spin';
+            else if (v === 'pace' && bowlingType !== 'spin') bowlingType = 'pace';
+          };
+          if (ss?.bowling_type) mergeBt(ss.bowling_type);
           const pBatDis = new Map();
           const pBowlWkt = new Map();
           let pOuts = 0, pWktsTyped = 0;
@@ -21382,6 +21393,7 @@ Return STRICT JSON matching this exact schema:
               }
               if (m.bowled) {
                 innsBowl++;
+                if (m.bowling_type) mergeBt(m.bowling_type);
                 ballsBowled += Number(m.balls_bowled || 0);
                 bowlDots += Number(m.dot_balls_bowled || 0);
                 runsConceded += Number(m.runs_conceded || 0);
@@ -21458,7 +21470,8 @@ Return STRICT JSON matching this exact schema:
             name, innsBat, notOuts, runs, balls, batDots, fours, sixes, highScore, highNotOut,
             batAvg, batSr, batDotPct, avgOrder, batPos: posInfo.batPos, dismissals,
             innsBowl, ballsBowled, oversText: ballsToOversText(ballsBowled), bowlDots, runsConceded,
-            wickets, wides, noBalls, maidens, bowlAvg, bowlEcon, bowlDotPct, bowlPos: posInfo.bowlPos, bowlWickets
+            wickets, wides, noBalls, maidens, bowlAvg, bowlEcon, bowlDotPct, bowlPos: posInfo.bowlPos, bowlWickets,
+            bowlingType
           });
         });
 
@@ -21672,8 +21685,8 @@ Return STRICT JSON matching this exact schema:
           ...(keyBatters.length ? keyBatters.map(b => `- ${b.name}${b.batPos ? ` [${b.batPos.label}]` : ''}: ${b.runs}r (${b.innsBat} inn, Avg ${b.batAvg != null ? b.batAvg.toFixed(1) : b.runs + '*'}, SR ${b.batSr != null ? b.batSr.toFixed(0) : '—'})${b.dismissals[0] ? ` | Top Out: ${b.dismissals[0].type} ${b.dismissals[0].pct}%` : ''}`) : ['- None logged']),
           '',
           'STRIKE BOWLERS:',
-          ...(strikeBowlers.length ? strikeBowlers.map(w => `- ${w.name}${w.bowlPos ? ` [${w.bowlPos.label}]` : ''}: ${w.wickets}w (${w.oversText} ov, Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})${w.bowlWickets[0] ? ` | Top Wkt: ${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%` : ''}`) : ['- None logged']),
-          ...(projectedBowlingRotation.length ? ['', 'LIKELY BOWLING ROTATION:', ...projectedBowlingRotation.map(w => `- ${w.bowlPos.label}${w.bowlPos.medianFirstOver != null ? ` (~Ov ${w.bowlPos.medianFirstOver})` : ''}: ${w.name} (${w.wickets}w @ Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})`)] : []),
+          ...(strikeBowlers.length ? strikeBowlers.map(w => `- ${w.name}${w.bowlingType ? ` (${w.bowlingType === 'spin' ? 'Spin' : 'Pace'})` : ''}${w.bowlPos ? ` [${w.bowlPos.label}]` : ''}: ${w.wickets}w (${w.oversText} ov, Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})${w.bowlWickets[0] ? ` | Top Wkt: ${w.bowlWickets[0].type} ${w.bowlWickets[0].pct}%` : ''}`) : ['- None logged']),
+          ...(projectedBowlingRotation.length ? ['', 'LIKELY BOWLING ROTATION:', ...projectedBowlingRotation.map(w => `- ${w.bowlPos.label}${w.bowlPos.medianFirstOver != null ? ` (~Ov ${w.bowlPos.medianFirstOver})` : ''}: ${w.name}${w.bowlingType ? ` (${w.bowlingType === 'spin' ? 'Spin' : 'Pace'})` : ''} (${w.wickets}w @ Econ ${w.bowlEcon != null ? w.bowlEcon.toFixed(2) : '—'})`)] : []),
           '',
           'STRENGTHS:',
           ...strengths.map(s => `+ ${s}`),
@@ -21694,6 +21707,8 @@ Return STRICT JSON matching this exact schema:
           top2RunsShare, top2WktsShare, topOrderShare,
           teamBatDismissals, totalTeamOuts, teamBowlWickets, totalTeamWktsTyped,
           keyBatters, strikeBowlers, attackableBowlers,
+          spinBowlerCount: players.filter(p => p.innsBowl > 0 && p.bowlingType === 'spin').length,
+          paceBowlerCount: players.filter(p => p.innsBowl > 0 && p.bowlingType === 'pace').length,
           projectedBattingOrder, projectedBowlingRotation,
           strengths, weaknesses,
           plainTextBrief: briefLines.join('\n')
@@ -21791,10 +21806,14 @@ Return STRICT JSON matching this exact schema:
         ].filter(Boolean).join(' · ') || 'No batting tempo data';
 
         const bowlEconVal = dossier.teamEcon != null ? `${dossier.teamEcon.toFixed(2)} RPO` : '—';
+        const attackMixStr = (dossier.spinBowlerCount || dossier.paceBowlerCount)
+          ? `${dossier.paceBowlerCount || 0} Pace · ${dossier.spinBowlerCount || 0} Spin`
+          : null;
         const bowlEconSub = [
           dossier.teamBowlAvg != null ? `Avg ${dossier.teamBowlAvg.toFixed(1)}` : null,
           dossier.wktsPerMatch != null ? `${dossier.wktsPerMatch.toFixed(1)} wkts/gm` : null,
-          dossier.teamBowlDotPct != null ? `Dots ${Math.round(dossier.teamBowlDotPct)}%` : null
+          dossier.teamBowlDotPct != null ? `Dots ${Math.round(dossier.teamBowlDotPct)}%` : null,
+          attackMixStr
         ].filter(Boolean).join(' · ') || 'No bowling data';
 
         const extrasVal = dossier.widesNbPerMatch != null
@@ -21969,6 +21988,16 @@ Return STRICT JSON matching this exact schema:
               jumpToPlayerPortal(w.name, 'all');
             });
             nameRow.appendChild(btn);
+            if (w.bowlingType === 'spin' || w.bowlingType === 'pace') {
+              const btChip = document.createElement('span');
+              btChip.className = 'coach-pos-chip bowl';
+              btChip.style.cssText = w.bowlingType === 'spin'
+                ? 'border-color:rgba(192,132,252,0.55); background:rgba(192,132,252,0.16); color:#e9d5ff;'
+                : 'border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.14); color:#bae6fd;';
+              btChip.textContent = w.bowlingType === 'spin' ? '🌀 Spin' : '⚡ Pace';
+              btChip.title = w.bowlingType === 'spin' ? 'Classified as Spin bowler' : 'Classified as Pace bowler';
+              nameRow.appendChild(btChip);
+            }
             if (w.bowlPos) {
               const posChip = document.createElement('span');
               posChip.className = 'coach-pos-chip bowl';
@@ -22018,6 +22047,15 @@ Return STRICT JSON matching this exact schema:
               nm.style.cssText = 'font-size:0.76rem; color:#f1f5f9;';
               nm.textContent = p.name;
               leftGrp.append(tag, nm);
+              if (p.bowlingType === 'spin' || p.bowlingType === 'pace') {
+                const btChip = document.createElement('span');
+                btChip.className = 'coach-pos-chip bowl';
+                btChip.style.cssText = p.bowlingType === 'spin'
+                  ? 'border-color:rgba(192,132,252,0.55); background:rgba(192,132,252,0.16); color:#e9d5ff;'
+                  : 'border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.14); color:#bae6fd;';
+                btChip.textContent = p.bowlingType === 'spin' ? '🌀 Spin' : '⚡ Pace';
+                leftGrp.appendChild(btChip);
+              }
               const stat = document.createElement('span');
               stat.className = 'help-text';
               stat.style.fontSize = '0.68rem';
@@ -22047,6 +22085,15 @@ Return STRICT JSON matching this exact schema:
               nm.style.cssText = 'font-size:0.76rem; color:#f1f5f9;';
               nm.textContent = p.name;
               leftGrp.append(tag, nm);
+              if (p.bowlingType === 'spin' || p.bowlingType === 'pace') {
+                const btChip = document.createElement('span');
+                btChip.className = 'coach-pos-chip bowl';
+                btChip.style.cssText = p.bowlingType === 'spin'
+                  ? 'border-color:rgba(192,132,252,0.55); background:rgba(192,132,252,0.16); color:#e9d5ff;'
+                  : 'border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.14); color:#bae6fd;';
+                btChip.textContent = p.bowlingType === 'spin' ? '🌀 Spin' : '⚡ Pace';
+                leftGrp.appendChild(btChip);
+              }
               const stat = document.createElement('span');
               stat.className = 'help-text';
               stat.style.fontSize = '0.68rem';
@@ -22075,8 +22122,9 @@ Return STRICT JSON matching this exact schema:
             pill.className = 'coach-stat-pill bowl';
             pill.style.cssText = 'border-color:rgba(255,183,77,0.45); background:rgba(255,183,77,0.1); color:#ffe082;';
             const ex = b.wides + b.noBalls;
+            const btTag = b.bowlingType ? ` (${b.bowlingType === 'spin' ? '🌀 Spin' : '⚡ Pace'})` : '';
             const roleTag = b.bowlPos ? ` [${b.bowlPos.shortLabel}]` : '';
-            pill.textContent = `${b.name}${roleTag}: Econ ${b.bowlEcon.toFixed(2)} (${b.oversText} ov${ex > 0 ? ` · ${ex} Wd/NB` : ''})`;
+            pill.textContent = `${b.name}${btTag}${roleTag}: Econ ${b.bowlEcon.toFixed(2)} (${b.oversText} ov${ex > 0 ? ` · ${ex} Wd/NB` : ''})`;
             wrap.appendChild(pill);
           });
           tgtBox.appendChild(wrap);
@@ -22781,6 +22829,20 @@ Return strict JSON with keys:
               bwChip.title = posEntry.bowlPos.tooltip;
               nameLine.appendChild(bwChip);
             }
+            const ssForBadge = statsByPlayer.get(pKey);
+            const rosterBowlType = String(ssForBadge?.bowling_type || '').trim().toLowerCase();
+            if (rosterBowlType === 'spin' || rosterBowlType === 'pace') {
+              const btChip = document.createElement('span');
+              btChip.className = 'coach-pos-chip bowl';
+              btChip.style.cssText = rosterBowlType === 'spin'
+                ? 'border-color:rgba(192,132,252,0.55); background:rgba(192,132,252,0.16); color:#e9d5ff;'
+                : 'border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.14); color:#bae6fd;';
+              btChip.textContent = rosterBowlType === 'spin' ? '🌀 Spin' : '⚡ Pace';
+              btChip.title = rosterBowlType === 'spin'
+                ? 'PlayCricket bowling_type: Spin (bowled spell exceeding junior pace cap)'
+                : 'PlayCricket bowling_type: Pace';
+              nameLine.appendChild(btChip);
+            }
 
             const prof = getPlayerProfile(pName);
             const profSummary = prof ? formatPlayerProfileSummary(prof) : '';
@@ -23049,14 +23111,17 @@ grant execute on function public.run_readonly_query(text, integer) to anon, auth
       const EXPLORER_SCHEMA_GUIDE = `POSTGRESQL / SUPABASE CRICKET DATABASE SCHEMA (pg_trgm extension enabled for similarity(), %, and fast ILIKE):
 1. public.matches (id text PK, match_id, season, team, opponent, grade, competition_level, round int, match_date date, date_display, result, venue)
 2. public.innings (match_key FK->matches.id, innings_number 1|2, season, batting_team, bowling_team, total_score, total_wickets, total_overs numeric, byes, leg_byes, wides, no_balls, penalty_extras, total_extras, is_stage_1 bool, raw_scorecard text)
-3. public.deliveries (match_key, innings_number 1|2, seq int, season, batting_team, bowling_team, over_number smallint, ball_label, score_after, bowler_name, batter_name, batter_runs, wide_runs, no_ball_runs, bye_runs, leg_bye_runs, extras, is_legal bool, is_wicket bool, outcome_text)
-4. public.player_match_stats (match_key, match_id, season, team, opponent, round, match_date, player_name, batted bool, batting_order, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, not_out bool, bowled bool, overs, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail jsonb, wides, no_balls, catches, catches_wk, run_outs, stumpings)
-5. public.player_season_stats (view: season, team, player_name, matches_played, innings_batted, not_outs, runs, balls_faced, high_score, fours, sixes, batting_average, strike_rate, innings_bowled, balls_bowled, overs_bowled, maidens, runs_conceded, wickets, wides, no_balls, bowling_average, economy, dot_ball_pct_batting, dot_ball_pct_bowling, wickets_bowled, wickets_lbw, wickets_caught_field, wickets_caught_behind, wickets_caught_and_bowled, wickets_stumped, wickets_hit_wicket)
+3. public.deliveries (match_key, innings_number 1|2, seq int, season, batting_team, bowling_team, over_number smallint, ball_label, score_after, bowler_name, bowler_type, batter_name, batter_runs, wide_runs, no_ball_runs, bye_runs, leg_bye_runs, extras, is_legal bool, is_wicket bool, outcome_text)
+4. public.player_match_stats (match_key, match_id, season, team, opponent, round, match_date, player_name, batted bool, batting_order, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, not_out bool, bowled bool, bowling_type, overs, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail jsonb, wides, no_balls, catches, catches_wk, run_outs, stumpings)
+5. public.player_season_stats (view: season, team, player_name, matches_played, innings_batted, not_outs, runs, balls_faced, high_score, fours, sixes, batting_average, strike_rate, innings_bowled, bowling_type, balls_bowled, overs_bowled, maidens, runs_conceded, wickets, wides, no_balls, bowling_average, economy, dot_ball_pct_batting, dot_ball_pct_bowling, wickets_bowled, wickets_lbw, wickets_caught_field, wickets_caught_behind, wickets_caught_and_bowled, wickets_stumped, wickets_hit_wicket)
 6. public.match_tags (match_key, tag, confidence, reason, source)
 
 RULES:
 - Only write valid PostgreSQL SELECT or WITH read-only queries (NO semicolons, NO DDL/DML).
 - Column locations: grade, competition_level (e.g. 'rep' vs 'club'), venue, and result ONLY exist on public.matches (NOT on innings, deliveries, or player_match_stats). Always JOIN public.matches m ON m.id = t.match_key when filtering or selecting them.
+- Bowler type (Pace vs Spin — all lowercase):
+  * On public.deliveries, the column is named bowler_type (indexed on (season, bowler_type)) and is ALWAYS 'spin' or 'pace' (never empty). Use this for batting vs spin vs pace splits (e.g. GROUP BY batter_name, bowler_type; balls faced = COUNT(*) FILTER (WHERE wide_runs = 0)).
+  * On public.player_match_stats and public.player_season_stats, the column is named bowling_type (indexed on (season, bowling_type)) with values 'spin', 'pace', or '' (empty string for non-bowlers who did not bowl). Filter bowling_type IN ('spin','pace') or bowling_type = 'spin' / 'pace' when listing bowlers.
 - Ball-by-ball conventions (deliveries): bowler runs conceded = batter_runs + wide_runs + no_ball_runs (exclude bye_runs & leg_bye_runs); legal balls = count(*) FILTER (WHERE is_legal); bowler wickets = count(*) FILTER (WHERE is_wicket AND coalesce(outcome_text,'') NOT ILIKE '%run out%'). Do NOT waste a step inspecting is_wicket or outcome_text distributions.
 - Bowling spells (deliveries): a bowler's spell is consecutive overs from one end (over_number - LAG(over_number) = 2). Group by (match_key, innings_number, bowler_name, over_number) first, then use LAG(over_number) and a running SUM(CASE WHEN prev_over IS NULL OR over_number - prev_over > 2 THEN 1 ELSE 0 END) OVER (...) CTE to assign spell_id and ROW_NUMBER() for spell_over_num (1st, 2nd, 3rd... over of spell).
 - Player name variants: PlayCricket often mixes initial + full names (e.g. 'R Edwards' and 'Roman Edwards', or 'Tom'/'Thomas'). When filtering for a specific player, match BOTH full name and initial+surname (e.g. (player_name ILIKE 'Roman Edwards' OR player_name ILIKE 'R Edwards' OR player_name ILIKE 'R. Edwards')).
@@ -23226,6 +23291,7 @@ RULES:
             teams.length ? `- Top Teams (${teams.length}): ${teams.join(' | ')}` : null,
             opponents.length ? `- Top Opponents (${opponents.length}): ${opponents.join(' | ')}` : null,
             dismissals.length ? `- Dismissal types: ${dismissals.join(', ')}` : null,
+            `- Bowler types: deliveries.bowler_type ('spin' | 'pace'); player_match_stats.bowling_type & player_season_stats.bowling_type ('spin' | 'pace' | '' for non-bowlers)`,
             tags.length ? `- Existing match_tags: ${tags.join(', ')}` : null
           ].filter(Boolean);
           explorerState.catalogText = lines.join('\n');
