@@ -5826,6 +5826,50 @@
               </details>
             </div>
 
+            <!-- Clip Search & Filter Bar (Shot Type, Footwork, Problem Pillar, Rating, Keyword) -->
+            <div id="portalClipSearchBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border-radius:7px; background:rgba(13,24,36,0.72); border:1px solid var(--border);">
+              <input type="search" id="portalClipSearchInput" aria-label="Search clips by shot, problem, cue, or note" placeholder="🔍 Search shot, problem, cue, note (e.g. back foot, pull, head)..." style="flex:1 1 200px; min-width:160px; padding:4px 8px; font-size:0.74rem;">
+              <select id="portalShotFilter" aria-label="Filter by shot or footwork" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Shots / Footwork</option>
+                <option value="front-foot">🦶 Front-Foot</option>
+                <option value="back-foot">🦶 Back-Foot</option>
+                <option value="drive">🏏 Drive (Cover/Straight/On)</option>
+                <option value="defense">🛡️ Defense / Leave</option>
+                <option value="pull-cut">💥 Pull / Hook / Cut</option>
+                <option value="sweep-loft">🚀 Sweep / Lofted</option>
+                <option value="pace-seam">⚡ Pace / Seam / Swing</option>
+                <option value="spin">🌀 Spin / Flight</option>
+              </select>
+              <select id="portalPillarFilter" aria-label="Filter by problem or pillar" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Problems / Pillars</option>
+                <option value="any_risk">🚨 Injury / High Risk</option>
+                <option value="any_weakness">⚠️ Any Weakness / Risk</option>
+                <optgroup label="🏏 Batting Problem Pillars">
+                  <option value="Head Stability &amp; Balance">Head Stability &amp; Balance</option>
+                  <option value="Stance &amp; Trigger">Stance &amp; Trigger</option>
+                  <option value="Footwork &amp; Alignment">Footwork &amp; Alignment</option>
+                  <option value="Bat Path &amp; Contact">Bat Path &amp; Contact</option>
+                  <option value="Weight Transfer &amp; Follow-Through">Weight Transfer &amp; Follow-Through</option>
+                </optgroup>
+                <optgroup label="⚡ Bowling Problem Pillars">
+                  <option value="Run-Up &amp; Rhythm">Run-Up &amp; Rhythm</option>
+                  <option value="Gather &amp; Alignment">Gather &amp; Alignment</option>
+                  <option value="Front-Leg Brace">Front-Leg Brace</option>
+                  <option value="Release &amp; Seam/Wrist">Release &amp; Seam/Wrist</option>
+                  <option value="Follow-Through &amp; Injury Load">Follow-Through &amp; Injury Load</option>
+                </optgroup>
+              </select>
+              <select id="portalRatingFilter" aria-label="Filter by rating or status" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Ratings</option>
+                <option value="best">⭐ Best Reps (&ge; 7.5)</option>
+                <option value="needs_work">⚠️ Needs Work (&le; 5.5)</option>
+                <option value="model">⭐ Club Model Clips</option>
+                <option value="unanalyzed">🎞️ Unanalyzed Only</option>
+              </select>
+              <span class="help-text" id="portalClipFilterCount" style="font-size:0.7rem; white-space:nowrap;"></span>
+              <button type="button" class="btn-sm btn-ghost" id="portalClearFiltersBtn" style="display:none; padding:2px 7px; font-size:0.7rem;">✕ Clear</button>
+            </div>
+
             <div class="portal-clips-grid" id="portalClipsGrid"></div>
           </div>
         </div>
@@ -12832,7 +12876,8 @@ Return ONLY valid JSON matching this exact schema:
 {
   "overview": "2-3 sentence executive summary grounded in this clip.",
   "overallRating": 7.0,
-  "clipType": "${isBatting ? 'e.g. Front-Foot Cover Drive / Pull Shot / Forward Defense' : 'e.g. Stock Seam Delivery / Outswinger / Off-Break'}",
+  "clipType": "${isBatting ? 'e.g. Front-Foot Cover Drive / Back-Foot Punch / Pull Shot / Forward Defense' : 'e.g. Stock Seam Delivery / Outswinger / Off-Break'}",
+  "footwork": "${isBatting ? 'front-foot | back-foot | neutral' : 'n/a'}",
   "rankedFindings": [
     {
       "rank": 1,
@@ -17054,6 +17099,12 @@ create policy "Allow anon read/write for personal lab"
       const progressDisciplineSelect = document.getElementById('progressDisciplineSelect');
       const progressOverallNotesInput = document.getElementById('progressOverallNotesInput');
       const portalClipsGrid = document.getElementById('portalClipsGrid');
+      const portalClipSearchInput = document.getElementById('portalClipSearchInput');
+      const portalShotFilter = document.getElementById('portalShotFilter');
+      const portalPillarFilter = document.getElementById('portalPillarFilter');
+      const portalRatingFilter = document.getElementById('portalRatingFilter');
+      const portalClipFilterCount = document.getElementById('portalClipFilterCount');
+      const portalClearFiltersBtn = document.getElementById('portalClearFiltersBtn');
       const portalClipsLayoutToggleBtn = document.getElementById('portalClipsLayoutToggleBtn');
       const portalClipStepperWrap = document.getElementById('portalClipStepperWrap');
       const portalPrevClipBtn = document.getElementById('portalPrevClipBtn');
@@ -17067,6 +17118,10 @@ create policy "Allow anon read/write for personal lab"
         playerName: '',
         selectedDate: 'all',
         discFilter: 'all',
+        searchQuery: '',
+        shotFilter: 'all',
+        pillarFilter: 'all',
+        ratingFilter: 'all',
         clipsLayout: (() => {
           try { return localStorage.getItem('cpa_portal_clips_layout') === 'grid' ? 'grid' : 'strip'; }
           catch { return 'strip'; }
@@ -19285,9 +19340,113 @@ Return STRICT JSON matching this exact schema:
           }
         }
 
-        // Filter clips for selected date & discipline
-        const visibleClips = (portalState.selectedDate === 'all' ? playerClips : (byDate.get(portalState.selectedDate) || []))
+        // Helper: test whether a clip matches active search & filter criteria
+        const clipMatchesSearchFilters = (sess) => {
+          const rep = (sess.hasAnalysis !== false && sess.report && !sess.report._framesOnly) ? sess.report : null;
+          const isAnalyzed = Boolean(rep);
+
+          // Rating / status filter
+          const rf = portalState.ratingFilter || 'all';
+          if (rf === 'best') {
+            const ov = Number(rep?.overallRating);
+            if (!isAnalyzed || !Number.isFinite(ov) || ov < 7.5) return false;
+          } else if (rf === 'needs_work') {
+            const ov = Number(rep?.overallRating);
+            if (!isAnalyzed || !Number.isFinite(ov) || ov > 5.5) return false;
+          } else if (rf === 'model') {
+            if (!sess.isModelClip) return false;
+          } else if (rf === 'unanalyzed') {
+            if (isAnalyzed) return false;
+          }
+
+          // Shot / Footwork filter
+          const sf = portalState.shotFilter || 'all';
+          if (sf !== 'all') {
+            const shotHay = [
+              rep?.footwork || '',
+              rep?.clipType || '',
+              sess.sessionTag || '',
+              sess.note || '',
+              rep?._meta?.coachNotes || '',
+              rep?.overview || ''
+            ].join(' ').toLowerCase();
+            if (sf === 'front-foot' && !/\bfront[- ]?foot\b|\bforward\b|\bfront stride\b|\bcover drive\b|\bstraight drive\b|\bon drive\b/.test(shotHay)) return false;
+            if (sf === 'back-foot' && !/\bback[- ]?foot\b|\bbackfoot\b|\bpull\b|\bhook\b|\bcut\b|\bshort ball\b/.test(shotHay)) return false;
+            if (sf === 'drive' && !/\bdrive\b/.test(shotHay)) return false;
+            if (sf === 'defense' && !/\bdefen[cs]e\b|\bdefensive\b|\bleave\b|\bblock\b/.test(shotHay)) return false;
+            if (sf === 'pull-cut' && !/\bpull\b|\bhook\b|\bcut\b|\buppercut\b/.test(shotHay)) return false;
+            if (sf === 'sweep-loft' && !/\bsweep\b|\bslog\b|\bloft\b|\bstep out\b|\badvance\b/.test(shotHay)) return false;
+            if (sf === 'pace-seam' && !/\bseam\b|\bswing\b|\bpace\b|\bfast\b|\bbouncer\b|\byorker\b|\bstock\b/.test(shotHay)) return false;
+            if (sf === 'spin' && !/\bspin\b|\bbreak\b|\bturn\b|\bflight\b|\bgoogl\b|\barm ball\b|\bdrift\b/.test(shotHay)) return false;
+          }
+
+          // Problem / Pillar filter
+          const pf = portalState.pillarFilter || 'all';
+          if (pf !== 'all') {
+            const findings = Array.isArray(rep?.rankedFindings) ? rep.rankedFindings : [];
+            if (pf === 'any_risk') {
+              if (!findings.some(f => String(f.category || '').toLowerCase() === 'risk')) return false;
+            } else if (pf === 'any_weakness') {
+              if (!findings.some(f => {
+                const c = String(f.category || '').toLowerCase();
+                return c === 'weakness' || c === 'risk';
+              })) return false;
+            } else {
+              const hasFinding = findings.some(f => {
+                const c = String(f.category || '').toLowerCase();
+                return c !== 'strength' && typeof pillarMatches === 'function' && pillarMatches(f.pillar, pf);
+              });
+              const lowScorecard = Array.isArray(rep?.scorecard) && rep.scorecard.some(sc =>
+                typeof pillarMatches === 'function' && pillarMatches(sc.metric, pf) && Number(sc.score) <= 6.2
+              );
+              if (!hasFinding && !lowScorecard) return false;
+            }
+          }
+
+          // Free-text keyword search across clipType, findings, scorecard, notes, tags, overview, quickCues
+          const q = (portalState.searchQuery || '').trim().toLowerCase();
+          if (q) {
+            const parts = [
+              sess.sessionTag || '',
+              sess.note || '',
+              sess.modelNote || '',
+              (sess.modelPillars || []).join(' '),
+              rep?.clipType || '',
+              rep?.footwork || '',
+              rep?.overview || '',
+              rep?._meta?.coachNotes || '',
+              ...(Array.isArray(rep?.rankedFindings) ? rep.rankedFindings.map(f => `${f.themeKey || ''} ${f.pillar || ''} ${f.summary || ''} ${f.rootCause || ''} ${f.category || ''} ${f.proModel?.player || ''}`) : []),
+              ...(Array.isArray(rep?.scorecard) ? rep.scorecard.map(sc => `${sc.metric || ''} ${sc.note || ''}`) : []),
+              ...(Array.isArray(rep?.weaknesses) ? rep.weaknesses.map(w => `${w.title || ''} ${w.detail || ''}`) : []),
+              ...(Array.isArray(rep?.quickCues) ? rep.quickCues.map(c => `${c.title || ''} ${c.cue || ''}`) : [])
+            ];
+            const haystack = parts.join(' ').toLowerCase();
+            const terms = q.split(/\s+/).filter(Boolean);
+            if (!terms.every(t => haystack.includes(t))) return false;
+          }
+
+          return true;
+        };
+
+        // Filter clips for selected date, discipline, and search/filter bar
+        const baseDateClips = (portalState.selectedDate === 'all' ? playerClips : (byDate.get(portalState.selectedDate) || []))
           .filter(s => portalState.discFilter === 'all' || (s.role || 'batting') === portalState.discFilter);
+        const visibleClips = baseDateClips.filter(clipMatchesSearchFilters);
+
+        const hasActiveClipFilters = Boolean(
+          (portalState.searchQuery || '').trim() ||
+          (portalState.shotFilter && portalState.shotFilter !== 'all') ||
+          (portalState.pillarFilter && portalState.pillarFilter !== 'all') ||
+          (portalState.ratingFilter && portalState.ratingFilter !== 'all')
+        );
+        if (portalClipFilterCount) {
+          portalClipFilterCount.textContent = hasActiveClipFilters
+            ? `${visibleClips.length} of ${baseDateClips.length} clips`
+            : (baseDateClips.length > 0 ? `${baseDateClips.length} clip${baseDateClips.length === 1 ? '' : 's'}` : '');
+        }
+        if (portalClearFiltersBtn) {
+          portalClearFiltersBtn.style.display = hasActiveClipFilters ? 'inline-flex' : 'none';
+        }
 
         // Update multi-select & bulk AI Analysis buttons
         const unanalyzedVisible = visibleClips.filter(s => !(s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly));
@@ -19325,7 +19484,9 @@ Return STRICT JSON matching this exact schema:
         if (visibleClips.length === 0) {
           const empty = document.createElement('p');
           empty.className = 'help-text';
-          empty.textContent = 'No clips match this discipline filter for the selected date.';
+          empty.textContent = hasActiveClipFilters
+            ? 'No clips match your current search/filter criteria. Click "✕ Clear" or switch to "All Sessions".'
+            : 'No clips match this discipline filter for the selected date.';
           portalClipsGrid.appendChild(empty);
           portalState.visibleClips = [];
           updatePortalClipStepper();
@@ -19392,7 +19553,13 @@ Return STRICT JSON matching this exact schema:
           sub.className = 'help-text';
           sub.style.fontSize = '0.68rem';
           const fCount = getSessionFramesList(sess).length;
-          sub.textContent = `${sess.fileStamp || ''}${fCount ? ` · ${fCount}f` : ''}`;
+          const ovNum = isAnalyzed && Number.isFinite(Number(sess.report?.overallRating)) ? Number(sess.report.overallRating) : null;
+          const clipTypeShort = isAnalyzed && sess.report?.clipType ? String(sess.report.clipType).trim() : '';
+          sub.textContent = [
+            ovNum !== null ? `★ ${ovNum.toFixed(1)}` : null,
+            clipTypeShort || null,
+            `${sess.fileStamp || ''}${fCount ? ` · ${fCount}f` : ''}`
+          ].filter(Boolean).join(' · ');
 
           const actRow = document.createElement('div');
           actRow.className = 'portal-clip-actions';
@@ -19579,6 +19746,33 @@ Return STRICT JSON matching this exact schema:
       });
       portalDiscFilter?.addEventListener('change', () => {
         portalState.discFilter = portalDiscFilter.value || 'all';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalClipSearchInput?.addEventListener('input', () => {
+        portalState.searchQuery = portalClipSearchInput.value || '';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalShotFilter?.addEventListener('change', () => {
+        portalState.shotFilter = portalShotFilter.value || 'all';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalPillarFilter?.addEventListener('change', () => {
+        portalState.pillarFilter = portalPillarFilter.value || 'all';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalRatingFilter?.addEventListener('change', () => {
+        portalState.ratingFilter = portalRatingFilter.value || 'all';
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+      });
+      portalClearFiltersBtn?.addEventListener('click', () => {
+        portalState.searchQuery = '';
+        portalState.shotFilter = 'all';
+        portalState.pillarFilter = 'all';
+        portalState.ratingFilter = 'all';
+        if (portalClipSearchInput) portalClipSearchInput.value = '';
+        if (portalShotFilter) portalShotFilter.value = 'all';
+        if (portalPillarFilter) portalPillarFilter.value = 'all';
+        if (portalRatingFilter) portalRatingFilter.value = 'all';
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
       });
       portalEditProfileBtn?.addEventListener('click', () => {
