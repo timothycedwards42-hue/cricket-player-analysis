@@ -814,6 +814,51 @@
       padding-bottom: 5px;
       border-bottom: 1px dashed rgba(148, 163, 184, 0.2);
     }
+    .coach-result-card.clickable {
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+    .coach-result-card.clickable:hover {
+      border-color: rgba(79, 195, 247, 0.65);
+      background: rgba(24, 42, 62, 0.92);
+      transform: translateY(-1px);
+    }
+    .coach-sc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .coach-sc-table th {
+      text-align: left;
+      padding: 5px 7px;
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+      white-space: nowrap;
+    }
+    .coach-sc-table td {
+      padding: 5px 7px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      color: #e2e8f0;
+      vertical-align: middle;
+    }
+    .coach-sc-table th.num, .coach-sc-table td.num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .coach-sc-table tbody tr:hover {
+      background: rgba(79, 195, 247, 0.06);
+    }
+    .coach-sc-table tfoot td {
+      border-top: 1px solid rgba(148, 163, 184, 0.3);
+      border-bottom: none;
+      font-weight: 700;
+      color: #f8fafc;
+      background: rgba(15, 29, 44, 0.65);
+    }
 
     /* Coaching Philosophy & AI Directives Dialog */
     .phil-section {
@@ -6476,6 +6521,22 @@
           <div id="coachScoutAiBox" style="display:none; background:rgba(186,104,200,0.08); border:1px solid rgba(186,104,200,0.38); border-radius:8px; padding:11px 13px; flex-direction:column; gap:6px;"></div>
           <div id="coachScoutModalBody" style="display:flex; flex-direction:column; gap:12px;">
             <span class="help-text" style="text-align:center; padding:24px;">Loading competitor scouting dossier...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Match Scorecard Modal (Batting Card & Bowling Card) -->
+      <div id="coachMatchScorecardOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachMatchScorecardTitle">
+        <div class="coach-scout-modal" style="max-width:920px;">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
+            <div style="min-width:0;">
+              <h3 id="coachMatchScorecardTitle" style="margin:0; font-size:1.02rem; color:#b3e5fc;">📋 Match Scorecard</h3>
+              <div id="coachMatchScorecardSub" class="help-text" style="font-size:0.74rem; margin-top:2px;"></div>
+            </div>
+            <button type="button" class="btn-sm btn-ghost" id="closeCoachMatchScorecardBtn" aria-label="Close match scorecard">✕</button>
+          </div>
+          <div id="coachMatchScorecardBody" style="display:flex; flex-direction:column; gap:12px;">
+            <span class="help-text" style="text-align:center; padding:24px;">Loading batting &amp; bowling cards...</span>
           </div>
         </div>
       </div>
@@ -23677,7 +23738,10 @@ Return strict JSON with keys:
             coachTeamResultsStrip.textContent = '';
             teamMatches.slice(0, 50).forEach(m => {
               const card = document.createElement('div');
-              card.className = 'coach-result-card';
+              card.className = 'coach-result-card clickable';
+              card.tabIndex = 0;
+              card.setAttribute('role', 'button');
+              card.title = 'Click to view full Batting & Bowling Scorecard for this game';
               const top = document.createElement('strong');
               top.style.color = 'var(--pitch)';
               top.textContent = `${m.round ? `Rd ${m.round} · ` : ''}${m.match_date || m.date_display || ''} vs ${m.opponent || 'Opponent'}`;
@@ -23687,9 +23751,12 @@ Return strict JSON with keys:
               const ven = document.createElement('span');
               ven.className = 'help-text';
               ven.style.fontSize = '0.67rem';
-              ven.textContent = [m.grade, m.venue].filter(Boolean).join(' · ');
-              card.append(top, res);
-              if (ven.textContent) card.appendChild(ven);
+              ven.textContent = [m.grade, m.venue, '📋 Scorecard'].filter(Boolean).join(' · ');
+              card.append(top, res, ven);
+              card.addEventListener('click', () => openCoachMatchScorecard(m));
+              card.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCoachMatchScorecard(m); }
+              });
               coachTeamResultsStrip.appendChild(card);
             });
           } else {
@@ -24024,11 +24091,330 @@ Return strict JSON with keys:
       coachScoutModalOverlay?.addEventListener('click', (e) => {
         if (e.target === coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
       });
+      const coachMatchScorecardOverlay = document.getElementById('coachMatchScorecardOverlay');
+      const coachMatchScorecardTitle = document.getElementById('coachMatchScorecardTitle');
+      const coachMatchScorecardSub = document.getElementById('coachMatchScorecardSub');
+      const coachMatchScorecardBody = document.getElementById('coachMatchScorecardBody');
+      const closeCoachMatchScorecardBtn = document.getElementById('closeCoachMatchScorecardBtn');
+      const coachMatchScorecardCache = new Map();
+
+      closeCoachMatchScorecardBtn?.addEventListener('click', () => {
+        if (coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
+      });
+      coachMatchScorecardOverlay?.addEventListener('click', (e) => {
+        if (e.target === coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
+      });
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && coachScoutModalOverlay && coachScoutModalOverlay.style.display === 'flex') {
           coachScoutModalOverlay.style.display = 'none';
         }
+        if (e.key === 'Escape' && coachMatchScorecardOverlay && coachMatchScorecardOverlay.style.display === 'flex') {
+          coachMatchScorecardOverlay.style.display = 'none';
+        }
       });
+
+      function buildMatchScorecardTables(inningsRow, battingRows, bowlingRows) {
+        const card = document.createElement('details');
+        card.className = 'report-summary-collapse';
+        card.open = true;
+
+        const sum = document.createElement('summary');
+        const leftTitle = document.createElement('span');
+        const innLabel = inningsRow?.innings_number ? `Innings ${inningsRow.innings_number}: ` : '';
+        const batTeam = inningsRow?.batting_team || battingRows[0]?.team || 'Team';
+        const scorePart = (inningsRow && inningsRow.total_score != null)
+          ? ` — ${inningsRow.total_score}/${inningsRow.total_wickets ?? '?'}${inningsRow.total_overs != null ? ` (${inningsRow.total_overs} ov)` : ''}`
+          : '';
+        leftTitle.textContent = `🏏 ${innLabel}${batTeam}${scorePart}`;
+        const rightMeta = document.createElement('span');
+        rightMeta.className = 'help-text';
+        rightMeta.style.cssText = 'font-size:0.68rem; font-weight:500;';
+        rightMeta.textContent = `${battingRows.length} batters · ${bowlingRows.length} bowlers`;
+        sum.append(leftTitle, rightMeta);
+        card.appendChild(sum);
+
+        const body = document.createElement('div');
+        body.style.cssText = 'display:flex; flex-direction:column; gap:10px;';
+
+        const makePlayerBtn = (pName) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'coach-player-link';
+          b.style.fontSize = '0.75rem';
+          b.textContent = pName;
+          b.title = `Open ${pName} in Player Portal`;
+          b.addEventListener('click', () => {
+            if (coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
+            jumpToPlayerPortal(pName, 'all');
+          });
+          return b;
+        };
+
+        // 1. BATTING CARD
+        if (battingRows.length > 0) {
+          const batWrap = document.createElement('div');
+          batWrap.style.cssText = 'overflow-x:auto; border:1px solid var(--border); border-radius:6px; background:rgba(10,19,30,0.65);';
+          const tbl = document.createElement('table');
+          tbl.className = 'coach-sc-table';
+          tbl.innerHTML = '<thead><tr><th>#</th><th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead>';
+          const tbody = document.createElement('tbody');
+          let sumRuns = 0, sumBalls = 0, sum4 = 0, sum6 = 0;
+          battingRows.forEach((r, idx) => {
+            const tr = document.createElement('tr');
+            const runs = Number(r.runs || 0);
+            const balls = Number(r.balls || 0);
+            const fours = Number(r.fours || 0);
+            const sixes = Number(r.sixes || 0);
+            sumRuns += runs; sumBalls += balls; sum4 += fours; sum6 += sixes;
+            const sr = balls > 0 ? ((runs * 100) / balls).toFixed(1) : '—';
+            const ord = Number(r.batting_order || 0) > 0 ? r.batting_order : (idx + 1);
+            const disTxt = r.not_out ? 'not out' : (r.dismissal || r.dismissal_type || 'out');
+
+            const tdOrd = document.createElement('td');
+            tdOrd.style.color = '#94a3b8';
+            tdOrd.textContent = String(ord);
+            const tdName = document.createElement('td');
+            tdName.appendChild(makePlayerBtn(r.player_name || 'Batter'));
+            const tdDis = document.createElement('td');
+            tdDis.style.cssText = `font-size:0.7rem; color:${r.not_out ? '#6ee7b7' : '#94a3b8'};`;
+            tdDis.textContent = disTxt;
+            const tdR = document.createElement('td');
+            tdR.className = 'num';
+            tdR.style.cssText = `font-weight:700; color:${runs >= 30 ? '#6ee7b7' : '#f8fafc'};`;
+            tdR.textContent = `${runs}${r.not_out ? '*' : ''}`;
+            const tdB = document.createElement('td'); tdB.className = 'num'; tdB.textContent = String(balls);
+            const td4 = document.createElement('td'); td4.className = 'num'; td4.textContent = String(fours);
+            const td6 = document.createElement('td'); td6.className = 'num'; td6.textContent = String(sixes);
+            const tdSr = document.createElement('td'); tdSr.className = 'num'; tdSr.style.color = '#cbd5e1'; tdSr.textContent = sr;
+            tr.append(tdOrd, tdName, tdDis, tdR, tdB, td4, td6, tdSr);
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+
+          const tfoot = document.createElement('tfoot');
+          if (inningsRow && (inningsRow.total_extras != null || inningsRow.wides != null || inningsRow.byes != null)) {
+            const exParts = [
+              inningsRow.byes ? `b ${inningsRow.byes}` : null,
+              inningsRow.leg_byes ? `lb ${inningsRow.leg_byes}` : null,
+              inningsRow.wides ? `w ${inningsRow.wides}` : null,
+              inningsRow.no_balls ? `nb ${inningsRow.no_balls}` : null,
+              inningsRow.penalty_extras ? `p ${inningsRow.penalty_extras}` : null
+            ].filter(Boolean).join(', ');
+            const exTr = document.createElement('tr');
+            exTr.innerHTML = `<td colspan="3" style="font-weight:600; color:#cbd5e1;">Extras${exParts ? ` (${exParts})` : ''}</td><td class="num">${inningsRow.total_extras ?? 0}</td><td colspan="4"></td>`;
+            tfoot.appendChild(exTr);
+          }
+          const totTr = document.createElement('tr');
+          const totScore = (inningsRow && inningsRow.total_score != null)
+            ? `${inningsRow.total_score}/${inningsRow.total_wickets ?? '?'}`
+            : String(sumRuns);
+          const totOv = (inningsRow && inningsRow.total_overs != null) ? `${inningsRow.total_overs} ov` : '';
+          totTr.innerHTML = `<td colspan="3">Total ${totOv ? `(${totOv})` : ''}</td><td class="num">${totScore}</td><td class="num">${sumBalls}</td><td class="num">${sum4}</td><td class="num">${sum6}</td><td class="num"></td>`;
+          tfoot.appendChild(totTr);
+          tbl.appendChild(tfoot);
+          batWrap.appendChild(tbl);
+          body.appendChild(batWrap);
+        }
+
+        // 2. BOWLING CARD
+        if (bowlingRows.length > 0) {
+          const bowlHeading = document.createElement('div');
+          bowlHeading.style.cssText = 'font-size:0.74rem; font-weight:700; color:#7dd3fc; margin-top:2px;';
+          bowlHeading.textContent = `⚡ Bowling — ${inningsRow?.bowling_team || bowlingRows[0]?.team || 'Bowling Attack'}`;
+          body.appendChild(bowlHeading);
+
+          const bowlWrap = document.createElement('div');
+          bowlWrap.style.cssText = 'overflow-x:auto; border:1px solid var(--border); border-radius:6px; background:rgba(10,19,30,0.65);';
+          const tbl = document.createElement('table');
+          tbl.className = 'coach-sc-table';
+          tbl.innerHTML = '<thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th><th class="num">Wd</th><th class="num">NB</th></tr></thead>';
+          const tbody = document.createElement('tbody');
+          bowlingRows.forEach(r => {
+            const tr = document.createElement('tr');
+            const balls = Number(r.balls_bowled || 0);
+            const oversTxt = (r.overs !== null && r.overs !== undefined && String(r.overs).trim() !== '') ? String(r.overs) : ballsToOversText(balls);
+            const maidens = Number(r.maidens || 0);
+            const runsC = Number(r.runs_conceded || 0);
+            const wkts = Number(r.wickets || 0);
+            const econ = balls > 0 ? ((runsC * 6) / balls).toFixed(2) : '—';
+            const wd = Number(r.wides || 0);
+            const nb = Number(r.no_balls || 0);
+            const bt = String(r.bowling_type || '').trim().toLowerCase();
+
+            const tdName = document.createElement('td');
+            const nameWrap = document.createElement('div');
+            nameWrap.style.cssText = 'display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;';
+            nameWrap.appendChild(makePlayerBtn(r.player_name || 'Bowler'));
+            if (bt === 'spin' || bt === 'pace') {
+              const chip = document.createElement('span');
+              chip.className = 'coach-pos-chip bowl';
+              chip.style.cssText = bt === 'spin'
+                ? 'font-size:0.62rem; padding:1px 5px; border-color:rgba(192,132,252,0.55); background:rgba(192,132,252,0.16); color:#e9d5ff;'
+                : 'font-size:0.62rem; padding:1px 5px; border-color:rgba(56,189,248,0.5); background:rgba(56,189,248,0.14); color:#bae6fd;';
+              chip.textContent = bt === 'spin' ? '🌀 Spin' : '⚡ Pace';
+              nameWrap.appendChild(chip);
+            }
+            tdName.appendChild(nameWrap);
+
+            const tdO = document.createElement('td'); tdO.className = 'num'; tdO.textContent = oversTxt;
+            const tdM = document.createElement('td'); tdM.className = 'num'; tdM.textContent = String(maidens);
+            const tdR = document.createElement('td'); tdR.className = 'num'; tdR.textContent = String(runsC);
+            const tdW = document.createElement('td');
+            tdW.className = 'num';
+            tdW.style.cssText = `font-weight:700; color:${wkts >= 2 ? '#6ee7b7' : '#f8fafc'};`;
+            tdW.textContent = String(wkts);
+            const tdE = document.createElement('td'); tdE.className = 'num'; tdE.style.color = '#cbd5e1'; tdE.textContent = econ;
+            const tdWd = document.createElement('td'); tdWd.className = 'num'; tdWd.style.color = wd >= 4 ? '#fcd34d' : '#94a3b8'; tdWd.textContent = String(wd);
+            const tdNb = document.createElement('td'); tdNb.className = 'num'; tdNb.style.color = nb >= 2 ? '#fcd34d' : '#94a3b8'; tdNb.textContent = String(nb);
+            tr.append(tdName, tdO, tdM, tdR, tdW, tdE, tdWd, tdNb);
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+          bowlWrap.appendChild(tbl);
+          body.appendChild(bowlWrap);
+        }
+
+        if (battingRows.length === 0 && bowlingRows.length === 0 && inningsRow?.raw_scorecard) {
+          const pre = document.createElement('pre');
+          pre.style.cssText = 'margin:0; padding:8px; background:rgba(10,19,30,0.7); border:1px solid var(--border); border-radius:6px; font-size:0.7rem; color:#cbd5e1; white-space:pre-wrap; overflow-x:auto;';
+          pre.textContent = inningsRow.raw_scorecard;
+          body.appendChild(pre);
+        }
+
+        card.appendChild(body);
+        return card;
+      }
+
+      async function openCoachMatchScorecard(matchObj) {
+        if (!matchObj || !coachMatchScorecardOverlay) return;
+        const mKey = matchObj.id || matchObj.match_key || '';
+        const mId = matchObj.match_id || '';
+        coachMatchScorecardOverlay.style.display = 'flex';
+        if (coachMatchScorecardTitle) {
+          coachMatchScorecardTitle.textContent = `📋 ${matchObj.team || 'Team'} vs ${matchObj.opponent || 'Opponent'}`;
+        }
+        if (coachMatchScorecardSub) {
+          coachMatchScorecardSub.textContent = [
+            matchObj.round ? `Round ${matchObj.round}` : null,
+            matchObj.match_date || matchObj.date_display || null,
+            matchObj.grade || null,
+            matchObj.venue || null,
+            matchObj.result || null
+          ].filter(Boolean).join(' · ');
+        }
+        if (coachMatchScorecardBody) {
+          coachMatchScorecardBody.innerHTML = '<span class="help-text" style="text-align:center; padding:24px;">Loading batting &amp; bowling cards...</span>';
+        }
+        if (!supabaseClient) {
+          if (coachMatchScorecardBody) coachMatchScorecardBody.innerHTML = '<span class="help-text">Connect Supabase to view full match scorecards.</span>';
+          return;
+        }
+
+        const cacheKey = `${mKey}|${mId}`;
+        let data = coachMatchScorecardCache.get(cacheKey);
+        if (!data) {
+          try {
+            const innQ = supabaseClient
+              .from('innings')
+              .select('*')
+              .eq('match_key', mKey)
+              .order('innings_number', { ascending: true })
+              .limit(10);
+            const pmQ = mId
+              ? supabaseClient
+                  .from('player_match_stats')
+                  .select('player_name, team, match_key, match_id, batted, batting_order, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, bowling_type, overs, balls_bowled, maidens, runs_conceded, wickets, wides, no_balls')
+                  .or(`match_key.eq.${mKey},match_id.eq.${mId}`)
+                  .limit(200)
+              : supabaseClient
+                  .from('player_match_stats')
+                  .select('player_name, team, match_key, match_id, batted, batting_order, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, bowling_type, overs, balls_bowled, maidens, runs_conceded, wickets, wides, no_balls')
+                  .eq('match_key', mKey)
+                  .limit(200);
+            const [innRes, pmRes] = await Promise.all([innQ, pmQ]);
+            if (innRes.error && pmRes.error) throw new Error(innRes.error.message || pmRes.error.message);
+            data = {
+              innings: Array.isArray(innRes.data) ? innRes.data : [],
+              playerStats: Array.isArray(pmRes.data) ? pmRes.data : []
+            };
+            coachMatchScorecardCache.set(cacheKey, data);
+          } catch (err) {
+            if (coachMatchScorecardBody) {
+              coachMatchScorecardBody.innerHTML = `<span class="help-text" style="color:var(--danger);">Could not load scorecard: ${err.message}</span>`;
+            }
+            return;
+          }
+        }
+
+        if (!coachMatchScorecardBody) return;
+        coachMatchScorecardBody.textContent = '';
+
+        // Deduplicate player_match_stats per (team, player_name) in case both match_key & match_id or dual names exist
+        const byTeamPlayer = new Map();
+        (data.playerStats || []).forEach(r => {
+          const teamNorm = String(r.team || '').trim().toLowerCase();
+          const nameNorm = String(r.player_name || '').trim().toLowerCase();
+          if (!nameNorm) return;
+          const k = `${teamNorm}|${nameNorm}`;
+          if (!byTeamPlayer.has(k)) {
+            byTeamPlayer.set(k, { ...r });
+          } else {
+            const cur = byTeamPlayer.get(k);
+            if (r.batted && (!cur.batted || Number(r.balls || 0) > Number(cur.balls || 0) || Number(r.runs || 0) > Number(cur.runs || 0))) {
+              cur.batted = true; cur.batting_order = r.batting_order ?? cur.batting_order;
+              cur.runs = r.runs; cur.balls = r.balls; cur.fours = r.fours; cur.sixes = r.sixes;
+              cur.dismissal = r.dismissal; cur.dismissal_type = r.dismissal_type; cur.not_out = r.not_out;
+            }
+            if (r.bowled && (!cur.bowled || Number(r.balls_bowled || 0) > Number(cur.balls_bowled || 0))) {
+              cur.bowled = true; cur.overs = r.overs; cur.balls_bowled = r.balls_bowled;
+              cur.maidens = r.maidens; cur.runs_conceded = r.runs_conceded;
+              cur.wickets = r.wickets; cur.wides = r.wides; cur.no_balls = r.no_balls;
+            }
+            if (String(r.bowling_type || '').toLowerCase() === 'spin') cur.bowling_type = 'spin';
+            else if (String(r.bowling_type || '').toLowerCase() === 'pace' && String(cur.bowling_type || '').toLowerCase() !== 'spin') cur.bowling_type = 'pace';
+          }
+        });
+        const allRows = Array.from(byTeamPlayer.values());
+
+        const teamMatchesName = (rowTeam, targetTeam) => {
+          const a = String(rowTeam || '').trim().toLowerCase();
+          const b = String(targetTeam || '').trim().toLowerCase();
+          if (!a || !b) return false;
+          return a === b || a.includes(b) || b.includes(a);
+        };
+
+        const sortBat = (list) => [...list].sort((a, b) => {
+          const oa = Number(a.batting_order || 999);
+          const ob = Number(b.batting_order || 999);
+          if (oa !== ob) return oa - ob;
+          return Number(b.runs || 0) - Number(a.runs || 0);
+        });
+        const sortBowl = (list) => [...list].sort((a, b) => {
+          const dw = Number(b.wickets || 0) - Number(a.wickets || 0);
+          if (dw !== 0) return dw;
+          const ea = Number(a.balls_bowled || 0) > 0 ? (Number(a.runs_conceded || 0) * 6) / Number(a.balls_bowled) : 999;
+          const eb = Number(b.balls_bowled || 0) > 0 ? (Number(b.runs_conceded || 0) * 6) / Number(b.balls_bowled) : 999;
+          return ea - eb;
+        });
+
+        if (data.innings.length > 0) {
+          data.innings.forEach(inn => {
+            const batRows = sortBat(allRows.filter(r => r.batted && teamMatchesName(r.team, inn.batting_team)));
+            const bowlRows = sortBowl(allRows.filter(r => r.bowled && teamMatchesName(r.team, inn.bowling_team)));
+            coachMatchScorecardBody.appendChild(buildMatchScorecardTables(inn, batRows, bowlRows));
+          });
+        } else if (allRows.length > 0) {
+          // Group by team when innings summary rows aren't present
+          const teams = Array.from(new Set(allRows.map(r => (r.team || matchObj.team || 'Team').trim())));
+          teams.forEach(tName => {
+            const batRows = sortBat(allRows.filter(r => r.batted && (r.team || '').trim() === tName));
+            const bowlRows = sortBowl(allRows.filter(r => r.bowled && (r.team || '').trim() === tName));
+            coachMatchScorecardBody.appendChild(buildMatchScorecardTables({ batting_team: tName, bowling_team: tName }, batRows, bowlRows));
+          });
+        } else {
+          coachMatchScorecardBody.innerHTML = '<span class="help-text" style="text-align:center; padding:20px;">No batting or bowling card rows were found in Supabase for this match.</span>';
+        }
+      }
       coachScoutCopyBtn?.addEventListener('click', () => {
         const txt = coachState.activeScoutDossier?.plainTextBrief || '';
         if (!txt) return;
