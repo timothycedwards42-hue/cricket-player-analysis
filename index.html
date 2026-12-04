@@ -755,6 +755,66 @@
     }
     .model-pillar-check input { width: auto; accent-color: #fbbf24; }
 
+    /* Collapsible Written Report Sections */
+    details.collapsible-report-section > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      user-select: none;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    details.collapsible-report-section > summary::-webkit-details-marker { display: none; }
+    details.collapsible-report-section > summary::after {
+      content: '▾';
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+    }
+    details.collapsible-report-section:not([open]) > summary::after {
+      transform: rotate(-90deg);
+    }
+    details.collapsible-report-section[open] > summary {
+      margin-bottom: 8px;
+    }
+    details.report-summary-collapse {
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 7px;
+      background: rgba(11, 21, 33, 0.5);
+      padding: 6px 9px;
+    }
+    details.report-summary-collapse > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #b3e5fc;
+      user-select: none;
+    }
+    details.report-summary-collapse > summary::-webkit-details-marker { display: none; }
+    details.report-summary-collapse > summary::after {
+      content: '▾';
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      transition: transform 0.15s ease;
+    }
+    details.report-summary-collapse:not([open]) > summary::after {
+      transform: rotate(-90deg);
+    }
+    details.report-summary-collapse[open] > summary {
+      margin-bottom: 7px;
+      padding-bottom: 5px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.2);
+    }
+
     /* Coaching Philosophy & AI Directives Dialog */
     .phil-section {
       display: flex;
@@ -5804,17 +5864,23 @@
                 </div>
               </div>
 
-              <!-- Read-Only Session Plan & Outcomes Summary -->
-              <div class="session-two-col" id="portalSessionDisplay">
-                <div class="session-info-box">
-                  <span class="s-head">🎯 Session Plan &amp; Focus</span>
-                  <div id="portalSessionPlanText" style="white-space:pre-wrap; color:var(--text);"></div>
+              <!-- Read-Only Session Plan & Outcomes Summary (Collapsible) -->
+              <details class="report-summary-collapse" id="portalSessionNotesDetails" open>
+                <summary>
+                  <span>📋 Session Plan &amp; Coach Outcomes</span>
+                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
+                </summary>
+                <div class="session-two-col" id="portalSessionDisplay">
+                  <div class="session-info-box">
+                    <span class="s-head">🎯 Session Plan &amp; Focus</span>
+                    <div id="portalSessionPlanText" style="white-space:pre-wrap; color:var(--text);"></div>
+                  </div>
+                  <div class="session-info-box">
+                    <span class="s-head">✅ Coach Outcomes &amp; Takeaways</span>
+                    <div id="portalSessionOutcomesText" style="white-space:pre-wrap; color:var(--text);"></div>
+                  </div>
                 </div>
-                <div class="session-info-box">
-                  <span class="s-head">✅ Coach Outcomes &amp; Takeaways</span>
-                  <div id="portalSessionOutcomesText" style="white-space:pre-wrap; color:var(--text);"></div>
-                </div>
-              </div>
+              </details>
 
               <!-- Optional AI Session Summary Display (only shown once generated) -->
               <details class="session-ai-box" id="portalSessionAiBox" style="display:none;" open>
@@ -6061,8 +6127,16 @@
               </div>
             </div>
             <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
-            <p id="reportOverview" style="font-size:0.86rem; color:#e7eaf4;"></p>
-            <div class="ranked-findings-card" id="reportRankedFindings"></div>
+            <details class="report-summary-collapse" id="reportSummaryDetails" open>
+              <summary>
+                <span>📝 Clip Report Summary &amp; Ranked Key Findings</span>
+                <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
+              </summary>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <p id="reportOverview" style="font-size:0.86rem; color:#e7eaf4; margin:0;"></p>
+                <div class="ranked-findings-card" id="reportRankedFindings"></div>
+              </div>
+            </details>
           </div>
 
           <!-- Saved Video Reference Frames Viewer (shown when opening a saved session or after analysis) -->
@@ -6219,39 +6293,47 @@
             <div class="filmstrip" id="savedFramesStrip"></div>
           </div>
 
-          <div class="report-tabs" role="tablist">
-            <button type="button" class="tab-btn active" role="tab" data-tab="overview">Technique &amp; Strengths/Weaknesses</button>
-            <button type="button" class="tab-btn" role="tab" data-tab="improvements">Technical Adjustments</button>
-          </div>
-
-          <!-- TAB 1: OVERVIEW + STRENGTHS & WEAKNESSES + PHASES -->
-          <div class="tab-panel active" id="tab-overview">
-            <div class="scorecard-grid" id="scorecardGrid"></div>
-
-            <div class="two-col-cards">
-              <div class="info-card strengths">
-                <h3>✅ Strengths</h3>
-                <ul class="bullet-list" id="strengthsList"></ul>
+          <details class="report-summary-collapse" id="reportFullDetails" open>
+            <summary>
+              <span>📊 Full Written Clip Report (Scorecard, Strengths, Weaknesses, Phases &amp; Adjustments)</span>
+              <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
+            </summary>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="report-tabs" role="tablist">
+                <button type="button" class="tab-btn active" role="tab" data-tab="overview">Technique &amp; Strengths/Weaknesses</button>
+                <button type="button" class="tab-btn" role="tab" data-tab="improvements">Technical Adjustments</button>
               </div>
-              <div class="info-card weaknesses">
-                <h3>⚠️ Weaknesses &amp; Technical Leaks</h3>
-                <ul class="bullet-list" id="weaknessesList"></ul>
+
+              <!-- TAB 1: OVERVIEW + STRENGTHS & WEAKNESSES + PHASES -->
+              <div class="tab-panel active" id="tab-overview">
+                <div class="scorecard-grid" id="scorecardGrid"></div>
+
+                <div class="two-col-cards">
+                  <details class="info-card strengths collapsible-report-section" open>
+                    <summary><span>✅ Strengths</span></summary>
+                    <ul class="bullet-list" id="strengthsList"></ul>
+                  </details>
+                  <details class="info-card weaknesses collapsible-report-section" open>
+                    <summary><span>⚠️ Weaknesses &amp; Technical Leaks</span></summary>
+                    <ul class="bullet-list" id="weaknessesList"></ul>
+                  </details>
+                </div>
+
+                <details class="info-card collapsible-report-section" open>
+                  <summary><span>🎞️ Phase-by-Phase Breakdown</span></summary>
+                  <div class="phase-list" id="phaseList"></div>
+                </details>
+              </div>
+
+              <!-- TAB 2: TECHNICAL ADJUSTMENTS -->
+              <div class="tab-panel" id="tab-improvements">
+                <details class="info-card collapsible-report-section" open>
+                  <summary><span>🛠️ Priority Technical Adjustments <span class="help-text" style="font-weight:500;">(Full theme-linked drills live in the Session AI Summary above)</span></span></summary>
+                  <div class="drill-list" id="drillList"></div>
+                </details>
               </div>
             </div>
-
-            <div class="info-card">
-              <h3>🎞️ Phase-by-Phase Breakdown</h3>
-              <div class="phase-list" id="phaseList"></div>
-            </div>
-          </div>
-
-          <!-- TAB 2: TECHNICAL ADJUSTMENTS -->
-          <div class="tab-panel" id="tab-improvements">
-            <div class="info-card">
-              <h3>🛠️ Priority Technical Adjustments <span class="help-text" style="font-weight:500;">(Full theme-linked drills live in the Session AI Summary above)</span></h3>
-              <div class="drill-list" id="drillList"></div>
-            </div>
-          </div>
+          </details>
         </div>
       </div>
       </section>
