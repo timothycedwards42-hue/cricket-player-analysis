@@ -5278,6 +5278,7 @@
 
     <div class="top-actions">
       <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">☁️ Sync</button>
+      <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">📁 Archive</button>
       <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">👤 Players</button>
       <button type="button" id="coachingStyleBtn" title="Configure your Coaching Philosophy &amp; high-level AI directives (Modern vs Traditional approaches)">🧠 Style</button>
       <button type="button" class="status-pill" id="apiStatusBtn" title="Configure Gemini API key for real video analysis">
@@ -7569,6 +7570,98 @@
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-primary" id="doneModelVaultBtn">Done</button>
+    </div>
+  </dialog>
+
+  <!-- LOCAL ARCHIVE & HYBRID CLOUD STORAGE DIALOG -->
+  <dialog id="localArchiveDialog" aria-labelledby="localArchiveDialogTitle" style="width:min(740px, 96vw);">
+    <div class="dialog-header">
+      <h3 id="localArchiveDialogTitle">📁 Local Mac Folder &amp; Cloud Archive</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeLocalArchiveDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:14px; max-height:76vh; overflow-y:auto;">
+      <p class="help-text" style="margin:0;">
+        Your laptop already reads clips instantly from local browser storage (IndexedDB). Connect a real folder on your Mac to keep organized Finder backups (<code>Player / Date / clip.json</code>), archive older sessions locally, and optionally strip heavy JPEG frames from Supabase while keeping all AI reports, scores, and trend charts synced in the cloud.
+      </p>
+
+      <!-- Section 1: Connect Local Folder -->
+      <div class="phil-section">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:0.84rem; color:#7dd3fc;">1. Local Folder Connection (Chrome / Edge / Brave)</strong>
+          <span class="badge badge-pitch" id="localArchiveFolderBadge" style="font-size:0.7rem;">Not connected</span>
+        </div>
+        <p class="help-text" id="localArchiveFolderStatus" style="margin:0; font-size:0.75rem;">
+          Pick any folder on your Mac (e.g. <code>~/Documents/Cricket-Archive</code> or an external drive).
+        </p>
+        <div class="btn-group" style="flex-wrap:wrap;">
+          <button type="button" class="btn-sm btn-primary" id="pickLocalArchiveFolderBtn">📂 Choose Local Folder</button>
+          <button type="button" class="btn-sm" id="reconnectLocalArchiveFolderBtn" style="display:none; border-color:rgba(251,191,36,0.55); color:#fde68a;">🔓 Re-grant Folder Access</button>
+          <button type="button" class="btn-sm btn-ghost" id="disconnectLocalArchiveFolderBtn" style="display:none;">✕ Disconnect</button>
+        </div>
+        <label class="model-pillar-check" style="margin-top:2px;">
+          <input type="checkbox" id="localArchiveAutoMirrorChk">
+          ⚡ Auto-backup every new/updated clip to my connected Mac folder automatically
+        </label>
+      </div>
+
+      <!-- Section 2: Archive Sessions & Free Cloud Space -->
+      <div class="phil-section">
+        <strong style="font-size:0.84rem; color:#6ee7b7;">2. Archive Clips to Mac &amp; Free Supabase Space</strong>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px;">
+          <div class="field" style="margin:0;">
+            <label for="archivePlayerFilter">Player</label>
+            <select id="archivePlayerFilter">
+              <option value="all">All Players</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="archiveAgeFilter">Session Age</label>
+            <select id="archiveAgeFilter">
+              <option value="0">All Sessions</option>
+              <option value="30">Older than 30 days</option>
+              <option value="60">Older than 60 days</option>
+              <option value="90">Older than 90 days</option>
+              <option value="180">Older than 6 months</option>
+            </select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="archiveScopeFilter">Which Clips</label>
+            <select id="archiveScopeFilter">
+              <option value="all">All matching clips</option>
+              <option value="unarchived">Not yet archived locally</option>
+              <option value="in_cloud">Still storing frames in Supabase</option>
+            </select>
+          </div>
+        </div>
+        <div id="archivePreviewText" style="padding:7px 10px; border-radius:6px; background:rgba(15,29,44,0.8); border:1px solid var(--border); font-size:0.76rem; color:#e2e8f0;">
+          Calculating local storage...
+        </div>
+        <label class="model-pillar-check" style="border-color:rgba(251,191,36,0.45); background:rgba(251,191,36,0.07); color:#fde68a;">
+          <input type="checkbox" id="archiveFreeCloudChk">
+          ☁️ Also free Supabase space (removes heavy JPEG frames from cloud after writing to Mac; keeps AI reports, scores &amp; trends in cloud)
+        </label>
+        <div class="btn-group" style="flex-wrap:wrap;">
+          <button type="button" class="btn-sm btn-primary" id="runLocalArchiveBtn">💾 Archive to Mac Folder</button>
+          <button type="button" class="btn-sm" id="exportLocalArchiveFileBtn" title="Download a single portable .json archive file (works in Safari too)">📥 Export .json Archive File</button>
+        </div>
+        <div id="archiveProgressText" class="help-text" style="display:none; font-size:0.75rem; color:#7dd3fc;"></div>
+      </div>
+
+      <!-- Section 3: Restore / Import -->
+      <div class="phil-section">
+        <strong style="font-size:0.84rem; color:#ddd6fe;">3. Restore / Import from Archive</strong>
+        <p class="help-text" style="margin:0; font-size:0.74rem;">
+          When a Mac folder is connected, opening any cloud-archived clip automatically loads its frames from disk on demand. You can also bulk-restore archived clips back into browser storage anytime.
+        </p>
+        <div class="btn-group" style="flex-wrap:wrap;">
+          <button type="button" class="btn-sm" id="restoreFromFolderBtn">📤 Restore All from Mac Folder</button>
+          <button type="button" class="btn-sm" id="importArchiveFileBtn">📂 Import .json Archive File</button>
+          <input type="file" id="importArchiveFileInput" accept=".json,application/json" style="display:none;">
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-primary" id="doneLocalArchiveBtn">Done</button>
     </div>
   </dialog>
 
@@ -13571,20 +13664,49 @@ Return ONLY valid JSON matching this exact schema:
       // --- ON-DEVICE STORAGE (IndexedDB) ---
       const DB_NAME = 'cricket_player_analysis_db';
       const DB_STORE = 'sessions';
+      const DB_META_STORE = 'local_meta';
       let cachedSessions = [];
 
       function openSessionsDb() {
         return new Promise((resolve, reject) => {
-          const req = indexedDB.open(DB_NAME, 1);
+          const req = indexedDB.open(DB_NAME, 2);
           req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains(DB_STORE)) {
               db.createObjectStore(DB_STORE, { keyPath: 'id' });
             }
+            if (!db.objectStoreNames.contains(DB_META_STORE)) {
+              db.createObjectStore(DB_META_STORE, { keyPath: 'key' });
+            }
           };
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
         });
+      }
+
+      async function getLocalMeta(key) {
+        try {
+          const db = await openSessionsDb();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(DB_META_STORE, 'readonly');
+            const req = tx.objectStore(DB_META_STORE).get(key);
+            req.onsuccess = () => resolve(req.result ? req.result.value : null);
+            req.onerror = () => resolve(null);
+          });
+        } catch { return null; }
+      }
+
+      async function setLocalMeta(key, value) {
+        try {
+          const db = await openSessionsDb();
+          return await new Promise((resolve) => {
+            const tx = db.transaction(DB_META_STORE, 'readwrite');
+            if (value === null || value === undefined) tx.objectStore(DB_META_STORE).delete(key);
+            else tx.objectStore(DB_META_STORE).put({ key, value });
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          });
+        } catch { return false; }
       }
 
       async function getAllSessions() {
@@ -13619,6 +13741,491 @@ Return ONLY valid JSON matching this exact schema:
           tx.onerror = () => reject(tx.error);
         });
       }
+
+      // --- LOCAL MAC FOLDER ARCHIVE & HYBRID CLOUD STORAGE ---
+      const LOCAL_ARCHIVE_MIRROR_KEY = 'cpa_local_archive_auto_mirror';
+      const NON_CLIP_ROLES = new Set(['player_profile', 'custom_drills', 'training_plan', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'model_vault']);
+      let localArchiveDirHandle = null;
+      let localArchiveHasPermission = false;
+
+      const localArchiveBtn = document.getElementById('localArchiveBtn');
+      const localArchiveDialog = document.getElementById('localArchiveDialog');
+      const localArchiveFolderBadge = document.getElementById('localArchiveFolderBadge');
+      const localArchiveFolderStatus = document.getElementById('localArchiveFolderStatus');
+      const pickLocalArchiveFolderBtn = document.getElementById('pickLocalArchiveFolderBtn');
+      const reconnectLocalArchiveFolderBtn = document.getElementById('reconnectLocalArchiveFolderBtn');
+      const disconnectLocalArchiveFolderBtn = document.getElementById('disconnectLocalArchiveFolderBtn');
+      const localArchiveAutoMirrorChk = document.getElementById('localArchiveAutoMirrorChk');
+      const archivePlayerFilter = document.getElementById('archivePlayerFilter');
+      const archiveAgeFilter = document.getElementById('archiveAgeFilter');
+      const archiveScopeFilter = document.getElementById('archiveScopeFilter');
+      const archivePreviewText = document.getElementById('archivePreviewText');
+      const archiveFreeCloudChk = document.getElementById('archiveFreeCloudChk');
+      const archiveProgressText = document.getElementById('archiveProgressText');
+      const runLocalArchiveBtn = document.getElementById('runLocalArchiveBtn');
+      const exportLocalArchiveFileBtn = document.getElementById('exportLocalArchiveFileBtn');
+      const restoreFromFolderBtn = document.getElementById('restoreFromFolderBtn');
+      const importArchiveFileBtn = document.getElementById('importArchiveFileBtn');
+      const importArchiveFileInput = document.getElementById('importArchiveFileInput');
+
+      function isLocalArchiveAutoMirrorEnabled() {
+        try { return localStorage.getItem(LOCAL_ARCHIVE_MIRROR_KEY) === '1'; } catch { return false; }
+      }
+
+      function sanitizeArchiveSegment(str, fallback = 'Unknown') {
+        const clean = String(str || '').trim().replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+        return clean.slice(0, 64) || fallback;
+      }
+
+      function isVideoClipSessionRecord(s) {
+        return Boolean(s && s.id && !NON_CLIP_ROLES.has(s.role || ''));
+      }
+
+      function estimateSessionFramesBytes(s) {
+        if (!s) return 0;
+        let bytes = 0;
+        (s.clipsMeta || []).forEach(c => {
+          (c.frames || []).forEach(f => {
+            if (f && typeof f.dataUrl === 'string') bytes += f.dataUrl.length;
+          });
+        });
+        if (bytes === 0 && Array.isArray(s.report?._referenceFrames)) {
+          s.report._referenceFrames.forEach(f => {
+            if (f && typeof f.dataUrl === 'string') bytes += f.dataUrl.length;
+          });
+        }
+        return bytes;
+      }
+
+      async function verifyLocalArchivePermission(handle, mode = 'readwrite', promptUser = false) {
+        if (!handle || typeof handle.queryPermission !== 'function') return false;
+        try {
+          const opts = { mode };
+          if ((await handle.queryPermission(opts)) === 'granted') return true;
+          if (promptUser && typeof handle.requestPermission === 'function') {
+            return (await handle.requestPermission(opts)) === 'granted';
+          }
+          return false;
+        } catch {
+          return false;
+        }
+      }
+
+      function updateLocalArchiveHeaderUI() {
+        const supported = typeof window.showDirectoryPicker === 'function';
+        if (localArchiveBtn) {
+          if (localArchiveDirHandle && localArchiveHasPermission) {
+            localArchiveBtn.textContent = '📁 Archive ✓';
+            localArchiveBtn.style.borderColor = 'rgba(46, 184, 114, 0.6)';
+            localArchiveBtn.style.color = '#6ee7b7';
+          } else if (localArchiveDirHandle) {
+            localArchiveBtn.textContent = '📁 Archive';
+            localArchiveBtn.style.borderColor = 'rgba(251, 191, 36, 0.55)';
+            localArchiveBtn.style.color = '#fde68a';
+          } else {
+            localArchiveBtn.textContent = '📁 Archive';
+            localArchiveBtn.style.borderColor = '';
+            localArchiveBtn.style.color = '';
+          }
+        }
+        if (localArchiveFolderBadge) {
+          if (!supported) {
+            localArchiveFolderBadge.className = 'badge badge-amber';
+            localArchiveFolderBadge.textContent = 'Export/Import mode (Safari)';
+          } else if (localArchiveDirHandle && localArchiveHasPermission) {
+            localArchiveFolderBadge.className = 'badge badge-green';
+            localArchiveFolderBadge.textContent = `✓ Connected: ${localArchiveDirHandle.name}`;
+          } else if (localArchiveDirHandle) {
+            localArchiveFolderBadge.className = 'badge badge-amber';
+            localArchiveFolderBadge.textContent = `Saved: ${localArchiveDirHandle.name} (click Re-grant)`;
+          } else {
+            localArchiveFolderBadge.className = 'badge badge-pitch';
+            localArchiveFolderBadge.textContent = 'Not connected';
+          }
+        }
+        if (localArchiveFolderStatus) {
+          if (!supported) {
+            localArchiveFolderStatus.textContent = 'Direct Mac folder access requires Chrome, Edge, or Brave. You can still use Export/Import .json archive files below.';
+          } else if (localArchiveDirHandle && localArchiveHasPermission) {
+            localArchiveFolderStatus.textContent = `Ready to read & write organized clip backups inside "${localArchiveDirHandle.name}/<Player>/<Date>/".`;
+          } else if (localArchiveDirHandle) {
+            localArchiveFolderStatus.textContent = `Folder "${localArchiveDirHandle.name}" is remembered — click "🔓 Re-grant Folder Access" once per browser session.`;
+          } else {
+            localArchiveFolderStatus.textContent = 'Pick any folder on your Mac (e.g. Documents/Cricket-Archive or an external drive).';
+          }
+        }
+        if (pickLocalArchiveFolderBtn) pickLocalArchiveFolderBtn.style.display = supported ? 'inline-flex' : 'none';
+        if (reconnectLocalArchiveFolderBtn) reconnectLocalArchiveFolderBtn.style.display = (supported && localArchiveDirHandle && !localArchiveHasPermission) ? 'inline-flex' : 'none';
+        if (disconnectLocalArchiveFolderBtn) disconnectLocalArchiveFolderBtn.style.display = localArchiveDirHandle ? 'inline-flex' : 'none';
+        if (runLocalArchiveBtn) runLocalArchiveBtn.disabled = !supported;
+        if (restoreFromFolderBtn) restoreFromFolderBtn.disabled = !supported;
+      }
+
+      async function initLocalArchiveHandle() {
+        const savedHandle = await getLocalMeta('local_archive_dir_handle');
+        if (savedHandle) {
+          localArchiveDirHandle = savedHandle;
+          localArchiveHasPermission = await verifyLocalArchivePermission(savedHandle, 'readwrite', false);
+        }
+        if (localArchiveAutoMirrorChk) localArchiveAutoMirrorChk.checked = isLocalArchiveAutoMirrorEnabled();
+        updateLocalArchiveHeaderUI();
+      }
+
+      async function writeClipRecordToLocalFolder(dirHandle, record) {
+        if (!dirHandle || !record || !record.id) return '';
+        const playerDirName = sanitizeArchiveSegment(record.playerName || 'Unassigned', 'Unassigned');
+        const dateKey = (typeof getPortalSessionDateKey === 'function' ? getPortalSessionDateKey(record) : '') || String(record.savedAt || '').slice(0, 10) || 'undated';
+        const dateDirName = sanitizeArchiveSegment(dateKey, 'undated');
+        const fileName = `${sanitizeArchiveSegment(record.id, 'clip')}.json`;
+
+        const playerDir = await dirHandle.getDirectoryHandle(playerDirName, { create: true });
+        const dateDir = await playerDir.getDirectoryHandle(dateDirName, { create: true });
+        const fileHandle = await dateDir.getFileHandle(fileName, { create: true });
+
+        // Omit raw binary videoBlobs (if any) so JSON serialization is always clean and fast
+        const { videoBlobs, ...serializable } = record;
+        const payload = {
+          _archiveVersion: 1,
+          archivedAt: new Date().toISOString(),
+          session: serializable
+        };
+        const writable = await fileHandle.createWritable();
+        await writable.write(JSON.stringify(payload));
+        await writable.close();
+        return `${playerDirName}/${dateDirName}/${fileName}`;
+      }
+
+      async function readClipRecordFromLocalFolder(dirHandle, session) {
+        if (!dirHandle || !session || !session.id) return null;
+        const relPath = session.archiveFilePath || `${sanitizeArchiveSegment(session.playerName || 'Unassigned', 'Unassigned')}/${sanitizeArchiveSegment((typeof getPortalSessionDateKey === 'function' ? getPortalSessionDateKey(session) : '') || String(session.savedAt || '').slice(0, 10) || 'undated', 'undated')}/${sanitizeArchiveSegment(session.id, 'clip')}.json`;
+        const parts = relPath.split('/').filter(Boolean);
+        if (parts.length === 0) return null;
+        try {
+          let curDir = dirHandle;
+          for (let i = 0; i < parts.length - 1; i++) {
+            curDir = await curDir.getDirectoryHandle(parts[i], { create: false });
+          }
+          const fh = await curDir.getFileHandle(parts[parts.length - 1], { create: false });
+          const file = await fh.getFile();
+          const parsed = JSON.parse(await file.text());
+          return parsed?.session || parsed || null;
+        } catch {
+          return null;
+        }
+      }
+
+      async function mirrorClipToLocalFolderIfEnabled(record) {
+        if (!isLocalArchiveAutoMirrorEnabled()) return;
+        if (!isVideoClipSessionRecord(record)) return;
+        if (!localArchiveDirHandle || !localArchiveHasPermission) return;
+        try {
+          const relPath = await writeClipRecordToLocalFolder(localArchiveDirHandle, record);
+          if (relPath && (!record.archivedLocally || record.archiveFilePath !== relPath)) {
+            record.archivedLocally = true;
+            record.archiveFilePath = relPath;
+            await putSession(record);
+          }
+        } catch {}
+      }
+
+      async function hydrateArchivedClipFromLocalFolder(session) {
+        if (!session || !localArchiveDirHandle) return false;
+        const okPerm = localArchiveHasPermission || (await verifyLocalArchivePermission(localArchiveDirHandle, 'read', false));
+        if (!okPerm) return false;
+        localArchiveHasPermission = true;
+        const archived = await readClipRecordFromLocalFolder(localArchiveDirHandle, session);
+        if (!archived || !Array.isArray(archived.clipsMeta)) return false;
+        const hasRestoredFrames = archived.clipsMeta.some(c => Array.isArray(c.frames) && c.frames.length > 0);
+        if (!hasRestoredFrames) return false;
+        session.clipsMeta = archived.clipsMeta;
+        if (!session.thumbnail && archived.thumbnail) session.thumbnail = archived.thumbnail;
+        session.archivedLocally = true;
+        await putSession(session);
+        const idx = cachedSessions.findIndex(s => s.id === session.id);
+        if (idx >= 0) cachedSessions[idx] = session;
+        return true;
+      }
+
+      function getMatchingArchiveCandidates() {
+        const pFilter = archivePlayerFilter?.value || 'all';
+        const ageDays = parseInt(archiveAgeFilter?.value || '0', 10) || 0;
+        const scope = archiveScopeFilter?.value || 'all';
+        const cutoffMs = ageDays > 0 ? (Date.now() - ageDays * 86400000) : 0;
+
+        return cachedSessions.filter(s => {
+          if (!isVideoClipSessionRecord(s)) return false;
+          if (pFilter !== 'all' && (s.playerName || '').trim().toLowerCase() !== pFilter.toLowerCase()) return false;
+          if (cutoffMs > 0) {
+            const ts = Date.parse(s.savedAt || '');
+            if (!Number.isFinite(ts) || ts > cutoffMs) return false;
+          }
+          if (scope === 'unarchived' && s.archivedLocally) return false;
+          if (scope === 'in_cloud' && s.cloudFramesArchived) return false;
+          return true;
+        });
+      }
+
+      function updateLocalArchivePreview() {
+        if (!archivePreviewText) return;
+        const matches = getMatchingArchiveCandidates();
+        let totalBytes = 0;
+        let withFrames = 0;
+        let alreadyCloudFreed = 0;
+        matches.forEach(s => {
+          const b = estimateSessionFramesBytes(s);
+          totalBytes += b;
+          if (b > 0) withFrames++;
+          if (s.cloudFramesArchived) alreadyCloudFreed++;
+        });
+        const mb = (totalBytes / (1024 * 1024)).toFixed(1);
+        archivePreviewText.textContent = `${matches.length} matching clip${matches.length === 1 ? '' : 's'} (${withFrames} with video frames · ~${mb} MB${alreadyCloudFreed ? ` · ${alreadyCloudFreed} already freed in cloud` : ''})`;
+      }
+
+      function openLocalArchiveDialog() {
+        if (!localArchiveDialog) return;
+        if (archivePlayerFilter) {
+          const prev = archivePlayerFilter.value;
+          archivePlayerFilter.textContent = '';
+          const allOpt = document.createElement('option');
+          allOpt.value = 'all';
+          allOpt.textContent = 'All Players';
+          archivePlayerFilter.appendChild(allOpt);
+          getKnownPlayerNames().forEach(n => {
+            const opt = document.createElement('option');
+            opt.value = n;
+            opt.textContent = n;
+            archivePlayerFilter.appendChild(opt);
+          });
+          if (prev && Array.from(archivePlayerFilter.options).some(o => o.value === prev)) archivePlayerFilter.value = prev;
+        }
+        if (localArchiveAutoMirrorChk) localArchiveAutoMirrorChk.checked = isLocalArchiveAutoMirrorEnabled();
+        if (archiveProgressText) { archiveProgressText.style.display = 'none'; archiveProgressText.textContent = ''; }
+        updateLocalArchiveHeaderUI();
+        updateLocalArchivePreview();
+        if (!localArchiveDialog.open) localArchiveDialog.showModal();
+      }
+
+      localArchiveBtn?.addEventListener('click', openLocalArchiveDialog);
+      document.getElementById('closeLocalArchiveDialogBtn')?.addEventListener('click', () => localArchiveDialog?.close());
+      document.getElementById('doneLocalArchiveBtn')?.addEventListener('click', () => localArchiveDialog?.close());
+      [archivePlayerFilter, archiveAgeFilter, archiveScopeFilter].forEach(el => el?.addEventListener('change', updateLocalArchivePreview));
+
+      localArchiveAutoMirrorChk?.addEventListener('change', () => {
+        try { localStorage.setItem(LOCAL_ARCHIVE_MIRROR_KEY, localArchiveAutoMirrorChk.checked ? '1' : '0'); } catch {}
+        showToast(localArchiveAutoMirrorChk.checked ? '⚡ Auto-backup to Mac folder enabled' : 'Auto-backup disabled');
+      });
+
+      pickLocalArchiveFolderBtn?.addEventListener('click', async () => {
+        if (typeof window.showDirectoryPicker !== 'function') {
+          showToast('Direct folder access requires Chrome, Edge, or Brave');
+          return;
+        }
+        try {
+          const handle = await window.showDirectoryPicker({ id: 'cricket_local_archive', mode: 'readwrite' });
+          localArchiveDirHandle = handle;
+          localArchiveHasPermission = true;
+          await setLocalMeta('local_archive_dir_handle', handle);
+          updateLocalArchiveHeaderUI();
+          showToast(`📁 Connected local folder: ${handle.name}`);
+        } catch (err) {
+          if (err?.name !== 'AbortError') showToast(`Could not open folder: ${err.message}`);
+        }
+      });
+
+      reconnectLocalArchiveFolderBtn?.addEventListener('click', async () => {
+        if (!localArchiveDirHandle) return;
+        const ok = await verifyLocalArchivePermission(localArchiveDirHandle, 'readwrite', true);
+        localArchiveHasPermission = ok;
+        updateLocalArchiveHeaderUI();
+        showToast(ok ? `🔓 Reconnected: ${localArchiveDirHandle.name}` : 'Folder permission not granted');
+      });
+
+      disconnectLocalArchiveFolderBtn?.addEventListener('click', async () => {
+        localArchiveDirHandle = null;
+        localArchiveHasPermission = false;
+        await setLocalMeta('local_archive_dir_handle', null);
+        updateLocalArchiveHeaderUI();
+        showToast('Disconnected local archive folder');
+      });
+
+      runLocalArchiveBtn?.addEventListener('click', async () => {
+        const targets = getMatchingArchiveCandidates();
+        if (targets.length === 0) {
+          showToast('No matching clips to archive');
+          return;
+        }
+        if (!localArchiveDirHandle) {
+          pickLocalArchiveFolderBtn?.click();
+          return;
+        }
+        const okPerm = await verifyLocalArchivePermission(localArchiveDirHandle, 'readwrite', true);
+        localArchiveHasPermission = okPerm;
+        updateLocalArchiveHeaderUI();
+        if (!okPerm) {
+          showToast('Grant folder write permission to archive clips');
+          return;
+        }
+        const freeCloud = Boolean(archiveFreeCloudChk?.checked);
+        if (freeCloud && !confirm(`Archive ${targets.length} clip(s) to "${localArchiveDirHandle.name}" AND remove their heavy JPEG frames from Supabase cloud?\n\n(All AI reports, pillar scores, ratings, and trends stay in Supabase; full video frames remain safely on your Mac.)`)) {
+          return;
+        }
+        runLocalArchiveBtn.disabled = true;
+        if (archiveProgressText) { archiveProgressText.style.display = 'block'; archiveProgressText.textContent = `Archiving 0/${targets.length}...`; }
+        let archivedCnt = 0;
+        let cloudFreedCnt = 0;
+        try {
+          for (let i = 0; i < targets.length; i++) {
+            const rec = targets[i];
+            const relPath = await writeClipRecordToLocalFolder(localArchiveDirHandle, rec);
+            rec.archivedLocally = true;
+            rec.archiveFilePath = relPath;
+            if (freeCloud) rec.cloudFramesArchived = true;
+            await putSession(rec);
+            archivedCnt++;
+            if (freeCloud && supabaseClient) {
+              const res = await pushSessionToSupabase(rec, { stripFramesForCloud: true });
+              if (res?.ok) cloudFreedCnt++;
+            }
+            if (archiveProgressText && ((i + 1) % 3 === 0 || i + 1 === targets.length)) {
+              archiveProgressText.textContent = `Archived ${archivedCnt}/${targets.length} to "${localArchiveDirHandle.name}"${freeCloud ? ` · Freed ${cloudFreedCnt} in Supabase` : ''}...`;
+            }
+          }
+          await refreshSavedCount();
+          updateLocalArchivePreview();
+          const doneMsg = `✓ Archived ${archivedCnt} clip${archivedCnt === 1 ? '' : 's'} to "${localArchiveDirHandle.name}"${freeCloud ? ` (${cloudFreedCnt} freed in Supabase)` : ''}`;
+          if (archiveProgressText) archiveProgressText.textContent = doneMsg;
+          showToast(doneMsg);
+        } catch (err) {
+          if (archiveProgressText) archiveProgressText.textContent = `⚠️ Archive stopped: ${err.message}`;
+          showToast(`Archive error: ${err.message}`);
+        } finally {
+          runLocalArchiveBtn.disabled = false;
+        }
+      });
+
+      exportLocalArchiveFileBtn?.addEventListener('click', async () => {
+        const targets = getMatchingArchiveCandidates();
+        if (targets.length === 0) {
+          showToast('No matching clips to export');
+          return;
+        }
+        const freeCloud = Boolean(archiveFreeCloudChk?.checked);
+        if (freeCloud && !confirm(`Export ${targets.length} clip(s) to a .json file AND remove their heavy JPEG frames from Supabase cloud?`)) {
+          return;
+        }
+        const cleanSessions = targets.map(r => {
+          const { videoBlobs, ...rest } = r;
+          return rest;
+        });
+        const bundle = {
+          _archiveBundleVersion: 1,
+          exportedAt: new Date().toISOString(),
+          count: cleanSessions.length,
+          sessions: cleanSessions
+        };
+        const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 10);
+        const pSlug = sanitizeArchiveSegment(archivePlayerFilter?.value || 'all_players', 'all');
+        a.href = url;
+        a.download = `cricket-archive-${pSlug}-${stamp}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        let cloudFreedCnt = 0;
+        for (const rec of targets) {
+          rec.archivedLocally = true;
+          if (freeCloud) rec.cloudFramesArchived = true;
+          await putSession(rec);
+          if (freeCloud && supabaseClient) {
+            const res = await pushSessionToSupabase(rec, { stripFramesForCloud: true });
+            if (res?.ok) cloudFreedCnt++;
+          }
+        }
+        await refreshSavedCount();
+        updateLocalArchivePreview();
+        showToast(`📥 Exported ${targets.length} clip(s)${freeCloud ? ` & freed ${cloudFreedCnt} in Supabase` : ''}`);
+      });
+
+      async function collectJsonFilesRecursively(dirHandle, out = []) {
+        for await (const entry of dirHandle.values()) {
+          if (entry.kind === 'directory') {
+            await collectJsonFilesRecursively(entry, out);
+          } else if (entry.kind === 'file' && entry.name.endsWith('.json')) {
+            out.push(entry);
+          }
+        }
+        return out;
+      }
+
+      restoreFromFolderBtn?.addEventListener('click', async () => {
+        if (!localArchiveDirHandle) {
+          pickLocalArchiveFolderBtn?.click();
+          return;
+        }
+        const okPerm = await verifyLocalArchivePermission(localArchiveDirHandle, 'read', true);
+        localArchiveHasPermission = okPerm;
+        updateLocalArchiveHeaderUI();
+        if (!okPerm) return;
+        restoreFromFolderBtn.disabled = true;
+        if (archiveProgressText) { archiveProgressText.style.display = 'block'; archiveProgressText.textContent = `Scanning "${localArchiveDirHandle.name}"...`; }
+        try {
+          const files = await collectJsonFilesRecursively(localArchiveDirHandle);
+          let restored = 0;
+          for (let i = 0; i < files.length; i++) {
+            try {
+              const f = await files[i].getFile();
+              const parsed = JSON.parse(await f.text());
+              const list = Array.isArray(parsed?.sessions) ? parsed.sessions : (parsed?.session ? [parsed.session] : (parsed?.id ? [parsed] : []));
+              for (const rec of list) {
+                if (!rec || !rec.id) continue;
+                rec.archivedLocally = true;
+                await putSession(rec);
+                restored++;
+              }
+            } catch {}
+            if (archiveProgressText && ((i + 1) % 5 === 0 || i + 1 === files.length)) {
+              archiveProgressText.textContent = `Restored ${restored} clip(s) from ${i + 1}/${files.length} files...`;
+            }
+          }
+          await refreshSavedCount();
+          updateLocalArchivePreview();
+          const msg = `✓ Restored ${restored} clip${restored === 1 ? '' : 's'} from "${localArchiveDirHandle.name}"`;
+          if (archiveProgressText) archiveProgressText.textContent = msg;
+          showToast(msg);
+        } catch (err) {
+          showToast(`Restore error: ${err.message}`);
+        } finally {
+          restoreFromFolderBtn.disabled = false;
+        }
+      });
+
+      importArchiveFileBtn?.addEventListener('click', () => importArchiveFileInput?.click());
+      importArchiveFileInput?.addEventListener('change', async () => {
+        const file = importArchiveFileInput.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const list = Array.isArray(parsed?.sessions) ? parsed.sessions : (parsed?.session ? [parsed.session] : (parsed?.id ? [parsed] : []));
+          let imported = 0;
+          for (const rec of list) {
+            if (!rec || !rec.id) continue;
+            rec.archivedLocally = true;
+            await putSession(rec);
+            imported++;
+          }
+          await refreshSavedCount();
+          updateLocalArchivePreview();
+          showToast(`📂 Imported ${imported} clip${imported === 1 ? '' : 's'} from ${file.name}`);
+        } catch (err) {
+          showToast(`Import failed: ${err.message}`);
+        } finally {
+          importArchiveFileInput.value = '';
+        }
+      });
+
+      initLocalArchiveHandle();
 
       // --- STORED VIDEO REFERENCE FRAMES VIEWER & FLIPBOOK PLAYER ---
       const savedFramePlayer = {
@@ -15777,9 +16384,10 @@ create policy "Allow anon read/write for personal lab"
         return out;
       }
 
-      async function pushSessionToSupabase(record) {
+      async function pushSessionToSupabase(record, opts = {}) {
         if (!supabaseClient) return { ok: false, error: 'Not connected' };
         try {
+          const stripFrames = Boolean(opts.stripFramesForCloud || record.cloudFramesArchived);
           // Strip duplicate _referenceFrames from report (frames already live in clips_meta) to cut payload size in half
           let cleanReport;
           if (record.role === 'custom_drills') {
@@ -15812,8 +16420,15 @@ create policy "Allow anon read/write for personal lab"
               delete cleanReport._modelMeta;
             }
           }
+          if (stripFrames && cleanReport && typeof cleanReport === 'object') {
+            cleanReport._cloudFramesArchived = true;
+            cleanReport._archivedLocally = true;
+            if (record.archiveFilePath) cleanReport._archiveFilePath = record.archiveFilePath;
+          }
 
-          const cloudClipsMeta = await prepareCloudClipsMeta(record.clipsMeta || []);
+          const cloudClipsMeta = stripFrames
+            ? (record.clipsMeta || []).map(cm => ({ name: cm.name || '', angle: cm.angle || '', duration: cm.duration || 0, notes: cm.notes || '', frames: [] }))
+            : await prepareCloudClipsMeta(record.clipsMeta || []);
           const cloudThumb = record.thumbnail && record.thumbnail.length > 50000
             ? await downscaleDataUrlForCloud(record.thumbnail, 240, 0.65)
             : (record.thumbnail || null);
@@ -15870,6 +16485,10 @@ create policy "Allow anon read/write for personal lab"
           const isModelVault = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && (row.discipline === 'model_vault' || Boolean(row.report && row.report._modelVault));
           const isFramesOnly = !isCustomDrills && !isTrainingPlan && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && !isModelVault && Boolean(row.report && row.report._framesOnly);
           const modelMeta = row.report && row.report._modelMeta && row.report._modelMeta.isModelClip ? row.report._modelMeta : null;
+          const cloudFramesArchived = Boolean(row.report && row.report._cloudFramesArchived);
+          const cloudClipsArr = Array.isArray(row.clips_meta) ? row.clips_meta : [];
+          const cloudHasFrames = cloudClipsArr.some(c => Array.isArray(c.frames) && c.frames.length > 0);
+          const existingHasFrames = Array.isArray(existing?.clipsMeta) && existing.clipsMeta.some(c => Array.isArray(c.frames) && c.frames.length > 0);
           const merged = {
             id: row.id,
             savedAt: row.saved_at,
@@ -15879,8 +16498,11 @@ create policy "Allow anon read/write for personal lab"
             role: isCustomDrills ? 'custom_drills' : isTrainingPlan ? 'training_plan' : isPlayerProfile ? 'player_profile' : isCoachingSession ? 'coaching_session' : isCoachTeam ? 'coach_team' : isProgressReport ? 'progress_report' : isCoachPhilosophy ? 'coach_philosophy' : isModelVault ? 'model_vault' : (row.discipline || 'batting'),
             handedness: row.handedness || '',
             style: row.style || '',
-            thumbnail: row.thumbnail || null,
-            clipsMeta: Array.isArray(row.clips_meta) ? row.clips_meta : [],
+            thumbnail: row.thumbnail || existing?.thumbnail || null,
+            clipsMeta: (!cloudHasFrames && existingHasFrames) ? existing.clipsMeta : cloudClipsArr,
+            archivedLocally: Boolean(row.report?._archivedLocally || existing?.archivedLocally),
+            archiveFilePath: row.report?._archiveFilePath || existing?.archiveFilePath || '',
+            cloudFramesArchived: cloudFramesArchived || Boolean(existing?.cloudFramesArchived),
             includeVideo: existing?.includeVideo || false,
             videoBlobs: existing?.videoBlobs || [],
             hasAnalysis: !isFramesOnly && !isTrainingPlan && !isCustomDrills && !isPlayerProfile && !isCoachingSession && !isCoachTeam && !isProgressReport && !isCoachPhilosophy && !isModelVault,
@@ -18748,6 +19370,16 @@ Return STRICT JSON matching this exact schema:
           typeBadge.style.fontSize = '0.62rem';
           typeBadge.textContent = isAnalyzed ? '✨ Report' : '🎞️ Frames';
           badges.append(chk, typeBadge);
+          if (sess.cloudFramesArchived || sess.archivedLocally) {
+            const archBadge = document.createElement('span');
+            archBadge.className = 'badge badge-green';
+            archBadge.style.fontSize = '0.58rem';
+            archBadge.textContent = sess.cloudFramesArchived ? '📦 Local' : '💾';
+            archBadge.title = sess.cloudFramesArchived
+              ? 'Archived to Mac folder (heavy frames freed from Supabase; AI report stays in cloud)'
+              : 'Backed up to local Mac archive folder';
+            badges.appendChild(archBadge);
+          }
           thumbWrap.appendChild(badges);
 
           const meta = document.createElement('div');
@@ -24098,6 +24730,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
           isModelClip: Boolean(existingUpgrade?.isModelClip),
           modelPillars: Array.isArray(existingUpgrade?.modelPillars) ? existingUpgrade.modelPillars : [],
           modelNote: existingUpgrade?.modelNote || '',
+          archivedLocally: Boolean(existingUpgrade?.archivedLocally),
+          archiveFilePath: existingUpgrade?.archiveFilePath || '',
+          cloudFramesArchived: Boolean(existingUpgrade?.cloudFramesArchived),
           includeVideo: false,
           videoBlobs: [],
           hasAnalysis: true,
@@ -24106,6 +24741,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
         };
         try {
           await putSession(record);
+          if (typeof mirrorClipToLocalFolderIfEnabled === 'function') {
+            mirrorClipToLocalFolderIfEnabled(record).catch(() => {});
+          }
           if (opts.deferCloudAndUi) {
             const idx = cachedSessions.findIndex(s => s.id === record.id);
             if (idx >= 0) cachedSessions[idx] = record;
@@ -24254,6 +24892,24 @@ Respond in STRICT JSON matching ONE of these two shapes:
         );
         const allFramesForReanalysis = storedFrames.length > 0 ? storedFrames : (session.report?._referenceFrames || []);
         setLoadedStoredFrames(allFramesForReanalysis, `${session.playerName} · ${session.fileStamp || ''}`);
+        if (allFramesForReanalysis.length === 0 && (session.cloudFramesArchived || session.archivedLocally) && typeof hydrateArchivedClipFromLocalFolder === 'function') {
+          hydrateArchivedClipFromLocalFolder(session).then((hydrated) => {
+            if (hydrated && state.activeLoadedSessionId === session.id) {
+              const restoredFrames = (session.clipsMeta || []).flatMap((c, ci) =>
+                (c.frames || []).map(f => ({
+                  time: f.time,
+                  dataUrl: f.dataUrl,
+                  label: (session.clipsMeta.length > 1 ? `C${ci + 1} ` : '') + (f.label || 'Frame'),
+                  angle: c.angle || ''
+                }))
+              );
+              if (restoredFrames.length > 0) {
+                setLoadedStoredFrames(restoredFrames, `${session.playerName} · ${session.fileStamp || ''}`);
+                showToast('📁 Loaded archived video frames from your Mac folder');
+              }
+            }
+          }).catch(() => {});
+        }
 
         const savedNotesStr = session.note || session.report?._meta?.coachNotes || (session.clipsMeta || []).map(c => c.notes || '').filter(Boolean).join(' · ') || '';
         const savedTagStr = session.sessionTag || session.report?._meta?.sessionTag || '';
