@@ -29604,12 +29604,14 @@ Return ONLY valid JSON matching this exact schema:
           } catch { return false; }
         }
 
-        // Scenarios (per active team code)
+        // Scenarios (strictly per active team code — no scenarios when no team is selected)
         function getScenarioStorageKey() {
-          return activeTeamCode ? `cricket_field_scenarios_${activeTeamCode}` : 'cricket_field_scenarios';
+          return activeTeamCode ? `cricket_field_scenarios_${activeTeamCode}` : '';
         }
         function getSavedScenarios() {
-          try { return JSON.parse(localStorage.getItem(getScenarioStorageKey()) || '{}'); } catch { return {}; }
+          const key = getScenarioStorageKey();
+          if (!key) return {};
+          try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; }
         }
         function getScenarioBowlerName(sc) {
           if (sc && sc.bowlerName && String(sc.bowlerName).trim()) return String(sc.bowlerName).trim();
@@ -29656,6 +29658,13 @@ Return ONLY valid JSON matching this exact schema:
 
           if (!container) return;
           container.textContent = '';
+          if (!activeTeamCode) {
+            const hint = document.createElement('span');
+            hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
+            hint.textContent = 'Select a team to view or save team scenarios';
+            container.appendChild(hint);
+            return;
+          }
           const visibleNames = (filterScenariosByBowler && activeBowler) ? matchingNames : allNames;
           if (filterScenariosByBowler && activeBowler && visibleNames.length === 0) {
             const hint = document.createElement('span');
@@ -29690,6 +29699,11 @@ Return ONLY valid JSON matching this exact schema:
           confirmBtn.textContent = exists ? '💾 Update Scenario' : '💾 Save Scenario';
         }
         function saveCurrentScenario() {
+          if (!activeTeamCode) {
+            showToast('Select a team first before saving a scenario.');
+            $('fpCoachTeamSelect')?.focus();
+            return;
+          }
           const overlay = $('fpSaveScenarioModalOverlay');
           const nameInput = $('fpSaveScenarioNameInput');
           const bowlerSel = $('fpSaveScenarioBowlerSelect');
@@ -29765,6 +29779,10 @@ Return ONLY valid JSON matching this exact schema:
             nameInput?.focus();
             return;
           }
+          if (!activeTeamCode) {
+            showToast('Select a team first before saving a scenario.');
+            return;
+          }
           const taggedBowler = (bowlerSel?.value || '').trim();
           const scenarios = getSavedScenarios();
           scenarios[clean] = {
@@ -29776,7 +29794,8 @@ Return ONLY valid JSON matching this exact schema:
             roster: JSON.parse(JSON.stringify(roster)),
             elements: JSON.parse(JSON.stringify(elements))
           };
-          localStorage.setItem(getScenarioStorageKey(), JSON.stringify(scenarios));
+          const storageKey = getScenarioStorageKey();
+          if (storageKey) localStorage.setItem(storageKey, JSON.stringify(scenarios));
           activeScenarioName = clean;
           if ($('fpDiagTitle')) $('fpDiagTitle').value = clean;
           if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none';
@@ -29802,11 +29821,13 @@ Return ONLY valid JSON matching this exact schema:
           renderRoster(); drawCanvas(); refreshScenarioRibbon();
         }
         function deleteCurrentScenario() {
+          if (!activeTeamCode) { showToast('Select a team first.'); return; }
           if (!activeScenarioName) { showToast('Select a scenario chip first.'); return; }
           if (!confirm(`Delete scenario "${activeScenarioName}"?`)) return;
           const scenarios = getSavedScenarios();
           delete scenarios[activeScenarioName];
-          localStorage.setItem(getScenarioStorageKey(), JSON.stringify(scenarios));
+          const storageKey = getScenarioStorageKey();
+          if (storageKey) localStorage.setItem(storageKey, JSON.stringify(scenarios));
           activeScenarioName = '';
           refreshScenarioRibbon(); scheduleCloudPush();
         }
@@ -29851,6 +29872,8 @@ Return ONLY valid JSON matching this exact schema:
           if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
           activeTeamCode = cleanCode;
           localStorage.setItem('cricket_active_team_code', activeTeamCode);
+          activeScenarioName = '';
+          refreshScenarioRibbon();
           if (!supabaseClient) { updateSyncUI(false, 'Local Only'); return; }
           updateSyncUI(false, 'Syncing...');
           try {
@@ -30561,7 +30584,16 @@ Return ONLY valid JSON matching this exact schema:
           $('fpCoachTeamSearch')?.addEventListener('input', refreshCoachTeamDropdown);
           $('fpCoachTeamSelect')?.addEventListener('change', () => {
             const val = $('fpCoachTeamSelect').value;
-            if (val) loadCoachTeamByKey(val);
+            if (val) {
+              loadCoachTeamByKey(val);
+            } else {
+              if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
+              activeTeamCode = '';
+              activeScenarioName = '';
+              localStorage.removeItem('cricket_active_team_code');
+              updateSyncUI(false, 'No Team');
+              refreshScenarioRibbon();
+            }
           });
           $('fpRefreshTeamsBtn')?.addEventListener('click', async () => {
             scoutTeamCache.clear();
