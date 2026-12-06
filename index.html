@@ -12745,6 +12745,7 @@
           } catch {}
 
           let rawText = '';
+          let latestUsageMeta = null;
           try {
             let res;
             let lastFetchErr = null;
@@ -12797,7 +12798,6 @@
             }
 
             // Read SSE stream chunks as they arrive to keep iOS/mobile connections alive
-            let latestUsageMeta = null;
             const extractChunkText = (jsonStr) => {
               try {
                 const obj = JSON.parse(jsonStr);
