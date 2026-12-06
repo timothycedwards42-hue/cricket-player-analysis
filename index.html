@@ -6237,6 +6237,7 @@
                     </select>
                     <button type="button" class="btn-sm" id="savedFrameAngleBtn" title="Tap 3 points (e.g. Hip → Knee → Ankle) to measure exact angle">📐 Angle</button>
                     <button type="button" class="btn-sm" id="savedFrameDrawBtn" title="Draw lines, arrows, circles, text callouts &amp; anchor plumb lines">✏️ Draw</button>
+                    <button type="button" class="btn-sm" id="savedFrameBallTrackBtn" title="Tap the ball across frames to plot a Hawk-Eye trajectory trail, bounce marker &amp; speed">🏏 Ball Track</button>
                     <button type="button" class="btn-sm" id="savedFrameTimerBtn" title="Measure phase timing (ms) and estimated ball speed between any 2 frames">⏱ Timer</button>
                     <button type="button" class="btn-sm" id="savedFrameSparkBtn" title="Plot synced biomechanics graph (Knee, Elbow, Trunk, Head Drift)">📊 Graph</button>
                     <button type="button" class="btn-sm" id="savedFrameClearBtn" title="Clear drawings &amp; angle measurements">Clear</button>
@@ -6298,6 +6299,29 @@
                   <span id="timerReadout" style="font-variant-numeric:tabular-nums; color:#fde68a; font-weight:600;">Mark A &amp; B frames to measure ms &amp; ball speed</span>
                   <button type="button" class="btn-sm btn-primary" id="timerSaveSpeedBtn" style="display:none;" title="Save this measured speed to the session for Player Trends">💾 Save Speed</button>
                   <button type="button" class="btn-sm btn-ghost" id="timerResetBtn">Reset</button>
+                </div>
+                <!-- Tier 1 Assisted Ball Tracker Bar (Hawk-Eye Trail, Bounce Marker & Speed) -->
+                <div class="coach-subbar" id="savedFrameBallTrackBar" style="flex-wrap:wrap; gap:5px;">
+                  <span class="phase-pin-label" style="font-size:0.7rem;">🏏 Ball Point:</span>
+                  <button type="button" class="btn-sm btn-active" data-brole="flight" title="Tap ball in flight (auto-joins pre/post bounce arc)">🎯 Flight</button>
+                  <button type="button" class="btn-sm" data-brole="release" title="Tap exact Release point">🚀 Release</button>
+                  <button type="button" class="btn-sm" data-brole="bounce" title="Tap exact Pitch / Bounce point">💥 Bounce</button>
+                  <button type="button" class="btn-sm" data-brole="impact" title="Tap Impact / Stumps arrival point">🏏 Impact</button>
+                  <select id="ballTrackDistSelect" aria-label="Pitch distance for ball speed" style="width:auto; padding:3px 6px; font-size:0.7rem;">
+                    <option value="20.12">20.12m Full</option>
+                    <option value="18.0" selected>18.0m Rel→Stumps</option>
+                    <option value="16.0">16.0m Junior</option>
+                    <option value="14.0">14.0m U10/Stage 1</option>
+                  </select>
+                  <label style="display:inline-flex; align-items:center; gap:3px; font-size:0.69rem; color:#cbd5e1; cursor:pointer;" title="Automatically step forward 1 frame after each tap">
+                    <input type="checkbox" id="ballTrackAutoAdvanceChk" checked style="width:auto; accent-color:#38bdf8;">
+                    ⏭ +1f
+                  </label>
+                  <button type="button" class="btn-sm btn-ghost" id="ballTrackUndoBtn" title="Undo last ball point">↩</button>
+                  <button type="button" class="btn-sm btn-ghost" id="ballTrackClearBtn" title="Clear all ball points">🗑️</button>
+                  <button type="button" class="btn-sm btn-active" id="ballTrackShowTrailBtn" title="Toggle Hawk-Eye trail visibility">👁️ Trail</button>
+                  <button type="button" class="btn-sm btn-primary" id="ballTrackSaveBtn" title="Save ball trajectory to this clip">💾 Save</button>
+                  <span id="ballTrackMetricsOut" style="font-size:0.72rem; color:#fde68a; font-weight:600; font-variant-numeric:tabular-nums; width:100%;">Tap the ball across 3–6 frames (🚀 Release → 💥 Bounce → 🏏 Impact) to plot trajectory &amp; speed.</span>
                 </div>
                 <!-- Synchronized Biomechanics Sparkline Graph -->
                 <div class="sparkline-box" id="savedFrameSparklineBox">
@@ -14432,6 +14456,11 @@ Return ONLY valid JSON matching this exact schema:
         boxZoomMode: false,
         drawMode: false,
         drawTool: 'line', // 'line' | 'arrow' | 'circle' | 'pen' | 'text' | 'plumb'
+        ballTrackMode: false,
+        ballTrackRole: 'flight', // 'flight' | 'release' | 'bounce' | 'impact'
+        ballTrackVisible: true,
+        ballTrackPitchM: 18.0,
+        ballTrackPoints: [], // { frameIdx, time, x, y, role }
         drawColor: '#ef4444',
         drawScope: 'all', // 'all' | 'frame'
         activePenPoints: [],
@@ -14802,6 +14831,11 @@ Return ONLY valid JSON matching this exact schema:
         });
         if (savedFramePlayer.angleDraftPoints.length > 0) {
           drawAngleOnCtx(ctx, savedFramePlayer.angleDraftPoints, rect.width, rect.height, '#ffb74d');
+        }
+
+        // 4. Tier 1 Assisted Ball Tracker (Hawk-Eye style piecewise parabola + bounce ring + telemetry HUD)
+        if (savedFramePlayer.ballTrackVisible && Array.isArray(savedFramePlayer.ballTrackPoints) && savedFramePlayer.ballTrackPoints.length > 0 && typeof drawBallTrackOnCtx === 'function') {
+          drawBallTrackOnCtx(ctx, savedFramePlayer.ballTrackPoints, savedFramePlayer.index, ox, oy, rw, rh);
         }
       }
 
@@ -15510,13 +15544,343 @@ Return ONLY valid JSON matching this exact schema:
       const savedFrameDrawTools = document.getElementById('savedFrameDrawTools');
       const savedFrameDrawScopeBtn = document.getElementById('savedFrameDrawScopeBtn');
       const savedFrameUndoBtn = document.getElementById('savedFrameUndoBtn');
+      const savedFrameBallTrackBtn = document.getElementById('savedFrameBallTrackBtn');
+      const savedFrameBallTrackBar = document.getElementById('savedFrameBallTrackBar');
+      const ballTrackDistSelect = document.getElementById('ballTrackDistSelect');
+      const ballTrackAutoAdvanceChk = document.getElementById('ballTrackAutoAdvanceChk');
+      const ballTrackUndoBtn = document.getElementById('ballTrackUndoBtn');
+      const ballTrackClearBtn = document.getElementById('ballTrackClearBtn');
+      const ballTrackShowTrailBtn = document.getElementById('ballTrackShowTrailBtn');
+      const ballTrackSaveBtn = document.getElementById('ballTrackSaveBtn');
+      const ballTrackMetricsOut = document.getElementById('ballTrackMetricsOut');
 
       const syncSavedCanvasInteractive = () => {
-        const on = savedFramePlayer.drawMode || savedFramePlayer.angleMode;
+        const on = savedFramePlayer.drawMode || savedFramePlayer.angleMode || savedFramePlayer.ballTrackMode;
         savedFrameOverlayCanvas?.classList.toggle('drawing-enabled', on);
         savedFrameStage?.classList.toggle('draw-mode', on);
         savedFrameDrawTools?.classList.toggle('active', Boolean(savedFramePlayer.drawMode));
+        savedFrameBallTrackBar?.classList.toggle('active', Boolean(savedFramePlayer.ballTrackMode));
       };
+
+      // --- TIER 1 ASSISTED BALL TRACKER MATH & HAWK-EYE RENDERER ---
+      function solve3x3Linear(A, b) {
+        const M = A.map((row, i) => [...row, b[i]]);
+        for (let col = 0; col < 3; col++) {
+          let pivot = col;
+          for (let r = col + 1; r < 3; r++) {
+            if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+          }
+          if (Math.abs(M[pivot][col]) < 1e-10) return null;
+          [M[col], M[pivot]] = [M[pivot], M[col]];
+          const div = M[col][col];
+          for (let c = col; c < 4; c++) M[col][c] /= div;
+          for (let r = 0; r < 3; r++) {
+            if (r === col) continue;
+            const f = M[r][col];
+            for (let c = col; c < 4; c++) M[r][c] -= f * M[col][c];
+          }
+        }
+        return [M[0][3], M[1][3], M[2][3]];
+      }
+
+      // Fits parametric x(u), y(u) where u is normalized time [0..1] across a segment (quadratic in u)
+      function fitBallSegment(pts) {
+        if (!Array.isArray(pts) || pts.length < 2) return null;
+        const sorted = [...pts].sort((a, b) => (a.time - b.time) || (a.frameIdx - b.frameIdx));
+        const t0 = sorted[0].time;
+        const t1 = sorted[sorted.length - 1].time;
+        const dt = Math.max(0.001, t1 - t0);
+        const norm = sorted.map((p, idx) => ({
+          u: sorted.length > 1 && (t1 - t0) > 0.0005 ? (p.time - t0) / dt : (idx / Math.max(1, sorted.length - 1)),
+          x: p.x,
+          y: p.y
+        }));
+
+        if (norm.length === 2) {
+          const [a, b] = norm;
+          return {
+            t0, t1,
+            evalAt: (u) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u })
+          };
+        }
+
+        // Least-squares quadratic fit in u for both x(u) and y(u)
+        const fitAxis = (vals) => {
+          let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, bx0 = 0, bx1 = 0, bx2 = 0;
+          norm.forEach((p, i) => {
+            const u = p.u, u2 = u * u, v = vals[i];
+            s0 += 1; s1 += u; s2 += u2; s3 += u2 * u; s4 += u2 * u2;
+            bx0 += v; bx1 += u * v; bx2 += u2 * v;
+          });
+          const sol = solve3x3Linear([[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], [bx0, bx1, bx2]);
+          if (!sol) {
+            const first = vals[0], last = vals[vals.length - 1];
+            return (u) => first + (last - first) * u;
+          }
+          const [c0, c1, c2] = sol;
+          return (u) => c0 + c1 * u + c2 * u * u;
+        };
+        const fx = fitAxis(norm.map(p => p.x));
+        const fy = fitAxis(norm.map(p => p.y));
+        return { t0, t1, evalAt: (u) => ({ x: fx(u), y: fy(u) }) };
+      }
+
+      function computeBallTrackTelemetry(points, pitchM = 18.0) {
+        const sorted = [...(points || [])].sort((a, b) => (a.frameIdx - b.frameIdx) || (a.time - b.time));
+        if (sorted.length === 0) return { count: 0, speedKmh: null, releaseSpeedKmh: null, lengthLabel: '', bounceFromStumpsM: null };
+        const relPt = sorted.find(p => p.role === 'release') || sorted[0];
+        const bncPt = sorted.find(p => p.role === 'bounce') || null;
+        const impPt = [...sorted].reverse().find(p => p.role === 'impact') || (sorted.length >= 2 ? sorted[sorted.length - 1] : null);
+
+        let speedKmh = null;
+        let releaseSpeedKmh = null;
+        let dtTotal = null;
+        const hasExplicitEndpoints = Boolean(sorted.find(p => p.role === 'release') && sorted.find(p => p.role === 'impact'));
+        if (relPt && impPt && impPt !== relPt) {
+          dtTotal = Math.abs(Number(impPt.time || 0) - Number(relPt.time || 0));
+          if (dtTotal >= 0.15 && dtTotal <= 2.5) {
+            speedKmh = (pitchM / dtTotal) * 3.6;
+            // Air drag decelerates a cricket ball ~9-11% over 18m, so release speed is ~5% higher than average
+            releaseSpeedKmh = speedKmh * 1.05;
+          }
+        }
+
+        let bounceFromStumpsM = null;
+        let lengthLabel = '';
+        if (relPt && bncPt && impPt && dtTotal && dtTotal > 0.15) {
+          const dtToBounce = Math.abs(Number(bncPt.time || 0) - Number(relPt.time || 0));
+          if (dtToBounce > 0.05 && dtToBounce < dtTotal) {
+            const fracFlight = dtToBounce / dtTotal;
+            bounceFromStumpsM = Math.max(0.2, pitchM * (1 - fracFlight));
+            if (bounceFromStumpsM < 2.0) lengthLabel = 'Yorker';
+            else if (bounceFromStumpsM < 4.5) lengthLabel = 'Full';
+            else if (bounceFromStumpsM < 7.2) lengthLabel = 'Good Length';
+            else if (bounceFromStumpsM < 9.5) lengthLabel = 'Back of a Length';
+            else lengthLabel = 'Short / Bouncer';
+          }
+        }
+        return {
+          count: sorted.length,
+          relPt, bncPt, impPt,
+          dtTotal,
+          hasExplicitEndpoints,
+          speedKmh,
+          releaseSpeedKmh,
+          bounceFromStumpsM,
+          lengthLabel
+        };
+      }
+
+      function updateBallTrackReadout() {
+        if (!ballTrackMetricsOut) return;
+        const pts = savedFramePlayer.ballTrackPoints || [];
+        if (pts.length === 0) {
+          ballTrackMetricsOut.textContent = 'Tap the ball across 3–6 frames (🚀 Release → 💥 Bounce → 🏏 Impact) to plot trajectory & speed.';
+          return;
+        }
+        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '18') || 18;
+        savedFramePlayer.ballTrackPitchM = pitchM;
+        const info = computeBallTrackTelemetry(pts, pitchM);
+        const pieces = [`${info.count} pt${info.count === 1 ? '' : 's'}`];
+        if (info.speedKmh !== null) {
+          const mph = info.speedKmh * 0.621371;
+          pieces.push(`⚡ ${info.hasExplicitEndpoints ? 'Avg' : 'Est.'} ${info.speedKmh.toFixed(1)} km/h (${mph.toFixed(0)} mph · Rel ~${info.releaseSpeedKmh.toFixed(0)} km/h)`);
+        } else if (pts.length >= 2) {
+          pieces.push('Mark 🚀 Release & 🏏 Impact for speed');
+        }
+        if (info.lengthLabel && info.bounceFromStumpsM !== null) {
+          pieces.push(`💥 ${info.lengthLabel} (~${info.bounceFromStumpsM.toFixed(1)}m from stumps)`);
+        }
+        ballTrackMetricsOut.textContent = pieces.join(' · ');
+      }
+
+      function drawBallTrackOnCtx(ctx, points, currentFrameIdx, ox, oy, rw, rh) {
+        const sorted = [...(points || [])].sort((a, b) => (a.frameIdx - b.frameIdx) || (a.time - b.time));
+        if (sorted.length === 0) return;
+        const toPx = (pt) => ({ x: ox + pt.x * rw, y: oy + pt.y * rh });
+
+        const bounceIdx = sorted.findIndex(p => p.role === 'bounce');
+        const segments = [];
+        if (bounceIdx >= 0) {
+          const prePts = sorted.slice(0, bounceIdx + 1);
+          const postPts = sorted.slice(bounceIdx);
+          if (prePts.length >= 2) segments.push({ fit: fitBallSegment(prePts), colorA: '#38bdf8', colorB: '#fbbf24' });
+          if (postPts.length >= 2) segments.push({ fit: fitBallSegment(postPts), colorA: '#fbbf24', colorB: '#34d399' });
+        } else if (sorted.length >= 2) {
+          segments.push({ fit: fitBallSegment(sorted), colorA: '#38bdf8', colorB: '#34d399' });
+        }
+
+        ctx.save();
+        // 1. Draw glowing Hawk-Eye trajectory arcs
+        segments.forEach(seg => {
+          if (!seg.fit) return;
+          const steps = 40;
+          const pStart = toPx(seg.fit.evalAt(0));
+          const pEnd = toPx(seg.fit.evalAt(1));
+          const grad = ctx.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
+          grad.addColorStop(0, seg.colorA);
+          grad.addColorStop(1, seg.colorB);
+
+          // Soft outer glow
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const p = toPx(seg.fit.evalAt(i / steps));
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 8;
+          ctx.globalAlpha = 0.28;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          // Crisp inner core
+          ctx.lineWidth = 3;
+          ctx.globalAlpha = 0.95;
+          ctx.stroke();
+        });
+
+        // 2. Draw tagged points + special Bounce pitch ring
+        ctx.globalAlpha = 1;
+        sorted.forEach(pt => {
+          const p = toPx(pt);
+          const isCur = pt.frameIdx === currentFrameIdx;
+          if (pt.role === 'bounce') {
+            ctx.beginPath();
+            ctx.ellipse(p.x, p.y, 13, 6, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+            ctx.fill();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isCur ? 6.5 : 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = pt.role === 'release' ? '#38bdf8'
+            : pt.role === 'bounce' ? '#fbbf24'
+            : pt.role === 'impact' ? '#34d399'
+            : '#f8fafc';
+          ctx.fill();
+          ctx.strokeStyle = isCur ? '#ffffff' : 'rgba(15, 23, 42, 0.9)';
+          ctx.lineWidth = isCur ? 2.2 : 1.3;
+          ctx.stroke();
+
+          if (pt.role !== 'flight') {
+            const tagTxt = pt.role === 'release' ? 'REL' : pt.role === 'bounce' ? 'PITCH' : 'IMP';
+            ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+            ctx.fillStyle = '#f8fafc';
+            ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+            ctx.lineWidth = 3;
+            ctx.strokeText(tagTxt, p.x + 8, p.y - 6);
+            ctx.fillText(tagTxt, p.x + 8, p.y - 6);
+          }
+        });
+
+        // 3. Interpolated current-frame ball highlight (even on frames not explicitly tapped!)
+        const curTime = Number(savedFramePlayer.frames[currentFrameIdx]?.time ?? -1);
+        if (curTime >= 0 && !sorted.some(p => p.frameIdx === currentFrameIdx)) {
+          for (const seg of segments) {
+            if (seg.fit && curTime >= seg.fit.t0 && curTime <= seg.fit.t1) {
+              const u = (curTime - seg.fit.t0) / Math.max(0.001, seg.fit.t1 - seg.fit.t0);
+              const ip = toPx(seg.fit.evalAt(u));
+              ctx.beginPath();
+              ctx.arc(ip.x, ip.y, 7, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+              ctx.fill();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              break;
+            }
+          }
+        }
+
+        // 4. Compact telemetry badge on top-left of image
+        const info = computeBallTrackTelemetry(sorted, savedFramePlayer.ballTrackPitchM || 18);
+        if (info.speedKmh !== null || info.lengthLabel) {
+          const hudParts = [];
+          if (info.speedKmh !== null) hudParts.push(`🏏 ${info.speedKmh.toFixed(1)} km/h`);
+          if (info.lengthLabel) hudParts.push(`${info.lengthLabel} (${info.bounceFromStumpsM.toFixed(1)}m)`);
+          const hudText = hudParts.join(' · ');
+          ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+          const tw = ctx.measureText(hudText).width;
+          const bx = ox + 10, by = oy + 10, bw = tw + 16, bh = 22;
+          ctx.fillStyle = 'rgba(9, 17, 27, 0.82)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fde68a';
+          ctx.fillText(hudText, bx + 8, by + 15);
+        }
+        ctx.restore();
+      }
+
+      document.querySelectorAll('#savedFrameBallTrackBar button[data-brole]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          savedFramePlayer.ballTrackRole = btn.dataset.brole || 'flight';
+          document.querySelectorAll('#savedFrameBallTrackBar button[data-brole]').forEach(b => {
+            b.classList.toggle('btn-active', b === btn);
+          });
+        });
+      });
+
+      savedFrameBallTrackBtn?.addEventListener('click', () => {
+        const next = !savedFramePlayer.ballTrackMode;
+        exitSavedFrameModes();
+        if (next) {
+          savedFramePlayer.drawMode = false;
+          savedFramePlayer.angleMode = false;
+          savedFramePlayer.angleDraftPoints = [];
+          savedFrameDrawBtn?.classList.remove('btn-active');
+          savedFrameAngleBtn?.classList.remove('btn-active');
+          savedFramePlayer.ballTrackVisible = true;
+          ballTrackShowTrailBtn?.classList.add('btn-active');
+        }
+        savedFramePlayer.ballTrackMode = next;
+        savedFrameBallTrackBtn.classList.toggle('btn-active', next);
+        syncSavedCanvasInteractive();
+        updateBallTrackReadout();
+        redrawSavedFrameOverlay();
+        if (next) showToast('🏏 Ball Track active — tap the ball on each frame (auto-advances +1f)');
+      });
+
+      ballTrackDistSelect?.addEventListener('change', () => {
+        savedFramePlayer.ballTrackPitchM = parseFloat(ballTrackDistSelect.value) || 18;
+        updateBallTrackReadout();
+        redrawSavedFrameOverlay();
+      });
+      ballTrackUndoBtn?.addEventListener('click', () => {
+        if (savedFramePlayer.ballTrackPoints.length > 0) {
+          savedFramePlayer.ballTrackPoints.pop();
+          updateBallTrackReadout();
+          redrawSavedFrameOverlay();
+        }
+      });
+      ballTrackClearBtn?.addEventListener('click', () => {
+        savedFramePlayer.ballTrackPoints = [];
+        updateBallTrackReadout();
+        redrawSavedFrameOverlay();
+      });
+      ballTrackShowTrailBtn?.addEventListener('click', () => {
+        savedFramePlayer.ballTrackVisible = !savedFramePlayer.ballTrackVisible;
+        ballTrackShowTrailBtn.classList.toggle('btn-active', savedFramePlayer.ballTrackVisible);
+        redrawSavedFrameOverlay();
+      });
+      ballTrackSaveBtn?.addEventListener('click', async () => {
+        const pts = savedFramePlayer.ballTrackPoints || [];
+        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '18') || 18;
+        const info = computeBallTrackTelemetry(pts, pitchM);
+        const coachMetrics = info.speedKmh !== null ? { ballSpeedKmh: Number(info.speedKmh.toFixed(1)) } : null;
+        await persistCurrentSessionCoachExtras({
+          ballTrack: { points: pts, pitchM },
+          coachMetrics
+        });
+        showToast(pts.length > 0 ? `💾 Saved Ball Track (${pts.length} pts${info.speedKmh ? ` · ${info.speedKmh.toFixed(1)} km/h` : ''})` : '💾 Cleared saved Ball Track');
+      });
       document.querySelectorAll('#savedFrameDrawTools button[data-dtool]').forEach(btn => {
         btn.addEventListener('click', () => {
           savedFramePlayer.drawTool = btn.dataset.dtool || 'line';
@@ -15559,8 +15923,10 @@ Return ONLY valid JSON matching this exact schema:
         const next = !savedFramePlayer.drawMode;
         exitSavedFrameModes();
         savedFramePlayer.angleMode = false;
+        savedFramePlayer.ballTrackMode = false;
         savedFramePlayer.angleDraftPoints = [];
         savedFrameAngleBtn?.classList.remove('btn-active');
+        savedFrameBallTrackBtn?.classList.remove('btn-active');
         savedFramePlayer.drawMode = next;
         savedFrameDrawBtn.classList.toggle('btn-active', next);
         syncSavedCanvasInteractive();
@@ -15570,7 +15936,9 @@ Return ONLY valid JSON matching this exact schema:
         const next = !savedFramePlayer.angleMode;
         exitSavedFrameModes();
         savedFramePlayer.drawMode = false;
+        savedFramePlayer.ballTrackMode = false;
         savedFrameDrawBtn?.classList.remove('btn-active');
+        savedFrameBallTrackBtn?.classList.remove('btn-active');
         savedFramePlayer.angleMode = next;
         savedFramePlayer.angleDraftPoints = [];
         savedFrameAngleBtn.classList.toggle('btn-active', next);
@@ -15605,6 +15973,32 @@ Return ONLY valid JSON matching this exact schema:
         };
       };
       savedFrameOverlayCanvas?.addEventListener('pointerdown', (e) => {
+        if (savedFramePlayer.ballTrackMode) {
+          e.preventDefault();
+          const pt = getSavedImgPt(e);
+          const fIdx = savedFramePlayer.index;
+          const fTime = Number(savedFramePlayer.frames[fIdx]?.time ?? fIdx * 0.04);
+          const role = savedFramePlayer.ballTrackRole || 'flight';
+          // Replace existing point on this exact frame (and ensure unique release/bounce/impact)
+          savedFramePlayer.ballTrackPoints = savedFramePlayer.ballTrackPoints.filter(p =>
+            p.frameIdx !== fIdx && (role === 'flight' || p.role !== role)
+          );
+          savedFramePlayer.ballTrackPoints.push({ frameIdx: fIdx, time: fTime, x: pt.x, y: pt.y, role });
+          savedFramePlayer.ballTrackPoints.sort((a, b) => a.frameIdx - b.frameIdx);
+          // After placing a one-off milestone (Release/Bounce/Impact), switch selector back to Flight for quick stepping
+          if (role !== 'flight') {
+            savedFramePlayer.ballTrackRole = 'flight';
+            document.querySelectorAll('#savedFrameBallTrackBar button[data-brole]').forEach(b => {
+              b.classList.toggle('btn-active', b.dataset.brole === 'flight');
+            });
+          }
+          updateBallTrackReadout();
+          redrawSavedFrameOverlay();
+          if (ballTrackAutoAdvanceChk?.checked && fIdx + 1 < savedFramePlayer.frames.length) {
+            showSavedFrameAt(fIdx + 1);
+          }
+          return;
+        }
         if (savedFramePlayer.angleMode) {
           e.preventDefault();
           const pt = getSavedCanvasPt(e);
@@ -15975,6 +16369,14 @@ Return ONLY valid JSON matching this exact schema:
         savedFramePlayer.timerB = null;
         savedFramePlayer.sparklineData = [];
         updateStopwatchReadout();
+        // Hydrate any saved Ball Track trajectory for this clip
+        const savedBt = state.currentReport?._ballTrack;
+        savedFramePlayer.ballTrackPoints = Array.isArray(savedBt?.points) ? savedBt.points.map(p => ({ ...p })) : [];
+        if (savedBt?.pitchM && ballTrackDistSelect) {
+          savedFramePlayer.ballTrackPitchM = Number(savedBt.pitchM) || 18;
+          ballTrackDistSelect.value = String(savedFramePlayer.ballTrackPitchM);
+        }
+        if (typeof updateBallTrackReadout === 'function') updateBallTrackReadout();
         // Hydrate any saved frame-pinned notes from the loaded report
         const savedNotesMap = state.currentReport?._frameNotes || {};
         savedFramePlayer.frames.forEach((fr, i) => {
@@ -15992,10 +16394,11 @@ Return ONLY valid JSON matching this exact schema:
       const savedFrameNoteSaveBtn = document.getElementById('savedFrameNoteSaveBtn');
       const savedFrameNoteClearBtn = document.getElementById('savedFrameNoteClearBtn');
 
-      async function persistCurrentSessionCoachExtras({ frameNotes = null, coachMetrics = null } = {}) {
+      async function persistCurrentSessionCoachExtras({ frameNotes = null, coachMetrics = null, ballTrack = null } = {}) {
         if (state.currentReport) {
           if (frameNotes) state.currentReport._frameNotes = { ...(state.currentReport._frameNotes || {}), ...frameNotes };
           if (coachMetrics) state.currentReport._coachMetrics = { ...(state.currentReport._coachMetrics || {}), ...coachMetrics };
+          if (ballTrack !== null) state.currentReport._ballTrack = ballTrack;
         }
         const activeSess = state.activeLoadedSessionId
           ? cachedSessions.find(s => s.id === state.activeLoadedSessionId)
@@ -16004,6 +16407,7 @@ Return ONLY valid JSON matching this exact schema:
           if (!activeSess.report) activeSess.report = {};
           if (frameNotes) activeSess.report._frameNotes = { ...(activeSess.report._frameNotes || {}), ...frameNotes };
           if (coachMetrics) activeSess.report._coachMetrics = { ...(activeSess.report._coachMetrics || {}), ...coachMetrics };
+          if (ballTrack !== null) activeSess.report._ballTrack = ballTrack;
           activeSess.synced = false;
           try {
             await putSession(activeSess);
@@ -25384,9 +25788,12 @@ Respond in STRICT JSON matching ONE of these two shapes:
           ? cachedSessions.find(s => s.id === opts.upgradeSessionId)
           : null;
 
-        // Preserve any existing frame-pinned coach notes when overwriting an individual clip's analysis in-place
+        // Preserve any existing frame-pinned coach notes & ball track when overwriting an individual clip's analysis in-place
         if (existingUpgrade?.report?._frameNotes && !reportObj._frameNotes) {
           reportObj._frameNotes = { ...existingUpgrade.report._frameNotes };
+        }
+        if (existingUpgrade?.report?._ballTrack && !reportObj._ballTrack) {
+          reportObj._ballTrack = JSON.parse(JSON.stringify(existingUpgrade.report._ballTrack));
         }
         const finalClipsMeta = (existingUpgrade && Array.isArray(existingUpgrade.clipsMeta) && existingUpgrade.clipsMeta.length > 0 && clipsMeta.length <= 1)
           ? existingUpgrade.clipsMeta.map((cm, i) => i === 0 ? { ...cm, name: (sessionTag || '').trim() || cm.name, notes: (opts.note || existingUpgrade.note || cm.notes || '').trim() } : cm)
