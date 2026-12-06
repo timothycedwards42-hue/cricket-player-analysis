@@ -10532,8 +10532,14 @@
         const sr = audioBuf.sampleRate || 44100;
         const ch0 = audioBuf.getChannelData(0);
         const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : null;
+        const audioDur = audioBuf.duration || (ch0.length / sr);
+        // Align decoded PCM audio timeline 1:1 with <video> duration to prevent progressive clock/VFR drift on long recordings
+        const timeScale = (audioDur > 0 && dur > 0) ? (dur / audioDur) : 1;
+        autoFindState.lastAudioDriftNote = (audioDur > 0 && dur > 0 && Math.abs(dur - audioDur) >= 0.25)
+          ? ` (aligned audio ${fmtMinSec(audioDur)} → video ${fmtMinSec(dur)})`
+          : '';
         const binSec = 0.05; // 50ms bins
-        const binSize = Math.max(1, Math.floor(sr * binSec));
+        const binSize = Math.max(1, Math.round(sr * binSec));
         const numBins = Math.floor(ch0.length / binSize);
         if (numBins < 5) return [];
 
@@ -10559,16 +10565,46 @@
           let sum = 0, cnt = 0;
           for (let j = lo; j <= hi; j++) { sum += rawPeaks[j]; cnt++; }
           const localAvg = cnt ? sum / cnt : 0.01;
-          const t = (b + 0.5) * binSec;
+          const t = (((b + 0.5) * binSize) / sr) * timeScale;
           if (t < 0.3 || t > dur - 0.3) continue;
           const contrast = rawPeaks[b] * (rawPeaks[b] / (localAvg + 0.015));
           samples.push({ time: t, score: contrast });
         }
 
         const scores = samples.map(s => s.score);
-        const { median, mad } = computeMedianAndMad(scores);
+        const { median: globalMed, mad: globalMad } = computeMedianAndMad(scores);
         const mult = sens === 'low' ? 7.0 : sens === 'high' ? 3.2 : 4.8;
-        const threshold = Math.max(0.02, median + Math.max(mad, 0.005) * mult);
+        const globalFloor = Math.max(0.02, globalMed + Math.max(globalMad, 0.005) * (mult * 0.55));
+
+        // For long videos (> 3 min), adapt threshold in 2-minute chunks so shifting wind/mic distance doesn't starve late shots
+        if (dur > 180 && samples.length > 0) {
+          const chunkSec = 120;
+          const chunkCount = Math.max(1, Math.ceil(dur / chunkSec));
+          const chunkThresholds = new Array(chunkCount).fill(globalFloor);
+          for (let ci = 0; ci < chunkCount; ci++) {
+            const cStart = ci * chunkSec;
+            const cEnd = cStart + chunkSec;
+            const cScores = [];
+            for (let i = 0; i < samples.length; i++) {
+              const st = samples[i].time;
+              if (st >= cStart && st < cEnd) cScores.push(samples[i].score);
+            }
+            if (cScores.length >= 20) {
+              const { median: cMed, mad: cMad } = computeMedianAndMad(cScores);
+              const localTh = Math.max(0.02, cMed + Math.max(cMad, 0.005) * mult);
+              chunkThresholds[ci] = Math.max(globalFloor * 0.75, localTh);
+            }
+          }
+          // Normalize each sample against its chunk's threshold (ratio >= 1.0 passes) so early & late chunks compete fairly
+          const normalized = samples.map(s => {
+            const ci = Math.min(chunkCount - 1, Math.max(0, Math.floor(s.time / chunkSec)));
+            const th = chunkThresholds[ci] || globalFloor;
+            return { time: s.time, score: s.score / th };
+          });
+          return pickNonMaxPeaks(normalized, 1.0, minGapSec, 100);
+        }
+
+        const threshold = Math.max(0.02, globalMed + Math.max(globalMad, 0.005) * mult);
         return pickNonMaxPeaks(samples, threshold, minGapSec, 100);
       }
 
@@ -11046,7 +11082,8 @@
           await seekVideo(videoPlayer, prevTime);
           renderAutoFindResults();
           if (autoFindStatus) {
-            autoFindStatus.textContent = `✓ Found ${cands.length} likely delivery/shot clip${cands.length === 1 ? '' : 's'}. Preview & uncheck any false triggers, then tap Save Selected!`;
+            const driftNote = (mode === 'audio' && autoFindState.lastAudioDriftNote) ? autoFindState.lastAudioDriftNote : '';
+            autoFindStatus.textContent = `✓ Found ${cands.length} likely delivery/shot clip${cands.length === 1 ? '' : 's'}${driftNote}. Preview & uncheck any false triggers, then tap Save Selected!`;
           }
         } catch (err) {
           console.error('Auto-find error:', err);
