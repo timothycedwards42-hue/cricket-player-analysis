@@ -13179,6 +13179,7 @@ Return ONLY valid JSON matching this exact schema:
       "timestamp": "e.g. 1.42s (exact timestamp of the key moment visible in frames)",
       "summary": "1-sentence concrete observation grounded in this clip (cite exact timestamp like 1.42s)",
       "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)",
+      "coachCheck": "If multiple root causes could explain this flaw (e.g. habit/balance vs. flinch vs. late reaction), give a 1-sentence net test to distinguish them (set to null for strengths)",
       "proModel": {
         "player": "Real modern pro matching this player's handedness & style who models this pillar cleanly (set proModel to null for strengths)",
         "watchFor": "Exact 1-sentence visual cue to watch in slow motion",
@@ -13498,6 +13499,12 @@ Return ONLY valid JSON matching this exact schema:
                 rc.appendChild(document.createTextNode('Root driver: '));
                 appendLinkedAnalysisText(rc, f.rootCause, { defaultSessionId: state.activeLoadedSessionId });
                 content.appendChild(rc);
+              }
+              if (f.coachCheck && cat !== 'strength') {
+                const cc = document.createElement('div');
+                cc.style.cssText = 'font-size:0.7rem; color:#bae6fd; background:rgba(56,189,248,0.08); border-left:2px solid rgba(56,189,248,0.55); padding:3px 7px; border-radius:4px; margin-top:2px;';
+                cc.textContent = `🔬 Quick check: ${f.coachCheck}`;
+                content.appendChild(cc);
               }
               if (cat !== 'strength' && typeof buildVisualModelStrip === 'function') {
                 const activeSess = cachedSessions.find(s => s.id === state.activeLoadedSessionId);
@@ -19601,6 +19608,29 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                     rc.textContent = `Root driver: ${th.rootCause}`;
                     col.appendChild(rc);
                   }
+                  if (cat !== 'strength' && th.diagnosticCheck && Array.isArray(th.diagnosticCheck.checks) && th.diagnosticCheck.checks.length > 0) {
+                    const diagBox = document.createElement('div');
+                    diagBox.style.cssText = 'margin-top:3px; padding:6px 8px; border-radius:6px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.28); display:flex; flex-direction:column; gap:4px;';
+                    const dHead = document.createElement('strong');
+                    dHead.style.cssText = 'font-size:0.71rem; color:#7dd3fc;';
+                    dHead.textContent = `🔬 ${th.diagnosticCheck.title || 'Quick Diagnostic Check (Find the Real Cause)'}`;
+                    diagBox.appendChild(dHead);
+                    th.diagnosticCheck.checks.forEach(ch => {
+                      const line = document.createElement('div');
+                      line.style.cssText = 'font-size:0.7rem; color:#e2e8f0; line-height:1.38;';
+                      const ifSpan = document.createElement('strong');
+                      ifSpan.style.color = '#fde68a';
+                      ifSpan.textContent = ch.ifYouSee ? `If ${ch.ifYouSee.replace(/^if\s+/i, '')}: ` : '';
+                      line.appendChild(ifSpan);
+                      const bodyTxt = [
+                        ch.likelyCause || '',
+                        ch.action ? `→ ${ch.action}` : ''
+                      ].filter(Boolean).join(' ');
+                      line.appendChild(document.createTextNode(bodyTxt));
+                      diagBox.appendChild(line);
+                    });
+                    col.appendChild(diagBox);
+                  }
                   if (cat !== 'strength' && typeof buildVisualModelStrip === 'function') {
                     const firstExIdx = Array.isArray(th.examples) && th.examples.length > 0 ? (Number(th.examples[0].clipIndex) || 1) : 1;
                     const firstRef = discClipRefs.find(r => Number(r.index) === firstExIdx) || discClipRefs[0] || null;
@@ -19741,6 +19771,12 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
                     cueEl.style.cssText = 'font-size:0.72rem; color:#fde68a; font-weight:600;';
                     cueEl.textContent = `💬 Coaching Cue: "${dr.cue}"`;
                     dCard.appendChild(cueEl);
+                  }
+                  if (dr.whenToAdjust) {
+                    const adjEl = document.createElement('div');
+                    adjEl.style.cssText = 'font-size:0.7rem; color:#fcd34d; background:rgba(245,158,11,0.08); border-left:2px solid rgba(245,158,11,0.55); padding:3px 7px; border-radius:4px; margin-top:2px;';
+                    adjEl.textContent = `⚠️ When to adjust / may not help: ${dr.whenToAdjust}`;
+                    dCard.appendChild(adjEl);
                   }
                   wrap.appendChild(dCard);
                 });
@@ -19900,6 +19936,16 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         "examples": [
           { "clipIndex": 1, "clipLabel": "Short clip tag/name", "timestamp": "1.42s", "note": "What is visible at this exact moment" }
         ],
+        "diagnosticCheck": {
+          "title": "Quick Check: e.g. Balance/Habit vs. Subconscious Flinch (set diagnosticCheck to null for strengths)",
+          "checks": [
+            {
+              "ifYouSee": "Simple live net observation/test (e.g. happens even on gentle underarms)",
+              "likelyCause": "What root cause that points to (e.g. muscle-memory trigger or heel-heavy stance)",
+              "action": "Which drill or adjustment fixes this specific cause"
+            }
+          ]
+        },
         "proModel": {
           "player": "Real international pro matching this player's handedness & style who excels at this exact pillar (set proModel to null for strengths)",
           "watchFor": "Exact 1-sentence visual cue the player should look for in slow-motion footage",
@@ -19914,10 +19960,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         "name": "Specific Coaching Drill Name",
         "targetTheme": "Exact theme from rankedThemes that this drill fixes",
         "priority": "High | Medium",
-        "why": "1-sentence biomechanical reason this drill fixes the root cause",
-        "steps": ["Setup distance/markers & starting posture", "Execution cue during reps", "Progression"],
+        "why": "1-sentence biomechanical & motor-learning reason this drill works (e.g. how the physical constraint or habit-replacement forces the fix without verbal nagging)",
+        "steps": ["Setup distance/markers/physical barrier & starting posture", "Execution cue & instant feedback mechanism", "Progression"],
         "volume": "e.g. 3 sets × 12 balls",
-        "cue": "Short 3-6 word coaching cue",
+        "cue": "Short 3-6 word external coaching cue",
+        "whenToAdjust": "1-sentence note on when this drill may NOT help or how to adapt/regress it (e.g. if caused by flinching vs hard ball, drop to tennis/incrediball first)",
         "videoSearchQuery": "Specific YouTube search phrase for cricket coaching videos of this drill"
       }
     ]
@@ -19946,9 +19993,10 @@ ${bowlingClips.length ? formatClipBlock(bowlingClips) : 'None in this session.'}
 SYNTHESIS RULES:
 1. Keep BATTING and BOWLING completely separate — NEVER mix batting themes with bowling themes. Set "batting" to null if there are 0 batting clips; set "bowling" to null if there are 0 bowling clips.
 2. For each active discipline, rank the top 3-5 recurring themes in "rankedThemes" from #1 (highest coaching leverage / impact) down. Pull specific clip & timestamp examples directly from the individual clip analyses into BOTH "examples" (with exact clipIndex 1..N and timestamp like "1.42s") and "evidence" (formatted like "Clip 1 @ 1.42s") so the coach can click straight into those exact video moments.
-3. THIS SESSION SUMMARY IS THE PRIMARY HOME FOR DRILLS: in "themeDrills" for each active discipline, provide 2 to 4 clear, practical drills mapped directly via "targetTheme" to the top weaknesses/risks in "rankedThemes".
+3. THIS SESSION SUMMARY IS THE PRIMARY HOME FOR DRILLS: in "themeDrills" for each active discipline, provide 2 to 4 clear, practical drills mapped directly via "targetTheme" to the top weaknesses/risks in "rankedThemes". Favor CONSTRAINTS-LED COACHING (physical barriers like cones/towels/chalk lines, external targets, and habit-replacement over negative verbal cues like "don't back away"), calibrated to the player's Profile age/level. Include a sharp "whenToAdjust" note explaining when a drill may NOT work or how to regress it.
 4. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and per-clip coach notes.
 5. For every weakness/risk in "rankedThemes", populate "proModel" with a real international cricketer matching the player's handedness & style (e.g. left-hand vs right-hand, pace vs spin) + a crisp 1-sentence visual "watchFor" cue + a targeted YouTube slow-motion "searchQuery" so the player can immediately see what ideal execution looks like. Set "proModel" to null for strengths.
+6. DIFFERENTIAL DIAGNOSIS: For every weakness/risk in "rankedThemes" that could have more than one underlying cause (e.g. muscle-memory/balance vs. subconscious flinch vs. late reaction/grip), populate "diagnosticCheck" with 2–3 concise live net tests ("ifYouSee" → "likelyCause" → "action") so the coach can diagnose WHY the problem happens before picking the drill. Set "diagnosticCheck" to null for strengths.
 
 Return STRICT JSON matching this exact schema:
 {
