@@ -5663,7 +5663,10 @@
                         <button type="button" class="btn-sm" id="autoFindSelectAllBtn">Select All</button>
                         <button type="button" class="btn-sm" id="autoFindSelectNoneBtn">Select None</button>
                       </div>
-                      <button type="button" class="btn-sm btn-primary" id="autoFindStageSelectedBtn">💾 Save Selected (0)</button>
+                      <div class="btn-group">
+                        <button type="button" class="btn-sm btn-ghost" id="autoFindDeleteSelectedBtn" style="color:var(--danger); border-color:rgba(239,68,68,0.4);" disabled title="Remove checked clips from Auto-Find results">🗑️ Delete Selected (0)</button>
+                        <button type="button" class="btn-sm btn-primary" id="autoFindStageSelectedBtn">💾 Save Selected (0)</button>
+                      </div>
                     </div>
                     <div class="autofind-grid" id="autoFindGrid"></div>
                   </div>
@@ -10473,6 +10476,7 @@
       const autoFindGrid = document.getElementById('autoFindGrid');
       const autoFindSelectAllBtn = document.getElementById('autoFindSelectAllBtn');
       const autoFindSelectNoneBtn = document.getElementById('autoFindSelectNoneBtn');
+      const autoFindDeleteSelectedBtn = document.getElementById('autoFindDeleteSelectedBtn');
       const autoFindStageSelectedBtn = document.getElementById('autoFindStageSelectedBtn');
 
       const autoFindState = {
@@ -10642,6 +10646,10 @@
         if (autoFindStageSelectedBtn) {
           autoFindStageSelectedBtn.disabled = checkedCount === 0;
           autoFindStageSelectedBtn.textContent = `💾 Save Selected (${checkedCount})`;
+        }
+        if (autoFindDeleteSelectedBtn) {
+          autoFindDeleteSelectedBtn.disabled = checkedCount === 0;
+          autoFindDeleteSelectedBtn.textContent = `🗑️ Delete Selected (${checkedCount})`;
         }
       }
 
@@ -10934,6 +10942,22 @@
       autoFindSelectNoneBtn?.addEventListener('click', () => {
         getVisibleAutoFindCandidates().forEach(c => { c.checked = false; });
         renderAutoFindResults();
+      });
+      autoFindDeleteSelectedBtn?.addEventListener('click', () => {
+        const toDeleteIds = new Set(getVisibleAutoFindCandidates().filter(c => c.checked).map(c => c.id));
+        if (toDeleteIds.size === 0) return;
+        autoFindState.candidates = autoFindState.candidates.filter(c => !toDeleteIds.has(c.id));
+        if (autoFindState.activeCandidateId && toDeleteIds.has(autoFindState.activeCandidateId)) {
+          autoFindState.activeCandidateId = null;
+        }
+        renderAutoFindResults();
+        if (autoFindStatus) {
+          const vis = getVisibleAutoFindCandidates().length;
+          autoFindStatus.textContent = autoFindState.candidates.length > 0
+            ? `Removed ${toDeleteIds.size} clip${toDeleteIds.size === 1 ? '' : 's'} — ${vis} visible (${autoFindState.candidates.length} remaining).`
+            : 'All detected clips removed. Tap Scan Video to scan again.';
+        }
+        showToast(`🗑️ Removed ${toDeleteIds.size} detected clip${toDeleteIds.size === 1 ? '' : 's'}`);
       });
       autoFindMinConfSelect?.addEventListener('change', () => {
         renderAutoFindResults();
