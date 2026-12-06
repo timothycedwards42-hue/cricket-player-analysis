@@ -11240,10 +11240,9 @@
 
         const sorted = [...list].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
         const clipPairs = sorted
-          .map(sess => ({ sess, clip: sessionToAnalysisClip(sess) }))
-          .filter(p => p.clip.frames && p.clip.frames.length > 0);
-        const clips = clipPairs.map(p => p.clip);
-        if (clips.length === 0) {
+          .filter(sess => getSessionFrameCount(sess) > 0)
+          .map(sess => ({ sess, clip: null }));
+        if (clipPairs.length === 0) {
           showToast('Selected clip(s) have no stored video frames to analyze.');
           return false;
         }
@@ -11252,7 +11251,7 @@
         state.compareIds = [];
         updateCompareBarUI();
 
-        if (individual && (clips.length > 1 || (autoSummarizePlayer && autoSummarizeDate))) {
+        if (individual && (clipPairs.length > 1 || (autoSummarizePlayer && autoSummarizeDate))) {
           batchAnalyzeRunning = true;
           batchAnalyzeStopRequested = false;
           lastBatchFailedState = null;
@@ -11265,7 +11264,7 @@
           const failureReasons = [];
           const savedRecordsForCloud = [];
           let wasStopped = false;
-          const batchPlayer = autoSummarizePlayer || clips[0]?.playerName || '';
+          const batchPlayer = autoSummarizePlayer || clipPairs[0]?.sess?.playerName || '';
           const total = clipPairs.length;
           const configuredConc = Math.min(5, Math.max(1, Number(state.batchConcurrency) || 3));
           const workerCount = Math.min(configuredConc, total);
@@ -11324,11 +11323,14 @@
                 if (myIdx >= total) return;
 
                 const pair = clipPairs[myIdx];
-                const clipName = pair.clip.tag || pair.clip.name || `Clip ${myIdx + 1}`;
+                // Hydrate full frames just-in-time from IndexedDB so only active workers hold frames in RAM!
+                const fullSess = (pair.sess._framesStripped ? (await getSessionById(pair.sess.id)) : pair.sess) || pair.sess;
+                const hydratedClip = sessionToAnalysisClip(fullSess);
+                const clipName = hydratedClip.tag || hydratedClip.name || `Clip ${myIdx + 1}`;
                 inFlight++;
                 updateBatchBar();
                 const errBox = { message: '' };
-                const ok = await runAnalysis(null, [pair.clip], null, null, {
+                const ok = await runAnalysis(null, [hydratedClip], null, null, {
                   stayInStaging: true,
                   batchLabel: `Clip ${myIdx + 1}/${total}`,
                   parallelBatch: true,
@@ -11425,7 +11427,18 @@
           return okCount > 0;
         }
 
-        const singleOk = await runAnalysis(null, clips, null, null, { stayInStaging: true });
+        // Hydrate full frames on-demand for single or joined-clip analysis
+        const hydratedClips = [];
+        for (const p of clipPairs) {
+          const fullSess = (p.sess._framesStripped ? (await getSessionById(p.sess.id)) : p.sess) || p.sess;
+          const c = sessionToAnalysisClip(fullSess);
+          if (c.frames && c.frames.length > 0) hydratedClips.push(c);
+        }
+        if (hydratedClips.length === 0) {
+          showToast('Selected clip(s) have no stored video frames to analyze.');
+          return false;
+        }
+        const singleOk = await runAnalysis(null, hydratedClips, null, null, { stayInStaging: true });
         if (singleOk && autoSummarizePlayer && autoSummarizeDate) {
           await runAiSessionSummary(autoSummarizePlayer, autoSummarizeDate);
         }
@@ -13979,15 +13992,97 @@ Return ONLY valid JSON matching this exact schema:
         } catch { return false; }
       }
 
+      function stripHeavyFramesForCache(rec) {
+        if (!rec || typeof rec !== 'object') return rec;
+        let frameCount = 0;
+        let framesBytes = 0;
+        let firstFrameUrl = null;
+        if (Array.isArray(rec.clipsMeta)) {
+          rec.clipsMeta.forEach(c => {
+            if (Array.isArray(c?.frames)) {
+              frameCount += c.frames.length;
+              c.frames.forEach(f => {
+                if (f && typeof f.dataUrl === 'string') {
+                  framesBytes += f.dataUrl.length;
+                  if (!firstFrameUrl) firstFrameUrl = f.dataUrl;
+                }
+              });
+            }
+          });
+        }
+        if (frameCount === 0 && Array.isArray(rec.report?._referenceFrames)) {
+          frameCount = rec.report._referenceFrames.length;
+          rec.report._referenceFrames.forEach(f => {
+            if (f && typeof f.dataUrl === 'string') {
+              framesBytes += f.dataUrl.length;
+              if (!firstFrameUrl) firstFrameUrl = f.dataUrl;
+            }
+          });
+        }
+        const lightClipsMeta = Array.isArray(rec.clipsMeta)
+          ? rec.clipsMeta.map(c => ({
+              name: c?.name || '',
+              angle: c?.angle || '',
+              duration: c?.duration || 0,
+              notes: c?.notes || '',
+              frames: []
+            }))
+          : [];
+        let lightReport = rec.report || null;
+        if (lightReport && typeof lightReport === 'object' && Array.isArray(lightReport._referenceFrames)) {
+          const { _referenceFrames, ...restRep } = lightReport;
+          lightReport = restRep;
+        }
+        return {
+          ...rec,
+          thumbnail: rec.thumbnail || firstFrameUrl || null,
+          clipsMeta: lightClipsMeta,
+          videoBlobs: [],
+          report: lightReport,
+          _framesStripped: true,
+          _frameCount: frameCount || Number(rec._frameCount || 0),
+          _framesBytes: framesBytes || Number(rec._framesBytes || 0)
+        };
+      }
+
+      function getSessionFrameCount(session) {
+        if (!session) return 0;
+        const fromClips = (session.clipsMeta || []).reduce((acc, c) => acc + (Array.isArray(c?.frames) ? c.frames.length : 0), 0);
+        if (fromClips > 0) return fromClips;
+        if (Array.isArray(session.report?._referenceFrames) && session.report._referenceFrames.length > 0) {
+          return session.report._referenceFrames.length;
+        }
+        return Number(session._frameCount || 0);
+      }
+
+      // Streams lightweight metadata via IndexedDB cursor (never loads 500MB+ of Base64 frames into V8 RAM!)
       async function getAllSessions() {
         const db = await openSessionsDb();
         return new Promise((resolve, reject) => {
+          const list = [];
           const tx = db.transaction(DB_STORE, 'readonly');
-          const req = tx.objectStore(DB_STORE).getAll();
-          req.onsuccess = () => {
-            const list = (req.result || []).sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
-            resolve(list);
+          const req = tx.objectStore(DB_STORE).openCursor();
+          req.onsuccess = (ev) => {
+            const cursor = ev.target.result;
+            if (cursor) {
+              list.push(stripHeavyFramesForCache(cursor.value));
+              cursor.continue();
+            } else {
+              list.sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt));
+              resolve(list);
+            }
           };
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function getSessionById(id) {
+        if (!id) return null;
+        const db = await openSessionsDb();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, 'readonly');
+          const req = tx.objectStore(DB_STORE).get(id);
+          req.onsuccess = () => resolve(req.result || null);
           req.onerror = () => reject(req.error);
         });
       }
@@ -13996,7 +14091,41 @@ Return ONLY valid JSON matching this exact schema:
         const db = await openSessionsDb();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(DB_STORE, 'readwrite');
-          tx.objectStore(DB_STORE).put(record);
+          const store = tx.objectStore(DB_STORE);
+          const finalizeWrite = (toStore) => {
+            const clean = { ...toStore };
+            delete clean._framesStripped;
+            delete clean._frameCount;
+            delete clean._framesBytes;
+            // Avoid duplicating full Base64 frames inside both clipsMeta and report._referenceFrames on disk
+            const hasClipsFrames = Array.isArray(clean.clipsMeta) && clean.clipsMeta.some(c => Array.isArray(c?.frames) && c.frames.length > 0);
+            if (hasClipsFrames && clean.report && Array.isArray(clean.report._referenceFrames)) {
+              const { _referenceFrames, ...restRep } = clean.report;
+              clean.report = restRep;
+            }
+            store.put(clean);
+          };
+
+          // Safeguard: if writing a lightweight cached record, preserve its existing full frames from IndexedDB!
+          const recHasFrames = Array.isArray(record?.clipsMeta) && record.clipsMeta.some(c => Array.isArray(c?.frames) && c.frames.length > 0);
+          if (record?._framesStripped && !recHasFrames && record.id) {
+            const getReq = store.get(record.id);
+            getReq.onsuccess = () => {
+              const existing = getReq.result;
+              if (existing && Array.isArray(existing.clipsMeta) && existing.clipsMeta.some(c => Array.isArray(c?.frames) && c.frames.length > 0)) {
+                const mergedClipsMeta = existing.clipsMeta.map((cm, idx) => {
+                  const upd = Array.isArray(record.clipsMeta) ? record.clipsMeta[idx] : null;
+                  return upd ? { ...cm, name: upd.name || cm.name, angle: upd.angle || cm.angle, notes: upd.notes !== undefined ? upd.notes : cm.notes } : cm;
+                });
+                finalizeWrite({ ...record, clipsMeta: mergedClipsMeta, videoBlobs: existing.videoBlobs || record.videoBlobs || [] });
+              } else {
+                finalizeWrite(record);
+              }
+            };
+            getReq.onerror = () => finalizeWrite(record);
+          } else {
+            finalizeWrite(record);
+          }
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
@@ -14053,6 +14182,7 @@ Return ONLY valid JSON matching this exact schema:
 
       function estimateSessionFramesBytes(s) {
         if (!s) return 0;
+        if (s._framesStripped && Number.isFinite(Number(s._framesBytes))) return Number(s._framesBytes);
         let bytes = 0;
         (s.clipsMeta || []).forEach(c => {
           (c.frames || []).forEach(f => {
@@ -14345,7 +14475,7 @@ Return ONLY valid JSON matching this exact schema:
         let cloudFreedCnt = 0;
         try {
           for (let i = 0; i < targets.length; i++) {
-            const rec = targets[i];
+            const rec = (targets[i]._framesStripped ? (await getSessionById(targets[i].id)) : targets[i]) || targets[i];
             const relPath = await writeClipRecordToLocalFolder(localArchiveDirHandle, rec);
             rec.archivedLocally = true;
             rec.archiveFilePath = relPath;
@@ -14383,10 +14513,12 @@ Return ONLY valid JSON matching this exact schema:
         if (freeCloud && !confirm(`Export ${targets.length} clip(s) to a .json file AND remove their heavy JPEG frames from Supabase cloud?`)) {
           return;
         }
-        const cleanSessions = targets.map(r => {
-          const { videoBlobs, ...rest } = r;
-          return rest;
-        });
+        const cleanSessions = [];
+        for (const t of targets) {
+          const full = (t._framesStripped ? (await getSessionById(t.id)) : t) || t;
+          const { videoBlobs, ...rest } = full;
+          cleanSessions.push(rest);
+        }
         const bundle = {
           _archiveBundleVersion: 1,
           exportedAt: new Date().toISOString(),
@@ -17038,6 +17170,12 @@ create policy "Allow anon read/write for personal lab"
         if (!supabaseClient) return { ok: false, error: 'Not connected' };
         try {
           const stripFrames = Boolean(opts.stripFramesForCloud || record.cloudFramesArchived);
+          // Hydrate full frames from IndexedDB if pushing a lightweight cached record
+          let fullRec = record;
+          if (!stripFrames && record._framesStripped && record.id && !NON_CLIP_ROLES.has(record.role || '')) {
+            const loaded = await getSessionById(record.id);
+            if (loaded) fullRec = { ...loaded, ...record, clipsMeta: loaded.clipsMeta || record.clipsMeta };
+          }
           // Strip duplicate _referenceFrames from report (frames already live in clips_meta) to cut payload size in half
           let cleanReport;
           if (record.role === 'custom_drills') {
@@ -17077,8 +17215,8 @@ create policy "Allow anon read/write for personal lab"
           }
 
           const cloudClipsMeta = stripFrames
-            ? (record.clipsMeta || []).map(cm => ({ name: cm.name || '', angle: cm.angle || '', duration: cm.duration || 0, notes: cm.notes || '', frames: [] }))
-            : await prepareCloudClipsMeta(record.clipsMeta || []);
+            ? (fullRec.clipsMeta || []).map(cm => ({ name: cm.name || '', angle: cm.angle || '', duration: cm.duration || 0, notes: cm.notes || '', frames: [] }))
+            : await prepareCloudClipsMeta(fullRec.clipsMeta || []);
           const cloudThumb = record.thumbnail && record.thumbnail.length > 50000
             ? await downscaleDataUrlForCloud(record.thumbnail, 240, 0.65)
             : (record.thumbnail || null);
@@ -17138,7 +17276,7 @@ create policy "Allow anon read/write for personal lab"
           const cloudFramesArchived = Boolean(row.report && row.report._cloudFramesArchived);
           const cloudClipsArr = Array.isArray(row.clips_meta) ? row.clips_meta : [];
           const cloudHasFrames = cloudClipsArr.some(c => Array.isArray(c.frames) && c.frames.length > 0);
-          const existingHasFrames = Array.isArray(existing?.clipsMeta) && existing.clipsMeta.some(c => Array.isArray(c.frames) && c.frames.length > 0);
+          const existingHasFrames = getSessionFrameCount(existing) > 0;
           const merged = {
             id: row.id,
             savedAt: row.saved_at,
@@ -17149,7 +17287,8 @@ create policy "Allow anon read/write for personal lab"
             handedness: row.handedness || '',
             style: row.style || '',
             thumbnail: row.thumbnail || existing?.thumbnail || null,
-            clipsMeta: (!cloudHasFrames && existingHasFrames) ? existing.clipsMeta : cloudClipsArr,
+            clipsMeta: cloudClipsArr,
+            _framesStripped: (!cloudHasFrames && existingHasFrames) ? true : false,
             archivedLocally: Boolean(row.report?._archivedLocally || existing?.archivedLocally),
             archiveFilePath: row.report?._archiveFilePath || existing?.archiveFilePath || '',
             cloudFramesArchived: cloudFramesArchived || Boolean(existing?.cloudFramesArchived),
@@ -20207,7 +20346,7 @@ Return STRICT JSON matching this exact schema:
           const sub = document.createElement('div');
           sub.className = 'help-text';
           sub.style.fontSize = '0.68rem';
-          const fCount = getSessionFramesList(sess).length;
+          const fCount = getSessionFrameCount(sess);
           const ovNum = isAnalyzed && Number.isFinite(Number(sess.report?.overallRating)) ? Number(sess.report.overallRating) : null;
           const clipTypeShort = isAnalyzed && sess.report?.clipType ? String(sess.report.clipType).trim() : '';
           sub.textContent = [
@@ -21771,7 +21910,7 @@ Return STRICT JSON matching this exact schema:
             if ((s.role || 'batting') !== disc) return;
             if ((s.playerName || '').trim().toLowerCase() !== pLower) return;
             if (s.hasAnalysis === false || !s.report || s.report._framesOnly) return;
-            if (getSessionFramesList(s).length === 0) return;
+            if (getSessionFrameCount(s) === 0) return;
             const sc = getSessionPillarScore(s, pillar);
             if (sc === null) return;
             const qualifies = sc >= 7.0 || (currentScore !== null && Number.isFinite(currentScore) && sc >= currentScore + 0.8 && sc >= 6.0);
@@ -21786,7 +21925,7 @@ Return STRICT JSON matching this exact schema:
         const clubCandidates = cachedSessions.filter(s => {
           if (!s.isModelClip || s.id === excludeSessionId) return false;
           if ((s.role || 'batting') !== disc) return false;
-          if (getSessionFramesList(s).length === 0) return false;
+          if (getSessionFrameCount(s) === 0) return false;
           const pillars = Array.isArray(s.modelPillars) ? s.modelPillars : [];
           if (pillar && pillars.length > 0) return pillars.some(mp => pillarMatches(mp, pillar));
           return pillars.length === 0;
@@ -22094,7 +22233,7 @@ Return STRICT JSON matching this exact schema:
       function renderModelVaultDialog() {
         // 1. Starred Club Model Clips
         const clubClips = cachedSessions
-          .filter(s => s.isModelClip && getSessionFramesList(s).length > 0)
+          .filter(s => s.isModelClip && getSessionFrameCount(s) > 0)
           .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
         if (modelVaultClubCount) modelVaultClubCount.textContent = `${clubClips.length} clip${clubClips.length === 1 ? '' : 's'} starred`;
         if (modelVaultClubList) {
@@ -25887,9 +26026,12 @@ Respond in STRICT JSON matching ONE of these two shapes:
             }))
           : (refFrames.length > 0 ? [{ name: 'Re-analyzed Stored Frames', angle: '', duration: 0, frames: refFrames }] : []);
 
-        const existingUpgrade = opts.upgradeSessionId
+        const cachedUpgrade = opts.upgradeSessionId
           ? cachedSessions.find(s => s.id === opts.upgradeSessionId)
           : null;
+        const existingUpgrade = (cachedUpgrade?._framesStripped && opts.upgradeSessionId)
+          ? ((await getSessionById(opts.upgradeSessionId)) || cachedUpgrade)
+          : cachedUpgrade;
 
         // Preserve any existing frame-pinned coach notes & ball track when overwriting an individual clip's analysis in-place
         if (existingUpgrade?.report?._frameNotes && !reportObj._frameNotes) {
@@ -25933,10 +26075,11 @@ Respond in STRICT JSON matching ONE of these two shapes:
             mirrorClipToLocalFolderIfEnabled(record).catch(() => {});
           }
           if (opts.deferCloudAndUi) {
+            const lightRec = stripHeavyFramesForCache(record);
             const idx = cachedSessions.findIndex(s => s.id === record.id);
-            if (idx >= 0) cachedSessions[idx] = record;
-            else cachedSessions.unshift(record);
-            if (typeof opts.onSavedRecord === 'function') opts.onSavedRecord(record);
+            if (idx >= 0) cachedSessions[idx] = lightRec;
+            else cachedSessions.unshift(lightRec);
+            if (typeof opts.onSavedRecord === 'function') opts.onSavedRecord(lightRec);
           } else {
             await refreshSavedCount();
             if (supabaseClient) {
@@ -26043,14 +26186,23 @@ Respond in STRICT JSON matching ONE of these two shapes:
         loadedReportsBar.append(nextBtn, addMoreBtn);
       }
 
-      function loadSavedSession(session, closeDialog = true) {
+      async function loadSavedSession(session, closeDialog = true) {
         if (!session) return;
-        // Track in multi-report tray so user can toggle between multiple loaded analyses
+        // Track lightweight metadata in multi-report tray so switching clips never accumulates heavy frames in RAM
+        const lightEntry = session._framesStripped ? session : stripHeavyFramesForCache(session);
         if (!state.loadedSessions.some(s => s.id === session.id)) {
-          state.loadedSessions.push(session);
+          state.loadedSessions.push(lightEntry);
+          if (state.loadedSessions.length > 12) state.loadedSessions.shift();
         }
         state.activeLoadedSessionId = session.id;
         renderLoadedReportsBar();
+
+        // Hydrate full frames on-demand from IndexedDB (~2ms from SSD)
+        if (session._framesStripped && session.id) {
+          const full = await getSessionById(session.id);
+          if (full) session = full;
+          if (state.activeLoadedSessionId !== session.id) return; // User clicked another clip while loading
+        }
 
         const isFramesOnly = session.hasAnalysis === false || !session.report || Boolean(session.report._framesOnly);
 
@@ -26563,7 +26715,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
               title.className = 'session-title';
               title.textContent = s.sessionTag ? `${stamp} · ${s.sessionTag}` : stamp;
 
-              const frameTotal = (s.clipsMeta || []).reduce((acc, c) => acc + (c.frames?.length || 0), 0);
+              const frameTotal = getSessionFrameCount(s);
               const isAnalyzed = s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly;
               const meta = document.createElement('div');
               meta.className = 'session-meta';
@@ -27685,8 +27837,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
         }
       }
 
-      function loadInlineSbsSide(side, sessionId) {
-        const sess = cachedSessions.find(s => s.id === sessionId);
+      async function loadInlineSbsSide(side, sessionId) {
+        const cached = cachedSessions.find(s => s.id === sessionId);
+        const sess = (cached?._framesStripped ? (await getSessionById(sessionId)) : cached) || cached;
         const frames = sess ? getSessionFramesList(sess) : [];
         const label = sess ? `${sess.playerName} · ${sess.sessionTag || sess.fileStamp || ''}` : '';
         const keyIdx = frames.findIndex(f => /RELEASE|IMPACT/i.test(f.label || ''));
@@ -27706,7 +27859,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFramesList(s).length > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFrameCount(s) > 0);
       }
 
       function getModelShotDescriptor(s) {
