@@ -5874,6 +5874,7 @@
                   <span id="portalSessionFocusChips" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></span>
                 </div>
                 <div class="btn-group">
+                  <span class="badge badge-pitch" id="portalSessionUsageBadge" style="display:none; font-size:0.68rem;" title="Total Gemini AI tokens used across all analyzed clips and summary in this session"></span>
                   <span class="badge badge-amber" id="portalSessionStaleBadge" style="display:none; font-size:0.68rem;" title="Clips or notes in this session changed after the AI Summary was last generated">🔄 Clips updated — Refresh Summary</span>
                   <button type="button" class="btn-sm" id="portalEditSessionBtn" title="Outline session focus, plan &amp; coaching outcomes">✏️ Plan &amp; Outcomes</button>
                   <button type="button" class="btn-sm" id="portalAiSessionBtn" title="Generate an overall AI debrief &amp; theme-linked drills across all reports, notes &amp; plans in this session">✨ AI Summary</button>
@@ -12446,6 +12447,42 @@
         return JSON.parse(repaired);
       }
 
+      function extractGeminiUsage(usageMeta, modelName = '') {
+        if (!usageMeta || typeof usageMeta !== 'object') return null;
+        const promptTokens = Number(usageMeta.promptTokenCount || 0) || 0;
+        const outputTokens = Number(usageMeta.candidatesTokenCount || 0) || 0;
+        const thoughtTokens = Number(usageMeta.thoughtsTokenCount || 0) || 0;
+        const totalTokens = Number(usageMeta.totalTokenCount || 0) || (promptTokens + outputTokens + thoughtTokens);
+        if (totalTokens <= 0) return null;
+        return {
+          model: String(modelName || state.model || ''),
+          promptTokens,
+          outputTokens,
+          thoughtTokens,
+          totalTokens
+        };
+      }
+
+      function formatTokenCountShort(n) {
+        const val = Number(n || 0);
+        if (!Number.isFinite(val) || val <= 0) return '0';
+        if (val >= 1000000) return `${(val / 1000000).toFixed(2)}M`;
+        if (val >= 1000) return `${(val / 1000).toFixed(1)}k`;
+        return String(Math.round(val));
+      }
+
+      function formatUsageBreakdownTooltip(u, prefix = '') {
+        if (!u) return '';
+        const parts = [];
+        if (prefix) parts.push(prefix);
+        if (u.model) parts.push(`Model: ${u.model}`);
+        parts.push(`Input: ${(u.promptTokens || 0).toLocaleString()}`);
+        parts.push(`Output: ${(u.outputTokens || 0).toLocaleString()}`);
+        if (u.thoughtTokens > 0) parts.push(`Thinking: ${u.thoughtTokens.toLocaleString()}`);
+        parts.push(`Total: ${(u.totalTokens || 0).toLocaleString()} tokens`);
+        return parts.join(' · ');
+      }
+
       async function callGeminiJson({ model, prompt, temperature = 0.25, signal = null, onRetry = null } = {}) {
         const cleanApiKey = (state.apiKey || '').trim();
         if (!cleanApiKey) throw new Error('Gemini API key is missing.');
@@ -12496,7 +12533,12 @@
         }
         const data = await res.json();
         const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return safeParseModelJson(raw);
+        const parsed = safeParseModelJson(raw);
+        const usage = extractGeminiUsage(data.usageMetadata, targetModel);
+        if (usage && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          parsed._usage = usage;
+        }
+        return parsed;
       }
 
       function isTestPlayerName() {
@@ -12742,9 +12784,11 @@
             }
 
             // Read SSE stream chunks as they arrive to keep iOS/mobile connections alive
+            let latestUsageMeta = null;
             const extractChunkText = (jsonStr) => {
               try {
                 const obj = JSON.parse(jsonStr);
+                if (obj?.usageMetadata) latestUsageMeta = obj.usageMetadata;
                 const partsArr = obj?.candidates?.[0]?.content?.parts || [];
                 let out = '';
                 for (const p of partsArr) {
@@ -12827,6 +12871,8 @@
                 : '') || (document.getElementById('notesInput')?.value || '').trim();
 
           const parsed = safeParseModelJson(rawText);
+          const clipUsage = extractGeminiUsage(latestUsageMeta, state.model);
+          if (clipUsage) parsed._usage = clipUsage;
           const profForMeta = getPlayerProfile(playerName);
           const metaHandedness = effectiveRole === 'bowling'
             ? (profForMeta?.bowlingHand || handednessSelect.value)
@@ -13256,10 +13302,18 @@ Return ONLY valid JSON matching this exact schema:
             cls: rVal >= 7.5 ? 'badge-green' : rVal >= 5.5 ? 'badge-amber' : 'badge-red'
           });
         }
+        if (report._usage && report._usage.totalTokens > 0) {
+          badgeList.push({
+            text: `🔢 ${formatTokenCountShort(report._usage.totalTokens)} tok`,
+            cls: 'badge-pitch',
+            title: formatUsageBreakdownTooltip(report._usage, 'Clip AI usage')
+          });
+        }
         badgeList.forEach(b => {
           const span = document.createElement('span');
           span.className = `badge ${b.cls}`;
           span.textContent = b.text;
+          if (b.title) span.title = b.title;
           badgesEl.appendChild(span);
         });
 
@@ -17626,6 +17680,7 @@ create policy "Allow anon read/write for personal lab"
       const portalBulkAnalyzeBtn = document.getElementById('portalBulkAnalyzeBtn');
       const portalAnalyzeSessionBtn = document.getElementById('portalAnalyzeSessionBtn');
       const portalSessionStaleBadge = document.getElementById('portalSessionStaleBadge');
+      const portalSessionUsageBadge = document.getElementById('portalSessionUsageBadge');
       const portalProgressReportBtn = document.getElementById('portalProgressReportBtn');
       const portalProgressCard = document.getElementById('portalProgressCard');
       const portalProgressTrajectoryBadge = document.getElementById('portalProgressTrajectoryBadge');
@@ -19151,6 +19206,50 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           }
         }
 
+        // Sum Gemini AI token usage across all analyzed clips + Session AI Summary in this session
+        if (portalSessionUsageBadge) {
+          let totPrompt = 0, totOut = 0, totThought = 0, totAll = 0, trackedClips = 0;
+          const modelsUsed = new Set();
+          (clipsInSession || []).forEach(c => {
+            const u = c?.report?._usage;
+            if (u && u.totalTokens > 0) {
+              totPrompt += Number(u.promptTokens || 0);
+              totOut += Number(u.outputTokens || 0);
+              totThought += Number(u.thoughtTokens || 0);
+              totAll += Number(u.totalTokens || 0);
+              trackedClips++;
+              if (u.model) modelsUsed.add(u.model);
+            }
+          });
+          const sumU = meta.aiSummary?._usage;
+          let hasSumUsage = false;
+          if (sumU && sumU.totalTokens > 0) {
+            totPrompt += Number(sumU.promptTokens || 0);
+            totOut += Number(sumU.outputTokens || 0);
+            totThought += Number(sumU.thoughtTokens || 0);
+            totAll += Number(sumU.totalTokens || 0);
+            hasSumUsage = true;
+            if (sumU.model) modelsUsed.add(sumU.model);
+          }
+          if (totAll > 0) {
+            portalSessionUsageBadge.style.display = 'inline-flex';
+            portalSessionUsageBadge.textContent = `🔢 Session: ${formatTokenCountShort(totAll)} tok`;
+            const srcLabel = [
+              trackedClips > 0 ? `${trackedClips} clip${trackedClips === 1 ? '' : 's'}` : null,
+              hasSumUsage ? 'Summary' : null
+            ].filter(Boolean).join(' + ');
+            portalSessionUsageBadge.title = formatUsageBreakdownTooltip({
+              model: Array.from(modelsUsed).join(', '),
+              promptTokens: totPrompt,
+              outputTokens: totOut,
+              thoughtTokens: totThought,
+              totalTokens: totAll
+            }, `Session total (${srcLabel})`);
+          } else {
+            portalSessionUsageBadge.style.display = 'none';
+          }
+        }
+
         // Optional AI Session Summary display + Stale Summary detection
         const curSig = computeSessionClipSignature(clipsInSession);
         if (portalSessionAiBox && portalSessionAiBody) {
@@ -19164,7 +19263,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             if (portalSessionStaleBadge) portalSessionStaleBadge.style.display = isStale ? 'inline-flex' : 'none';
             portalSessionAiBox.style.display = 'block';
             if (portalAiSessionBtn) portalAiSessionBtn.textContent = isStale ? '🔄 Refresh Summary' : '🔄 Refresh AI Summary';
-            if (portalSessionAiStamp) portalSessionAiStamp.textContent = `${ai.generatedAt ? `Generated ${ai.generatedAt}` : ''}${isStale ? ' · Outdated' : ''}`;
+            if (portalSessionAiStamp) {
+              const sumTokStr = ai._usage?.totalTokens ? ` · 🔢 ${formatTokenCountShort(ai._usage.totalTokens)} tok` : '';
+              portalSessionAiStamp.textContent = `${ai.generatedAt ? `Generated ${ai.generatedAt}` : ''}${sumTokStr}${isStale ? ' · Outdated' : ''}`;
+              if (ai._usage?.totalTokens) portalSessionAiStamp.title = formatUsageBreakdownTooltip(ai._usage, 'Session Summary usage');
+            }
             portalSessionAiBody.textContent = '';
 
             // Helper to render a discipline block (Batting or Bowling) or legacy flat summary
