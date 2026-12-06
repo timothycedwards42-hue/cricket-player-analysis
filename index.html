@@ -7665,15 +7665,19 @@
   <!-- STAR AS CLUB MODEL CLIP DIALOG -->
   <dialog id="modelClipDialog" aria-labelledby="modelClipDialogTitle" style="width:min(520px, 95vw);">
     <div class="dialog-header">
-      <h3 id="modelClipDialogTitle">⭐ Club Model Clip</h3>
+      <h3 id="modelClipDialogTitle">⭐ Good Example / Club Model Clip</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeModelClipDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:10px;">
-      <p class="help-text" id="modelClipSubtitle">Mark a great rep as a visual benchmark so coaches &amp; players can launch it side-by-side whenever this pillar comes up.</p>
+      <p class="help-text" id="modelClipSubtitle">Tag a great rep as a Good Example so it appears at the top of the Side-by-Side Comparison dropdown and auto-matches in reports.</p>
       <label class="model-pillar-check" style="border-color:rgba(251,191,36,0.45); background:rgba(251,191,36,0.08); font-weight:700; color:#fde68a;">
         <input type="checkbox" id="modelClipEnabledChk">
-        ⭐ Feature this clip in the Club Model Library
+        ⭐ Tag this clip as a Good Example (Club Model)
       </label>
+      <div class="field">
+        <label for="modelClipShotTypeInput">Shot / Delivery Type Descriptor (shown in Side-by-Side Compare)</label>
+        <input type="text" id="modelClipShotTypeInput" placeholder="e.g. Front-Foot Cover Drive, Back-Foot Punch, Pull Shot, Outswinger">
+      </div>
       <div class="field">
         <label>Which pillar(s) does this clip demonstrate really well?</label>
         <div id="modelClipPillarsWrap" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;"></div>
@@ -7685,7 +7689,7 @@
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-ghost" id="cancelModelClipBtn">Cancel</button>
-      <button type="button" class="btn-primary" id="saveModelClipBtn">💾 Save Model Clip</button>
+      <button type="button" class="btn-primary" id="saveModelClipBtn">💾 Save Good Example</button>
     </div>
   </dialog>
 
@@ -16597,13 +16601,13 @@ create policy "Allow anon read/write for personal lab"
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
             if (record.isModelClip) {
-              cleanReport._modelMeta = { isModelClip: true, modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
             }
           } else {
             const { _referenceFrames, ...reportWithoutDupFrames } = record.report;
             cleanReport = { ...reportWithoutDupFrames, _note: record.note || record.report._note || '' };
             if (record.isModelClip) {
-              cleanReport._modelMeta = { isModelClip: true, modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
             } else if (cleanReport._modelMeta) {
               delete cleanReport._modelMeta;
             }
@@ -16703,6 +16707,7 @@ create policy "Allow anon read/write for personal lab"
             philosophy: isCoachPhilosophy ? (row.report?.philosophy || {}) : undefined,
             vaultItems: isModelVault ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
             isModelClip: modelMeta ? true : Boolean(existing?.isModelClip),
+            modelShotType: modelMeta ? (modelMeta.modelShotType || '') : (existing?.modelShotType || ''),
             modelPillars: modelMeta ? (Array.isArray(modelMeta.modelPillars) ? modelMeta.modelPillars : []) : (Array.isArray(existing?.modelPillars) ? existing.modelPillars : []),
             modelNote: modelMeta ? (modelMeta.modelNote || '') : (existing?.modelNote || ''),
             note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
@@ -21129,6 +21134,7 @@ Return STRICT JSON matching this exact schema:
       const modelClipDialog = document.getElementById('modelClipDialog');
       const modelClipSubtitle = document.getElementById('modelClipSubtitle');
       const modelClipEnabledChk = document.getElementById('modelClipEnabledChk');
+      const modelClipShotTypeInput = document.getElementById('modelClipShotTypeInput');
       const modelClipPillarsWrap = document.getElementById('modelClipPillarsWrap');
       const modelClipNoteInput = document.getElementById('modelClipNoteInput');
       const modelVaultDialog = document.getElementById('modelVaultDialog');
@@ -21519,6 +21525,9 @@ Return STRICT JSON matching this exact schema:
         if (modelClipEnabledChk) {
           modelClipEnabledChk.checked = sess.isModelClip !== undefined ? Boolean(sess.isModelClip) : true;
         }
+        if (modelClipShotTypeInput) {
+          modelClipShotTypeInput.value = sess.modelShotType || sess.report?.clipType || sess.sessionTag || '';
+        }
         if (modelClipNoteInput) modelClipNoteInput.value = sess.modelNote || '';
         if (modelClipPillarsWrap) {
           modelClipPillarsWrap.textContent = '';
@@ -21554,8 +21563,10 @@ Return STRICT JSON matching this exact schema:
         const selectedPillars = modelClipPillarsWrap
           ? Array.from(modelClipPillarsWrap.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value)
           : [];
+        const shotType = (modelClipShotTypeInput?.value || '').trim();
         const note = (modelClipNoteInput?.value || '').trim();
         activeModelClipSession.isModelClip = enabled;
+        activeModelClipSession.modelShotType = enabled ? shotType : '';
         activeModelClipSession.modelPillars = enabled ? selectedPillars : [];
         activeModelClipSession.modelNote = enabled ? note : '';
         activeModelClipSession.synced = false;
@@ -21567,7 +21578,10 @@ Return STRICT JSON matching this exact schema:
         if (modelClipDialog?.open) modelClipDialog.close();
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
         if (modelVaultDialog?.open) renderModelVaultDialog();
-        showToast(enabled ? '⭐ Saved as Club Model Clip' : 'Removed from Club Model Clips');
+        if (inlineSbsCard?.classList.contains('active') && typeof populateInlineSbsSelectors === 'function') {
+          populateInlineSbsSelectors();
+        }
+        showToast(enabled ? `⭐ Saved Good Example${shotType ? ` (${shotType})` : ''}` : 'Removed from Good Examples');
       });
 
       function renderModelVaultDialog() {
@@ -21592,7 +21606,8 @@ Return STRICT JSON matching this exact schema:
               info.style.cssText = 'display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;';
               const t = document.createElement('strong');
               t.style.cssText = 'font-size:0.78rem; color:#fde68a;';
-              t.textContent = `${c.role === 'bowling' ? '⚡' : '🏏'} ${c.playerName} · ${c.sessionTag || c.fileStamp || 'Clip'}`;
+              const shotDesc = c.modelShotType || c.report?.clipType || c.sessionTag || c.fileStamp || 'Clip';
+              t.textContent = `${c.role === 'bowling' ? '⚡' : '🏏'} ${c.playerName} — ${shotDesc}`;
               const sub = document.createElement('div');
               sub.className = 'help-text';
               sub.style.fontSize = '0.7rem';
@@ -25390,6 +25405,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           clipsMeta: finalClipsMeta,
           note: (opts.note || existingUpgrade?.note || '').trim(),
           isModelClip: Boolean(existingUpgrade?.isModelClip),
+          modelShotType: existingUpgrade?.modelShotType || '',
           modelPillars: Array.isArray(existingUpgrade?.modelPillars) ? existingUpgrade.modelPillars : [],
           modelNote: existingUpgrade?.modelNote || '',
           archivedLocally: Boolean(existingUpgrade?.archivedLocally),
@@ -27183,27 +27199,74 @@ Respond in STRICT JSON matching ONE of these two shapes:
         return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFramesList(s).length > 0);
       }
 
+      function getModelShotDescriptor(s) {
+        return String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
+      }
+
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
         const videoSessions = getInlineSbsVideoSessions();
         const playerSel = side === 'A' ? inlineSbsPlayerA : inlineSbsPlayerB;
         const vidSel = side === 'A' ? inlineSbsSelectA : inlineSbsSelectB;
         if (!vidSel) return;
         const playerFilter = playerSel ? playerSel.value : '';
-        const filtered = playerFilter
-          ? videoSessions.filter(s => (s.playerName || 'Unassigned').trim() === playerFilter)
-          : videoSessions;
+        const isModelsOnly = playerFilter === '__MODELS__';
+        const filtered = isModelsOnly
+          ? videoSessions.filter(s => Boolean(s.isModelClip))
+          : (playerFilter
+              ? videoSessions.filter(s => (s.playerName || 'Unassigned').trim() === playerFilter)
+              : videoSessions);
+
+        const formatSbsOptionLabel = (s, includePlayer = true) => {
+          const icon = s.role === 'bowling' ? '⚡' : s.role === 'lbw' ? '☝️' : '🏏';
+          const star = s.isModelClip ? '⭐ ' : '';
+          const pName = (s.playerName || 'Unassigned').trim();
+          const shotDesc = getModelShotDescriptor(s);
+          const stamp = s.fileStamp || formatFileTimestamp(new Date(s.savedAt));
+          if (s.isModelClip) {
+            const pillarShort = Array.isArray(s.modelPillars) && s.modelPillars.length ? ` · ${s.modelPillars[0]}` : '';
+            return `${star}${icon} ${includePlayer ? `${pName} — ` : ''}${shotDesc || stamp}${pillarShort} (${stamp})`;
+          }
+          return `${icon} ${includePlayer ? `${pName} · ` : ''}${shotDesc ? `${shotDesc} (${stamp})` : stamp}`;
+        };
 
         vidSel.textContent = '';
-        if (playerFilter) {
-          filtered.forEach(s => {
+        if (isModelsOnly) {
+          if (filtered.length === 0) {
+            const emptyOpt = document.createElement('option');
+            emptyOpt.value = '';
+            emptyOpt.textContent = 'No Good Examples tagged yet (click ☆ on any clip)';
+            vidSel.appendChild(emptyOpt);
+          } else {
+            filtered.forEach(s => {
+              const opt = document.createElement('option');
+              opt.value = s.id;
+              opt.textContent = formatSbsOptionLabel(s, true);
+              vidSel.appendChild(opt);
+            });
+          }
+        } else if (playerFilter) {
+          // Put this player's starred Good Examples at the top
+          const sortedForPlayer = [...filtered].sort((a, b) => (b.isModelClip ? 1 : 0) - (a.isModelClip ? 1 : 0));
+          sortedForPlayer.forEach(s => {
             const opt = document.createElement('option');
             opt.value = s.id;
-            const icon = s.role === 'bowling' ? '⚡' : s.role === 'lbw' ? '☝️' : '🏏';
-            const stamp = s.fileStamp || formatFileTimestamp(new Date(s.savedAt));
-            opt.textContent = `${icon} ${s.sessionTag ? `${s.sessionTag} (${stamp})` : stamp}`;
+            opt.textContent = formatSbsOptionLabel(s, false);
             vidSel.appendChild(opt);
           });
         } else {
+          // Put a dedicated "⭐ Good Examples (Model Clips)" group right at the top for instant access!
+          const modelClips = filtered.filter(s => Boolean(s.isModelClip));
+          if (modelClips.length > 0) {
+            const mGrp = document.createElement('optgroup');
+            mGrp.label = `⭐ Good Examples (${modelClips.length})`;
+            modelClips.forEach(s => {
+              const opt = document.createElement('option');
+              opt.value = s.id;
+              opt.textContent = formatSbsOptionLabel(s, true);
+              mGrp.appendChild(opt);
+            });
+            vidSel.appendChild(mGrp);
+          }
           const byPlayer = new Map();
           filtered.forEach(s => {
             const p = (s.playerName || 'Unassigned').trim();
@@ -27216,9 +27279,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
             byPlayer.get(pName).forEach(s => {
               const opt = document.createElement('option');
               opt.value = s.id;
-              const icon = s.role === 'bowling' ? '⚡' : s.role === 'lbw' ? '☝️' : '🏏';
-              const stamp = s.fileStamp || formatFileTimestamp(new Date(s.savedAt));
-              opt.textContent = `${icon} ${pName} · ${s.sessionTag ? `${s.sessionTag} (${stamp})` : stamp}`;
+              opt.textContent = formatSbsOptionLabel(s, true);
               grp.appendChild(opt);
             });
             vidSel.appendChild(grp);
@@ -27234,6 +27295,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         const videoSessions = getInlineSbsVideoSessions();
         if (videoSessions.length === 0) return false;
 
+        const modelCount = videoSessions.filter(s => Boolean(s.isModelClip)).length;
         const playerNames = Array.from(new Set(videoSessions.map(s => (s.playerName || 'Unassigned').trim())))
           .sort((a, b) => a.localeCompare(b));
 
@@ -27245,13 +27307,17 @@ Respond in STRICT JSON matching ONE of these two shapes:
           allOpt.value = '';
           allOpt.textContent = 'All Players';
           sel.appendChild(allOpt);
+          const modelsOpt = document.createElement('option');
+          modelsOpt.value = '__MODELS__';
+          modelsOpt.textContent = `⭐ Good Examples (${modelCount})`;
+          sel.appendChild(modelsOpt);
           playerNames.forEach(pName => {
             const opt = document.createElement('option');
             opt.value = pName;
             opt.textContent = `👤 ${pName}`;
             sel.appendChild(opt);
           });
-          if (prevVal && playerNames.includes(prevVal)) sel.value = prevVal;
+          if (prevVal === '__MODELS__' || (prevVal && playerNames.includes(prevVal))) sel.value = prevVal;
         });
 
         // Prefer the 2 most recently loaded sessions in Report tabs, otherwise first 2 saved sessions
