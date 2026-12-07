@@ -15986,7 +15986,7 @@ Return ONLY valid JSON matching this exact schema:
         savedFramePlayer.ballTrackPitchM = pitchM;
         savedFramePlayer.ballTrackTarget = targetType;
         const info = computeBallTrackTelemetry(pts, pitchM, targetType);
-        const pieces = [`${info.count} pt${info.count === 1 ? '' : 's'} (${info.flightDistM.toFixed(1)}m flight)`];
+        const pieces = [`${info.count} pt${info.count === 1 ? '' : 's'} (${info.flightDistM.toFixed(1)}m${info.dtTotal ? ` / ${info.dtTotal.toFixed(2)}s` : ' flight'})`];
         if (info.speedKmh !== null) {
           const mph = info.speedKmh * 0.621371;
           pieces.push(`⚡ ${info.hasExplicitEndpoints ? 'Avg' : 'Est.'} ${info.speedKmh.toFixed(1)} km/h (${mph.toFixed(0)} mph · Rel ~${info.releaseSpeedKmh.toFixed(0)} km/h)`);
