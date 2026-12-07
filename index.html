@@ -5931,6 +5931,25 @@
                 </div>
               </details>
 
+              <!-- Player Voice Reflection (Upload iPhone Voice Memo or Record in Browser -> Gemini Transcript) -->
+              <details class="report-summary-collapse" id="portalVoiceReflectionDetails">
+                <summary>
+                  <span>🎙️ Player Voice Reflection</span>
+                  <span class="help-text" id="portalVoiceReflectionCount" style="font-size:0.68rem; font-weight:500;">Record or upload a voice memo</span>
+                </summary>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <div class="btn-group">
+                      <button type="button" class="btn-sm btn-primary" id="voiceRecordBtn" title="Record a player voice reflection right here using your microphone">🎙️ Record Reflection</button>
+                      <button type="button" class="btn-sm" id="voiceUploadBtn" title="Upload an iPhone Voice Memo (.m4a) or audio file (.mp3, .wav, .webm) to transcribe via Gemini">📁 Upload Voice Memo</button>
+                      <input type="file" id="voiceUploadInput" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac" style="display:none;">
+                    </div>
+                    <span class="help-text" id="voiceReflectionStatus" style="font-size:0.71rem;">Transcribed by Gemini &amp; linked into Session AI Summary</span>
+                  </div>
+                  <div id="portalVoiceReflectionList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+              </details>
+
               <!-- Optional AI Session Summary Display (only shown once generated) -->
               <details class="session-ai-box" id="portalSessionAiBox" style="display:none;" open>
                 <summary>
@@ -17963,6 +17982,13 @@ create policy "Allow anon read/write for personal lab"
       const portalAnalyzeSessionBtn = document.getElementById('portalAnalyzeSessionBtn');
       const portalSessionStaleBadge = document.getElementById('portalSessionStaleBadge');
       const portalSessionUsageBadge = document.getElementById('portalSessionUsageBadge');
+      const portalVoiceReflectionDetails = document.getElementById('portalVoiceReflectionDetails');
+      const portalVoiceReflectionCount = document.getElementById('portalVoiceReflectionCount');
+      const portalVoiceReflectionList = document.getElementById('portalVoiceReflectionList');
+      const voiceRecordBtn = document.getElementById('voiceRecordBtn');
+      const voiceUploadBtn = document.getElementById('voiceUploadBtn');
+      const voiceUploadInput = document.getElementById('voiceUploadInput');
+      const voiceReflectionStatus = document.getElementById('voiceReflectionStatus');
       const portalProgressReportBtn = document.getElementById('portalProgressReportBtn');
       const portalProgressCard = document.getElementById('portalProgressCard');
       const portalProgressTrajectoryBadge = document.getElementById('portalProgressTrajectoryBadge');
@@ -19513,12 +19539,25 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             hasSumUsage = true;
             if (sumU.model) modelsUsed.add(sumU.model);
           }
+          let voiceUsageCnt = 0;
+          (Array.isArray(meta.voiceReflections) ? meta.voiceReflections : []).forEach(vr => {
+            const vu = vr?._usage;
+            if (vu && vu.totalTokens > 0) {
+              totPrompt += Number(vu.promptTokens || 0);
+              totOut += Number(vu.outputTokens || 0);
+              totThought += Number(vu.thoughtTokens || 0);
+              totAll += Number(vu.totalTokens || 0);
+              voiceUsageCnt++;
+              if (vu.model) modelsUsed.add(vu.model);
+            }
+          });
           if (totAll > 0) {
             portalSessionUsageBadge.style.display = 'inline-flex';
             portalSessionUsageBadge.textContent = `🔢 Session: ${formatTokenCountShort(totAll)} tok`;
             const srcLabel = [
               trackedClips > 0 ? `${trackedClips} clip${trackedClips === 1 ? '' : 's'}` : null,
-              hasSumUsage ? 'Summary' : null
+              hasSumUsage ? 'Summary' : null,
+              voiceUsageCnt > 0 ? `${voiceUsageCnt} voice` : null
             ].filter(Boolean).join(' + ');
             portalSessionUsageBadge.title = formatUsageBreakdownTooltip({
               model: Array.from(modelsUsed).join(', '),
@@ -19530,6 +19569,11 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           } else {
             portalSessionUsageBadge.style.display = 'none';
           }
+        }
+
+        // Render Player Voice Reflections for this session
+        if (typeof renderPortalVoiceReflections === 'function') {
+          renderPortalVoiceReflections(pName, dateKey, meta);
         }
 
         // Optional AI Session Summary display + Stale Summary detection
@@ -20048,6 +20092,9 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
           ? formatCoachingPhilosophyForPrompt(battingClips.length && bowlingClips.length ? 'both' : (bowlingClips.length ? 'bowling' : 'batting'))
           : '';
+        const voiceReflBlock = (Array.isArray(meta.voiceReflections) && meta.voiceReflections.length > 0)
+          ? meta.voiceReflections.map((vr, i) => `  Voice Note #${i + 1}${vr.recordedAt ? ` (${vr.recordedAt})` : ''}: "${vr.transcript || ''}"${vr.feltGood ? ` [Felt good: ${vr.feltGood}]` : ''}${vr.feltHard ? ` [Felt hard: ${vr.feltHard}]` : ''}`).join('\n')
+          : 'None recorded';
         const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into a high-signal, discipline-separated Session Debrief & Drill Plan.
 ${philosophyBlock ? philosophyBlock + '\n\n' : ''}Player: ${pName}
 Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
@@ -20057,6 +20104,8 @@ Planned Focus Areas: ${(meta.focusAreas || []).join(', ') || 'None specified'}
 Session Plan: ${meta.plan || 'None specified'}
 Coach Outcomes / Takeaways: ${meta.outcomes || 'None specified'}
 Overall Coaching Notes / Focus Instructions: ${overallNotes || 'None provided'}
+Player's Own Voice Reflection(s):
+${voiceReflBlock}
 Current Active Training Plan Drills: ${activeDrills.join(', ') || 'None'}
 
 === BATTING CLIPS IN THIS SESSION (${battingClips.length}) ===
@@ -20072,6 +20121,7 @@ SYNTHESIS RULES:
 4. Explicitly incorporate and respond to the Overall Coaching Notes (if provided) and per-clip coach notes.
 5. For every weakness/risk in "rankedThemes", populate "proModel" with a real international cricketer matching the player's handedness & style (e.g. left-hand vs right-hand, pace vs spin) + a crisp 1-sentence visual "watchFor" cue + a targeted YouTube slow-motion "searchQuery" so the player can immediately see what ideal execution looks like. Set "proModel" to null for strengths.
 6. DIFFERENTIAL DIAGNOSIS: For every weakness/risk in "rankedThemes" that could have more than one underlying cause (e.g. muscle-memory/balance vs. subconscious flinch vs. late reaction/grip), populate "diagnosticCheck" with 2–3 concise live net tests ("ifYouSee" → "likelyCause" → "action") so the coach can diagnose WHY the problem happens before picking the drill. Set "diagnosticCheck" to null for strengths.
+7. PLAYER VOICE REFLECTION (FEEL vs. REAL): If the player recorded a voice reflection above, explicitly connect what the player FELT with what the video biomechanics actually showed (validate accurate self-awareness, or gently highlight any feel-vs-real gap in the verdict / coachNotesResponse / playerMessage).
 
 Return STRICT JSON matching this exact schema:
 {
@@ -20122,6 +20172,285 @@ Return STRICT JSON matching this exact schema:
           }
         }
       }
+
+      // --- PLAYER VOICE REFLECTION (IN-BROWSER RECORDER + VOICE MEMO UPLOAD + GEMINI TRANSCRIPTION) ---
+      let activeVoiceRecorder = null;
+      let activeVoiceStream = null;
+      let activeVoiceChunks = [];
+      let activeVoiceTimerId = null;
+      let activeVoiceStartMs = 0;
+
+      function inferAudioMimeType(fileOrBlob, filename = '') {
+        const rawType = String(fileOrBlob?.type || '').split(';')[0].trim().toLowerCase();
+        if (rawType && rawType.startsWith('audio/')) {
+          if (rawType === 'audio/x-m4a' || rawType === 'audio/m4a') return 'audio/mp4';
+          return rawType;
+        }
+        const ext = String(filename || fileOrBlob?.name || '').toLowerCase().split('.').pop();
+        if (ext === 'm4a' || ext === 'mp4' || ext === 'aac') return 'audio/mp4';
+        if (ext === 'mp3') return 'audio/mpeg';
+        if (ext === 'wav') return 'audio/wav';
+        if (ext === 'ogg' || ext === 'oga') return 'audio/ogg';
+        if (ext === 'webm') return 'audio/webm';
+        return 'audio/mp4';
+      }
+
+      async function transcribePlayerVoiceMemo(audioBlob, filename, playerName) {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          throw new Error('Add your Gemini API key in Settings to transcribe voice memos.');
+        }
+        if (!audioBlob || audioBlob.size === 0) throw new Error('Audio file is empty.');
+        if (audioBlob.size > 18 * 1024 * 1024) {
+          throw new Error('Audio file is over 18 MB — please keep voice reflections under ~15 minutes.');
+        }
+        const mimeType = inferAudioMimeType(audioBlob, filename);
+        const b64 = await fileToBase64(audioBlob);
+        const targetModel = state.model || 'gemini-2.5-flash';
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+        const prompt = `You are a cricket coaching assistant transcribing a post-session or post-match voice reflection recorded by junior/club cricketer "${playerName || 'Player'}".
+Transcribe the audio accurately (preserving their natural voice while fixing obvious speech-to-text stutters and spelling cricket terminology accurately — e.g. off-stump, cover drive, back-foot punch, trigger movement, front-leg brace, seam, length, yorker, lbw).
+Return STRICT JSON matching this exact schema:
+{
+  "transcript": "Full clean verbatim transcript of what the player said",
+  "feltGood": "1 short sentence summarizing what the player felt went well (or empty string if not mentioned)",
+  "feltHard": "1 short sentence summarizing what felt difficult, rushed, or frustrating (or empty string if not mentioned)",
+  "mindsetCue": "1 short sentence capturing the player's confidence, self-awareness, or mental focus cue"
+}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: b64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+          })
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+        }
+        const data = await res.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const parsed = safeParseModelJson(raw);
+        const usage = extractGeminiUsage(data.usageMetadata, targetModel);
+        return {
+          id: `vr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          recordedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sourceName: filename || 'Voice Reflection',
+          transcript: String(parsed?.transcript || '').trim(),
+          feltGood: String(parsed?.feltGood || '').trim(),
+          feltHard: String(parsed?.feltHard || '').trim(),
+          mindsetCue: String(parsed?.mindsetCue || '').trim(),
+          _usage: usage || null
+        };
+      }
+
+      function renderPortalVoiceReflections(pName, dateKey, meta) {
+        if (!portalVoiceReflectionList || !portalVoiceReflectionCount) return;
+        const list = Array.isArray(meta?.voiceReflections) ? meta.voiceReflections : [];
+        portalVoiceReflectionCount.textContent = list.length > 0
+          ? `${list.length} reflection${list.length === 1 ? '' : 's'} saved`
+          : 'Record or upload a voice memo';
+        if (portalVoiceReflectionDetails && list.length > 0) {
+          portalVoiceReflectionDetails.open = true;
+        }
+        portalVoiceReflectionList.textContent = '';
+        if (list.length === 0) {
+          const emp = document.createElement('p');
+          emp.className = 'help-text';
+          emp.style.margin = '0';
+          emp.style.fontSize = '0.72rem';
+          emp.textContent = 'No voice reflections for this session yet — tap 🎙️ Record or 📁 Upload an iPhone Voice Memo (.m4a) to transcribe the player\'s thought process.';
+          portalVoiceReflectionList.appendChild(emp);
+          return;
+        }
+        list.forEach(item => {
+          const card = document.createElement('div');
+          card.style.cssText = 'display:flex; flex-direction:column; gap:5px; padding:8px 10px; border-radius:6px; background:rgba(15,29,44,0.78); border:1px solid rgba(56,189,248,0.28);';
+
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;';
+          const lbl = document.createElement('strong');
+          lbl.style.cssText = 'font-size:0.74rem; color:#7dd3fc;';
+          const tokStr = item._usage?.totalTokens ? ` · 🔢 ${formatTokenCountShort(item._usage.totalTokens)} tok` : '';
+          lbl.textContent = `🎙️ ${item.sourceName || 'Voice Reflection'}${item.recordedAt ? ` (${item.recordedAt})` : ''}${tokStr}`;
+
+          const btns = document.createElement('div');
+          btns.className = 'btn-group';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn-sm btn-ghost';
+          editBtn.style.cssText = 'padding:1px 6px; font-size:0.68rem;';
+          editBtn.textContent = '✏️ Edit';
+          editBtn.addEventListener('click', async () => {
+            const updated = prompt('Edit player reflection transcript:', item.transcript || '');
+            if (updated === null) return;
+            const curMeta = getCoachingSessionMeta(pName, dateKey);
+            const nextList = (Array.isArray(curMeta.voiceReflections) ? curMeta.voiceReflections : [])
+              .map(x => x.id === item.id ? { ...x, transcript: updated.trim() } : x);
+            await saveCoachingSessionMeta(pName, dateKey, { voiceReflections: nextList });
+            renderPortalSessions(pName);
+            showToast('✓ Updated reflection transcript');
+          });
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm btn-ghost';
+          delBtn.style.cssText = 'padding:1px 6px; font-size:0.68rem; color:var(--danger);';
+          delBtn.textContent = '🗑️';
+          delBtn.title = 'Delete this voice reflection';
+          delBtn.addEventListener('click', async () => {
+            if (!confirm('Delete this voice reflection transcript?')) return;
+            const curMeta = getCoachingSessionMeta(pName, dateKey);
+            const nextList = (Array.isArray(curMeta.voiceReflections) ? curMeta.voiceReflections : [])
+              .filter(x => x.id !== item.id);
+            await saveCoachingSessionMeta(pName, dateKey, { voiceReflections: nextList });
+            renderPortalSessions(pName);
+            showToast('🗑️ Deleted voice reflection');
+          });
+          btns.append(editBtn, delBtn);
+          top.append(lbl, btns);
+          card.appendChild(top);
+
+          if (item.transcript) {
+            const tx = document.createElement('div');
+            tx.style.cssText = 'font-size:0.76rem; color:#f1f5f9; line-height:1.45; white-space:pre-wrap;';
+            tx.textContent = `“${item.transcript}”`;
+            card.appendChild(tx);
+          }
+          const chips = [];
+          if (item.feltGood) chips.push({ text: `✅ Felt good: ${item.feltGood}`, color: '#6ee7b7' });
+          if (item.feltHard) chips.push({ text: `⚠️ Felt hard: ${item.feltHard}`, color: '#fcd34d' });
+          if (item.mindsetCue) chips.push({ text: `🧠 Mindset: ${item.mindsetCue}`, color: '#bae6fd' });
+          chips.forEach(c => {
+            const row = document.createElement('div');
+            row.style.cssText = `font-size:0.7rem; color:${c.color}; line-height:1.35;`;
+            row.textContent = c.text;
+            card.appendChild(row);
+          });
+          portalVoiceReflectionList.appendChild(card);
+        });
+      }
+
+      async function handleVoiceMemoBlob(blob, filename) {
+        const pName = portalState.playerName;
+        const dateKey = portalState.selectedDate;
+        if (!pName || !dateKey || dateKey === 'all') {
+          showToast('Select a specific session date first');
+          return;
+        }
+        if (voiceReflectionStatus) {
+          voiceReflectionStatus.textContent = `⏳ Transcribing "${filename}" via ${state.model}...`;
+          voiceReflectionStatus.style.color = '#fde68a';
+        }
+        if (voiceUploadBtn) voiceUploadBtn.disabled = true;
+        if (voiceRecordBtn) voiceRecordBtn.disabled = true;
+        try {
+          const entry = await transcribePlayerVoiceMemo(blob, filename, pName);
+          const curMeta = getCoachingSessionMeta(pName, dateKey);
+          const nextList = [entry, ...(Array.isArray(curMeta.voiceReflections) ? curMeta.voiceReflections : [])];
+          await saveCoachingSessionMeta(pName, dateKey, { voiceReflections: nextList });
+          renderPortalSessions(pName);
+          if (voiceReflectionStatus) {
+            voiceReflectionStatus.textContent = '✓ Transcribed & saved! Refresh AI Summary to include it.';
+            voiceReflectionStatus.style.color = '#6ee7b7';
+          }
+          showToast('🎙️ Voice reflection transcribed & saved!');
+        } catch (err) {
+          console.error('Voice transcription error:', err);
+          if (voiceReflectionStatus) {
+            voiceReflectionStatus.textContent = `⚠️ Transcription failed: ${err.message}`;
+            voiceReflectionStatus.style.color = 'var(--danger)';
+          }
+          showToast(`Voice transcription failed: ${err.message}`);
+        } finally {
+          if (voiceUploadBtn) voiceUploadBtn.disabled = false;
+          if (voiceRecordBtn) voiceRecordBtn.disabled = false;
+        }
+      }
+
+      voiceUploadBtn?.addEventListener('click', () => {
+        if (!portalState.playerName || !portalState.selectedDate || portalState.selectedDate === 'all') {
+          showToast('Select a specific session date first');
+          return;
+        }
+        voiceUploadInput?.click();
+      });
+      voiceUploadInput?.addEventListener('change', async () => {
+        const file = voiceUploadInput.files?.[0];
+        voiceUploadInput.value = '';
+        if (!file) return;
+        await handleVoiceMemoBlob(file, file.name);
+      });
+
+      voiceRecordBtn?.addEventListener('click', async () => {
+        if (activeVoiceRecorder && activeVoiceRecorder.state === 'recording') {
+          activeVoiceRecorder.stop();
+          return;
+        }
+        if (!portalState.playerName || !portalState.selectedDate || portalState.selectedDate === 'all') {
+          showToast('Select a specific session date first');
+          return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+          showToast('Microphone recording unavailable in this browser — use 📁 Upload Voice Memo instead');
+          return;
+        }
+        try {
+          activeVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const prefMime = MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : (MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '');
+          activeVoiceChunks = [];
+          activeVoiceRecorder = prefMime
+            ? new MediaRecorder(activeVoiceStream, { mimeType: prefMime })
+            : new MediaRecorder(activeVoiceStream);
+          activeVoiceRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) activeVoiceChunks.push(ev.data);
+          };
+          activeVoiceRecorder.onstop = async () => {
+            if (activeVoiceTimerId) { clearInterval(activeVoiceTimerId); activeVoiceTimerId = null; }
+            if (activeVoiceStream) {
+              activeVoiceStream.getTracks().forEach(t => t.stop());
+              activeVoiceStream = null;
+            }
+            if (voiceRecordBtn) {
+              voiceRecordBtn.textContent = '🎙️ Record Reflection';
+              voiceRecordBtn.classList.remove('btn-danger');
+            }
+            const durSec = Math.max(1, Math.round((Date.now() - activeVoiceStartMs) / 1000));
+            const mimeOut = activeVoiceRecorder?.mimeType || prefMime || 'audio/webm';
+            const ext = mimeOut.includes('mp4') ? 'm4a' : 'webm';
+            const blob = new Blob(activeVoiceChunks, { type: mimeOut });
+            activeVoiceRecorder = null;
+            activeVoiceChunks = [];
+            if (blob.size > 0) {
+              await handleVoiceMemoBlob(blob, `Mic Reflection (${durSec}s).${ext}`);
+            }
+          };
+          activeVoiceStartMs = Date.now();
+          activeVoiceRecorder.start();
+          if (voiceRecordBtn) voiceRecordBtn.textContent = '⏹ Stop (0:00)';
+          if (voiceReflectionStatus) {
+            voiceReflectionStatus.textContent = '🔴 Recording... Have the player share what felt good and what felt tough, then tap Stop.';
+            voiceReflectionStatus.style.color = '#fca5a5';
+          }
+          activeVoiceTimerId = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - activeVoiceStartMs) / 1000);
+            const m = Math.floor(elapsed / 60);
+            const s = elapsed % 60;
+            if (voiceRecordBtn) voiceRecordBtn.textContent = `⏹ Stop (${m}:${s < 10 ? '0' : ''}${s})`;
+          }, 500);
+        } catch (err) {
+          showToast(`Microphone error: ${err.message}`);
+        }
+      });
 
       document.getElementById('portalNewSessionBtn')?.addEventListener('click', async () => {
         const pName = portalState.playerName;
