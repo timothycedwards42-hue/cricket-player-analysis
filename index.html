@@ -5869,6 +5869,17 @@
               </div>
             </details>
 
+            <!-- Pending / Recent Gemini Batch API Jobs (50% Off Async) -->
+            <div id="portalBatchJobsBar" style="display:none; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:0.8rem; color:#7dd3fc;">📦 Gemini Batch API Jobs (50% Off)</strong>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="portalCheckAllBatchJobsBtn" title="Check status and import completed Gemini Batch API jobs">🔄 Check All Jobs</button>
+                </div>
+              </div>
+              <div id="portalBatchJobsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
+
             <!-- First-Class Coaching Session Brief, Outcomes & Optional AI Summary -->
             <div class="session-overview-card" id="portalSessionOverviewCard">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -7100,7 +7111,7 @@
       </div>
 
       <div class="field">
-        <label for="batchConcurrencySelect">Batch Parallel Speed (Bulk / Analyze Session)</label>
+        <label for="batchConcurrencySelect">Batch Parallel Speed (Normal API)</label>
         <select id="batchConcurrencySelect">
           <option value="1">1&times; Sequential (Safest for Free Tier keys)</option>
           <option value="2">2&times; Parallel (Gentle speedup)</option>
@@ -7109,6 +7120,18 @@
           <option value="5">5&times; Parallel (Turbo &mdash; High-quota key)</option>
         </select>
         <span class="help-text">Runs multiple clips at once with automatic rate-limit backoff and deferred cloud sync.</span>
+      </div>
+
+      <div class="field">
+        <label for="thinkingLevelSelect">AI Thinking Depth (Controls Reasoning &amp; Cost)</label>
+        <select id="thinkingLevelSelect">
+          <option value="minimal">Minimal (Fastest &amp; lowest cost)</option>
+          <option value="low">Low (~70% less thinking cost &mdash; great for routine net clips)</option>
+          <option value="medium">Medium (Recommended &mdash; balanced coaching depth &amp; ~45% savings)</option>
+          <option value="high">High (Deepest reasoning &mdash; model default on Neon, highest cost)</option>
+          <option value="default">Model Default (Do not send thinkingConfig)</option>
+        </select>
+        <span class="help-text">Thinking tokens are billed at the output rate. Lowering from High to Medium/Low cuts Neon output costs significantly.</span>
       </div>
     </div>
     <div class="dialog-footer">
@@ -7713,6 +7736,47 @@
     </div>
   </dialog>
 
+  <!-- BATCH VS NORMAL API MODE CHOICE DIALOG -->
+  <dialog id="batchModeDialog" aria-labelledby="batchModeDialogTitle" style="width:min(560px, 95vw);">
+    <div class="dialog-header">
+      <h3 id="batchModeDialogTitle">⚡ Choose AI Analysis Mode</h3>
+      <button type="button" class="btn-sm btn-ghost" id="closeBatchModeDialogBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body" style="gap:12px;">
+      <p class="help-text" id="batchModeSubtitle" style="margin:0; font-size:0.82rem; color:#dce0ee;"></p>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid var(--border);">
+        <div style="font-size:0.78rem; color:var(--text-dim);">
+          Model: <strong id="batchModeModelBadge" style="color:var(--text);">gemini-4-neon</strong>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <label for="batchModeThinkingSelect" style="font-size:0.76rem; color:var(--text-dim); margin:0;">Thinking Depth:</label>
+          <select id="batchModeThinkingSelect" style="width:auto; padding:4px 8px; font-size:0.76rem;">
+            <option value="minimal">Minimal (Lowest cost)</option>
+            <option value="low">Low (~70% less thinking)</option>
+            <option value="medium">Medium (Recommended)</option>
+            <option value="high">High (Deepest)</option>
+            <option value="default">Model Default</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+        <button type="button" id="batchModeNormalBtn" style="text-align:left; padding:12px; border-radius:10px; border:1px solid rgba(76,175,80,0.45); background:rgba(76,175,80,0.1); color:var(--text); cursor:pointer; display:flex; flex-direction:column; gap:5px;">
+          <strong style="font-size:0.86rem; color:#a5d6a7;">⚡ Normal API (Immediate)</strong>
+          <span style="font-size:0.75rem; color:var(--text-dim); line-height:1.4;">Runs right now in parallel. Live progress bar, results in minutes. Standard Gemini pricing.</span>
+        </button>
+        <button type="button" id="batchModeAsyncBtn" style="text-align:left; padding:12px; border-radius:10px; border:1px solid rgba(56,189,248,0.5); background:rgba(14,116,144,0.16); color:var(--text); cursor:pointer; display:flex; flex-direction:column; gap:5px;">
+          <strong style="font-size:0.86rem; color:#7dd3fc;">📦 Batch API (50% Off · Async)</strong>
+          <span style="font-size:0.75rem; color:var(--text-dim); line-height:1.4;">Submits one Gemini Batch Job at <strong>half price</strong>. Finishes in ~10–45 min (up to 24h). Safe to close tab &amp; import later.</span>
+        </button>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-ghost" id="cancelBatchModeBtn">Cancel</button>
+    </div>
+  </dialog>
+
   <!-- STAR AS CLUB MODEL CLIP DIALOG -->
   <dialog id="modelClipDialog" aria-labelledby="modelClipDialogTitle" style="width:min(520px, 95vw);">
     <div class="dialog-header">
@@ -7959,7 +8023,8 @@
         apiKey: localStorage.getItem('cpa_gemini_api_key') || '',
         model: migratedModel,
         analysisMode: localStorage.getItem('cpa_analysis_mode') || 'auto',
-        batchConcurrency: Math.min(5, Math.max(1, parseInt(localStorage.getItem('cpa_batch_concurrency') || '3', 10) || 3))
+        batchConcurrency: Math.min(5, Math.max(1, parseInt(localStorage.getItem('cpa_batch_concurrency') || '3', 10) || 3)),
+        thinkingLevel: localStorage.getItem('cpa_thinking_level') || 'medium'
       };
 
       function getActiveSource() {
@@ -9274,11 +9339,14 @@
           state.analysisMode = analysisModeSelect.value;
           const concSel = document.getElementById('batchConcurrencySelect');
           state.batchConcurrency = Math.min(5, Math.max(1, parseInt(concSel?.value || '3', 10) || 3));
+          const thinkSel = document.getElementById('thinkingLevelSelect');
+          state.thinkingLevel = (thinkSel?.value || 'medium').trim();
           if (state.apiKey) localStorage.setItem('cpa_gemini_api_key', state.apiKey);
           else localStorage.removeItem('cpa_gemini_api_key');
           localStorage.setItem('cpa_gemini_model', state.model);
           localStorage.setItem('cpa_analysis_mode', state.analysisMode);
           localStorage.setItem('cpa_batch_concurrency', String(state.batchConcurrency));
+          localStorage.setItem('cpa_thinking_level', state.thinkingLevel);
           updateApiStatusUI();
           apiDialog.close();
         });
@@ -9528,6 +9596,8 @@
         analysisModeSelect.value = state.analysisMode;
         const concSel = document.getElementById('batchConcurrencySelect');
         if (concSel) concSel.value = String(state.batchConcurrency || 3);
+        const thinkSel = document.getElementById('thinkingLevelSelect');
+        if (thinkSel) thinkSel.value = state.thinkingLevel || 'medium';
         if (!Array.from(modelSelect.options).some(o => o.value === state.model)) {
           const opt = document.createElement('option');
           opt.value = state.model;
@@ -11309,7 +11379,7 @@
         };
       }
 
-      async function analyzeStoredSessions(sessions, { individual = false, autoSummarizePlayer = '', autoSummarizeDate = '' } = {}) {
+      async function analyzeStoredSessions(sessions, { individual = false, autoSummarizePlayer = '', autoSummarizeDate = '', thinkingLevel = '' } = {}) {
         const list = (Array.isArray(sessions) ? sessions : []).filter(Boolean);
         if (list.length === 0) return false;
         if (batchAnalyzeRunning) {
@@ -11419,6 +11489,7 @@
                   batchLabel: `Clip ${myIdx + 1}/${total}`,
                   parallelBatch: true,
                   deferCloudAndUi: true,
+                  thinkingLevel: thinkingLevel || '',
                   errorOut: errBox,
                   onSavedRecord: (rec) => {
                     if (rec) savedRecordsForCloud.push(rec);
@@ -11522,11 +11593,650 @@
           showToast('Selected clip(s) have no stored video frames to analyze.');
           return false;
         }
-        const singleOk = await runAnalysis(null, hydratedClips, null, null, { stayInStaging: true });
+        const singleOk = await runAnalysis(null, hydratedClips, null, null, { stayInStaging: true, thinkingLevel: thinkingLevel || '' });
         if (singleOk && autoSummarizePlayer && autoSummarizeDate) {
           await runAiSessionSummary(autoSummarizePlayer, autoSummarizeDate);
         }
         return singleOk;
+      }
+
+      // --- GEMINI BATCH API (50% OFF ASYNC) & MODE CHOICE CONTROLLER ---
+      const GEMINI_BATCH_JOBS_KEY = 'cpa_gemini_batch_jobs';
+      let pendingBatchModeRequest = null;
+
+      function loadSavedBatchJobs() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(GEMINI_BATCH_JOBS_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveBatchJobs(jobs) {
+        try {
+          localStorage.setItem(GEMINI_BATCH_JOBS_KEY, JSON.stringify((jobs || []).slice(0, 30)));
+        } catch {}
+      }
+
+      function upsertBatchJobRecord(rec) {
+        const jobs = loadSavedBatchJobs();
+        const idx = jobs.findIndex(j => j.id === rec.id || (rec.jobName && j.jobName === rec.jobName));
+        if (idx >= 0) jobs[idx] = { ...jobs[idx], ...rec };
+        else jobs.unshift(rec);
+        saveBatchJobs(jobs);
+        renderPortalBatchJobsBar();
+      }
+
+      function removeBatchJobRecord(jobId) {
+        const jobs = loadSavedBatchJobs().filter(j => j.id !== jobId);
+        saveBatchJobs(jobs);
+        renderPortalBatchJobsBar();
+      }
+
+      function openBatchModeChoiceDialog({ title, subtitle, sessions, autoSummarizePlayer = '', autoSummarizeDate = '' }) {
+        const list = (Array.isArray(sessions) ? sessions : []).filter(Boolean);
+        if (list.length === 0) return;
+        if (batchAnalyzeRunning) {
+          showToast('An AI analysis is already running — wait for it to finish or tap Stop.');
+          return;
+        }
+        if (!state.apiKey) {
+          openApiDialog();
+          showError('Add your Gemini API key in Settings before running AI analysis.');
+          return;
+        }
+        const dlg = document.getElementById('batchModeDialog');
+        const titleEl = document.getElementById('batchModeDialogTitle');
+        const subEl = document.getElementById('batchModeSubtitle');
+        const modelEl = document.getElementById('batchModeModelBadge');
+        const thinkSel = document.getElementById('batchModeThinkingSelect');
+        if (!dlg) {
+          analyzeStoredSessions(list, { individual: true, autoSummarizePlayer, autoSummarizeDate });
+          return;
+        }
+        pendingBatchModeRequest = { sessions: list, autoSummarizePlayer, autoSummarizeDate };
+        if (titleEl) titleEl.textContent = title || `⚡ Analyze ${list.length} Clip${list.length === 1 ? '' : 's'}`;
+        if (subEl) subEl.textContent = subtitle || `Choose how to send ${list.length} clip${list.length === 1 ? '' : 's'} to Gemini.`;
+        if (modelEl) modelEl.textContent = state.model || 'gemini-4-neon';
+        if (thinkSel) thinkSel.value = state.thinkingLevel || 'medium';
+        dlg.showModal();
+      }
+
+      (function initBatchModeDialogListeners() {
+        const dlg = document.getElementById('batchModeDialog');
+        const closeBtn = document.getElementById('closeBatchModeDialogBtn');
+        const cancelBtn = document.getElementById('cancelBatchModeBtn');
+        const normalBtn = document.getElementById('batchModeNormalBtn');
+        const asyncBtn = document.getElementById('batchModeAsyncBtn');
+        const thinkSel = document.getElementById('batchModeThinkingSelect');
+        const checkAllBtn = document.getElementById('portalCheckAllBatchJobsBtn');
+
+        const closeDlg = () => {
+          pendingBatchModeRequest = null;
+          if (dlg && dlg.open) dlg.close();
+        };
+        closeBtn?.addEventListener('click', closeDlg);
+        cancelBtn?.addEventListener('click', closeDlg);
+        dlg?.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
+
+        normalBtn?.addEventListener('click', () => {
+          const req = pendingBatchModeRequest;
+          const thinkingLevel = thinkSel?.value || state.thinkingLevel || 'medium';
+          closeDlg();
+          if (!req) return;
+          analyzeStoredSessions(req.sessions, {
+            individual: true,
+            autoSummarizePlayer: req.autoSummarizePlayer,
+            autoSummarizeDate: req.autoSummarizeDate,
+            thinkingLevel
+          });
+        });
+
+        asyncBtn?.addEventListener('click', () => {
+          const req = pendingBatchModeRequest;
+          const thinkingLevel = thinkSel?.value || state.thinkingLevel || 'medium';
+          closeDlg();
+          if (!req) return;
+          submitGeminiBatchJob(req.sessions, {
+            autoSummarizePlayer: req.autoSummarizePlayer,
+            autoSummarizeDate: req.autoSummarizeDate,
+            thinkingLevel
+          });
+        });
+
+        checkAllBtn?.addEventListener('click', async () => {
+          const active = loadSavedBatchJobs().filter(j => !j.importedAt && j.state !== 'JOB_STATE_FAILED' && j.state !== 'JOB_STATE_CANCELLED' && j.state !== 'JOB_STATE_EXPIRED');
+          if (active.length === 0) {
+            showToast('No pending Gemini Batch jobs to check.');
+            return;
+          }
+          for (const j of active) {
+            await checkAndImportGeminiBatchJob(j.id);
+          }
+        });
+      })();
+
+      async function buildSingleClipBatchRequest(hydratedClip, thinkingLevel = '') {
+        const effectiveRole = (hydratedClip.storedRole === 'batting' || hydratedClip.storedRole === 'bowling')
+          ? hydratedClip.storedRole
+          : state.role;
+        const parts = [{ text: buildPrompt([hydratedClip], null, effectiveRole) }];
+        const budget = budgetFramesForClips([hydratedClip], getJoinedFrameBudget());
+        const framesToSend = budget.perClip[0] || hydratedClip.frames || [];
+        const filmedStamp = hydratedClip.recordedStamp || hydratedClip.storedFileStamp || '';
+        const datePart = filmedStamp ? ` | Filmed: ${filmedStamp}` : '';
+        const winDesc = hydratedClip.trimCustom
+          ? `${(hydratedClip.trimStart || 0).toFixed(2)}s–${(hydratedClip.trimEnd || 0).toFixed(2)}s`
+          : hydratedClip.fromStorage
+            ? `Stored clip (${framesToSend.length}f)`
+            : `Full clip (${(hydratedClip.duration || 0).toFixed(2)}s)`;
+        const clipLabel = hydratedClip.tag ? `${hydratedClip.tag} (${hydratedClip.name})` : hydratedClip.name;
+        parts.push({
+          text: `=== CLIP 1 of 1: "${clipLabel}"${datePart} | Camera Angle: ${hydratedClip.angle} | Window: ${winDesc} ===`
+        });
+        framesToSend.forEach((f, fIdx) => {
+          const poseNote = f.poseSummary ? ` | Measured Pose: ${f.poseSummary}` : '';
+          parts.push({ text: `Clip 1 (${hydratedClip.angle}) — Frame ${fIdx + 1} (${f.label}) at ${Number(f.time || 0).toFixed(2)}s${poseNote}:` });
+          parts.push({
+            inlineData: {
+              mimeType: 'image/jpeg',
+              data: f.dataUrl.split(',')[1]
+            }
+          });
+        });
+
+        const makeReqObj = () => ({
+          contents: [{ role: 'user', parts }],
+          generationConfig: buildGenerationConfig({
+            temperature: 0.35,
+            responseMimeType: 'application/json'
+          }, state.model, thinkingLevel)
+        });
+
+        let reqObj = makeReqObj();
+        let reqBytes = JSON.stringify(reqObj).length;
+        if (reqBytes > 4.5 * 1024 * 1024) {
+          const targetW = reqBytes > 10 * 1024 * 1024 ? 480 : 560;
+          const targetQ = reqBytes > 10 * 1024 * 1024 ? 0.65 : 0.72;
+          for (const p of parts) {
+            if (p.inlineData && p.inlineData.mimeType === 'image/jpeg' && p.inlineData.data) {
+              try {
+                const smaller = await downscaleDataUrlForCloud(`data:image/jpeg;base64,${p.inlineData.data}`, targetW, targetQ);
+                const b64 = smaller.split(',')[1];
+                if (b64) p.inlineData.data = b64;
+              } catch {}
+            }
+          }
+          reqObj = makeReqObj();
+        }
+        return reqObj;
+      }
+
+      async function submitGeminiBatchJob(sessions, { autoSummarizePlayer = '', autoSummarizeDate = '', thinkingLevel = '' } = {}) {
+        const list = (Array.isArray(sessions) ? sessions : []).filter(s => s && getSessionFrameCount(s) > 0);
+        if (list.length === 0) {
+          showToast('Selected clip(s) have no stored video frames to submit.');
+          return false;
+        }
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          showError('Add your Gemini API key in Settings before submitting a Batch API job.');
+          return false;
+        }
+
+        const sorted = [...list].sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+        const batchPlayer = autoSummarizePlayer || sorted[0]?.playerName || '';
+        const dateKey = autoSummarizeDate || (sorted[0] ? getPortalSessionDateKey(sorted[0]) : '');
+        const targetModel = state.model || 'gemini-4-neon';
+        const effectiveThinking = thinkingLevel || state.thinkingLevel || 'medium';
+
+        batchAnalyzeRunning = true;
+        try {
+          if (batchPlayer && typeof fetchPlayerMatchStats === 'function') {
+            try { await fetchPlayerMatchStats(batchPlayer); } catch {}
+          }
+
+          const jsonlLines = [];
+          const inlineRequests = [];
+          const clipIds = [];
+
+          for (let i = 0; i < sorted.length; i++) {
+            const sess = sorted[i];
+            setStagingAnalysisStatus(
+              'running',
+              `📦 Preparing Batch API payload (${i + 1}/${sorted.length})...`,
+              `Packaging stored frames for ${batchPlayer || 'Player'} (${targetModel} · ${effectiveThinking} thinking · 50% off)`,
+              { playerName: batchPlayer }
+            );
+            const fullSess = (sess._framesStripped ? (await getSessionById(sess.id)) : sess) || sess;
+            const hydratedClip = sessionToAnalysisClip(fullSess);
+            if (!hydratedClip.frames || hydratedClip.frames.length === 0) continue;
+            const reqObj = await buildSingleClipBatchRequest(hydratedClip, effectiveThinking);
+            const key = sess.id;
+            jsonlLines.push(JSON.stringify({ key, request: reqObj }));
+            if (sorted.length <= 12) {
+              inlineRequests.push({ request: reqObj, metadata: { key } });
+            }
+            clipIds.push(key);
+          }
+
+          if (jsonlLines.length === 0) {
+            throw new Error('No clips with readable frames could be packaged for the batch.');
+          }
+
+          const jsonlBlob = new Blob([jsonlLines.join('\n')], { type: 'application/jsonl' });
+          const sizeMb = (jsonlBlob.size / (1024 * 1024)).toFixed(1);
+          const displayName = `Cricket Batch — ${batchPlayer || 'Player'} ${dateKey || ''} (${clipIds.length} clips)`.trim();
+
+          let batchInputConfig = null;
+          let uploadedFileName = '';
+
+          // Primary path: Gemini Files API resumable upload (supports up to 2 GB JSONL)
+          setStagingAnalysisStatus(
+            'running',
+            `📤 Uploading ${sizeMb} MB batch file to Gemini Files API...`,
+            `${clipIds.length} clips packaged for ${targetModel} at 50% off.`,
+            { playerName: batchPlayer }
+          );
+
+          const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(cleanApiKey)}`, {
+            method: 'POST',
+            headers: {
+              'X-Goog-Upload-Protocol': 'resumable',
+              'X-Goog-Upload-Command': 'start',
+              'X-Goog-Upload-Header-Content-Length': String(jsonlBlob.size),
+              'X-Goog-Upload-Header-Content-Type': 'application/jsonl',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ file: { display_name: displayName } })
+          });
+
+          const uploadUrl = startRes.ok ? startRes.headers.get('x-goog-upload-url') : null;
+          if (uploadUrl) {
+            const upRes = await fetch(uploadUrl, {
+              method: 'POST',
+              headers: {
+                'X-Goog-Upload-Offset': '0',
+                'X-Goog-Upload-Command': 'upload, finalize',
+                'Content-Type': 'application/jsonl'
+              },
+              body: jsonlBlob
+            });
+            if (!upRes.ok) {
+              const errJson = await upRes.json().catch(() => ({}));
+              throw new Error(errJson.error?.message || `Gemini File Upload failed (${upRes.status})`);
+            }
+            const upData = await upRes.json();
+            uploadedFileName = upData.file?.name || upData.name || '';
+            if (!uploadedFileName) throw new Error('Gemini File Upload succeeded but returned no file name.');
+            batchInputConfig = { file_name: uploadedFileName };
+          } else if (inlineRequests.length === clipIds.length && jsonlBlob.size < 18 * 1024 * 1024) {
+            // Clean fallback for small batches if browser didn't expose x-goog-upload-url header
+            batchInputConfig = { requests: { requests: inlineRequests } };
+          } else {
+            const errTxt = await startRes.text().catch(() => '');
+            throw new Error(`Could not initiate Gemini Files API upload (${startRes.status}): ${errTxt.slice(0, 180) || 'x-goog-upload-url header unavailable'}`);
+          }
+
+          setStagingAnalysisStatus(
+            'running',
+            `📦 Submitting Gemini Batch Job (${clipIds.length} clips)...`,
+            `Model: ${targetModel} · Thinking: ${effectiveThinking} · 50% Batch discount`,
+            { playerName: batchPlayer }
+          );
+
+          const batchRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:batchGenerateContent?key=${encodeURIComponent(cleanApiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                batch: {
+                  display_name: displayName,
+                  input_config: batchInputConfig
+                }
+              })
+            }
+          );
+          if (!batchRes.ok) {
+            const errJson = await batchRes.json().catch(() => ({}));
+            throw new Error(errJson.error?.message || `Gemini Batch API submission failed (${batchRes.status})`);
+          }
+          const batchData = await batchRes.json();
+          const jobName = batchData.name || '';
+          if (!jobName) throw new Error('Gemini Batch API returned no job name.');
+
+          const jobRecord = {
+            id: `bjob_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            jobName,
+            displayName,
+            model: targetModel,
+            thinkingLevel: effectiveThinking,
+            playerName: batchPlayer,
+            dateKey,
+            clipIds,
+            clipCount: clipIds.length,
+            autoSummarizePlayer: autoSummarizePlayer || '',
+            autoSummarizeDate: autoSummarizeDate || '',
+            state: batchData.metadata?.state || batchData.state || 'JOB_STATE_PENDING',
+            statsText: '',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            importedAt: null,
+            errorMessage: ''
+          };
+          upsertBatchJobRecord(jobRecord);
+
+          setStagingAnalysisStatus(
+            'done',
+            `📦 Batch Job submitted (${clipIds.length} clips · 50% Off)`,
+            `Job queued on Gemini (${targetModel}). Safe to close tab — click "🔄 Check / Import" in the Batch Jobs bar when ready.`,
+            { playerName: batchPlayer }
+          );
+          showToast(`📦 Batch Job submitted (${clipIds.length} clips at 50% off)!`);
+          return true;
+        } catch (err) {
+          console.error('Gemini Batch API submit failed:', err);
+          setStagingAnalysisStatus('error', '⚠️ Gemini Batch API submission failed', err.message, { playerName: batchPlayer });
+          showToast(`⚠️ Batch API error: ${err.message}`);
+          return false;
+        } finally {
+          batchAnalyzeRunning = false;
+        }
+      }
+
+      async function checkAndImportGeminiBatchJob(jobId) {
+        const jobs = loadSavedBatchJobs();
+        const job = jobs.find(j => j.id === jobId);
+        if (!job) return false;
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          showError('Add your Gemini API key in Settings to check Batch API status.');
+          return false;
+        }
+
+        try {
+          setStagingAnalysisStatus(
+            'running',
+            `🔄 Checking Batch Job status (${job.playerName || 'Clips'})...`,
+            job.jobName,
+            { playerName: job.playerName }
+          );
+
+          const statusRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/${job.jobName}?key=${encodeURIComponent(cleanApiKey)}`
+          );
+          if (!statusRes.ok) {
+            const errJson = await statusRes.json().catch(() => ({}));
+            throw new Error(errJson.error?.message || `Failed to check batch status (${statusRes.status})`);
+          }
+          const data = await statusRes.json();
+          const jobState = data.metadata?.state || data.state || (data.done ? (data.error ? 'JOB_STATE_FAILED' : 'JOB_STATE_SUCCEEDED') : 'JOB_STATE_RUNNING');
+          const bs = data.metadata?.batchStats || data.batchStats || null;
+          let statsText = '';
+          if (bs) {
+            const doneCnt = Number(bs.succeededRequestCount || 0) + Number(bs.failedRequestCount || 0);
+            const totCnt = Number(bs.requestCount || job.clipCount || 0);
+            if (totCnt > 0) statsText = `${doneCnt}/${totCnt} processed`;
+          }
+
+          if (jobState === 'JOB_STATE_FAILED' || jobState === 'JOB_STATE_CANCELLED' || jobState === 'JOB_STATE_EXPIRED' || data.error) {
+            const errMsg = data.error?.message || `Batch ended with state: ${jobState}`;
+            upsertBatchJobRecord({ id: job.id, state: jobState, statsText, errorMessage: errMsg, updatedAt: new Date().toISOString() });
+            setStagingAnalysisStatus('error', `⚠️ Batch Job ${jobState.replace('JOB_STATE_', '')}`, errMsg, { playerName: job.playerName });
+            showToast(`⚠️ Batch job failed: ${errMsg}`);
+            return false;
+          }
+
+          if (jobState !== 'JOB_STATE_SUCCEEDED' && !data.done) {
+            upsertBatchJobRecord({ id: job.id, state: jobState, statsText, updatedAt: new Date().toISOString() });
+            const niceState = jobState.replace('JOB_STATE_', '').toLowerCase();
+            setStagingAnalysisStatus(
+              'done',
+              `⏳ Batch Job is ${niceState}${statsText ? ` (${statsText})` : ''}`,
+              `${job.displayName} — check again in a few minutes.`,
+              { playerName: job.playerName }
+            );
+            showToast(`⏳ Batch still ${niceState}${statsText ? ` (${statsText})` : ''}`);
+            return false;
+          }
+
+          // JOB_STATE_SUCCEEDED — download & import results!
+          setStagingAnalysisStatus(
+            'running',
+            `📥 Downloading completed Batch results (${job.clipCount} clips)...`,
+            `${job.displayName}`,
+            { playerName: job.playerName }
+          );
+
+          const entries = [];
+          const responsesFile = data.response?.responsesFile || data.metadata?.output?.responsesFile || data.dest?.fileName || data.dest?.file_name || '';
+          const inlinedList = data.response?.inlinedResponses?.inlinedResponses || data.dest?.inlinedResponses?.inlinedResponses || null;
+
+          if (responsesFile) {
+            const dlRes = await fetch(
+              `https://generativelanguage.googleapis.com/download/v1beta/${responsesFile}:download?alt=media&key=${encodeURIComponent(cleanApiKey)}`
+            );
+            if (!dlRes.ok) {
+              throw new Error(`Failed to download batch results file (${dlRes.status})`);
+            }
+            const text = await dlRes.text();
+            text.split('\n').forEach(line => {
+              const trimmed = line.trim();
+              if (!trimmed) return;
+              try { entries.push(JSON.parse(trimmed)); } catch {}
+            });
+          } else if (Array.isArray(inlinedList)) {
+            inlinedList.forEach((item, idx) => {
+              entries.push({
+                key: item.metadata?.key || job.clipIds?.[idx] || '',
+                response: item.response,
+                error: item.error
+              });
+            });
+          } else {
+            throw new Error('Batch job succeeded but no output file or inline responses were found.');
+          }
+
+          let okCount = 0;
+          let failCount = 0;
+          const savedRecordsForCloud = [];
+
+          for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const clipId = entry.key || entry.metadata?.key || job.clipIds?.[i] || '';
+            if (!clipId || entry.error || !entry.response) {
+              failCount++;
+              continue;
+            }
+            try {
+              const candParts = entry.response?.candidates?.[0]?.content?.parts || [];
+              const rawText = candParts
+                .filter(p => !p.thought && typeof p.text === 'string')
+                .map(p => p.text)
+                .join('');
+              if (!rawText.trim()) { failCount++; continue; }
+
+              const parsed = safeParseModelJson(rawText);
+              const clipUsage = extractGeminiUsage(entry.response?.usageMetadata, job.model || state.model);
+              if (clipUsage) {
+                clipUsage.batchDiscount = true;
+                parsed._usage = clipUsage;
+              }
+
+              const fullSess = await getSessionById(clipId);
+              if (!fullSess) { failCount++; continue; }
+              const hydratedClip = sessionToAnalysisClip(fullSess);
+              const effectiveRole = (fullSess.role === 'batting' || fullSess.role === 'bowling') ? fullSess.role : state.role;
+              const pName = fullSess.playerName || job.playerName || 'Player';
+              const sTag = fullSess.sessionTag || hydratedClip.tag || '';
+              const fileStamp = fullSess.fileStamp || hydratedClip.storedFileStamp || '';
+              const nowIso = fullSess.savedAt || new Date().toISOString();
+              const profForMeta = getPlayerProfile(pName);
+
+              parsed._meta = {
+                playerName: pName,
+                sessionTag: sTag,
+                coachNotes: (fullSess.note || '').trim(),
+                fileStamp,
+                savedAt: nowIso,
+                role: effectiveRole,
+                handedness: fullSess.handedness || (effectiveRole === 'bowling' ? (profForMeta?.bowlingHand || handednessSelect.value) : (profForMeta?.battingHand || handednessSelect.value)),
+                style: fullSess.style || (effectiveRole === 'bowling' ? (profForMeta?.bowlingStyle || styleSelect.value) : styleSelect.value),
+                format: profForMeta?.format || formatSelect.value,
+                pitchLength: `${profForMeta?.pitchLength || pitchLengthSelect.value}m`,
+                measuredSpeed: null,
+                source: `Auto-Saved · Batch API 50% Off (${job.model || state.model})`,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              };
+              parsed._referenceFrames = (hydratedClip.frames || []).map(f => ({
+                time: f.time,
+                dataUrl: f.dataUrl,
+                label: f.label,
+                angle: hydratedClip.angle
+              }));
+
+              await autoSaveAnalysisSession(parsed, pName, sTag, fileStamp, nowIso, [hydratedClip], {
+                upgradeSessionId: clipId,
+                note: (fullSess.note || '').trim(),
+                deferCloudAndUi: true,
+                onSavedRecord: (rec) => { if (rec) savedRecordsForCloud.push(rec); }
+              });
+              okCount++;
+            } catch (parseErr) {
+              console.warn('Batch clip import failed for', clipId, parseErr);
+              failCount++;
+            }
+          }
+
+          await refreshSavedCount();
+
+          if (supabaseClient && savedRecordsForCloud.length > 0) {
+            let cloudSynced = 0;
+            const cloudTotal = savedRecordsForCloud.length;
+            let cloudIdx = 0;
+            const cloudWorkers = Math.min(3, cloudTotal);
+            setStagingAnalysisStatus(
+              'running',
+              `☁️ Syncing ${cloudTotal} Batch reports to Supabase...`,
+              `${okCount} clips imported locally.`,
+              { playerName: job.playerName }
+            );
+            await Promise.all(Array.from({ length: cloudWorkers }, async () => {
+              while (true) {
+                const idx = cloudIdx++;
+                if (idx >= cloudTotal) return;
+                try { await pushSessionToSupabase(savedRecordsForCloud[idx]); } catch {}
+                cloudSynced++;
+              }
+            }));
+          }
+
+          upsertBatchJobRecord({
+            id: job.id,
+            state: 'JOB_STATE_SUCCEEDED',
+            statsText: `${okCount}/${entries.length} imported${failCount ? ` · ${failCount} failed` : ''}`,
+            importedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+
+          if (portalState.playerName) renderPlayerPortal(portalState.playerName);
+
+          if (job.autoSummarizePlayer && job.autoSummarizeDate && okCount > 0) {
+            showToast(`✓ Imported ${okCount} Batch clips! Generating Session AI Summary...`);
+            await runAiSessionSummary(job.autoSummarizePlayer, job.autoSummarizeDate);
+          } else {
+            setStagingAnalysisStatus(
+              'done',
+              `✓ Imported ${okCount} Batch API report${okCount === 1 ? '' : 's'} (50% Off)`,
+              `${failCount ? `${failCount} clip(s) had errors. ` : ''}All reports saved to ${job.playerName || 'Player'}'s Portal.`,
+              { playerName: job.playerName }
+            );
+            showToast(`✓ Imported ${okCount} Batch API clip report${okCount === 1 ? '' : 's'}!`);
+          }
+          return okCount > 0;
+        } catch (err) {
+          console.error('Batch check/import failed:', err);
+          setStagingAnalysisStatus('error', '⚠️ Batch check/import failed', err.message, { playerName: job.playerName });
+          showToast(`⚠️ Batch import error: ${err.message}`);
+          return false;
+        }
+      }
+
+      function renderPortalBatchJobsBar() {
+        const bar = document.getElementById('portalBatchJobsBar');
+        const listEl = document.getElementById('portalBatchJobsList');
+        if (!bar || !listEl) return;
+        const allJobs = loadSavedBatchJobs();
+        if (allJobs.length === 0) {
+          bar.style.display = 'none';
+          return;
+        }
+        bar.style.display = 'flex';
+        listEl.textContent = '';
+
+        allJobs.forEach(job => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 10px; border-radius:8px; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.08); font-size:0.76rem;';
+
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+
+          const badge = document.createElement('span');
+          const isImported = Boolean(job.importedAt);
+          const isFailed = job.state === 'JOB_STATE_FAILED' || job.state === 'JOB_STATE_CANCELLED' || job.state === 'JOB_STATE_EXPIRED';
+          if (isImported) {
+            badge.className = 'badge badge-green';
+            badge.textContent = '✓ Imported';
+          } else if (isFailed) {
+            badge.className = 'badge badge-red';
+            badge.textContent = '⚠️ Failed';
+          } else if (job.state === 'JOB_STATE_SUCCEEDED') {
+            badge.className = 'badge badge-green';
+            badge.textContent = '✅ Ready';
+          } else {
+            badge.className = 'badge badge-amber';
+            badge.textContent = job.state === 'JOB_STATE_RUNNING' ? '⚙️ Running' : '⏳ Pending';
+          }
+
+          const title = document.createElement('strong');
+          title.style.color = '#e2e8f0';
+          title.textContent = `${job.playerName || 'Player'}${job.dateKey ? ` (${job.dateKey})` : ''} · ${job.clipCount} clip${job.clipCount === 1 ? '' : 's'}`;
+
+          const meta = document.createElement('span');
+          meta.style.color = 'var(--text-dim)';
+          const timeStr = job.createdAt ? new Date(job.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const parts = [job.model || '', job.thinkingLevel ? `${job.thinkingLevel} think` : '', job.autoSummarizePlayer ? '+ AI Summary' : '', job.statsText || '', timeStr].filter(Boolean);
+          meta.textContent = parts.join(' · ');
+
+          left.append(badge, title, meta);
+
+          const actions = document.createElement('div');
+          actions.className = 'btn-group';
+
+          if (!isImported && !isFailed) {
+            const checkBtn = document.createElement('button');
+            checkBtn.type = 'button';
+            checkBtn.className = 'btn-sm btn-primary';
+            checkBtn.textContent = job.state === 'JOB_STATE_SUCCEEDED' ? '📥 Import Results' : '🔄 Check / Import';
+            checkBtn.addEventListener('click', () => checkAndImportGeminiBatchJob(job.id));
+            actions.appendChild(checkBtn);
+          }
+
+          const dismissBtn = document.createElement('button');
+          dismissBtn.type = 'button';
+          dismissBtn.className = 'btn-sm btn-ghost';
+          dismissBtn.title = 'Remove from list';
+          dismissBtn.textContent = '✕';
+          dismissBtn.addEventListener('click', () => removeBatchJobRecord(job.id));
+          actions.appendChild(dismissBtn);
+
+          row.append(left, actions);
+          listEl.appendChild(row);
+        });
       }
 
       function sendSessionsToStaging(sessions) {
@@ -12576,18 +13286,38 @@
         parts.push(`Input: ${(u.promptTokens || 0).toLocaleString()}`);
         parts.push(`Output: ${(u.outputTokens || 0).toLocaleString()}`);
         if (u.thoughtTokens > 0) parts.push(`Thinking: ${u.thoughtTokens.toLocaleString()}`);
+        if (u.batchDiscount) parts.push('Batch API (50% off)');
         parts.push(`Total: ${(u.totalTokens || 0).toLocaleString()} tokens`);
         return parts.join(' · ');
       }
 
-      async function callGeminiJson({ model, prompt, temperature = 0.25, signal = null, onRetry = null } = {}) {
+      function buildGenerationConfig(baseConfig = {}, modelName = '', thinkingOverride = '') {
+        const cfg = { ...baseConfig };
+        const lvl = String(thinkingOverride || state.thinkingLevel || 'medium').trim().toLowerCase();
+        if (!lvl || lvl === 'default') return cfg;
+        const m = String(modelName || state.model || '').toLowerCase();
+        if (/gemini-[34]/.test(m)) {
+          if (['minimal', 'low', 'medium', 'high'].includes(lvl)) {
+            cfg.thinkingConfig = { thinkingLevel: lvl };
+          }
+        } else if (/gemini-2\.5/.test(m)) {
+          const isPro = /pro/.test(m);
+          const budgetMap = { minimal: isPro ? 512 : 0, low: 1024, medium: 4096, high: 16384 };
+          if (budgetMap[lvl] !== undefined) {
+            cfg.thinkingConfig = { thinkingBudget: budgetMap[lvl] };
+          }
+        }
+        return cfg;
+      }
+
+      async function callGeminiJson({ model, prompt, temperature = 0.25, thinkingLevel = '', signal = null, onRetry = null } = {}) {
         const cleanApiKey = (state.apiKey || '').trim();
         if (!cleanApiKey) throw new Error('Gemini API key is missing.');
         const targetModel = model || state.model || 'gemini-2.5-flash';
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
         const body = JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature, responseMimeType: 'application/json' }
+          generationConfig: buildGenerationConfig({ temperature, responseMimeType: 'application/json' }, targetModel, thinkingLevel)
         });
         const retryDelays = [1500, 3500];
         let res = null;
@@ -12793,10 +13523,10 @@
           // Auto-compress outbound frames if payload is large (> 5.5 MB) to prevent mobile / Google API "Failed to fetch" drops
           const buildRequestBody = () => JSON.stringify({
             contents: [{ role: 'user', parts }],
-            generationConfig: {
+            generationConfig: buildGenerationConfig({
               temperature: 0.35,
               responseMimeType: 'application/json'
-            }
+            }, state.model, options?.thinkingLevel || '')
           });
           let requestBody = buildRequestBody();
           let payloadMb = requestBody.length / (1024 * 1024);
@@ -20229,7 +20959,7 @@ Return STRICT JSON matching this exact schema:
                 { inlineData: { mimeType, data: b64 } }
               ]
             }],
-            generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+            generationConfig: buildGenerationConfig({ temperature: 0.2, responseMimeType: 'application/json' }, model, 'low')
           })
         });
         if (!res.ok) {
@@ -20567,6 +21297,7 @@ Return STRICT JSON matching this exact schema:
         );
 
         portalSessionsWrap.style.display = 'flex';
+        renderPortalBatchJobsBar();
         portalDatePills.textContent = '';
         portalClipsGrid.textContent = '';
 
@@ -21167,9 +21898,10 @@ Return STRICT JSON matching this exact schema:
           runAiSessionSummary(pName, dk);
           return;
         }
-        if (!confirm(`Run full session pipeline for ${pName} (${dk})?\n\n1. Analyze ${unanalyzed.length} unanalyzed clip(s) individually\n2. Automatically generate the Batting/Bowling Session AI Summary & Drills\n\nRuns in the background via the top progress bar.`)) return;
-        analyzeStoredSessions(unanalyzed, {
-          individual: true,
+        openBatchModeChoiceDialog({
+          title: `⚡ Analyze Session (${unanalyzed.length} Clip${unanalyzed.length === 1 ? '' : 's'} + AI Summary)`,
+          subtitle: `1. Analyze ${unanalyzed.length} unanalyzed clip(s) for ${pName} (${dk})\n2. Automatically generate the Session AI Summary & Drills when clips finish.`,
+          sessions: unanalyzed,
           autoSummarizePlayer: pName,
           autoSummarizeDate: dk
         });
@@ -21191,13 +21923,16 @@ Return STRICT JSON matching this exact schema:
         if (vis.length === 0) return;
         const unanalyzed = vis.filter(s => !(s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly));
         const targets = unanalyzed.length > 0 ? unanalyzed : vis;
-        if (targets.length > 1) {
-          const desc = unanalyzed.length > 0
-            ? `${targets.length} unanalyzed clip(s)`
-            : `all ${targets.length} clip(s)`;
-          if (!confirm(`Send ${desc} individually to AI in the background?\n\nYou can keep using the app while the top progress bar tracks each clip.`)) return;
-        }
-        analyzeStoredSessions(targets, { individual: true });
+        const isReanalyze = unanalyzed.length === 0;
+        openBatchModeChoiceDialog({
+          title: isReanalyze
+            ? `🔄 Re-Analyze All (${targets.length} Clip${targets.length === 1 ? '' : 's'})`
+            : `✨ Bulk Analyze (${targets.length} Unanalyzed Clip${targets.length === 1 ? '' : 's'})`,
+          subtitle: isReanalyze
+            ? `Re-analyze all ${targets.length} clip(s) in this view with your selected model & thinking depth.`
+            : `Analyze ${targets.length} unanalyzed clip(s) in this view individually.`,
+          sessions: targets
+        });
       });
       portalSendSelectedBtn?.addEventListener('click', () => {
         const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
@@ -21211,7 +21946,11 @@ Return STRICT JSON matching this exact schema:
         if (selected.length === 0) return;
         portalState.selectedIds.clear();
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
-        analyzeStoredSessions(selected, { individual: true });
+        openBatchModeChoiceDialog({
+          title: `✨ Analyze Each (${selected.length} Selected Clip${selected.length === 1 ? '' : 's'})`,
+          subtitle: `Choose whether to run these ${selected.length} selected clip(s) immediately or via the 50% off Gemini Batch API.`,
+          sessions: selected
+        });
       });
 
       // --- TIER 3: CROSS-SESSION PROGRESS REPORT ENGINE ---
