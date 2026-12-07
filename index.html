@@ -6317,8 +6317,8 @@
                     <option value="16.0">16.0m Pitch (U12/13)</option>
                     <option value="14.0">14.0m Pitch (U10/Stage 1)</option>
                   </select>
-                  <select id="ballTrackTargetSelect" aria-label="Impact target point (Batter or Stumps)" style="width:auto; padding:3px 6px; font-size:0.7rem;" title="Choose whether your Impact point is where the ball meets the batter (~1.8m in front of stumps) or passes the stumps">
-                    <option value="batter" selected>🏏 To Batter (~1.8m out)</option>
+                  <select id="ballTrackTargetSelect" aria-label="Impact target point (Batter or Stumps)" style="width:auto; padding:3px 6px; font-size:0.7rem;" title="Choose whether your Impact point is where the ball meets the batter (~1.5m in front of stumps) or passes the stumps">
+                    <option value="batter" selected>🏏 To Batter (~1.5m)</option>
                     <option value="stumps">🪵 To Stumps</option>
                   </select>
                   <label style="display:inline-flex; align-items:center; gap:3px; font-size:0.69rem; color:#cbd5e1; cursor:pointer;" title="Automatically step forward 1 frame after each tap">
@@ -15892,9 +15892,9 @@ Return ONLY valid JSON matching this exact schema:
         const bncPt = sorted.find(p => p.role === 'bounce') || null;
         const impPt = [...sorted].reverse().find(p => p.role === 'impact') || (sorted.length >= 2 ? sorted[sorted.length - 1] : null);
 
-        // Bowler releases ~1.9m in front of bowling stumps; batter impact is ~1.8m in front of batting stumps
-        const relOffsetM = 1.9;
-        const batterOffsetM = targetType === 'batter' ? 1.8 : 0;
+        // Popping crease is 1.22m (4 ft) from bowling stumps; batter contact is ~1.5m in front of batting stumps
+        const relOffsetM = 1.22;
+        const batterOffsetM = targetType === 'batter' ? 1.5 : 0;
         const flightDistM = Math.max(8.0, pitchM - relOffsetM - batterOffsetM);
 
         let speedKmh = null;
