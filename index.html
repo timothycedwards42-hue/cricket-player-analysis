@@ -6306,26 +6306,30 @@
                 </div>
                 <!-- Tier 1 Assisted Ball Tracker Bar (Hawk-Eye Trail, Bounce Marker & Speed) -->
                 <div class="coach-subbar" id="savedFrameBallTrackBar" style="flex-wrap:wrap; gap:5px;">
-                  <span class="phase-pin-label" style="font-size:0.7rem;">🏏 Ball Point:</span>
-                  <button type="button" class="btn-sm btn-active" data-brole="flight" title="Tap ball in flight (auto-joins pre/post bounce arc)">🎯 Flight</button>
-                  <button type="button" class="btn-sm" data-brole="release" title="Tap exact Release point">🚀 Release</button>
-                  <button type="button" class="btn-sm" data-brole="bounce" title="Tap exact Pitch / Bounce point">💥 Bounce</button>
-                  <button type="button" class="btn-sm" data-brole="impact" title="Tap Impact / Stumps arrival point">🏏 Impact</button>
-                  <select id="ballTrackDistSelect" aria-label="Pitch distance for ball speed" style="width:auto; padding:3px 6px; font-size:0.7rem;">
-                    <option value="20.12">20.12m Full</option>
-                    <option value="18.0" selected>18.0m Rel→Stumps</option>
-                    <option value="16.0">16.0m Junior</option>
-                    <option value="14.0">14.0m U10/Stage 1</option>
+                  <span class="phase-pin-label" style="font-size:0.7rem;">🏏 Ball Track:</span>
+                  <button type="button" class="btn-sm btn-active" data-brole="release" title="1. Tap exact Release point">🚀 Release</button>
+                  <button type="button" class="btn-sm" data-brole="flight" title="2. Tap ball in mid-flight (optional extra points)">🎯 Flight</button>
+                  <button type="button" class="btn-sm" data-brole="bounce" title="3. Tap exact Pitch / Bounce point">💥 Bounce</button>
+                  <button type="button" class="btn-sm" data-brole="impact" title="4. Tap Impact (bat) or Stumps arrival point">🏏 Impact</button>
+                  <select id="ballTrackDistSelect" aria-label="Pitch length (stump-to-stump)" style="width:auto; padding:3px 6px; font-size:0.7rem;" title="Standard stump-to-stump pitch length">
+                    <option value="20.12" selected>20.12m Pitch (Senior)</option>
+                    <option value="18.0">18.0m Pitch (U14/15)</option>
+                    <option value="16.0">16.0m Pitch (U12/13)</option>
+                    <option value="14.0">14.0m Pitch (U10/Stage 1)</option>
+                  </select>
+                  <select id="ballTrackTargetSelect" aria-label="Impact target point (Batter or Stumps)" style="width:auto; padding:3px 6px; font-size:0.7rem;" title="Choose whether your Impact point is where the ball meets the batter (~1.8m in front of stumps) or passes the stumps">
+                    <option value="batter" selected>🏏 To Batter (~1.8m out)</option>
+                    <option value="stumps">🪵 To Stumps</option>
                   </select>
                   <label style="display:inline-flex; align-items:center; gap:3px; font-size:0.69rem; color:#cbd5e1; cursor:pointer;" title="Automatically step forward 1 frame after each tap">
                     <input type="checkbox" id="ballTrackAutoAdvanceChk" checked style="width:auto; accent-color:#38bdf8;">
                     ⏭ +1f
                   </label>
-                  <button type="button" class="btn-sm btn-ghost" id="ballTrackUndoBtn" title="Undo last ball point">↩</button>
-                  <button type="button" class="btn-sm btn-ghost" id="ballTrackClearBtn" title="Clear all ball points">🗑️</button>
+                  <button type="button" class="btn-sm btn-ghost" id="ballTrackUndoBtn" title="Undo last ball point">↩ Undo</button>
+                  <button type="button" class="btn-sm btn-ghost" id="ballTrackClearBtn" style="color:var(--danger);" title="Clear all ball track points">🗑️ Clear</button>
                   <button type="button" class="btn-sm btn-active" id="ballTrackShowTrailBtn" title="Toggle Hawk-Eye trail visibility">👁️ Trail</button>
                   <button type="button" class="btn-sm btn-primary" id="ballTrackSaveBtn" title="Save ball trajectory to this clip">💾 Save</button>
-                  <span id="ballTrackMetricsOut" style="font-size:0.72rem; color:#fde68a; font-weight:600; font-variant-numeric:tabular-nums; width:100%;">Tap the ball across 3–6 frames (🚀 Release → 💥 Bounce → 🏏 Impact) to plot trajectory &amp; speed.</span>
+                  <span id="ballTrackMetricsOut" style="font-size:0.72rem; color:#fde68a; font-weight:600; font-variant-numeric:tabular-nums; width:100%;">👉 Tap the ball on the video frame to place 🚀 Release.</span>
                 </div>
                 <!-- Synchronized Biomechanics Sparkline Graph -->
                 <div class="sparkline-box" id="savedFrameSparklineBox">
@@ -14711,9 +14715,10 @@ Return ONLY valid JSON matching this exact schema:
         drawMode: false,
         drawTool: 'line', // 'line' | 'arrow' | 'circle' | 'pen' | 'text' | 'plumb'
         ballTrackMode: false,
-        ballTrackRole: 'flight', // 'flight' | 'release' | 'bounce' | 'impact'
+        ballTrackRole: 'release', // 'release' | 'flight' | 'bounce' | 'impact'
         ballTrackVisible: true,
-        ballTrackPitchM: 18.0,
+        ballTrackPitchM: 20.12,
+        ballTrackTarget: 'batter', // 'batter' | 'stumps'
         ballTrackPoints: [], // { frameIdx, time, x, y, role }
         drawColor: '#ef4444',
         drawScope: 'all', // 'all' | 'frame'
@@ -15801,6 +15806,7 @@ Return ONLY valid JSON matching this exact schema:
       const savedFrameBallTrackBtn = document.getElementById('savedFrameBallTrackBtn');
       const savedFrameBallTrackBar = document.getElementById('savedFrameBallTrackBar');
       const ballTrackDistSelect = document.getElementById('ballTrackDistSelect');
+      const ballTrackTargetSelect = document.getElementById('ballTrackTargetSelect');
       const ballTrackAutoAdvanceChk = document.getElementById('ballTrackAutoAdvanceChk');
       const ballTrackUndoBtn = document.getElementById('ballTrackUndoBtn');
       const ballTrackClearBtn = document.getElementById('ballTrackClearBtn');
@@ -15879,12 +15885,17 @@ Return ONLY valid JSON matching this exact schema:
         return { t0, t1, evalAt: (u) => ({ x: fx(u), y: fy(u) }) };
       }
 
-      function computeBallTrackTelemetry(points, pitchM = 18.0) {
+      function computeBallTrackTelemetry(points, pitchM = 20.12, targetType = 'batter') {
         const sorted = [...(points || [])].sort((a, b) => (a.frameIdx - b.frameIdx) || (a.time - b.time));
-        if (sorted.length === 0) return { count: 0, speedKmh: null, releaseSpeedKmh: null, lengthLabel: '', bounceFromStumpsM: null };
+        if (sorted.length === 0) return { count: 0, speedKmh: null, releaseSpeedKmh: null, lengthLabel: '', bounceFromStumpsM: null, flightDistM: 0 };
         const relPt = sorted.find(p => p.role === 'release') || sorted[0];
         const bncPt = sorted.find(p => p.role === 'bounce') || null;
         const impPt = [...sorted].reverse().find(p => p.role === 'impact') || (sorted.length >= 2 ? sorted[sorted.length - 1] : null);
+
+        // Bowler releases ~1.9m in front of bowling stumps; batter impact is ~1.8m in front of batting stumps
+        const relOffsetM = 1.9;
+        const batterOffsetM = targetType === 'batter' ? 1.8 : 0;
+        const flightDistM = Math.max(8.0, pitchM - relOffsetM - batterOffsetM);
 
         let speedKmh = null;
         let releaseSpeedKmh = null;
@@ -15893,8 +15904,8 @@ Return ONLY valid JSON matching this exact schema:
         if (relPt && impPt && impPt !== relPt) {
           dtTotal = Math.abs(Number(impPt.time || 0) - Number(relPt.time || 0));
           if (dtTotal >= 0.15 && dtTotal <= 2.5) {
-            speedKmh = (pitchM / dtTotal) * 3.6;
-            // Air drag decelerates a cricket ball ~9-11% over 18m, so release speed is ~5% higher than average
+            speedKmh = (flightDistM / dtTotal) * 3.6;
+            // Air drag decelerates a cricket ball ~9-11% over flight, so release speed is ~5% higher than average
             releaseSpeedKmh = speedKmh * 1.05;
           }
         }
@@ -15905,7 +15916,8 @@ Return ONLY valid JSON matching this exact schema:
           const dtToBounce = Math.abs(Number(bncPt.time || 0) - Number(relPt.time || 0));
           if (dtToBounce > 0.05 && dtToBounce < dtTotal) {
             const fracFlight = dtToBounce / dtTotal;
-            bounceFromStumpsM = Math.max(0.2, pitchM * (1 - fracFlight));
+            // Measure bounce distance back to batter's stumps even when Impact is marked at the batter
+            bounceFromStumpsM = Math.max(0.2, (flightDistM * (1 - fracFlight)) + batterOffsetM);
             if (bounceFromStumpsM < 2.0) lengthLabel = 'Yorker';
             else if (bounceFromStumpsM < 4.5) lengthLabel = 'Full';
             else if (bounceFromStumpsM < 7.2) lengthLabel = 'Good Length';
@@ -15917,6 +15929,7 @@ Return ONLY valid JSON matching this exact schema:
           count: sorted.length,
           relPt, bncPt, impPt,
           dtTotal,
+          flightDistM,
           hasExplicitEndpoints,
           speedKmh,
           releaseSpeedKmh,
@@ -15968,10 +15981,12 @@ Return ONLY valid JSON matching this exact schema:
           ballTrackMetricsOut.textContent = `👉 Tap the ball on the video frame to place ${activeRoleLbl} (Frame ${savedFramePlayer.index + 1}).`;
           return;
         }
-        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '18') || 18;
+        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '20.12') || 20.12;
+        const targetType = ballTrackTargetSelect?.value || savedFramePlayer.ballTrackTarget || 'batter';
         savedFramePlayer.ballTrackPitchM = pitchM;
-        const info = computeBallTrackTelemetry(pts, pitchM);
-        const pieces = [`${info.count} pt${info.count === 1 ? '' : 's'}`];
+        savedFramePlayer.ballTrackTarget = targetType;
+        const info = computeBallTrackTelemetry(pts, pitchM, targetType);
+        const pieces = [`${info.count} pt${info.count === 1 ? '' : 's'} (${info.flightDistM.toFixed(1)}m flight)`];
         if (info.speedKmh !== null) {
           const mph = info.speedKmh * 0.621371;
           pieces.push(`⚡ ${info.hasExplicitEndpoints ? 'Avg' : 'Est.'} ${info.speedKmh.toFixed(1)} km/h (${mph.toFixed(0)} mph · Rel ~${info.releaseSpeedKmh.toFixed(0)} km/h)`);
@@ -16096,7 +16111,7 @@ Return ONLY valid JSON matching this exact schema:
         }
 
         // 4. Compact telemetry badge on top-left of image
-        const info = computeBallTrackTelemetry(sorted, savedFramePlayer.ballTrackPitchM || 18);
+        const info = computeBallTrackTelemetry(sorted, savedFramePlayer.ballTrackPitchM || 20.12, savedFramePlayer.ballTrackTarget || 'batter');
         if (info.speedKmh !== null || info.lengthLabel) {
           const hudParts = [];
           if (info.speedKmh !== null) hudParts.push(`🏏 ${info.speedKmh.toFixed(1)} km/h`);
@@ -16147,21 +16162,29 @@ Return ONLY valid JSON matching this exact schema:
       });
 
       ballTrackDistSelect?.addEventListener('change', () => {
-        savedFramePlayer.ballTrackPitchM = parseFloat(ballTrackDistSelect.value) || 18;
+        savedFramePlayer.ballTrackPitchM = parseFloat(ballTrackDistSelect.value) || 20.12;
+        updateBallTrackReadout();
+        redrawSavedFrameOverlay();
+      });
+      ballTrackTargetSelect?.addEventListener('change', () => {
+        savedFramePlayer.ballTrackTarget = ballTrackTargetSelect.value || 'batter';
         updateBallTrackReadout();
         redrawSavedFrameOverlay();
       });
       ballTrackUndoBtn?.addEventListener('click', () => {
         if (savedFramePlayer.ballTrackPoints.length > 0) {
           savedFramePlayer.ballTrackPoints.pop();
+          if (savedFramePlayer.ballTrackPoints.length === 0) savedFramePlayer.ballTrackRole = 'release';
           updateBallTrackReadout();
           redrawSavedFrameOverlay();
         }
       });
       ballTrackClearBtn?.addEventListener('click', () => {
         savedFramePlayer.ballTrackPoints = [];
+        savedFramePlayer.ballTrackRole = 'release';
         updateBallTrackReadout();
         redrawSavedFrameOverlay();
+        showToast('🗑️ Cleared all Ball Track points');
       });
       ballTrackShowTrailBtn?.addEventListener('click', () => {
         savedFramePlayer.ballTrackVisible = !savedFramePlayer.ballTrackVisible;
@@ -16170,11 +16193,12 @@ Return ONLY valid JSON matching this exact schema:
       });
       ballTrackSaveBtn?.addEventListener('click', async () => {
         const pts = savedFramePlayer.ballTrackPoints || [];
-        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '18') || 18;
-        const info = computeBallTrackTelemetry(pts, pitchM);
+        const pitchM = parseFloat(ballTrackDistSelect?.value || savedFramePlayer.ballTrackPitchM || '20.12') || 20.12;
+        const targetType = ballTrackTargetSelect?.value || savedFramePlayer.ballTrackTarget || 'batter';
+        const info = computeBallTrackTelemetry(pts, pitchM, targetType);
         const coachMetrics = info.speedKmh !== null ? { ballSpeedKmh: Number(info.speedKmh.toFixed(1)) } : null;
         await persistCurrentSessionCoachExtras({
-          ballTrack: { points: pts, pitchM },
+          ballTrack: { points: pts, pitchM, targetType },
           coachMetrics
         });
         showToast(pts.length > 0 ? `💾 Saved Ball Track (${pts.length} pts${info.speedKmh ? ` · ${info.speedKmh.toFixed(1)} km/h` : ''})` : '💾 Cleared saved Ball Track');
@@ -16669,9 +16693,14 @@ Return ONLY valid JSON matching this exact schema:
         // Hydrate any saved Ball Track trajectory for this clip
         const savedBt = state.currentReport?._ballTrack;
         savedFramePlayer.ballTrackPoints = Array.isArray(savedBt?.points) ? savedBt.points.map(p => ({ ...p })) : [];
+        savedFramePlayer.ballTrackRole = savedFramePlayer.ballTrackPoints.length === 0 ? 'release' : 'flight';
         if (savedBt?.pitchM && ballTrackDistSelect) {
-          savedFramePlayer.ballTrackPitchM = Number(savedBt.pitchM) || 18;
+          savedFramePlayer.ballTrackPitchM = Number(savedBt.pitchM) || 20.12;
           ballTrackDistSelect.value = String(savedFramePlayer.ballTrackPitchM);
+        }
+        if (savedBt?.targetType && ballTrackTargetSelect) {
+          savedFramePlayer.ballTrackTarget = savedBt.targetType;
+          ballTrackTargetSelect.value = savedBt.targetType;
         }
         if (typeof updateBallTrackReadout === 'function') updateBallTrackReadout();
         // Hydrate any saved frame-pinned notes from the loaded report
