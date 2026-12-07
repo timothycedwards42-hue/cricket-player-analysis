@@ -17336,6 +17336,9 @@ create policy "Allow anon read/write for personal lab"
             cleanReport = { _modelVault: true, items: Array.isArray(record.vaultItems) ? record.vaultItems : [] };
           } else if (record.hasAnalysis === false || !record.report) {
             cleanReport = { _framesOnly: true, _note: record.note || '' };
+            if (record.report?._ballTrack) cleanReport._ballTrack = record.report._ballTrack;
+            if (record.report?._frameNotes) cleanReport._frameNotes = record.report._frameNotes;
+            if (record.report?._coachMetrics) cleanReport._coachMetrics = record.report._coachMetrics;
             if (record.isModelClip) {
               cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
             }
@@ -17448,7 +17451,7 @@ create policy "Allow anon read/write for personal lab"
             modelPillars: modelMeta ? (Array.isArray(modelMeta.modelPillars) ? modelMeta.modelPillars : []) : (Array.isArray(existing?.modelPillars) ? existing.modelPillars : []),
             modelNote: modelMeta ? (modelMeta.modelNote || '') : (existing?.modelNote || ''),
             note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
-            report: (isFramesOnly || isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam || isModelVault) ? null : row.report,
+            report: (isTrainingPlan || isCustomDrills || isPlayerProfile || isCoachingSession || isCoachTeam || isModelVault) ? null : (isFramesOnly ? ((row.report?._ballTrack || row.report?._frameNotes || row.report?._coachMetrics) ? { _framesOnly: true, _ballTrack: row.report._ballTrack, _frameNotes: row.report._frameNotes, _coachMetrics: row.report._coachMetrics } : null) : row.report),
             synced: true
           };
           await putSession(merged);
@@ -26438,6 +26441,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
         if (isFramesOnly) {
           const stubReport = {
             _framesOnlyView: true,
+            _frameNotes: session.report?._frameNotes || undefined,
+            _ballTrack: session.report?._ballTrack || undefined,
+            _coachMetrics: session.report?._coachMetrics || undefined,
             _meta: {
               playerName: session.playerName,
               sessionTag: savedTagStr,
