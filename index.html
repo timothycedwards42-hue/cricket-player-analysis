@@ -4457,12 +4457,17 @@
       border: 1px solid var(--border-strong);
       border-radius: var(--radius-sm);
       aspect-ratio: 16 / 9;
-      max-height: 58vh;
+      max-height: 62vh;
       width: 100%;
       overflow: hidden;
       align-items: center;
       justify-content: center;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
     }
+    .sbs-onion-stage.dragging { cursor: grabbing; }
+    .sbs-onion-stage.curtain-mode { cursor: ew-resize; }
     .sbs-onion-stage.active { display: flex; }
     .sbs-onion-stage img {
       position: absolute;
@@ -4471,6 +4476,7 @@
       height: 100%;
       object-fit: contain;
       pointer-events: none;
+      transform-origin: center center;
     }
     .sbs-onion-stage canvas {
       position: absolute;
@@ -4479,6 +4485,49 @@
       height: 100%;
       pointer-events: none;
       z-index: 4;
+    }
+    .sbs-curtain-divider {
+      display: none;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #38bdf8;
+      box-shadow: 0 0 10px rgba(56,189,248,0.9);
+      z-index: 6;
+      pointer-events: none;
+    }
+    .sbs-curtain-divider::after {
+      content: '↔';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2px solid #38bdf8;
+      color: #7dd3fc;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sbs-onion-legend {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      z-index: 7;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(11,15,25,0.78);
+      border: 1px solid rgba(255,255,255,0.14);
+      font-size: 0.7rem;
+      color: #e2e8f0;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
     }
     .sbs-onion-controls {
       display: none;
@@ -6097,11 +6146,13 @@
               </div>
             </div>
           </div>
-          <!-- INLINE ONION-SKIN OVERLAY STAGE -->
+          <!-- INLINE PRO OVERLAY STAGE (OnForm / CoachNow Style) -->
           <div class="sbs-onion-stage" id="inlineSbsOnionStage">
             <img id="inlineSbsOnionImgA" alt="Base video (Left)">
-            <img id="inlineSbsOnionImgB" alt="Overlay video (Right)" style="opacity:0.5;">
+            <img id="inlineSbsOnionImgB" alt="Overlay video (Right)" style="opacity:0.65;">
             <canvas id="inlineSbsOnionCanvas"></canvas>
+            <div class="sbs-curtain-divider" id="inlineSbsCurtainDivider" style="left:50%;"></div>
+            <div class="sbs-onion-legend" id="inlineSbsOnionLegend">👻 Drag to align · Natural = Left · Cyan = Right</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:6px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px;">
             <div class="scrubber-row">
@@ -6123,24 +6174,38 @@
               </div>
               <div class="btn-group">
                 <button type="button" class="btn-sm" id="inlineSbsSyncLockBtn" title="Lock both clips relative to their marked Impact/Release sync frames">🔗 Sync Lock</button>
-                <button type="button" class="btn-sm" id="inlineSbsOnionBtn" title="Blend Right video directly on top of Left video with adjustable transparency">🧅 Onion-Skin</button>
+                <button type="button" class="btn-sm" id="inlineSbsOnionBtn" title="OnForm / CoachNow Pro Overlay: Color-Tinted Ghost, Split-Curtain Wipe, Skeleton-Only Ghost &amp; Auto-Align">👻 Pro Overlay</button>
                 <button type="button" class="btn-sm" id="inlineSbsExportBtn" title="Download comparison PNG">📸 Export PNG</button>
               </div>
             </div>
             <div class="sbs-onion-controls" id="inlineSbsOnionControls">
-              <label style="display:flex; align-items:center; gap:6px;">
-                <span>Overlay Opacity: <strong id="inlineSbsOnionOpacityVal">50%</strong></span>
-                <input type="range" id="inlineSbsOnionOpacity" min="0" max="100" value="50" style="width:120px;">
+              <label style="display:flex; align-items:center; gap:5px;">
+                <span>Mode:</span>
+                <select id="inlineSbsOverlayModeSelect" aria-label="Overlay visual mode" style="width:auto; padding:3px 6px; font-size:0.74rem;">
+                  <option value="tint" selected>👻 Color-Tinted Ghost (Cyan vs Natural)</option>
+                  <option value="curtain">↔️ Split-Curtain Wipe (Before / After)</option>
+                  <option value="skeleton">🦴 Skeleton-Only Ghost (Clean Video + Dual Skeletons)</option>
+                  <option value="classic">🧅 Classic Transparency</option>
+                </select>
+              </label>
+              <label id="inlineSbsOnionOpacityWrap" style="display:flex; align-items:center; gap:5px;">
+                <span>Opacity: <strong id="inlineSbsOnionOpacityVal">65%</strong></span>
+                <input type="range" id="inlineSbsOnionOpacity" min="0" max="100" value="65" style="width:92px;">
               </label>
               <label style="display:flex; align-items:center; gap:5px;">
-                <span>Shift X:</span>
-                <input type="range" id="inlineSbsOnionShiftX" min="-120" max="120" value="0" style="width:86px;">
+                <span>Scale: <strong id="inlineSbsOnionScaleVal">100%</strong></span>
+                <input type="range" id="inlineSbsOnionScale" min="60" max="150" value="100" style="width:86px;">
               </label>
-              <label style="display:flex; align-items:center; gap:5px;">
-                <span>Shift Y:</span>
-                <input type="range" id="inlineSbsOnionShiftY" min="-120" max="120" value="0" style="width:86px;">
+              <label style="display:flex; align-items:center; gap:4px;">
+                <span>X:</span>
+                <input type="range" id="inlineSbsOnionShiftX" min="-220" max="220" value="0" style="width:72px;">
               </label>
-              <button type="button" class="btn-sm" id="inlineSbsOnionResetBtn">Reset Align</button>
+              <label style="display:flex; align-items:center; gap:4px;">
+                <span>Y:</span>
+                <input type="range" id="inlineSbsOnionShiftY" min="-220" max="220" value="0" style="width:72px;">
+              </label>
+              <button type="button" class="btn-sm btn-primary" id="inlineSbsOnionAutoAlignBtn" title="Use AI body landmarks to automatically match size &amp; position of both players">🎯 Auto-Align</button>
+              <button type="button" class="btn-sm btn-ghost" id="inlineSbsOnionResetBtn">Reset</button>
             </div>
           </div>
         </div>
@@ -6277,6 +6342,7 @@
                     <button type="button" class="btn-sm" id="savedFrameClearBtn" title="Clear drawings &amp; angle measurements">Clear</button>
                     <button type="button" class="btn-sm" id="savedFrameSnapBtn" title="Export annotated frame as PNG">📸 PNG</button>
                     <button type="button" class="btn-sm" id="savedFrameStripBtn" title="Export 4-frame key-phase coaching contact sheet PNG">🎞 Strip</button>
+                    <button type="button" class="btn-sm" id="savedFrameVoiceoverBtn" title="Record a Coach Voiceover video while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">🎙️ Voiceover</button>
                     <button type="button" class="btn-sm" id="savedFrameFsBtn" title="Fullscreen frame viewer with controls">⛶</button>
                     <button type="button" class="btn-sm btn-ghost" id="closeFramePreviewBtn">Hide ✕</button>
                   </div>
@@ -6394,6 +6460,18 @@
                   <input type="text" id="savedFrameNoteInput" placeholder="Pin a coaching note to this frame (e.g. Front toe opening early)..." style="flex:1; min-width:170px; padding:4px 8px; font-size:0.74rem;">
                   <button type="button" class="btn-sm btn-primary" id="savedFrameNoteSaveBtn" title="Pin note to this frame">Pin</button>
                   <button type="button" class="btn-sm btn-ghost" id="savedFrameNoteClearBtn" title="Remove note from this frame" style="display:none;">✕</button>
+                </div>
+                <!-- Coach Voiceover Video Export Preview Bar -->
+                <div id="savedFrameVoiceoverResultBar" style="display:none; flex-direction:column; gap:8px; margin-top:6px; padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.4); background:rgba(14,116,144,0.14);">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <strong id="savedFrameVoiceoverTitle" style="font-size:0.8rem; color:#7dd3fc;">🎬 Coach Voiceover Ready</strong>
+                    <div class="btn-group">
+                      <button type="button" class="btn-sm btn-primary" id="savedFrameVoiceoverDownloadBtn">⬇️ Download Video</button>
+                      <button type="button" class="btn-sm" id="savedFrameVoiceoverShareBtn" style="display:none;">📤 Share</button>
+                      <button type="button" class="btn-sm btn-ghost" id="savedFrameVoiceoverCloseBtn">✕</button>
+                    </div>
+                  </div>
+                  <video id="savedFrameVoiceoverPreview" controls playsinline style="width:100%; max-height:260px; border-radius:8px; background:#000;"></video>
                 </div>
               </div>
             </div>
@@ -16524,6 +16602,310 @@ Return ONLY valid JSON matching this exact schema:
         a.download = `${pName.replace(/[^a-z0-9_-]+/gi, '_')}-${(f.label || 'frame').replace(/\s+/g, '_')}.png`;
         a.click();
         showToast('📸 Exported annotated PNG snapshot');
+      });
+
+      // --- COACH VOICEOVER + TELESTRATOR VIDEO EXPORT (OnForm / CoachNow style) ---
+      const savedFrameVoiceoverBtn = document.getElementById('savedFrameVoiceoverBtn');
+      const savedFrameVoiceoverResultBar = document.getElementById('savedFrameVoiceoverResultBar');
+      const savedFrameVoiceoverTitle = document.getElementById('savedFrameVoiceoverTitle');
+      const savedFrameVoiceoverPreview = document.getElementById('savedFrameVoiceoverPreview');
+      const savedFrameVoiceoverDownloadBtn = document.getElementById('savedFrameVoiceoverDownloadBtn');
+      const savedFrameVoiceoverShareBtn = document.getElementById('savedFrameVoiceoverShareBtn');
+      const savedFrameVoiceoverCloseBtn = document.getElementById('savedFrameVoiceoverCloseBtn');
+
+      const voiceoverRec = {
+        active: false,
+        recorder: null,
+        micStream: null,
+        canvasStream: null,
+        canvas: null,
+        ctx: null,
+        rafId: null,
+        timerId: null,
+        startMs: 0,
+        lastDrawMs: 0,
+        chunks: [],
+        blob: null,
+        blobUrl: '',
+        fileName: 'coach-voiceover.webm',
+        mimeType: 'video/webm'
+      };
+
+      function pickSupportedVoiceoverMime() {
+        if (typeof MediaRecorder === 'undefined') return { mimeType: '', ext: 'webm' };
+        const candidates = [
+          { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
+          { mimeType: 'video/mp4', ext: 'mp4' },
+          { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
+          { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+          { mimeType: 'video/webm', ext: 'webm' }
+        ];
+        for (const c of candidates) {
+          try {
+            if (MediaRecorder.isTypeSupported(c.mimeType)) return c;
+          } catch {}
+        }
+        return { mimeType: '', ext: 'webm' };
+      }
+
+      function drawSavedFrameForVoiceover(ctx, outW, outH, captionH) {
+        const f = savedFramePlayer.frames[savedFramePlayer.index];
+        ctx.fillStyle = '#0e1118';
+        ctx.fillRect(0, 0, outW, outH + captionH);
+        if (!f || !savedFrameLargeImg || !savedFrameLargeImg.naturalWidth) return;
+
+        const iw = savedFrameLargeImg.naturalWidth;
+        const ih = savedFrameLargeImg.naturalHeight;
+        const zoom = Math.max(1, savedFramePlayer.zoomLevel || 1);
+        const cropW = iw / zoom;
+        const cropH = ih / zoom;
+        const fx = Math.max(0, Math.min(1, savedFramePlayer.zoomFocusX ?? 0.5));
+        const fy = Math.max(0, Math.min(1, savedFramePlayer.zoomFocusY ?? 0.5));
+        const sx = Math.max(0, Math.min(iw - cropW, fx * iw - cropW / 2));
+        const sy = Math.max(0, Math.min(ih - cropH, fy * ih - cropH / 2));
+
+        // Fit cropped image cleanly inside outW x outH (letterboxed if aspect changes)
+        const scale = Math.min(outW / cropW, outH / cropH);
+        const dw = cropW * scale;
+        const dh = cropH * scale;
+        const dx = (outW - dw) / 2;
+        const dy = (outH - dh) / 2;
+
+        ctx.drawImage(savedFrameLargeImg, sx, sy, cropW, cropH, dx, dy, dw, dh);
+
+        const mapOffX = dx - (sx / cropW) * dw;
+        const mapOffY = dy - (sy / cropH) * dh;
+        const mapFullW = (iw / cropW) * dw;
+        const mapFullH = (ih / cropH) * dh;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(dx, dy, dw, dh);
+        ctx.clip();
+        if (savedFramePlayer.gridEnabled) {
+          drawAlignmentGridOnCtx(ctx, mapOffX, mapOffY, mapFullW, mapFullH, savedFramePlayer.gridCenterX, savedFramePlayer.gridCenterY);
+        }
+        if (savedFramePlayer.ghostEnabled && savedFramePlayer.trailLandmarks.length > 1) {
+          drawGhostSkeletonsOnCtx(ctx, savedFramePlayer.trailLandmarks.slice(0, -1), mapOffX, mapOffY, mapFullW, mapFullH);
+        }
+        if (savedFramePlayer.pathsEnabled && savedFramePlayer.trailLandmarks.length > 1) {
+          drawJointPathsOnCtx(ctx, savedFramePlayer.trailLandmarks, mapOffX, mapOffY, mapFullW, mapFullH);
+        }
+        if (savedFramePlayer.skeletonEnabled && savedFramePlayer.latestLandmarks) {
+          drawSkeletonOnCtx(ctx, savedFramePlayer.latestLandmarks, savedFramePlayer.latestMetrics, mapOffX, mapOffY, mapFullW, mapFullH);
+        }
+        if (savedFramePlayer.ballTrackVisible && Array.isArray(savedFramePlayer.ballTrackPoints) && savedFramePlayer.ballTrackPoints.length > 0 && typeof drawBallTrackOnCtx === 'function') {
+          drawBallTrackOnCtx(ctx, savedFramePlayer.ballTrackPoints, savedFramePlayer.index, mapOffX, mapOffY, mapFullW, mapFullH);
+        }
+        const allDrawings = savedFramePlayer.activeDrawing
+          ? [...savedFramePlayer.drawings, savedFramePlayer.activeDrawing]
+          : savedFramePlayer.drawings;
+        drawCoachingAnnotationsOnCtx(ctx, allDrawings, savedFramePlayer.index, mapOffX, mapOffY, mapFullW, mapFullH, dw / 720);
+        savedFramePlayer.angles.forEach(a => {
+          if (a.frameIdx !== null && a.frameIdx !== undefined && a.frameIdx !== savedFramePlayer.index) return;
+          const mappedPts = a.points.map(p => ({
+            x: (mapOffX + p.x * mapFullW) / outW,
+            y: (mapOffY + p.y * mapFullH) / outH
+          }));
+          drawAngleOnCtx(ctx, mappedPts, outW, outH, a.color || '#4fc3f7');
+        });
+        ctx.restore();
+
+        // Bottom caption bar
+        ctx.fillStyle = '#151822';
+        ctx.fillRect(0, outH, outW, captionH);
+        ctx.fillStyle = '#c7b088';
+        ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, sans-serif';
+        const pName = state.currentReport?._meta?.playerName || playerNameInput.value.trim() || 'Player';
+        const poseTxt = savedFramePlayer.skeletonEnabled && savedFramePlayer.latestMetrics
+          ? `  |  ${formatPoseMetricsCompact(savedFramePlayer.latestMetrics)}`
+          : '';
+        const noteTxt = f.coachNote ? `  |  📌 ${f.coachNote}` : '';
+        ctx.fillText(`${pName} · ${f.label || `F${savedFramePlayer.index + 1}`} @ ${Number(f.time || 0).toFixed(2)}s${poseTxt}${noteTxt}`, 14, outH + 26);
+      }
+
+      function stopCoachVoiceoverRecording() {
+        if (!voiceoverRec.active) return;
+        voiceoverRec.active = false;
+        if (voiceoverRec.rafId) {
+          cancelAnimationFrame(voiceoverRec.rafId);
+          voiceoverRec.rafId = null;
+        }
+        if (voiceoverRec.timerId) {
+          clearInterval(voiceoverRec.timerId);
+          voiceoverRec.timerId = null;
+        }
+        try {
+          if (voiceoverRec.recorder && voiceoverRec.recorder.state !== 'inactive') {
+            voiceoverRec.recorder.stop();
+          }
+        } catch {}
+        if (voiceoverRec.micStream) {
+          voiceoverRec.micStream.getTracks().forEach(t => t.stop());
+          voiceoverRec.micStream = null;
+        }
+        if (voiceoverRec.canvasStream) {
+          voiceoverRec.canvasStream.getTracks().forEach(t => t.stop());
+          voiceoverRec.canvasStream = null;
+        }
+        if (savedFrameVoiceoverBtn) {
+          savedFrameVoiceoverBtn.textContent = '🎙️ Voiceover';
+          savedFrameVoiceoverBtn.classList.remove('btn-active');
+          savedFrameVoiceoverBtn.style.background = '';
+          savedFrameVoiceoverBtn.style.borderColor = '';
+          savedFrameVoiceoverBtn.style.color = '';
+        }
+      }
+
+      savedFrameVoiceoverBtn?.addEventListener('click', async () => {
+        if (voiceoverRec.active) {
+          stopCoachVoiceoverRecording();
+          return;
+        }
+        const f = savedFramePlayer.frames[savedFramePlayer.index];
+        if (!f || !savedFrameLargeImg?.naturalWidth) {
+          showToast('Load a clip frame first to record a Coach Voiceover.');
+          return;
+        }
+        if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+          showToast('Voiceover recording is not supported in this browser.');
+          return;
+        }
+
+        let micStream = null;
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (err) {
+          showToast(`Microphone permission required for Voiceover: ${err.message}`);
+          return;
+        }
+
+        const iw = savedFrameLargeImg.naturalWidth;
+        const ih = savedFrameLargeImg.naturalHeight;
+        const outW = 960;
+        const outH = Math.max(360, Math.min(720, Math.round(outW * (ih / iw))));
+        const captionH = 40;
+        const recCanvas = document.createElement('canvas');
+        recCanvas.width = outW;
+        recCanvas.height = outH + captionH;
+        const ctx = recCanvas.getContext('2d');
+
+        voiceoverRec.canvas = recCanvas;
+        voiceoverRec.ctx = ctx;
+        voiceoverRec.micStream = micStream;
+        voiceoverRec.chunks = [];
+
+        drawSavedFrameForVoiceover(ctx, outW, outH, captionH);
+
+        const canvasStream = recCanvas.captureStream(24);
+        voiceoverRec.canvasStream = canvasStream;
+        const combinedStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...micStream.getAudioTracks()
+        ]);
+
+        const { mimeType, ext } = pickSupportedVoiceoverMime();
+        voiceoverRec.mimeType = mimeType || 'video/webm';
+        const pName = (state.currentReport?._meta?.playerName || playerNameInput.value.trim() || 'Player').replace(/[^a-z0-9_-]+/gi, '_');
+        voiceoverRec.fileName = `${pName}-coach-voiceover-${new Date().toISOString().slice(0, 10)}.${ext}`;
+
+        try {
+          voiceoverRec.recorder = mimeType
+            ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2500000 })
+            : new MediaRecorder(combinedStream);
+        } catch (err) {
+          micStream.getTracks().forEach(t => t.stop());
+          canvasStream.getTracks().forEach(t => t.stop());
+          showToast(`Could not start Voiceover recorder: ${err.message}`);
+          return;
+        }
+
+        voiceoverRec.recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) voiceoverRec.chunks.push(ev.data);
+        };
+        voiceoverRec.recorder.onstop = () => {
+          const blob = new Blob(voiceoverRec.chunks, { type: voiceoverRec.mimeType });
+          if (voiceoverRec.blobUrl) URL.revokeObjectURL(voiceoverRec.blobUrl);
+          voiceoverRec.blob = blob;
+          voiceoverRec.blobUrl = URL.createObjectURL(blob);
+          const durSec = Math.max(1, Math.round((Date.now() - voiceoverRec.startMs) / 1000));
+          const mb = (blob.size / (1024 * 1024)).toFixed(1);
+          if (savedFrameVoiceoverTitle) {
+            savedFrameVoiceoverTitle.textContent = `🎬 Coach Voiceover Ready (${durSec}s · ${mb} MB · ${ext.toUpperCase()})`;
+          }
+          if (savedFrameVoiceoverPreview) {
+            savedFrameVoiceoverPreview.src = voiceoverRec.blobUrl;
+          }
+          if (savedFrameVoiceoverShareBtn) {
+            const canShare = Boolean(navigator.canShare && typeof File !== 'undefined' && navigator.canShare({
+              files: [new File([blob], voiceoverRec.fileName, { type: voiceoverRec.mimeType })]
+            }));
+            savedFrameVoiceoverShareBtn.style.display = canShare ? 'inline-flex' : 'none';
+          }
+          if (savedFrameVoiceoverResultBar) {
+            savedFrameVoiceoverResultBar.style.display = 'flex';
+          }
+          showToast(`🎬 Coach Voiceover recorded (${durSec}s) — ready to download or share!`);
+        };
+
+        voiceoverRec.active = true;
+        voiceoverRec.startMs = Date.now();
+        voiceoverRec.lastDrawMs = 0;
+        if (savedFrameVoiceoverResultBar) savedFrameVoiceoverResultBar.style.display = 'none';
+
+        voiceoverRec.recorder.start(250);
+
+        const tickDraw = (ts) => {
+          if (!voiceoverRec.active) return;
+          if (ts - voiceoverRec.lastDrawMs >= 40) {
+            voiceoverRec.lastDrawMs = ts;
+            drawSavedFrameForVoiceover(ctx, outW, outH, captionH);
+          }
+          voiceoverRec.rafId = requestAnimationFrame(tickDraw);
+        };
+        voiceoverRec.rafId = requestAnimationFrame(tickDraw);
+
+        const updateRecLabel = () => {
+          const sec = Math.floor((Date.now() - voiceoverRec.startMs) / 1000);
+          const m = Math.floor(sec / 60);
+          const s = sec % 60;
+          if (savedFrameVoiceoverBtn) {
+            savedFrameVoiceoverBtn.textContent = `⏹ Stop (${m}:${s < 10 ? '0' : ''}${s})`;
+          }
+        };
+        savedFrameVoiceoverBtn.classList.add('btn-active');
+        savedFrameVoiceoverBtn.style.background = 'rgba(239,68,68,0.22)';
+        savedFrameVoiceoverBtn.style.borderColor = '#ef4444';
+        savedFrameVoiceoverBtn.style.color = '#fca5a5';
+        updateRecLabel();
+        voiceoverRec.timerId = setInterval(updateRecLabel, 500);
+        showToast('🎙️ Recording Voiceover! Scrub frames, draw, or toggle skeleton while talking.');
+      });
+
+      savedFrameVoiceoverDownloadBtn?.addEventListener('click', () => {
+        if (!voiceoverRec.blobUrl) return;
+        const a = document.createElement('a');
+        a.href = voiceoverRec.blobUrl;
+        a.download = voiceoverRec.fileName;
+        a.click();
+        showToast(`⬇️ Downloaded ${voiceoverRec.fileName}`);
+      });
+
+      savedFrameVoiceoverShareBtn?.addEventListener('click', async () => {
+        if (!voiceoverRec.blob || !navigator.share) return;
+        try {
+          const file = new File([voiceoverRec.blob], voiceoverRec.fileName, { type: voiceoverRec.mimeType });
+          await navigator.share({
+            title: 'Cricket Coach Voiceover',
+            text: 'Coach video breakdown & telestrator voiceover',
+            files: [file]
+          });
+        } catch {}
+      });
+
+      savedFrameVoiceoverCloseBtn?.addEventListener('click', () => {
+        if (savedFrameVoiceoverResultBar) savedFrameVoiceoverResultBar.style.display = 'none';
+        if (savedFrameVoiceoverPreview) savedFrameVoiceoverPreview.pause();
       });
 
       // Scrubber, Fullscreen, Draw & 3-Point Angle Protractor for Stored Frames Viewer
@@ -28156,9 +28538,12 @@ Respond in STRICT JSON matching ONE of these two shapes:
         syncLocked: false,
         syncOffset: 0,
         onionMode: false,
-        onionOpacity: 0.5,
+        overlayMode: 'tint',
+        onionOpacity: 0.65,
+        onionScale: 1,
         onionShiftX: 0,
         onionShiftY: 0,
+        curtainPct: 50,
         isPlaying: false,
         timerId: null,
         gridEnabled: false,
@@ -28904,9 +29289,12 @@ Respond in STRICT JSON matching ONE of these two shapes:
         syncLocked: false,
         syncOffset: 0,
         onionMode: false,
-        onionOpacity: 0.5,
+        overlayMode: 'tint',
+        onionOpacity: 0.65,
+        onionScale: 1,
         onionShiftX: 0,
         onionShiftY: 0,
+        curtainPct: 50,
         isPlaying: false,
         timerId: null
       };
@@ -28927,11 +29315,142 @@ Respond in STRICT JSON matching ONE of these two shapes:
         inlineSbs.B.idx = Math.max(0, Math.min(Math.max(0, inlineSbs.B.frames.length - 1), inlineSbs.syncB + inlineSbs.syncOffset));
       }
 
+      const ONION_SKEL_EDGES = [
+        [11, 12], [11, 23], [12, 24], [23, 24],
+        [11, 13], [13, 15], [12, 14], [14, 16],
+        [23, 25], [25, 27], [24, 26], [26, 28],
+        [0, 11], [0, 12]
+      ];
+
+      function drawTintedSkeletonOnOnionCtx(ctx, lm, ox, oy, rw, rh, color, glowColor, transform = null) {
+        if (!Array.isArray(lm) || lm.length < 29) return;
+        const pt = (idx) => {
+          const p = lm[idx];
+          if (!p || (p.visibility ?? 1) < 0.25) return null;
+          let x = ox + p.x * rw;
+          let y = oy + p.y * rh;
+          if (transform) {
+            x = transform.cx + (x - transform.cx) * transform.scale + transform.dx;
+            y = transform.cy + (y - transform.cy) * transform.scale + transform.dy;
+          }
+          return { x, y };
+        };
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3.2;
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = 8;
+        ONION_SKEL_EDGES.forEach(([a, b]) => {
+          const pa = pt(a), pb = pt(b);
+          if (!pa || !pb) return;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        });
+        // Head circle + key joints
+        const nose = pt(0);
+        if (nose) {
+          ctx.beginPath();
+          ctx.arc(nose.x, nose.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+        [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach(idx => {
+          const p = pt(idx);
+          if (!p) return;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = color;
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
       function redrawInlineSbsOnion() {
+        const stage = document.getElementById('inlineSbsOnionStage');
+        const imgA = document.getElementById('inlineSbsOnionImgA');
         const imgB = document.getElementById('inlineSbsOnionImgB');
-        if (!imgB) return;
-        imgB.style.opacity = String(inlineSbs.onionOpacity);
-        imgB.style.transform = `translate(${inlineSbs.onionShiftX}px, ${inlineSbs.onionShiftY}px)`;
+        const canvas = document.getElementById('inlineSbsOnionCanvas');
+        const divider = document.getElementById('inlineSbsCurtainDivider');
+        const legend = document.getElementById('inlineSbsOnionLegend');
+        const opWrap = document.getElementById('inlineSbsOnionOpacityWrap');
+        if (!stage || !imgB) return;
+
+        const mode = inlineSbs.overlayMode || 'tint';
+        const scale = Math.max(0.6, Math.min(1.5, inlineSbs.onionScale || 1));
+        const tx = inlineSbs.onionShiftX || 0;
+        const ty = inlineSbs.onionShiftY || 0;
+
+        stage.classList.toggle('curtain-mode', mode === 'curtain');
+        if (opWrap) opWrap.style.display = (mode === 'curtain' || mode === 'skeleton') ? 'none' : 'flex';
+        if (divider) {
+          divider.style.display = mode === 'curtain' ? 'block' : 'none';
+          divider.style.left = `${inlineSbs.curtainPct}%`;
+        }
+
+        imgB.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+
+        if (mode === 'tint') {
+          imgB.style.opacity = String(inlineSbs.onionOpacity);
+          imgB.style.filter = 'sepia(1) hue-rotate(140deg) saturate(3.2) brightness(1.08)';
+          imgB.style.mixBlendMode = 'screen';
+          imgB.style.clipPath = 'none';
+          if (legend) legend.textContent = '👻 Color-Tinted Ghost · Drag to align · Natural = Left · Cyan = Right';
+        } else if (mode === 'curtain') {
+          imgB.style.opacity = '1';
+          imgB.style.filter = 'none';
+          imgB.style.mixBlendMode = 'normal';
+          imgB.style.clipPath = `inset(0 0 0 ${inlineSbs.curtainPct}%)`;
+          if (legend) legend.textContent = `↔️ Split-Curtain (${Math.round(inlineSbs.curtainPct)}%) · Drag left/right to wipe · Left = Base · Right = Overlay`;
+        } else if (mode === 'skeleton') {
+          imgB.style.opacity = '0';
+          imgB.style.filter = 'none';
+          imgB.style.mixBlendMode = 'normal';
+          imgB.style.clipPath = 'none';
+          if (legend) legend.textContent = '🦴 Skeleton-Only Ghost · Drag to align · 🟠 Left (Current) vs 🔵 Right (Model)';
+        } else {
+          imgB.style.opacity = String(inlineSbs.onionOpacity);
+          imgB.style.filter = 'none';
+          imgB.style.mixBlendMode = 'normal';
+          imgB.style.clipPath = 'none';
+          if (legend) legend.textContent = '🧅 Classic Overlay · Drag to align · Adjust Opacity & Scale';
+        }
+
+        if (canvas) {
+          const rect = stage.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          if (rect.width > 0 && rect.height > 0) {
+            if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+              canvas.width = Math.round(rect.width * dpr);
+              canvas.height = Math.round(rect.height * dpr);
+            }
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            if (mode === 'skeleton' && imgA && imgA.naturalWidth > 0) {
+              const rA = getImgDisplayRectInStage(imgA, rect.width, rect.height);
+              const rB = (imgB && imgB.naturalWidth > 0) ? getImgDisplayRectInStage(imgB, rect.width, rect.height) : rA;
+              if (inlineSbs.A.landmarks) {
+                drawTintedSkeletonOnOnionCtx(ctx, inlineSbs.A.landmarks, rA.ox, rA.oy, rA.rw, rA.rh, '#f59e0b', 'rgba(245,158,11,0.85)');
+              }
+              if (inlineSbs.B.landmarks) {
+                drawTintedSkeletonOnOnionCtx(ctx, inlineSbs.B.landmarks, rB.ox, rB.oy, rB.rw, rB.rh, '#22d3ee', 'rgba(34,211,238,0.9)', {
+                  cx: rect.width / 2,
+                  cy: rect.height / 2,
+                  scale,
+                  dx: tx,
+                  dy: ty
+                });
+              }
+            }
+          }
+        }
       }
 
       function stopInlineSbsPlayback() {
@@ -29025,6 +29544,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           p.landmarks = cached.landmarks;
           p.metrics = cached.metrics;
           redrawInlineSbsPane(side);
+          if (inlineSbs.onionMode && inlineSbs.overlayMode === 'skeleton') redrawInlineSbsOnion();
           return;
         }
         try {
@@ -29041,6 +29561,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           p.landmarks = lm;
           p.metrics = metrics;
           redrawInlineSbsPane(side);
+          if (inlineSbs.onionMode && inlineSbs.overlayMode === 'skeleton') redrawInlineSbsOnion();
         } catch {}
       }
 
@@ -29065,8 +29586,11 @@ Respond in STRICT JSON matching ONE of these two shapes:
             syncBtn.classList.toggle('btn-active', p.idx === syncVal);
           }
           applyInlineSbsZoom(side);
-          if (p.skeletonEnabled && f?.dataUrl) evalInlineSbsPose(side, f.dataUrl);
-          else redrawInlineSbsPane(side);
+          if ((p.skeletonEnabled || (inlineSbs.onionMode && inlineSbs.overlayMode === 'skeleton')) && f?.dataUrl) {
+            evalInlineSbsPose(side, f.dataUrl);
+          } else {
+            redrawInlineSbsPane(side);
+          }
         });
         if (inlineSbs.onionMode) redrawInlineSbsOnion();
         const scr = document.getElementById('inlineSbsScrubber');
@@ -29470,10 +29994,29 @@ Respond in STRICT JSON matching ONE of these two shapes:
         document.getElementById('inlineSbsOnionStage')?.classList.toggle('active', inlineSbs.onionMode);
         document.getElementById('inlineSbsOnionControls')?.classList.toggle('active', inlineSbs.onionMode);
         if (inlineSbs.onionMode) {
+          if (inlineSbs.overlayMode === 'skeleton') {
+            ['A', 'B'].forEach(side => {
+              const f = inlineSbs[side].frames[inlineSbs[side].idx];
+              if (f?.dataUrl) evalInlineSbsPose(side, f.dataUrl);
+            });
+          }
           redrawInlineSbsOnion();
-          showToast('🧅 Onion-Skin Overlay ON — adjust opacity & X/Y shift to align players');
+          showToast('👻 Pro Overlay ON — drag on video to align, or tap 🎯 Auto-Align');
         }
       });
+
+      document.getElementById('inlineSbsOverlayModeSelect')?.addEventListener('change', (e) => {
+        inlineSbs.overlayMode = e.target.value || 'tint';
+        if (inlineSbs.overlayMode === 'skeleton') {
+          showToast('🦴 Loading AI skeletons for both clips...');
+          ['A', 'B'].forEach(side => {
+            const f = inlineSbs[side].frames[inlineSbs[side].idx];
+            if (f?.dataUrl) evalInlineSbsPose(side, f.dataUrl);
+          });
+        }
+        redrawInlineSbsOnion();
+      });
+
       document.getElementById('inlineSbsOnionOpacity')?.addEventListener('input', (e) => {
         const pct = parseInt(e.target.value, 10) || 0;
         inlineSbs.onionOpacity = pct / 100;
@@ -29481,26 +30024,194 @@ Respond in STRICT JSON matching ONE of these two shapes:
         if (lbl) lbl.textContent = `${pct}%`;
         redrawInlineSbsOnion();
       });
+
+      document.getElementById('inlineSbsOnionScale')?.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value, 10) || 100;
+        inlineSbs.onionScale = pct / 100;
+        const lbl = document.getElementById('inlineSbsOnionScaleVal');
+        if (lbl) lbl.textContent = `${pct}%`;
+        redrawInlineSbsOnion();
+      });
+
       document.getElementById('inlineSbsOnionShiftX')?.addEventListener('input', (e) => {
         inlineSbs.onionShiftX = parseInt(e.target.value, 10) || 0;
         redrawInlineSbsOnion();
       });
+
       document.getElementById('inlineSbsOnionShiftY')?.addEventListener('input', (e) => {
         inlineSbs.onionShiftY = parseInt(e.target.value, 10) || 0;
         redrawInlineSbsOnion();
       });
+
+      // Direct Drag-to-Align (or Split-Curtain Wipe) on the Pro Overlay Stage
+      (function initInlineSbsOnionDrag() {
+        const stage = document.getElementById('inlineSbsOnionStage');
+        if (!stage) return;
+        let dragging = false;
+        let startX = 0, startY = 0, origShiftX = 0, origShiftY = 0;
+
+        const updateCurtainFromClientX = (clientX) => {
+          const rect = stage.getBoundingClientRect();
+          if (!rect.width) return;
+          const pct = Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100));
+          inlineSbs.curtainPct = pct;
+          redrawInlineSbsOnion();
+        };
+
+        stage.addEventListener('pointerdown', (e) => {
+          if (!inlineSbs.onionMode) return;
+          dragging = true;
+          stage.classList.add('dragging');
+          stage.setPointerCapture?.(e.pointerId);
+          if (inlineSbs.overlayMode === 'curtain') {
+            updateCurtainFromClientX(e.clientX);
+          } else {
+            startX = e.clientX;
+            startY = e.clientY;
+            origShiftX = inlineSbs.onionShiftX || 0;
+            origShiftY = inlineSbs.onionShiftY || 0;
+          }
+        });
+
+        stage.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          if (inlineSbs.overlayMode === 'curtain') {
+            updateCurtainFromClientX(e.clientX);
+          } else {
+            const nx = Math.max(-220, Math.min(220, Math.round(origShiftX + (e.clientX - startX))));
+            const ny = Math.max(-220, Math.min(220, Math.round(origShiftY + (e.clientY - startY))));
+            inlineSbs.onionShiftX = nx;
+            inlineSbs.onionShiftY = ny;
+            const sx = document.getElementById('inlineSbsOnionShiftX');
+            const sy = document.getElementById('inlineSbsOnionShiftY');
+            if (sx) sx.value = String(nx);
+            if (sy) sy.value = String(ny);
+            redrawInlineSbsOnion();
+          }
+        });
+
+        const endDrag = (e) => {
+          if (!dragging) return;
+          dragging = false;
+          stage.classList.remove('dragging');
+          try { stage.releasePointerCapture?.(e.pointerId); } catch {}
+        };
+        stage.addEventListener('pointerup', endDrag);
+        stage.addEventListener('pointercancel', endDrag);
+      })();
+
+      // 1-Click AI Auto-Align Body (matches player scale & torso position)
+      document.getElementById('inlineSbsOnionAutoAlignBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('inlineSbsOnionAutoAlignBtn');
+        const stage = document.getElementById('inlineSbsOnionStage');
+        const imgA = document.getElementById('inlineSbsOnionImgA');
+        const imgB = document.getElementById('inlineSbsOnionImgB');
+        const fA = inlineSbs.A.frames[inlineSbs.A.idx];
+        const fB = inlineSbs.B.frames[inlineSbs.B.idx];
+        if (!stage || !fA?.dataUrl || !fB?.dataUrl) {
+          showToast('Load both Left and Right clips before Auto-Aligning.');
+          return;
+        }
+        const origTxt = btn?.textContent || '🎯 Auto-Align';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Aligning...'; }
+        try {
+          const loadImg = (src) => new Promise((res, rej) => {
+            const el = new Image(); el.onload = () => res(el); el.onerror = rej; el.src = src;
+          });
+          const getLm = async (side, dataUrl) => {
+            if (inlineSbs[side].landmarks) return inlineSbs[side].landmarks;
+            if (savedFramePlayer.poseCache.has(dataUrl)) {
+              const c = savedFramePlayer.poseCache.get(dataUrl);
+              inlineSbs[side].landmarks = c.landmarks;
+              inlineSbs[side].metrics = c.metrics;
+              return c.landmarks;
+            }
+            const im = await loadImg(dataUrl);
+            const lm = await detectPoseWithZoom(im, 1, 0.5, 0.5, null);
+            const metrics = lm ? computePoseMetrics(lm) : null;
+            savedFramePlayer.poseCache.set(dataUrl, { landmarks: lm, metrics });
+            inlineSbs[side].landmarks = lm;
+            inlineSbs[side].metrics = metrics;
+            return lm;
+          };
+
+          const [lmA, lmB] = await Promise.all([getLm('A', fA.dataUrl), getLm('B', fB.dataUrl)]);
+          if (!lmA || !lmB) {
+            showToast('Could not detect player body in one of the frames — drag manually to align.');
+            return;
+          }
+          const rect = stage.getBoundingClientRect();
+          const rA = getImgDisplayRectInStage(imgA, rect.width, rect.height);
+          const rB = getImgDisplayRectInStage(imgB, rect.width, rect.height);
+
+          const measureTorso = (lm, r) => {
+            const shL = lm[11], shR = lm[12], hpL = lm[23], hpR = lm[24];
+            if (!shL || !shR || !hpL || !hpR) return null;
+            const shX = ((shL.x + shR.x) / 2) * r.rw + r.ox;
+            const shY = ((shL.y + shR.y) / 2) * r.rh + r.oy;
+            const hpX = ((hpL.x + hpR.x) / 2) * r.rw + r.ox;
+            const hpY = ((hpL.y + hpR.y) / 2) * r.rh + r.oy;
+            return {
+              cx: (shX + hpX) / 2,
+              cy: (shY + hpY) / 2,
+              h: Math.hypot(hpX - shX, hpY - shY)
+            };
+          };
+          const tA = measureTorso(lmA, rA);
+          const tB = measureTorso(lmB, rB);
+          if (!tA || !tB || tB.h < 10) {
+            showToast('Torso landmarks too small to auto-scale — drag manually to align.');
+            return;
+          }
+
+          const rawScale = tA.h / tB.h;
+          const clampedScale = Math.max(0.65, Math.min(1.45, rawScale));
+          const stageCx = rect.width / 2;
+          const stageCy = rect.height / 2;
+          const scaledBx = stageCx + (tB.cx - stageCx) * clampedScale;
+          const scaledBy = stageCy + (tB.cy - stageCy) * clampedScale;
+          const dx = Math.max(-220, Math.min(220, Math.round(tA.cx - scaledBx)));
+          const dy = Math.max(-220, Math.min(220, Math.round(tA.cy - scaledBy)));
+
+          inlineSbs.onionScale = clampedScale;
+          inlineSbs.onionShiftX = dx;
+          inlineSbs.onionShiftY = dy;
+          const pct = Math.round(clampedScale * 100);
+          const scEl = document.getElementById('inlineSbsOnionScale');
+          const scVal = document.getElementById('inlineSbsOnionScaleVal');
+          const sxEl = document.getElementById('inlineSbsOnionShiftX');
+          const syEl = document.getElementById('inlineSbsOnionShiftY');
+          if (scEl) scEl.value = String(pct);
+          if (scVal) scVal.textContent = `${pct}%`;
+          if (sxEl) sxEl.value = String(dx);
+          if (syEl) syEl.value = String(dy);
+          redrawInlineSbsOnion();
+          showToast(`🎯 Auto-Aligned players (${pct}% scale · X ${dx}px · Y ${dy}px)`);
+        } catch (err) {
+          showToast(`Auto-Align failed: ${err.message}`);
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = origTxt; }
+        }
+      });
+
       document.getElementById('inlineSbsOnionResetBtn')?.addEventListener('click', () => {
-        inlineSbs.onionOpacity = 0.5;
+        inlineSbs.onionOpacity = 0.65;
+        inlineSbs.onionScale = 1;
         inlineSbs.onionShiftX = 0;
         inlineSbs.onionShiftY = 0;
+        inlineSbs.curtainPct = 50;
         const op = document.getElementById('inlineSbsOnionOpacity');
+        const sc = document.getElementById('inlineSbsOnionScale');
         const sx = document.getElementById('inlineSbsOnionShiftX');
         const sy = document.getElementById('inlineSbsOnionShiftY');
         const lbl = document.getElementById('inlineSbsOnionOpacityVal');
-        if (op) op.value = '50';
+        const scLbl = document.getElementById('inlineSbsOnionScaleVal');
+        if (op) op.value = '65';
+        if (sc) sc.value = '100';
         if (sx) sx.value = '0';
         if (sy) sy.value = '0';
-        if (lbl) lbl.textContent = '50%';
+        if (lbl) lbl.textContent = '65%';
+        if (scLbl) scLbl.textContent = '100%';
         redrawInlineSbsOnion();
       });
 
