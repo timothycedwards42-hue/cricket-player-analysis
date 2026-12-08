@@ -17057,6 +17057,21 @@ Return ONLY valid JSON matching this exact schema:
         showToast('🎙️ Recording Voiceover! Scrub frames, draw, or toggle skeleton while talking.');
       });
 
+      function formatClipVoiceoverName(sess, repOverride = null) {
+        const rep = (repOverride && !repOverride._framesOnly)
+          ? repOverride
+          : ((sess?.report && !sess.report._framesOnly) ? sess.report : null);
+        const ovNum = rep && Number.isFinite(Number(rep.overallRating)) ? Number(rep.overallRating) : null;
+        const shotType = rep ? String(rep.clipType || rep.shotType || '').trim() : '';
+        const parts = [];
+        if (ovNum !== null) parts.push(`★ ${ovNum.toFixed(1)}`);
+        if (shotType) parts.push(shotType);
+        if (parts.length > 0) return parts.join(' · ');
+        const rawTag = String(sess?.sessionTag || rep?._meta?.sessionTag || '').trim();
+        const isRawCam = !rawTag || /^(IMG|MOV|VID|PXL|DSC|MVI|RPReplay|ScreenRecording)[_\-\s\d]/i.test(rawTag) || /\.(mov|mp4|m4v|webm|avi)\b/i.test(rawTag);
+        return (!isRawCam && rawTag) ? rawTag : 'Clip Breakdown';
+      }
+
       async function saveCurrentVoiceoverToSession({ silent = false } = {}) {
         if (!voiceoverRec.blob) return false;
         if (voiceoverRec.savedId) {
@@ -17088,14 +17103,18 @@ Return ONLY valid JSON matching this exact schema:
           if (!silent) showToast('⚠️ Could not store voiceover video in browser storage.');
           return false;
         }
-        const clipTag = activeSess?.sessionTag || state.currentReport?._meta?.sessionTag || 'Clip Breakdown';
+        const clipTag = formatClipVoiceoverName(activeSess, state.currentReport);
+        const ext = (voiceoverRec.fileName.split('.').pop() || 'webm');
+        const safeClipSlug = clipTag.replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 48);
+        const cleanFileName = `${pName.replace(/[^a-z0-9_-]+/gi, '_')}-${safeClipSlug || 'voiceover'}-${dk}.${ext}`;
+        voiceoverRec.fileName = cleanFileName;
         const rec = getCoachingSessionRecord(pName, dk);
         const existing = Array.isArray(rec?.sessionMeta?.coachVoiceovers) ? [...rec.sessionMeta.coachVoiceovers] : [];
         existing.unshift({
           id: voId,
           clipId: activeSess?.id || '',
           clipTag,
-          fileName: voiceoverRec.fileName,
+          fileName: cleanFileName,
           mimeType: voiceoverRec.mimeType,
           durationSec: voiceoverRec.durationSec || 0,
           sizeBytes: voiceoverRec.blob.size,
@@ -21846,7 +21865,9 @@ Return STRICT JSON matching this exact schema:
           info.style.cssText = 'display:flex; align-items:center; gap:7px; flex-wrap:wrap;';
           const title = document.createElement('strong');
           title.style.color = '#e2e8f0';
-          title.textContent = `🎬 ${item.clipTag || 'Coach Voiceover'}`;
+          const linkedClip = item.clipId ? cachedSessions.find(s => s.id === item.clipId) : null;
+          const displayTag = linkedClip ? formatClipVoiceoverName(linkedClip) : (item.clipTag || 'Coach Voiceover');
+          title.textContent = `🎬 ${displayTag}`;
           const metaTxt = document.createElement('span');
           metaTxt.style.color = 'var(--text-dim)';
           const mb = item.sizeBytes ? `${(item.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : '';
