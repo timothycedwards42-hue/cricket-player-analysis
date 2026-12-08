@@ -22516,31 +22516,79 @@ Return STRICT JSON matching this exact schema:
           return html2pdfLoaderPromise.catch(err => { html2pdfLoaderPromise = null; throw err; });
         }
 
+        function buildHomeworkPdfFragment(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount }) {
+          const imgsHtml = (bestImg || focusImg) ? `
+            <div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:11px 14px; background:#ffffff; margin-bottom:11px; page-break-inside:avoid;">
+              <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">📸 Visual Snapshots from Today's Session</div>
+              <div style="display:flex; gap:10px;">
+                ${bestImg ? `<div style="flex:1; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#0f172a;"><img src="${bestImg}" alt="Great Shot" style="width:100%; height:145px; object-fit:cover; display:block;"><div style="padding:5px 8px; font-size:11px; font-weight:700; color:#f8fafc; background:#1e293b;">⭐ Great Execution: ${escapeHtmlSimple(bestLabel || 'Strong Position')}</div></div>` : ''}
+                ${focusImg ? `<div style="flex:1; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#0f172a;"><img src="${focusImg}" alt="Focus Moment" style="width:100%; height:145px; object-fit:cover; display:block;"><div style="padding:5px 8px; font-size:11px; font-weight:700; color:#f8fafc; background:#1e293b;">🎯 Moment to Work On: ${escapeHtmlSimple(focusLabel || 'Key Focus')}</div></div>` : ''}
+              </div>
+            </div>` : '';
+
+          return `<div style="width:700px; max-width:700px; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; color:#1e293b; background:#ffffff; line-height:1.42; box-sizing:border-box;">
+            <div style="background:linear-gradient(135deg,#0f3d2e,#1b5e3f); color:#ffffff; padding:16px 20px; border-radius:12px 12px 0 0; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+              <div>
+                <div style="font-size:19px; font-weight:800; margin-bottom:3px; color:#ffffff;">🏏 ${escapeHtmlSimple(playerName)} — Session Homework</div>
+                <div style="font-size:12px; color:#e2f5ec;">${escapeHtmlSimple(dateKey)}${card.headline ? ` · ${escapeHtmlSimple(card.headline)}` : ''}</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.35); padding:4px 11px; border-radius:999px; font-size:11px; font-weight:700; color:#ffffff; white-space:nowrap;">${escapeHtmlSimple(ageLabel)}</div>
+            </div>
+            <div style="padding:14px 18px; border:1px solid #e2e8f0; border-top:none; border-radius:0 0 12px 12px; background:#ffffff;">
+              <div class="hw-sec" style="border:1px solid #bbf7d0; border-radius:10px; padding:11px 14px; background:#f0fdf4; margin-bottom:11px; page-break-inside:avoid;">
+                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:6px;">🌟 What Went Great Today</div>
+                <ul style="margin:0; padding-left:18px; color:#1e293b;">${(card.celebrate || []).map(x => `<li style="margin-bottom:4px; font-size:13px; color:#1e293b;">${escapeHtmlSimple(x)}</li>`).join('')}</ul>
+              </div>
+
+              <div class="hw-sec" style="border:1px solid #bae6fd; border-radius:10px; padding:11px 14px; background:#f0f9ff; margin-bottom:11px; page-break-inside:avoid;">
+                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">🎯 What Really Needs to Improve &amp; How It Helps Your Game</div>
+                ${(card.topCues || []).map((c, i) => `
+                  <div style="padding:8px 10px; border-radius:8px; background:#ffffff; border:1px solid #e2e8f0; margin-bottom:6px;">
+                    <div style="font-weight:700; color:#0f172a; font-size:13px;">${i + 1}. ${escapeHtmlSimple(c.cue)}</div>
+                    ${c.why ? `<div style="font-size:12px; color:#334155; margin-top:3px;"><strong>How to make it better:</strong> ${escapeHtmlSimple(c.why)}</div>` : ''}
+                    ${c.outcome ? `<div style="font-size:12px; color:#0f766e; margin-top:3px;"><strong>Game payoff:</strong> ${escapeHtmlSimple(c.outcome)}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+
+              ${imgsHtml}
+
+              <div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:11px 14px; background:#ffffff; margin-bottom:11px; page-break-inside:avoid;">
+                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">🏏 This Week's Practice Drills (Tick Off When Done!)</div>
+                ${(card.drills || []).map((d, idx) => `
+                  <div style="display:flex; gap:9px; align-items:flex-start; padding:6px 0; ${idx < (card.drills || []).length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}">
+                    <div style="width:14px; height:14px; border:2px solid #0f3d2e; border-radius:3px; flex-shrink:0; margin-top:2px;"></div>
+                    <div style="flex:1;">
+                      <div style="font-size:13px; color:#0f172a;"><strong>${escapeHtmlSimple(d.name)}</strong>${d.reps ? ` <span style="color:#0f766e; font-size:12px; font-weight:700;">(${escapeHtmlSimple(d.reps)})</span>` : ''}</div>
+                      ${d.how ? `<div style="font-size:12px; color:#475569; margin-top:3px; white-space:pre-line; line-height:1.42;">${escapeHtmlSimple(d.how)}</div>` : ''}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="hw-sec" style="border:1px solid #fde68a; border-radius:10px; padding:10px 14px; background:#fffbeb; margin-bottom:${card.coachNote || voiceoverCount > 0 ? '10px' : '0'}; page-break-inside:avoid;">
+                <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#92400e; text-align:center; margin-bottom:4px;">🧠 Your Mindset Cue</div>
+                <div style="font-size:14px; font-weight:700; color:#92400e; text-align:center;">"${escapeHtmlSimple(card.mindsetCue || 'Watch the ball closely and trust your training!')}"</div>
+              </div>
+
+              ${card.coachNote ? `<div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; background:#ffffff; margin-bottom:8px; page-break-inside:avoid;"><div style="font-size:12px; font-weight:800; text-transform:uppercase; color:#0f3d2e; margin-bottom:4px;">💬 Coach Note</div><div style="font-size:13px; color:#1e293b;">${escapeHtmlSimple(card.coachNote)}</div></div>` : ''}
+              ${voiceoverCount > 0 ? `<div style="font-size:11px; color:#64748b; text-align:center;">🎬 ${voiceoverCount} Coach video walkthrough${voiceoverCount === 1 ? '' : 's'} also recorded for this session.</div>` : ''}
+            </div>
+          </div>`;
+        }
+
         async function renderHomeworkPdfBlob(card, opts) {
           const html2pdf = await ensureHtml2Pdf();
-          const iframe = document.createElement('iframe');
-          iframe.style.cssText = 'position:fixed; left:-10000px; top:0; width:820px; height:1200px; border:0; opacity:0; pointer-events:none;';
-          document.body.appendChild(iframe);
-          try {
-            const doc = iframe.contentDocument;
-            doc.open();
-            doc.write(buildHomeworkCardHtml(card, { ...opts, autoPrint: false }));
-            doc.close();
-            // Wait for any embedded thumbnails to decode
-            await new Promise(r => setTimeout(r, 260));
-            const sheet = doc.querySelector('.sheet') || doc.body;
-            const pdfBlob = await html2pdf().set({
-              margin: [8, 8, 8, 8],
-              filename: `${(opts.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_')}-Homework-${opts.dateKey || ''}.pdf`,
-              image: { type: 'jpeg', quality: 0.94 },
-              html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 800 },
-              jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-              pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-            }).from(sheet).outputPdf('blob');
-            return pdfBlob;
-          } finally {
-            iframe.remove();
-          }
+          const fragmentHtml = buildHomeworkPdfFragment(card, opts);
+          const pdfBlob = await html2pdf().set({
+            margin: [10, 10, 10, 10],
+            filename: `${(opts.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_')}-Homework-${opts.dateKey || ''}.pdf`,
+            image: { type: 'jpeg', quality: 0.94 },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 740 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['css', 'legacy'], avoid: ['.hw-sec'] }
+          }).from(fragmentHtml, 'string').outputPdf('blob');
+          return pdfBlob;
         }
 
         function encodeRfc2047Utf8(str) {
