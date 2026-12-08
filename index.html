@@ -13661,7 +13661,7 @@
           throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
         }
         const data = await res.json();
-        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('');
         const parsed = safeParseModelJson(raw);
         const usage = extractGeminiUsage(data.usageMetadata, targetModel);
         if (usage && parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -22472,7 +22472,7 @@ Return STRICT JSON matching this exact schema:
           }
 
           const vr = Array.isArray(meta?.voiceReflections) && meta.voiceReflections[0] ? meta.voiceReflections[0] : null;
-          const mindsetCue = vr?.mindsetCue || ai?.verdict || 'Trust your process, stay relaxed, and enjoy competing!';
+          const mindsetCue = cleanRobotic(vr?.mindsetCue || '') || 'Watch the ball closely, trust your game, and enjoy competing!';
 
           return {
             headline: meta?.title || `${pName} — Session Homework (${dateKey})`,
@@ -23144,7 +23144,7 @@ Return ONLY valid JSON with this exact schema:
   "mindsetCue": "One short, confidence-building cue to carry into the next net or game"
 }
 Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 2-3 items.`;
-              const { parsed } = await callGeminiJson({ prompt, temperature: 0.3, thinkingLevel: 'low' });
+              const parsed = await callGeminiJson({ prompt, temperature: 0.3, thinkingLevel: 'low' });
               if (parsed && typeof parsed === 'object') {
                 card = {
                   headline: parsed.headline || card.headline,
