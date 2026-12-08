@@ -22818,7 +22818,7 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
         applyPortalClipsLayout();
         updatePortalClipStepper();
 
-        visibleClips.forEach(sess => {
+        visibleClips.forEach((sess, clipIdx) => {
           const isActive = state.activeLoadedSessionId === sess.id;
           const isAnalyzed = sess.hasAnalysis !== false && Boolean(sess.report) && !sess.report._framesOnly;
           const card = document.createElement('div');
@@ -22866,21 +22866,40 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
 
           const meta = document.createElement('div');
           meta.className = 'portal-clip-meta';
-          const title = document.createElement('div');
-          title.className = 'portal-clip-title';
           const discIcon = sess.role === 'bowling' ? '⚡' : '🏏';
-          title.textContent = `${discIcon} ${sess.sessionTag || sess.clipsMeta?.[0]?.name || 'Clip'}`;
-          const sub = document.createElement('div');
-          sub.className = 'help-text portal-clip-sub';
           const fCount = getSessionFrameCount(sess);
           const ovNum = isAnalyzed && Number.isFinite(Number(sess.report?.overallRating)) ? Number(sess.report.overallRating) : null;
-          const clipTypeShort = isAnalyzed && sess.report?.clipType ? String(sess.report.clipType).trim() : '';
-          sub.textContent = [
-            ovNum !== null ? `★ ${ovNum.toFixed(1)}` : null,
-            clipTypeShort || null,
-            `${sess.fileStamp || ''}${fCount ? ` · ${fCount}f` : ''}`
-          ].filter(Boolean).join(' · ');
-          sub.title = sub.textContent;
+          const clipTypeShort = isAnalyzed ? String(sess.report?.clipType || sess.report?.shotType || '').trim() : '';
+          const rawTag = String(sess.sessionTag || '').trim();
+          const isRawCameraFile = !rawTag || /^(IMG|MOV|VID|PXL|DSC|MVI|RPReplay|ScreenRecording)[_\-\s\d]/i.test(rawTag) || /\.(mov|mp4|m4v|webm|avi)\b/i.test(rawTag);
+          const customTag = isRawCameraFile ? '' : rawTag;
+
+          const title = document.createElement('div');
+          title.className = 'portal-clip-title';
+          title.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px;';
+          const titleLeft = document.createElement('span');
+          titleLeft.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+          if (ovNum !== null) {
+            titleLeft.textContent = `${discIcon} ★ ${ovNum.toFixed(1)}`;
+          } else if (customTag) {
+            titleLeft.textContent = `${discIcon} ${customTag}`;
+          } else {
+            titleLeft.textContent = `${discIcon} Clip #${clipIdx + 1}`;
+          }
+          title.appendChild(titleLeft);
+          if (fCount) {
+            const fSpan = document.createElement('span');
+            fSpan.className = 'help-text';
+            fSpan.style.cssText = 'font-size:0.66rem; font-weight:500; flex-shrink:0;';
+            fSpan.textContent = `${fCount}f`;
+            title.appendChild(fSpan);
+          }
+
+          const sub = document.createElement('div');
+          sub.className = 'help-text portal-clip-sub';
+          const subLabel = clipTypeShort || customTag || (isAnalyzed ? 'Analyzed Clip' : 'Unanalyzed');
+          sub.textContent = subLabel;
+          sub.title = subLabel;
 
           const actRow = document.createElement('div');
           actRow.className = 'portal-clip-actions';
