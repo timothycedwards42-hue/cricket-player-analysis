@@ -7867,7 +7867,7 @@
   </dialog>
 
   <!-- AGE-TAILORED PLAYER HOMEWORK PDF & EMAIL DIALOG -->
-  <dialog id="homeworkPdfDialog" aria-labelledby="homeworkPdfDialogTitle" style="width:min(560px, 95vw);">
+  <dialog id="homeworkPdfDialog" aria-labelledby="homeworkPdfDialogTitle" style="width:min(760px, 96vw); max-height:92vh;">
     <div class="dialog-header">
       <h3 id="homeworkPdfDialogTitle">📄 Player Session Homework Card (PDF &amp; Email)</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeHomeworkPdfDialogBtn" aria-label="Close">✕</button>
@@ -7908,6 +7908,40 @@
       </div>
 
       <div id="hwStatusMsg" class="help-text" style="font-size:0.76rem; color:#7dd3fc; display:none;"></div>
+
+      <!-- Inline Preview & Edit Draft Container -->
+      <div id="hwPreviewWrap" style="display:none; flex-direction:column; gap:8px; border-top:1px dashed var(--border); padding-top:8px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <strong style="font-size:0.8rem; color:var(--pitch);">👁️ Homework Card Draft Preview</strong>
+          <div class="btn-group">
+            <button type="button" class="btn-sm btn-active" id="hwTabPreviewBtn">👁️ Card Preview</button>
+            <button type="button" class="btn-sm" id="hwTabEditBtn">✏️ Edit Wording</button>
+          </div>
+        </div>
+        <iframe id="hwPreviewIframe" title="Homework Card PDF Preview" style="width:100%; height:410px; border:1px solid var(--border-strong); border-radius:8px; background:#ffffff;"></iframe>
+        <div id="hwEditFieldsWrap" style="display:none; flex-direction:column; gap:8px; padding:10px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid var(--border);">
+          <div class="field" style="gap:3px;">
+            <label for="hwEditHeadline" style="font-size:0.72rem;">Session Headline</label>
+            <input type="text" id="hwEditHeadline">
+          </div>
+          <div class="field" style="gap:3px;">
+            <label for="hwEditCelebrate" style="font-size:0.72rem;">🌟 What Went Great (one bullet per line)</label>
+            <textarea id="hwEditCelebrate" rows="3"></textarea>
+          </div>
+          <div class="field" style="gap:3px;">
+            <label for="hwEditCues" style="font-size:0.72rem;">🎯 Top Focus Cues (format: Cue | Why — one per line)</label>
+            <textarea id="hwEditCues" rows="3"></textarea>
+          </div>
+          <div class="field" style="gap:3px;">
+            <label for="hwEditDrills" style="font-size:0.72rem;">🏏 Practice Drills (format: Drill Name | Reps | How — one per line)</label>
+            <textarea id="hwEditDrills" rows="3"></textarea>
+          </div>
+          <div class="field" style="gap:3px;">
+            <label for="hwEditMindset" style="font-size:0.72rem;">🧠 Mindset Cue</label>
+            <input type="text" id="hwEditMindset">
+          </div>
+        </div>
+      </div>
     </div>
     <div class="dialog-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
       <div class="btn-group">
@@ -7916,7 +7950,8 @@
       </div>
       <div class="btn-group">
         <button type="button" class="btn-ghost" id="cancelHomeworkPdfBtn">Close</button>
-        <button type="button" class="btn-primary" id="hwGeneratePdfBtn">📄 Generate &amp; Save PDF</button>
+        <button type="button" class="btn-sm" id="hwPreviewBtn" title="Generate and preview/edit the Homework Card right here before saving as PDF">👁️ Preview Draft</button>
+        <button type="button" class="btn-primary" id="hwGeneratePdfBtn">📄 Save / Print PDF</button>
       </div>
     </div>
   </dialog>
@@ -21829,11 +21864,22 @@ Return STRICT JSON matching this exact schema:
         const aiChk = document.getElementById('hwAiRewriteChk');
         const imgChk = document.getElementById('hwIncludeImagesChk');
         const statusEl = document.getElementById('hwStatusMsg');
+        const previewBtn = document.getElementById('hwPreviewBtn');
         const genBtn = document.getElementById('hwGeneratePdfBtn');
         const mailBtn = document.getElementById('hwOpenMailBtn');
         const copyBtn = document.getElementById('hwCopyMailBtn');
+        const previewWrap = document.getElementById('hwPreviewWrap');
+        const previewIframe = document.getElementById('hwPreviewIframe');
+        const editWrap = document.getElementById('hwEditFieldsWrap');
+        const tabPreviewBtn = document.getElementById('hwTabPreviewBtn');
+        const tabEditBtn = document.getElementById('hwTabEditBtn');
+        const editHeadline = document.getElementById('hwEditHeadline');
+        const editCelebrate = document.getElementById('hwEditCelebrate');
+        const editCues = document.getElementById('hwEditCues');
+        const editDrills = document.getElementById('hwEditDrills');
+        const editMindset = document.getElementById('hwEditMindset');
 
-        let hwContext = { playerName: '', dateKey: '', emailSubject: '', emailBody: '' };
+        let hwContext = { playerName: '', dateKey: '', emailSubject: '', emailBody: '', card: null, renderOpts: null };
 
         const AGE_STAGE_LABELS = {
           junior_u10: 'U8–U10 Junior',
@@ -21966,12 +22012,7 @@ Return STRICT JSON matching this exact schema:
           return { subject, body: lines.join('\n') };
         }
 
-        function openHomeworkPrintWindow(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount }) {
-          const w = window.open('', '_blank', 'width=860,height=980');
-          if (!w) {
-            showToast('Popup blocked — allow popups for this site to save the PDF.');
-            return;
-          }
+        function buildHomeworkCardHtml(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount, autoPrint = false }) {
           const imgsHtml = (bestImg || focusImg) ? `
             <div class="section">
               <div class="section-title">📸 Visual Snapshots from Today's Session</div>
@@ -21981,7 +22022,7 @@ Return STRICT JSON matching this exact schema:
               </div>
             </div>` : '';
 
-          const html = `<!DOCTYPE html>
+          return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -21989,32 +22030,32 @@ Return STRICT JSON matching this exact schema:
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: 18px; line-height: 1.45; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: ${autoPrint ? '18px' : '12px'}; line-height: 1.45; }
   .sheet { max-width: 780px; margin: 0 auto; background: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 20px rgba(15,23,42,0.08); border: 1px solid #e2e8f0; }
-  .hero { background: linear-gradient(135deg, #0f3d2e, #1b5e3f); color: #ffffff; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .hero h1 { margin: 0 0 4px; font-size: 1.4rem; letter-spacing: -0.01em; }
-  .hero-sub { font-size: 0.86rem; opacity: 0.9; }
-  .stage-pill { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
-  .content { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
-  .section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; background: #ffffff; page-break-inside: avoid; }
+  .hero { background: linear-gradient(135deg, #0f3d2e, #1b5e3f); color: #ffffff; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .hero h1 { margin: 0 0 4px; font-size: 1.32rem; letter-spacing: -0.01em; }
+  .hero-sub { font-size: 0.84rem; opacity: 0.9; }
+  .stage-pill { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35); padding: 5px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+  .content { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .section { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 15px; background: #ffffff; page-break-inside: avoid; }
   .section.green { background: #f0fdf4; border-color: #bbf7d0; }
   .section.blue { background: #f0f9ff; border-color: #bae6fd; }
   .section.amber { background: #fffbeb; border-color: #fde68a; }
-  .section-title { font-size: 0.88rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #0f3d2e; margin: 0 0 8px; }
+  .section-title { font-size: 0.84rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #0f3d2e; margin: 0 0 7px; }
   ul { margin: 0; padding-left: 18px; }
-  li { margin-bottom: 5px; font-size: 0.92rem; }
-  .cue-item { padding: 8px 10px; border-radius: 8px; background: #ffffff; border: 1px solid #e2e8f0; margin-bottom: 7px; }
+  li { margin-bottom: 5px; font-size: 0.9rem; }
+  .cue-item { padding: 7px 10px; border-radius: 8px; background: #ffffff; border: 1px solid #e2e8f0; margin-bottom: 6px; }
   .cue-item:last-child { margin-bottom: 0; }
-  .cue-title { font-weight: 700; color: #0f172a; font-size: 0.95rem; }
-  .cue-why { font-size: 0.86rem; color: #475569; margin-top: 2px; }
-  .drill-item { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px dashed #e2e8f0; }
+  .cue-title { font-weight: 700; color: #0f172a; font-size: 0.92rem; }
+  .cue-why { font-size: 0.84rem; color: #475569; margin-top: 2px; }
+  .drill-item { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; }
   .drill-item:last-child { border-bottom: none; padding-bottom: 0; }
   .chk { width: 16px; height: 16px; border: 2px solid #0f3d2e; border-radius: 4px; flex-shrink: 0; margin-top: 2px; }
   .img-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
   .img-card { border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #0f172a; }
-  .img-card img { width: 100%; height: 175px; object-fit: cover; display: block; }
-  .img-cap { padding: 6px 10px; font-size: 0.78rem; font-weight: 700; color: #f8fafc; background: #1e293b; }
-  .mindset-box { font-size: 1rem; font-weight: 700; color: #92400e; text-align: center; padding: 4px 0; }
+  .img-card img { width: 100%; height: 170px; object-fit: cover; display: block; }
+  .img-cap { padding: 6px 10px; font-size: 0.76rem; font-weight: 700; color: #f8fafc; background: #1e293b; }
+  .mindset-box { font-size: 0.96rem; font-weight: 700; color: #92400e; text-align: center; padding: 4px 0; }
   .print-bar { max-width: 780px; margin: 0 auto 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #0f172a; color: #f8fafc; border-radius: 10px; font-size: 0.84rem; }
   .print-btn { background: #22c55e; color: #052e16; border: none; padding: 7px 14px; border-radius: 7px; font-weight: 700; cursor: pointer; font-size: 0.84rem; }
   @media print {
@@ -22025,10 +22066,10 @@ Return STRICT JSON matching this exact schema:
 </style>
 </head>
 <body>
-  <div class="print-bar">
+  ${autoPrint ? `<div class="print-bar">
     <span>📄 Choose <strong>"Save as PDF"</strong> in the print dialog, then attach it to your email!</span>
     <button class="print-btn" onclick="window.print()">🖨️ Save as PDF / Print</button>
-  </div>
+  </div>` : ''}
   <div class="sheet">
     <div class="hero">
       <div>
@@ -22062,7 +22103,7 @@ Return STRICT JSON matching this exact schema:
             <div class="chk"></div>
             <div>
               <strong>${escapeHtmlSimple(d.name)}</strong>${d.reps ? ` <span style="color:#0f766e; font-size:0.84rem; font-weight:700;">(${escapeHtmlSimple(d.reps)})</span>` : ''}
-              ${d.how ? `<div style="font-size:0.85rem; color:#475569; margin-top:2px;">${escapeHtmlSimple(d.how)}</div>` : ''}
+              ${d.how ? `<div style="font-size:0.84rem; color:#475569; margin-top:2px;">${escapeHtmlSimple(d.how)}</div>` : ''}
             </div>
           </div>
         `).join('')}
@@ -22073,60 +22114,70 @@ Return STRICT JSON matching this exact schema:
         <div class="mindset-box">"${escapeHtmlSimple(card.mindsetCue || 'Watch the ball closely and trust your training!')}"</div>
       </div>
 
-      ${card.coachNote ? `<div class="section"><div class="section-title">💬 Coach Note</div><div style="font-size:0.92rem;">${escapeHtmlSimple(card.coachNote)}</div></div>` : ''}
+      ${card.coachNote ? `<div class="section"><div class="section-title">💬 Coach Note</div><div style="font-size:0.9rem;">${escapeHtmlSimple(card.coachNote)}</div></div>` : ''}
       ${voiceoverCount > 0 ? `<div style="font-size:0.78rem; color:#64748b; text-align:center;">🎬 ${voiceoverCount} Coach Voiceover video clip${voiceoverCount === 1 ? '' : 's'} also recorded for this session.</div>` : ''}
     </div>
   </div>
-  <script>setTimeout(() => { window.focus(); window.print(); }, 450);<\/script>
+  ${autoPrint ? `<script>setTimeout(() => { window.focus(); window.print(); }, 450);<\/script>` : ''}
 </body>
 </html>`;
+        }
+
+        function openHomeworkPrintWindow(card, opts) {
+          const w = window.open('', '_blank', 'width=860,height=980');
+          if (!w) {
+            showToast('Popup blocked — allow popups for this site to save the PDF.');
+            return;
+          }
           w.document.open();
-          w.document.write(html);
+          w.document.write(buildHomeworkCardHtml(card, { ...opts, autoPrint: true }));
           w.document.close();
         }
 
-        openBtn?.addEventListener('click', () => {
-          const pName = portalState.playerName;
-          const dk = portalState.selectedDate;
-          if (!pName || !dk || dk === 'all') {
-            showToast('Select a specific session date first.');
-            return;
-          }
-          hwContext = { playerName: pName, dateKey: dk, emailSubject: '', emailBody: '' };
-          if (subtitleEl) subtitleEl.textContent = `Build a clean, kid-friendly PDF summary & email for ${pName} (${dk}).`;
-          if (ageSel) ageSel.value = guessAgeStage(pName);
-          if (emailInput) emailInput.value = localStorage.getItem(`cpa_player_email_${pName.toLowerCase()}`) || '';
-          if (coachNoteInput) coachNoteInput.value = '';
-          if (aiChk) aiChk.checked = Boolean(state.apiKey);
-          if (statusEl) { statusEl.style.display = 'none'; statusEl.textContent = ''; }
-          const rec = getCoachingSessionRecord(pName, dk);
-          const meta = rec?.sessionMeta || {};
-          const clips = cachedSessions.filter(s =>
-            s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'model_vault' &&
-            (s.playerName || '').trim().toLowerCase() === pName.toLowerCase() &&
-            getPortalSessionDateKey(s) === dk
-          );
-          const previewCard = buildFallbackCard(pName, dk, meta, clips, '');
-          const draft = buildEmailDraftFromCard(previewCard, pName, dk, (meta.coachVoiceovers || []).length);
+        function syncEditFieldsFromCard(card) {
+          if (editHeadline) editHeadline.value = card.headline || '';
+          if (editCelebrate) editCelebrate.value = (card.celebrate || []).join('\n');
+          if (editCues) editCues.value = (card.topCues || []).map(c => c.why ? `${c.cue} | ${c.why}` : c.cue).join('\n');
+          if (editDrills) editDrills.value = (card.drills || []).map(d => [d.name, d.reps || '', d.how || ''].filter((v, idx) => idx === 0 || v).join(' | ')).join('\n');
+          if (editMindset) editMindset.value = card.mindsetCue || '';
+        }
+
+        function readCardFromEditFields() {
+          const cues = (editCues?.value || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+            const [cue, ...rest] = l.split('|');
+            return { cue: (cue || '').trim(), why: rest.join('|').trim() };
+          });
+          const drills = (editDrills?.value || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+            const parts = l.split('|').map(x => x.trim());
+            if (parts.length === 1) return { name: parts[0], reps: '', how: '' };
+            if (parts.length === 2) return { name: parts[0], reps: '', how: parts[1] };
+            return { name: parts[0], reps: parts[1], how: parts.slice(2).join(' | ') };
+          });
+          return {
+            headline: (editHeadline?.value || '').trim(),
+            celebrate: (editCelebrate?.value || '').split('\n').map(l => l.trim()).filter(Boolean),
+            topCues: cues,
+            drills,
+            mindsetCue: (editMindset?.value || '').trim(),
+            coachNote: (coachNoteInput?.value || '').trim()
+          };
+        }
+
+        function refreshInlinePreviewFromContext() {
+          if (!hwContext.card || !hwContext.renderOpts) return;
+          hwContext.card.coachNote = (coachNoteInput?.value || '').trim();
+          const draft = buildEmailDraftFromCard(hwContext.card, hwContext.playerName, hwContext.dateKey, hwContext.renderOpts.voiceoverCount || 0);
           hwContext.emailSubject = draft.subject;
           hwContext.emailBody = draft.body;
-          dlg?.showModal();
-        });
-
-        const closeDlg = () => { if (dlg?.open) dlg.close(); };
-        closeBtn?.addEventListener('click', closeDlg);
-        cancelBtn?.addEventListener('click', closeDlg);
-        dlg?.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
-
-        emailInput?.addEventListener('change', () => {
-          if (hwContext.playerName) {
-            localStorage.setItem(`cpa_player_email_${hwContext.playerName.toLowerCase()}`, emailInput.value.trim());
+          if (previewIframe) {
+            previewIframe.srcdoc = buildHomeworkCardHtml(hwContext.card, { ...hwContext.renderOpts, autoPrint: false });
           }
-        });
+          if (previewWrap) previewWrap.style.display = 'flex';
+        }
 
-        genBtn?.addEventListener('click', async () => {
+        async function prepareHomeworkDraft() {
           const { playerName: pName, dateKey: dk } = hwContext;
-          if (!pName || !dk) return;
+          if (!pName || !dk) return null;
           const ageKey = ageSel?.value || 'dev_u13';
           const ageLabel = AGE_STAGE_LABELS[ageKey] || 'Junior';
           const coachNote = (coachNoteInput?.value || '').trim();
@@ -22141,14 +22192,11 @@ Return STRICT JSON matching this exact schema:
             getPortalSessionDateKey(s) === dk
           );
 
-          const origBtnTxt = genBtn.textContent;
-          genBtn.disabled = true;
-          genBtn.textContent = '⏳ Building PDF...';
           if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.textContent = aiChk?.checked && state.apiKey
-              ? `✨ Tailoring summary for ${ageLabel} with Gemini...`
-              : '📄 Formatting printable PDF card...';
+              ? `✨ Tailoring draft for ${ageLabel} with Gemini...`
+              : '📄 Building Homework Card preview...';
           }
 
           let card = buildFallbackCard(pName, dk, meta, clips, coachNote);
@@ -22213,26 +22261,117 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           }
 
           const voiceoverCount = Array.isArray(meta.coachVoiceovers) ? meta.coachVoiceovers.length : 0;
-          const draft = buildEmailDraftFromCard(card, pName, dk, voiceoverCount);
+          hwContext.card = card;
+          hwContext.renderOpts = { playerName: pName, dateKey: dk, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount };
+          syncEditFieldsFromCard(card);
+          refreshInlinePreviewFromContext();
+          return hwContext;
+        }
+
+        const setPreviewTab = (mode) => {
+          const isEdit = mode === 'edit';
+          if (tabPreviewBtn) tabPreviewBtn.classList.toggle('btn-active', !isEdit);
+          if (tabEditBtn) tabEditBtn.classList.toggle('btn-active', isEdit);
+          if (previewIframe) previewIframe.style.display = isEdit ? 'none' : 'block';
+          if (editWrap) editWrap.style.display = isEdit ? 'flex' : 'none';
+          if (!isEdit && hwContext.card) {
+            hwContext.card = readCardFromEditFields();
+            refreshInlinePreviewFromContext();
+          }
+        };
+        tabPreviewBtn?.addEventListener('click', () => setPreviewTab('preview'));
+        tabEditBtn?.addEventListener('click', () => setPreviewTab('edit'));
+        [editHeadline, editCelebrate, editCues, editDrills, editMindset, coachNoteInput].forEach(el => {
+          el?.addEventListener('input', () => {
+            if (!hwContext.card) return;
+            hwContext.card = readCardFromEditFields();
+            refreshInlinePreviewFromContext();
+          });
+        });
+
+        openBtn?.addEventListener('click', () => {
+          const pName = portalState.playerName;
+          const dk = portalState.selectedDate;
+          if (!pName || !dk || dk === 'all') {
+            showToast('Select a specific session date first.');
+            return;
+          }
+          hwContext = { playerName: pName, dateKey: dk, emailSubject: '', emailBody: '', card: null, renderOpts: null };
+          if (subtitleEl) subtitleEl.textContent = `Preview, edit & save a kid-friendly PDF summary and email for ${pName} (${dk}).`;
+          if (ageSel) ageSel.value = guessAgeStage(pName);
+          if (emailInput) emailInput.value = localStorage.getItem(`cpa_player_email_${pName.toLowerCase()}`) || '';
+          if (coachNoteInput) coachNoteInput.value = '';
+          if (aiChk) aiChk.checked = Boolean(state.apiKey);
+          if (statusEl) { statusEl.style.display = 'none'; statusEl.textContent = ''; }
+          if (previewWrap) previewWrap.style.display = 'none';
+          setPreviewTab('preview');
+          const rec = getCoachingSessionRecord(pName, dk);
+          const meta = rec?.sessionMeta || {};
+          const clips = cachedSessions.filter(s =>
+            s.role !== 'player_profile' && s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'model_vault' &&
+            (s.playerName || '').trim().toLowerCase() === pName.toLowerCase() &&
+            getPortalSessionDateKey(s) === dk
+          );
+          const previewCard = buildFallbackCard(pName, dk, meta, clips, '');
+          const draft = buildEmailDraftFromCard(previewCard, pName, dk, (meta.coachVoiceovers || []).length);
           hwContext.emailSubject = draft.subject;
           hwContext.emailBody = draft.body;
+          dlg?.showModal();
+        });
 
-          openHomeworkPrintWindow(card, {
-            playerName: pName,
-            dateKey: dk,
-            ageLabel,
-            bestImg,
-            focusImg,
-            bestLabel,
-            focusLabel,
-            voiceoverCount
-          });
+        const closeDlg = () => { if (dlg?.open) dlg.close(); };
+        closeBtn?.addEventListener('click', closeDlg);
+        cancelBtn?.addEventListener('click', closeDlg);
+        dlg?.addEventListener('click', (e) => { if (e.target === dlg) closeDlg(); });
 
-          genBtn.disabled = false;
-          genBtn.textContent = origBtnTxt;
-          if (statusEl) {
-            statusEl.style.display = 'block';
-            statusEl.textContent = '✓ PDF print view opened! Save as PDF, then click "✉️ Open Email Draft" below to attach & send.';
+        emailInput?.addEventListener('change', () => {
+          if (hwContext.playerName) {
+            localStorage.setItem(`cpa_player_email_${hwContext.playerName.toLowerCase()}`, emailInput.value.trim());
+          }
+        });
+
+        previewBtn?.addEventListener('click', async () => {
+          const origTxt = previewBtn.textContent;
+          previewBtn.disabled = true;
+          previewBtn.textContent = '⏳ Drafting...';
+          if (genBtn) genBtn.disabled = true;
+          try {
+            await prepareHomeworkDraft();
+            setPreviewTab('preview');
+            if (statusEl) {
+              statusEl.style.display = 'block';
+              statusEl.textContent = '✓ Draft ready! Switch to "✏️ Edit Wording" to tweak anything, or click "📄 Save / Print PDF".';
+            }
+          } finally {
+            previewBtn.disabled = false;
+            previewBtn.textContent = origTxt;
+            if (genBtn) genBtn.disabled = false;
+          }
+        });
+
+        genBtn?.addEventListener('click', async () => {
+          const origBtnTxt = genBtn.textContent;
+          genBtn.disabled = true;
+          genBtn.textContent = '⏳ Preparing PDF...';
+          if (previewBtn) previewBtn.disabled = true;
+          try {
+            if (!hwContext.card || !hwContext.renderOpts) {
+              await prepareHomeworkDraft();
+            } else {
+              hwContext.card = readCardFromEditFields();
+              refreshInlinePreviewFromContext();
+            }
+            if (hwContext.card && hwContext.renderOpts) {
+              openHomeworkPrintWindow(hwContext.card, hwContext.renderOpts);
+              if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = '✓ PDF print view opened! Save as PDF, then click "✉️ Open Email Draft" to attach & send.';
+              }
+            }
+          } finally {
+            genBtn.disabled = false;
+            genBtn.textContent = origBtnTxt;
+            if (previewBtn) previewBtn.disabled = false;
           }
         });
 
