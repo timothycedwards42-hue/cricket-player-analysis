@@ -22024,11 +22024,20 @@ Return STRICT JSON matching this exact schema:
           const primaryBlock = batting?.headline ? batting : (bowling?.headline ? bowling : null);
 
           const celebrate = [];
-          const cleanRobotic = (txt) => String(txt || '')
-            .replace(/across\s+\d+\s+(batting|bowling|video)?\s*clips?\b/gi, 'in today\'s session')
-            .replace(/\bclips?\s*#?\d+(\s*@\s*[\d.]+s)?/gi, '')
-            .replace(/\s{2,}/g, ' ')
-            .trim();
+          const cleanRobotic = (txt) => {
+            const numItem = '(?:clips?\\s*)?#?\\d+(?:\\s*@\\s*[\\d.]+s)?';
+            const sep = '(?:,\\s*(?:and\\b|&)?\\s*|\\s+(?:and|&|to)\\s+|\\s*[-–]\\s*)';
+            const clipList = new RegExp(`\\b(?:in|on|during|from|at)\\s+clips?\\s*#?\\d+(?:\\s*@\\s*[\\d.]+s)?(?:${sep}${numItem})*`, 'gi');
+            const bareList = new RegExp(`\\bclips?\\s*#?\\d+(?:\\s*@\\s*[\\d.]+s)?(?:${sep}${numItem})*`, 'gi');
+            return String(txt || '')
+              .replace(/\(\s*clips?\b[^)]*\)/gi, '')
+              .replace(clipList, 'in today\'s nets')
+              .replace(/\bacross\s+\d+\s+(?:batting|bowling|video)?\s*clips?\b/gi, (m, off) => off === 0 ? 'In today\'s session' : 'in today\'s session')
+              .replace(bareList, '')
+              .replace(/\s+([,.;!?])/g, '$1')
+              .replace(/\s{2,}/g, ' ')
+              .trim();
+          };
           if (primaryBlock?.topStrengths?.length) {
             primaryBlock.topStrengths.slice(0, 2).forEach(s => celebrate.push(cleanRobotic(typeof s === 'string' ? s : (s.title || s.detail || ''))));
           }
@@ -22397,7 +22406,7 @@ TONE & AGE REQUIREMENT: ${AGE_TONE_GUIDES[ageKey] || AGE_TONE_GUIDES.dev_u13}
 
 CRITICAL WRITING RULES (MUST FOLLOW):
 1. Write naturally like a real coach speaking directly to ${pName.split(/\s+/)[0] || pName} ("you" / "your") right after a net session.
-2. NEVER mention "clips", "video clips", "51 batting clips", "frames", "timestamps", "AI", "biomechanics", "pillars", or "ratings". Talk naturally about "today's net session", "your batting/bowling today", "when the ball was pitched up", etc.
+2. NEVER mention "clips", "video clips", "51 batting clips", "frames", "timestamps", "AI", "biomechanics", "pillars", or "ratings" — and NEVER leave dangling clip numbers like "in , 11, and 16". Always rewrite sentences cleanly from scratch so they read like smooth, natural English ("in today's nets", "on your front-foot drives", "when the ball was pitched up").
 3. Focus ONLY on what truly matters most: what went well, the 1–2 biggest things that really need to improve, clear advice on HOW to make them better, and the concrete GAME OUTCOME (how fixing it will help them score more runs, hit cleaner, or take more wickets in matches).
 4. Keep every sentence crisp, human, and encouraging — no robotic summaries or jargon.
 
