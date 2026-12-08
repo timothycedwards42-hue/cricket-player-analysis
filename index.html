@@ -6034,6 +6034,63 @@
                 </div>
               </details>
 
+              <!-- Session-Level Practice Drills (Feeds directly into Player Homework Card PDF) -->
+              <details class="report-summary-collapse" id="portalSessionDrillsDetails">
+                <summary>
+                  <span>🏏 Session Practice Drills <span class="help-text" id="portalSessionDrillsCount" style="font-weight:500;">(None assigned yet)</span></span>
+                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Used in Homework PDF · Click to expand</span>
+                </summary>
+                <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                    <div class="btn-group">
+                      <button type="button" class="btn-sm btn-primary" id="sessDrillAddToggleBtn" title="Add a practice drill for this session">➕ Add Drill</button>
+                      <button type="button" class="btn-sm" id="sessDrillCarryOverBtn" title="Move or copy drills from this player's previous session">📥 From Last Session</button>
+                      <button type="button" class="btn-sm" id="sessDrillImportAiBtn" title="Import recommended drills from this session's AI Summary">✨ Import AI Drills</button>
+                    </div>
+                  </div>
+
+                  <!-- Carry Over from Last Session Inline Picker -->
+                  <div id="sessDrillCarryPicker" style="display:none; flex-direction:column; gap:6px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                      <strong id="sessDrillCarryTitle" style="font-size:0.76rem; color:#7dd3fc;">📥 Carry Over from Last Session</strong>
+                      <div class="btn-group">
+                        <button type="button" class="btn-sm btn-primary" id="sessDrillCarryAllBtn">+ Carry Over All</button>
+                        <button type="button" class="btn-sm btn-ghost" id="sessDrillCarryCloseBtn">✕</button>
+                      </div>
+                    </div>
+                    <div id="sessDrillCarryList" style="display:flex; flex-direction:column; gap:5px;"></div>
+                  </div>
+
+                  <!-- Add / Edit Session Drill Inline Form -->
+                  <div id="sessDrillForm" style="display:none; flex-direction:column; gap:7px; padding:10px; border-radius:8px; background:var(--surface); border:1px solid var(--border-strong);">
+                    <div class="form-grid">
+                      <div class="field" style="gap:3px;">
+                        <label for="sessDrillNameInput" style="font-size:0.72rem;">Drill Name</label>
+                        <input type="text" id="sessDrillNameInput" placeholder="e.g. Cone-Gate Front-Foot Cover Drive" autocomplete="off">
+                      </div>
+                      <div class="field" style="gap:3px;">
+                        <label for="sessDrillRepsInput" style="font-size:0.72rem;">Reps / Volume</label>
+                        <input type="text" id="sessDrillRepsInput" placeholder="e.g. 3 sets × 12 balls (or 10 mins)" autocomplete="off">
+                      </div>
+                    </div>
+                    <div class="field" style="gap:3px;">
+                      <label for="sessDrillFocusInput" style="font-size:0.72rem;">Target Focus / Cue (Optional)</label>
+                      <input type="text" id="sessDrillFocusInput" placeholder="e.g. Keep head still over front knee; finish with high elbow" autocomplete="off">
+                    </div>
+                    <div class="field" style="gap:3px;">
+                      <label for="sessDrillStepsInput" style="font-size:0.72rem;">Clear Step-by-Step Instructions (Setup → Action → What success looks like)</label>
+                      <textarea id="sessDrillStepsInput" rows="3" placeholder="1. Setup: Place two cones 1m apart in front of off-stump as a gate.&#10;2. Action: Drop-feed or underarm full balls; step forward and drive cleanly through the gate.&#10;3. Cue: Hold your finish pose for 2 seconds with head still."></textarea>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:6px;">
+                      <button type="button" class="btn-sm btn-ghost" id="sessDrillCancelBtn">Cancel</button>
+                      <button type="button" class="btn-sm btn-primary" id="sessDrillSaveBtn">💾 Save Drill</button>
+                    </div>
+                  </div>
+
+                  <div id="portalSessionDrillsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+              </details>
+
               <!-- Player Voice Reflection (Upload iPhone Voice Memo or Record in Browser -> Gemini Transcript) -->
               <details class="report-summary-collapse" id="portalVoiceReflectionDetails">
                 <summary>
@@ -20962,6 +21019,9 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         if (typeof renderPortalSessionVoiceovers === 'function') {
           renderPortalSessionVoiceovers(pName, dateKey, meta);
         }
+        if (typeof renderPortalSessionDrills === 'function') {
+          renderPortalSessionDrills(pName, dateKey, meta);
+        }
 
         // Optional AI Session Summary display + Stale Summary detection
         const curSig = computeSessionClipSignature(clipsInSession);
@@ -21954,6 +22014,327 @@ Return STRICT JSON matching this exact schema:
         });
       }
 
+      // --- SESSION-LEVEL PRACTICE DRILLS (CRUD + CARRY OVER FROM LAST SESSION + AI IMPORT) ---
+      function formatAiThemeDrillToSessionDrill(d) {
+        if (!d || typeof d !== 'object') return null;
+        const name = String(d.name || d.title || '').trim();
+        if (!name) return null;
+        const stepsArr = Array.isArray(d.steps) ? d.steps.map(s => String(s || '').trim()).filter(Boolean) : [];
+        const howLines = [];
+        if (stepsArr.length > 0) {
+          stepsArr.forEach((st, idx) => howLines.push(`${idx + 1}. ${st}`));
+        } else if (d.setup || d.description || d.how) {
+          howLines.push(String(d.setup || d.description || d.how).trim());
+        }
+        if (d.cue) howLines.push(`Cue: ${String(d.cue).trim()}`);
+        if (d.why && howLines.length === 0) howLines.push(String(d.why).trim());
+        return {
+          id: `sdrill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          reps: String(d.volume || d.reps || '2–3 sets × 12 balls').trim(),
+          focus: String(d.targetTheme || d.cue || '').trim(),
+          how: howLines.join('\n')
+        };
+      }
+
+      function extractAiSummaryDrillsFromMeta(meta) {
+        const ai = meta?.aiSummary;
+        if (!ai) return [];
+        const raw = [];
+        if (Array.isArray(ai.batting?.themeDrills)) raw.push(...ai.batting.themeDrills);
+        if (Array.isArray(ai.bowling?.themeDrills)) raw.push(...ai.bowling.themeDrills);
+        return raw.map(formatAiThemeDrillToSessionDrill).filter(Boolean);
+      }
+
+      let activeSessDrillEditId = null;
+      let activeSessDrillContext = { playerName: '', dateKey: '' };
+
+      function renderPortalSessionDrills(pName, dateKey, meta) {
+        const countEl = document.getElementById('portalSessionDrillsCount');
+        const listEl = document.getElementById('portalSessionDrillsList');
+        const carryPicker = document.getElementById('sessDrillCarryPicker');
+        if (!listEl) return;
+        activeSessDrillContext = { playerName: pName, dateKey };
+        const list = Array.isArray(meta?.sessionDrills) ? meta.sessionDrills : [];
+        if (countEl) {
+          countEl.textContent = list.length > 0
+            ? `(${list.length} assigned)`
+            : '(None assigned yet)';
+        }
+        if (carryPicker) carryPicker.style.display = 'none';
+        listEl.textContent = '';
+
+        if (list.length === 0) {
+          const emp = document.createElement('div');
+          emp.className = 'help-text';
+          emp.style.fontSize = '0.73rem';
+          emp.textContent = 'No drills assigned to this session yet — tap ➕ Add Drill, 📥 From Last Session, or ✨ Import AI Drills. Assigned drills appear automatically on the Homework PDF.';
+          listEl.appendChild(emp);
+          return;
+        }
+
+        list.forEach((d, idx) => {
+          const card = document.createElement('div');
+          card.style.cssText = 'display:flex; flex-direction:column; gap:5px; padding:8px 10px; border-radius:7px; background:rgba(15,23,42,0.58); border:1px solid rgba(76,175,80,0.28);';
+
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;';
+          const titleWrap = document.createElement('div');
+          titleWrap.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+          const title = document.createElement('strong');
+          title.style.cssText = 'font-size:0.78rem; color:#e2e8f0;';
+          title.textContent = `${idx + 1}. ${d.name || 'Practice Drill'}`;
+          titleWrap.appendChild(title);
+          if (d.reps) {
+            const repBadge = document.createElement('span');
+            repBadge.className = 'badge badge-green';
+            repBadge.style.fontSize = '0.64rem';
+            repBadge.textContent = d.reps;
+            titleWrap.appendChild(repBadge);
+          }
+          if (d.focus) {
+            const focBadge = document.createElement('span');
+            focBadge.className = 'badge badge-pitch';
+            focBadge.style.fontSize = '0.64rem';
+            focBadge.textContent = d.focus;
+            titleWrap.appendChild(focBadge);
+          }
+
+          const btns = document.createElement('div');
+          btns.className = 'btn-group';
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn-sm btn-ghost';
+          editBtn.style.cssText = 'padding:1px 6px; font-size:0.68rem;';
+          editBtn.textContent = '✏️ Edit';
+          editBtn.addEventListener('click', () => {
+            activeSessDrillEditId = d.id;
+            const form = document.getElementById('sessDrillForm');
+            if (document.getElementById('sessDrillNameInput')) document.getElementById('sessDrillNameInput').value = d.name || '';
+            if (document.getElementById('sessDrillRepsInput')) document.getElementById('sessDrillRepsInput').value = d.reps || '';
+            if (document.getElementById('sessDrillFocusInput')) document.getElementById('sessDrillFocusInput').value = d.focus || '';
+            if (document.getElementById('sessDrillStepsInput')) document.getElementById('sessDrillStepsInput').value = d.how || '';
+            if (form) form.style.display = 'flex';
+            document.getElementById('sessDrillNameInput')?.focus();
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-sm btn-ghost';
+          delBtn.style.cssText = 'padding:1px 6px; font-size:0.68rem; color:var(--danger);';
+          delBtn.textContent = '🗑️';
+          delBtn.title = 'Remove drill from this session';
+          delBtn.addEventListener('click', async () => {
+            const curMeta = getCoachingSessionMeta(pName, dateKey);
+            const nextList = (Array.isArray(curMeta.sessionDrills) ? curMeta.sessionDrills : []).filter(x => x.id !== d.id);
+            await saveCoachingSessionMeta(pName, dateKey, { sessionDrills: nextList });
+            renderPortalSessions(pName);
+            showToast('🗑️ Removed drill from session');
+          });
+          btns.append(editBtn, delBtn);
+          top.append(titleWrap, btns);
+          card.appendChild(top);
+
+          if (d.how) {
+            const body = document.createElement('div');
+            body.style.cssText = 'font-size:0.74rem; color:#cbd5e1; white-space:pre-line; line-height:1.45;';
+            body.textContent = d.how;
+            card.appendChild(body);
+          }
+          listEl.appendChild(card);
+        });
+      }
+
+      (function initSessionDrillsListeners() {
+        const addToggleBtn = document.getElementById('sessDrillAddToggleBtn');
+        const carryBtn = document.getElementById('sessDrillCarryOverBtn');
+        const importAiBtn = document.getElementById('sessDrillImportAiBtn');
+        const form = document.getElementById('sessDrillForm');
+        const nameIn = document.getElementById('sessDrillNameInput');
+        const repsIn = document.getElementById('sessDrillRepsInput');
+        const focusIn = document.getElementById('sessDrillFocusInput');
+        const stepsIn = document.getElementById('sessDrillStepsInput');
+        const saveBtn = document.getElementById('sessDrillSaveBtn');
+        const cancelBtn = document.getElementById('sessDrillCancelBtn');
+        const carryPicker = document.getElementById('sessDrillCarryPicker');
+        const carryTitle = document.getElementById('sessDrillCarryTitle');
+        const carryList = document.getElementById('sessDrillCarryList');
+        const carryAllBtn = document.getElementById('sessDrillCarryAllBtn');
+        const carryCloseBtn = document.getElementById('sessDrillCarryCloseBtn');
+
+        let lastSessionCandidateDrills = [];
+
+        const clearForm = () => {
+          activeSessDrillEditId = null;
+          if (nameIn) nameIn.value = '';
+          if (repsIn) repsIn.value = '';
+          if (focusIn) focusIn.value = '';
+          if (stepsIn) stepsIn.value = '';
+          if (form) form.style.display = 'none';
+        };
+
+        addToggleBtn?.addEventListener('click', () => {
+          const opening = form && form.style.display === 'none';
+          if (opening) {
+            activeSessDrillEditId = null;
+            if (nameIn) nameIn.value = '';
+            if (repsIn) repsIn.value = '';
+            if (focusIn) focusIn.value = '';
+            if (stepsIn) stepsIn.value = '';
+            form.style.display = 'flex';
+            nameIn?.focus();
+          } else {
+            clearForm();
+          }
+        });
+
+        cancelBtn?.addEventListener('click', clearForm);
+
+        saveBtn?.addEventListener('click', async () => {
+          const { playerName: pName, dateKey: dk } = activeSessDrillContext;
+          if (!pName || !dk || dk === 'all') return;
+          const name = (nameIn?.value || '').trim();
+          const how = (stepsIn?.value || '').trim();
+          if (!name) {
+            showToast('Enter a Drill Name first.');
+            nameIn?.focus();
+            return;
+          }
+          const curMeta = getCoachingSessionMeta(pName, dk);
+          const list = Array.isArray(curMeta.sessionDrills) ? [...curMeta.sessionDrills] : [];
+          const entry = {
+            id: activeSessDrillEditId || `sdrill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name,
+            reps: (repsIn?.value || '').trim(),
+            focus: (focusIn?.value || '').trim(),
+            how
+          };
+          const existingIdx = list.findIndex(x => x.id === entry.id);
+          if (existingIdx >= 0) list[existingIdx] = entry;
+          else list.push(entry);
+          await saveCoachingSessionMeta(pName, dk, { sessionDrills: list });
+          clearForm();
+          renderPortalSessions(pName);
+          showToast(existingIdx >= 0 ? '✓ Updated session drill' : '✓ Added drill to session');
+        });
+
+        async function appendDrillsToCurrentSession(drillsToAdd) {
+          const { playerName: pName, dateKey: dk } = activeSessDrillContext;
+          if (!pName || !dk || dk === 'all' || !drillsToAdd.length) return 0;
+          const curMeta = getCoachingSessionMeta(pName, dk);
+          const list = Array.isArray(curMeta.sessionDrills) ? [...curMeta.sessionDrills] : [];
+          const existingNames = new Set(list.map(x => String(x.name || '').trim().toLowerCase()));
+          let added = 0;
+          drillsToAdd.forEach(d => {
+            const key = String(d.name || '').trim().toLowerCase();
+            if (!key || existingNames.has(key)) return;
+            existingNames.add(key);
+            list.push({
+              id: `sdrill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${added}`,
+              name: d.name,
+              reps: d.reps || '',
+              focus: d.focus || '',
+              how: d.how || ''
+            });
+            added++;
+          });
+          if (added > 0) {
+            await saveCoachingSessionMeta(pName, dk, { sessionDrills: list });
+            renderPortalSessions(pName);
+          }
+          return added;
+        }
+
+        carryBtn?.addEventListener('click', () => {
+          const { playerName: pName, dateKey: dk } = activeSessDrillContext;
+          if (!pName || !dk || dk === 'all') return;
+          const pLow = pName.toLowerCase();
+          const prevSessions = cachedSessions
+            .filter(s => s.role === 'coaching_session' && (s.playerName || '').trim().toLowerCase() === pLow)
+            .map(s => ({ dateKey: s.sessionMeta?.dateKey || getPortalSessionDateKey(s), meta: s.sessionMeta || {} }))
+            .filter(x => x.dateKey && x.dateKey < dk)
+            .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+
+          let foundDate = '';
+          let foundDrills = [];
+          for (const prev of prevSessions) {
+            if (Array.isArray(prev.meta.sessionDrills) && prev.meta.sessionDrills.length > 0) {
+              foundDate = prev.dateKey;
+              foundDrills = prev.meta.sessionDrills;
+              break;
+            }
+            const aiDrills = extractAiSummaryDrillsFromMeta(prev.meta);
+            if (aiDrills.length > 0) {
+              foundDate = prev.dateKey;
+              foundDrills = aiDrills;
+              break;
+            }
+          }
+
+          if (foundDrills.length === 0) {
+            showToast(`No drills found in any earlier session for ${pName}.`);
+            return;
+          }
+
+          lastSessionCandidateDrills = foundDrills;
+          if (carryTitle) carryTitle.textContent = `📥 Carry Over Drills from Last Session (${foundDate})`;
+          if (carryList) {
+            carryList.textContent = '';
+            foundDrills.forEach(d => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:6px; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.08); font-size:0.73rem;';
+              const left = document.createElement('div');
+              left.style.cssText = 'display:flex; flex-direction:column; gap:2px;';
+              const nm = document.createElement('strong');
+              nm.style.color = '#e2e8f0';
+              nm.textContent = `${d.name}${d.reps ? ` (${d.reps})` : ''}`;
+              left.appendChild(nm);
+              if (d.how) {
+                const hw = document.createElement('span');
+                hw.style.cssText = 'color:var(--text-dim); white-space:pre-line;';
+                hw.textContent = d.how.slice(0, 180) + (d.how.length > 180 ? '…' : '');
+                left.appendChild(hw);
+              }
+              const addOneBtn = document.createElement('button');
+              addOneBtn.type = 'button';
+              addOneBtn.className = 'btn-sm btn-primary';
+              addOneBtn.style.flexShrink = '0';
+              addOneBtn.textContent = '+ Carry Over';
+              addOneBtn.addEventListener('click', async () => {
+                const n = await appendDrillsToCurrentSession([d]);
+                showToast(n > 0 ? `✓ Carried over "${d.name}"` : `"${d.name}" is already in this session.`);
+              });
+              row.append(left, addOneBtn);
+              carryList.appendChild(row);
+            });
+          }
+          if (carryPicker) carryPicker.style.display = 'flex';
+        });
+
+        carryAllBtn?.addEventListener('click', async () => {
+          const n = await appendDrillsToCurrentSession(lastSessionCandidateDrills);
+          if (carryPicker) carryPicker.style.display = 'none';
+          showToast(n > 0 ? `✓ Carried over ${n} drill${n === 1 ? '' : 's'} from last session` : 'All drills from last session are already added.');
+        });
+
+        carryCloseBtn?.addEventListener('click', () => {
+          if (carryPicker) carryPicker.style.display = 'none';
+        });
+
+        importAiBtn?.addEventListener('click', async () => {
+          const { playerName: pName, dateKey: dk } = activeSessDrillContext;
+          if (!pName || !dk || dk === 'all') return;
+          const curMeta = getCoachingSessionMeta(pName, dk);
+          const aiDrills = extractAiSummaryDrillsFromMeta(curMeta);
+          if (aiDrills.length === 0) {
+            showToast('Generate the Session ✨ AI Summary first to import recommended drills.');
+            return;
+          }
+          const n = await appendDrillsToCurrentSession(aiDrills);
+          showToast(n > 0 ? `✨ Imported ${n} drill${n === 1 ? '' : 's'} from AI Summary` : 'All AI Summary drills are already in this session.');
+        });
+      })();
+
       // --- AGE-TAILORED PLAYER SESSION HOMEWORK CARD (PDF & EMAIL) ---
       (function initHomeworkPdfController() {
         const openBtn = document.getElementById('portalHomeworkPdfBtn');
@@ -22066,20 +22447,28 @@ Return STRICT JSON matching this exact schema:
           }
 
           const drills = [];
-          if (primaryBlock?.rankedThemes?.length) {
-            primaryBlock.rankedThemes.slice(0, 2).forEach(t => {
-              const d = Array.isArray(t.drills) ? t.drills[0] : null;
-              if (d) {
-                drills.push({
-                  name: d.name || d.title || 'Focus Drill',
-                  how: d.setup || d.description || d.how || '',
-                  reps: d.reps || d.volume || '2 × 12 balls'
-                });
-              }
+          const assignedSessionDrills = Array.isArray(meta?.sessionDrills) ? meta.sessionDrills : [];
+          if (assignedSessionDrills.length > 0) {
+            assignedSessionDrills.forEach(d => {
+              drills.push({
+                name: d.name || 'Practice Drill',
+                how: d.how || d.focus || '',
+                reps: d.reps || ''
+              });
             });
-          }
-          if (drills.length === 0 && meta?.plan) {
-            drills.push({ name: 'Session Focus Reps', how: meta.plan, reps: '10–15 mins before next match' });
+          } else {
+            const aiDrills = extractAiSummaryDrillsFromMeta(meta);
+            if (aiDrills.length > 0) {
+              aiDrills.slice(0, 3).forEach(d => {
+                drills.push({
+                  name: d.name,
+                  how: cleanRobotic(d.how),
+                  reps: d.reps || '2–3 sets × 12 balls'
+                });
+              });
+            } else if (meta?.plan) {
+              drills.push({ name: 'Session Focus Practice', how: cleanRobotic(meta.plan), reps: '10–15 mins before next match' });
+            }
           }
 
           const vr = Array.isArray(meta?.voiceReflections) && meta.voiceReflections[0] ? meta.voiceReflections[0] : null;
@@ -22289,7 +22678,7 @@ Return STRICT JSON matching this exact schema:
             <div class="chk"></div>
             <div>
               <strong>${escapeHtmlSimple(d.name)}</strong>${d.reps ? ` <span style="color:#0f766e; font-size:0.84rem; font-weight:700;">(${escapeHtmlSimple(d.reps)})</span>` : ''}
-              ${d.how ? `<div style="font-size:0.84rem; color:#475569; margin-top:2px;">${escapeHtmlSimple(d.how)}</div>` : ''}
+              ${d.how ? `<div style="font-size:0.84rem; color:#475569; margin-top:3px; white-space:pre-line; line-height:1.45;">${escapeHtmlSimple(d.how)}</div>` : ''}
             </div>
           </div>
         `).join('')}
@@ -22395,6 +22784,7 @@ Return STRICT JSON matching this exact schema:
                 focusAreas: meta.focusAreas || [],
                 plan: meta.plan || '',
                 outcomes: meta.outcomes || '',
+                assignedSessionDrills: Array.isArray(meta.sessionDrills) ? meta.sessionDrills : [],
                 aiSummary: meta.aiSummary || null,
                 voiceReflections: (meta.voiceReflections || []).map(v => ({
                   feltGood: v.feltGood, feltHard: v.feltHard, mindsetCue: v.mindsetCue, transcript: v.transcript
@@ -22409,6 +22799,7 @@ CRITICAL WRITING RULES (MUST FOLLOW):
 2. NEVER mention "clips", "video clips", "51 batting clips", "frames", "timestamps", "AI", "biomechanics", "pillars", or "ratings" — and NEVER leave dangling clip numbers like "in , 11, and 16". Always rewrite sentences cleanly from scratch so they read like smooth, natural English ("in today's nets", "on your front-foot drives", "when the ball was pitched up").
 3. Focus ONLY on what truly matters most: what went well, the 1–2 biggest things that really need to improve, clear advice on HOW to make them better, and the concrete GAME OUTCOME (how fixing it will help them score more runs, hit cleaner, or take more wickets in matches).
 4. Keep every sentence crisp, human, and encouraging — no robotic summaries or jargon.
+5. PRACTICE DRILLS CLARITY (CRITICAL): If "assignedSessionDrills" is non-empty, INCLUDE ALL of those assigned drills (do not drop them to 1 drill). Otherwise, include 2–3 practical drills from the session's "themeDrills". For EVERY drill, write crystal-clear, step-by-step instructions in "how" so a player and parent know EXACTLY how to set it up and do it (e.g. "1. Setup: [cones/markers/ball type & distance].\\n2. Action: [exact movement to practise].\\n3. Success cue: [what to feel or see when done right]."). Never write a vague 1-liner!
 
 SESSION NOTES & DATA (rewrite into natural coach language, stripping all clip/video jargon):
 ${JSON.stringify(sourceContext).slice(0, 14000)}
