@@ -6304,48 +6304,10 @@
             <div class="delta-grid" id="comparisonDeltaGrid"></div>
           </div>
 
-          <div class="summary-banner">
-            <div class="summary-meta">
-              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="reportBadges"></div>
-              <div class="btn-group">
-                <button type="button" class="btn-sm btn-ghost" id="editReportMetaBtn" title="Add or edit Tag and Coaching Notes for this report">✏️ Tag / Notes</button>
-                <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
-                <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email this clip's coaching report">✉️ Email</button>
-                <button type="button" class="btn-sm" id="exportReportBtn" disabled title="Download Markdown report for this clip">⬇️ Export</button>
-                <span class="help-text" id="reportTimestamp"></span>
-              </div>
-            </div>
-            <div id="reportMetaEditor" style="display:none; flex-direction:column; gap:8px; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:10px 12px;">
-              <div class="field" style="gap:4px;">
-                <label for="reportEditTagInput" style="font-size:0.74rem;">🏷️ Session Tag</label>
-                <input type="text" id="reportEditTagInput" placeholder="e.g. Cover Drive, Backfoot Pull, Yorker, Net Session" autocomplete="off">
-              </div>
-              <div class="field" style="gap:4px;">
-                <label for="reportEditNotesInput" style="font-size:0.74rem;">📝 Analysis Instructions / Coaching Notes</label>
-                <textarea id="reportEditNotesInput" rows="3" placeholder="Add coaching notes or analysis instructions..."></textarea>
-              </div>
-              <div style="display:flex; justify-content:flex-end; gap:6px;">
-                <button type="button" class="btn-sm btn-ghost" id="cancelReportMetaBtn">Cancel</button>
-                <button type="button" class="btn-sm btn-primary" id="saveReportMetaBtn">💾 Save Changes</button>
-              </div>
-            </div>
-            <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
-            <details class="report-summary-collapse" id="reportSummaryDetails" open>
-              <summary>
-                <span>📝 Clip Report Summary &amp; Ranked Key Findings</span>
-                <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
-              </summary>
-              <div style="display:flex; flex-direction:column; gap:8px;">
-                <p id="reportOverview" style="font-size:0.86rem; color:#e7eaf4; margin:0;"></p>
-                <div class="ranked-findings-card" id="reportRankedFindings"></div>
-              </div>
-            </details>
-          </div>
-
-          <!-- Saved Video Reference Frames Viewer (shown when opening a saved session or after analysis) -->
+          <!-- Saved Video Reference Frames Viewer (shown above Report Summary) -->
           <div class="saved-frames-card" id="savedFramesCard">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <strong style="font-size:0.84rem;">🎞️ Stored Video Reference Frames (<span id="savedFramesCount">0</span>)</strong>
+              <strong style="font-size:0.86rem;">🎞️ Video<span id="savedFramesShotSuffix"></span> <span class="help-text" style="font-weight:500;">(<span id="savedFramesCount">0</span>)</span></strong>
               <div class="btn-group">
                 <span id="portalClipStepperWrap" style="display:none; align-items:center; gap:4px; padding-right:4px; border-right:1px solid var(--border);">
                   <button type="button" class="btn-sm" id="portalPrevClipBtn" title="Load previous clip in this session">◀ Prev Clip</button>
@@ -6546,6 +6508,44 @@
               </div>
             </div>
             <div class="filmstrip" id="savedFramesStrip"></div>
+          </div>
+
+          <div class="summary-banner">
+            <div class="summary-meta">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="reportBadges"></div>
+              <div class="btn-group">
+                <button type="button" class="btn-sm btn-ghost" id="editReportMetaBtn" title="Add or edit Tag and Coaching Notes for this report">✏️ Tag / Notes</button>
+                <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
+                <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email this clip's coaching report">✉️ Email</button>
+                <button type="button" class="btn-sm" id="exportReportBtn" disabled title="Download Markdown report for this clip">⬇️ Export</button>
+                <span class="help-text" id="reportTimestamp"></span>
+              </div>
+            </div>
+            <div id="reportMetaEditor" style="display:none; flex-direction:column; gap:8px; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:10px 12px;">
+              <div class="field" style="gap:4px;">
+                <label for="reportEditTagInput" style="font-size:0.74rem;">🏷️ Session Tag</label>
+                <input type="text" id="reportEditTagInput" placeholder="e.g. Cover Drive, Backfoot Pull, Yorker, Net Session" autocomplete="off">
+              </div>
+              <div class="field" style="gap:4px;">
+                <label for="reportEditNotesInput" style="font-size:0.74rem;">📝 Analysis Instructions / Coaching Notes</label>
+                <textarea id="reportEditNotesInput" rows="3" placeholder="Add coaching notes or analysis instructions..."></textarea>
+              </div>
+              <div style="display:flex; justify-content:flex-end; gap:6px;">
+                <button type="button" class="btn-sm btn-ghost" id="cancelReportMetaBtn">Cancel</button>
+                <button type="button" class="btn-sm btn-primary" id="saveReportMetaBtn">💾 Save Changes</button>
+              </div>
+            </div>
+            <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
+            <details class="report-summary-collapse" id="reportSummaryDetails" open>
+              <summary>
+                <span>📝 Clip Report Summary &amp; Ranked Key Findings</span>
+                <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
+              </summary>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <p id="reportOverview" style="font-size:0.86rem; color:#e7eaf4; margin:0;"></p>
+                <div class="ranked-findings-card" id="reportRankedFindings"></div>
+              </div>
+            </details>
           </div>
 
           <details class="report-summary-collapse" id="reportFullDetails" open>
@@ -18017,6 +18017,12 @@ Return ONLY valid JSON matching this exact schema:
         }
         savedFramesCard.classList.add('active');
         savedFramesCount.textContent = String(savedFramePlayer.frames.length);
+        const shotSuffixEl = document.getElementById('savedFramesShotSuffix');
+        if (shotSuffixEl) {
+          const rep = state.currentReport;
+          const shotName = (rep && !rep._framesOnly) ? String(rep.clipType || rep.shotType || '').trim() : '';
+          shotSuffixEl.textContent = shotName ? ` - ${shotName}` : '';
+        }
         savedFramePlayer.frames.forEach((f, idx) => {
           const card = document.createElement('div');
           card.className = 'frame-thumb';
