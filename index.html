@@ -22502,93 +22502,370 @@ Return STRICT JSON matching this exact schema:
           return { subject, body: lines.join('\n') };
         }
 
-        let html2pdfLoaderPromise = null;
-        function ensureHtml2Pdf() {
-          if (window.html2pdf) return Promise.resolve(window.html2pdf);
-          if (html2pdfLoaderPromise) return html2pdfLoaderPromise;
-          html2pdfLoaderPromise = new Promise((resolve, reject) => {
+        let jsPdfLoaderPromise = null;
+        function ensureJsPdf() {
+          if (window.jspdf?.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+          if (jsPdfLoaderPromise) return jsPdfLoaderPromise;
+          jsPdfLoaderPromise = new Promise((resolve, reject) => {
             const s = document.createElement('script');
-            s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
-            s.onload = () => window.html2pdf ? resolve(window.html2pdf) : reject(new Error('html2pdf failed to initialize'));
-            s.onerror = () => reject(new Error('Could not load PDF generator library'));
+            s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+            s.onload = () => window.jspdf?.jsPDF ? resolve(window.jspdf.jsPDF) : reject(new Error('jsPDF failed to initialize'));
+            s.onerror = () => reject(new Error('Could not load jsPDF library'));
             document.head.appendChild(s);
           });
-          return html2pdfLoaderPromise.catch(err => { html2pdfLoaderPromise = null; throw err; });
+          return jsPdfLoaderPromise.catch(err => { jsPdfLoaderPromise = null; throw err; });
         }
 
-        function buildHomeworkPdfFragment(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount }) {
-          const imgsHtml = (bestImg || focusImg) ? `
-            <div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:11px 14px; background:#ffffff; margin-bottom:11px; page-break-inside:avoid;">
-              <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">📸 Visual Snapshots from Today's Session</div>
-              <div style="display:flex; gap:10px;">
-                ${bestImg ? `<div style="flex:1; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#0f172a;"><img src="${bestImg}" alt="Great Shot" style="width:100%; height:145px; object-fit:cover; display:block;"><div style="padding:5px 8px; font-size:11px; font-weight:700; color:#f8fafc; background:#1e293b;">⭐ Great Execution: ${escapeHtmlSimple(bestLabel || 'Strong Position')}</div></div>` : ''}
-                ${focusImg ? `<div style="flex:1; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; background:#0f172a;"><img src="${focusImg}" alt="Focus Moment" style="width:100%; height:145px; object-fit:cover; display:block;"><div style="padding:5px 8px; font-size:11px; font-weight:700; color:#f8fafc; background:#1e293b;">🎯 Moment to Work On: ${escapeHtmlSimple(focusLabel || 'Key Focus')}</div></div>` : ''}
-              </div>
-            </div>` : '';
-
-          return `<div style="width:700px; max-width:700px; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; color:#1e293b; background:#ffffff; line-height:1.42; box-sizing:border-box;">
-            <div style="background:linear-gradient(135deg,#0f3d2e,#1b5e3f); color:#ffffff; padding:16px 20px; border-radius:12px 12px 0 0; display:flex; justify-content:space-between; align-items:center; gap:12px;">
-              <div>
-                <div style="font-size:19px; font-weight:800; margin-bottom:3px; color:#ffffff;">🏏 ${escapeHtmlSimple(playerName)} — Session Homework</div>
-                <div style="font-size:12px; color:#e2f5ec;">${escapeHtmlSimple(dateKey)}${card.headline ? ` · ${escapeHtmlSimple(card.headline)}` : ''}</div>
-              </div>
-              <div style="background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.35); padding:4px 11px; border-radius:999px; font-size:11px; font-weight:700; color:#ffffff; white-space:nowrap;">${escapeHtmlSimple(ageLabel)}</div>
-            </div>
-            <div style="padding:14px 18px; border:1px solid #e2e8f0; border-top:none; border-radius:0 0 12px 12px; background:#ffffff;">
-              <div class="hw-sec" style="border:1px solid #bbf7d0; border-radius:10px; padding:11px 14px; background:#f0fdf4; margin-bottom:11px; page-break-inside:avoid;">
-                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:6px;">🌟 What Went Great Today</div>
-                <ul style="margin:0; padding-left:18px; color:#1e293b;">${(card.celebrate || []).map(x => `<li style="margin-bottom:4px; font-size:13px; color:#1e293b;">${escapeHtmlSimple(x)}</li>`).join('')}</ul>
-              </div>
-
-              <div class="hw-sec" style="border:1px solid #bae6fd; border-radius:10px; padding:11px 14px; background:#f0f9ff; margin-bottom:11px; page-break-inside:avoid;">
-                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">🎯 What Really Needs to Improve &amp; How It Helps Your Game</div>
-                ${(card.topCues || []).map((c, i) => `
-                  <div style="padding:8px 10px; border-radius:8px; background:#ffffff; border:1px solid #e2e8f0; margin-bottom:6px;">
-                    <div style="font-weight:700; color:#0f172a; font-size:13px;">${i + 1}. ${escapeHtmlSimple(c.cue)}</div>
-                    ${c.why ? `<div style="font-size:12px; color:#334155; margin-top:3px;"><strong>How to make it better:</strong> ${escapeHtmlSimple(c.why)}</div>` : ''}
-                    ${c.outcome ? `<div style="font-size:12px; color:#0f766e; margin-top:3px;"><strong>Game payoff:</strong> ${escapeHtmlSimple(c.outcome)}</div>` : ''}
-                  </div>
-                `).join('')}
-              </div>
-
-              ${imgsHtml}
-
-              <div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:11px 14px; background:#ffffff; margin-bottom:11px; page-break-inside:avoid;">
-                <div style="font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#0f3d2e; margin-bottom:7px;">🏏 This Week's Practice Drills (Tick Off When Done!)</div>
-                ${(card.drills || []).map((d, idx) => `
-                  <div style="display:flex; gap:9px; align-items:flex-start; padding:6px 0; ${idx < (card.drills || []).length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}">
-                    <div style="width:14px; height:14px; border:2px solid #0f3d2e; border-radius:3px; flex-shrink:0; margin-top:2px;"></div>
-                    <div style="flex:1;">
-                      <div style="font-size:13px; color:#0f172a;"><strong>${escapeHtmlSimple(d.name)}</strong>${d.reps ? ` <span style="color:#0f766e; font-size:12px; font-weight:700;">(${escapeHtmlSimple(d.reps)})</span>` : ''}</div>
-                      ${d.how ? `<div style="font-size:12px; color:#475569; margin-top:3px; white-space:pre-line; line-height:1.42;">${escapeHtmlSimple(d.how)}</div>` : ''}
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-
-              <div class="hw-sec" style="border:1px solid #fde68a; border-radius:10px; padding:10px 14px; background:#fffbeb; margin-bottom:${card.coachNote || voiceoverCount > 0 ? '10px' : '0'}; page-break-inside:avoid;">
-                <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em; color:#92400e; text-align:center; margin-bottom:4px;">🧠 Your Mindset Cue</div>
-                <div style="font-size:14px; font-weight:700; color:#92400e; text-align:center;">"${escapeHtmlSimple(card.mindsetCue || 'Watch the ball closely and trust your training!')}"</div>
-              </div>
-
-              ${card.coachNote ? `<div class="hw-sec" style="border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; background:#ffffff; margin-bottom:8px; page-break-inside:avoid;"><div style="font-size:12px; font-weight:800; text-transform:uppercase; color:#0f3d2e; margin-bottom:4px;">💬 Coach Note</div><div style="font-size:13px; color:#1e293b;">${escapeHtmlSimple(card.coachNote)}</div></div>` : ''}
-              ${voiceoverCount > 0 ? `<div style="font-size:11px; color:#64748b; text-align:center;">🎬 ${voiceoverCount} Coach video walkthrough${voiceoverCount === 1 ? '' : 's'} also recorded for this session.</div>` : ''}
-            </div>
-          </div>`;
+        function cleanPdfText(str) {
+          return String(str || '')
+            .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+            .replace(/[—–]/g, '-')
+            .replace(/[‘’]/g, "'")
+            .replace(/[“”]/g, '"')
+            .replace(/•/g, '-')
+            .replace(/×/g, 'x')
+            .replace(/·/g, '|')
+            .replace(/…/g, '...')
+            .replace(/\s+/g, ' ')
+            .trim();
         }
 
-        async function renderHomeworkPdfBlob(card, opts) {
-          const html2pdf = await ensureHtml2Pdf();
-          const fragmentHtml = buildHomeworkPdfFragment(card, opts);
-          const pdfBlob = await html2pdf().set({
-            margin: [10, 10, 10, 10],
-            filename: `${(opts.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_')}-Homework-${opts.dateKey || ''}.pdf`,
-            image: { type: 'jpeg', quality: 0.94 },
-            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 740 },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-            pagebreak: { mode: ['css', 'legacy'], avoid: ['.hw-sec'] }
-          }).from(fragmentHtml, 'string').outputPdf('blob');
-          return pdfBlob;
+        function cleanPdfMultiline(str) {
+          return String(str || '')
+            .split('\n')
+            .map(l => cleanPdfText(l))
+            .filter(Boolean);
+        }
+
+        async function loadImageAsJpegDataUrl(src) {
+          if (!src) return null;
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const el = new Image();
+              el.crossOrigin = 'anonymous';
+              el.onload = () => resolve(el);
+              el.onerror = reject;
+              el.src = src;
+            });
+            const c = document.createElement('canvas');
+            const w = Math.min(720, img.naturalWidth || 640);
+            const h = Math.max(1, Math.round(w * ((img.naturalHeight || 360) / (img.naturalWidth || 640))));
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            return { dataUrl: c.toDataURL('image/jpeg', 0.88), w, h };
+          } catch {
+            return null;
+          }
+        }
+
+        async function renderHomeworkPdfBlob(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount }) {
+          const JsPDF = await ensureJsPdf();
+          const doc = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+          const pageW = 210;
+          const pageH = 297;
+          const margin = 14;
+          const contentW = pageW - margin * 2; // 182mm
+          const bottomLimit = pageH - 14;
+          let y = 14;
+
+          const ensureSpace = (neededMm) => {
+            if (y + neededMm > bottomLimit) {
+              doc.addPage();
+              y = 14;
+            }
+          };
+
+          // --- HERO BANNER ---
+          const heroTitle = `${cleanPdfText(playerName || 'Player')} - Session Homework`;
+          const heroSub = cleanPdfText(`${dateKey || ''}${card.headline ? ` | ${card.headline}` : ''}`);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(15);
+          const subLines = doc.splitTextToSize(heroSub, contentW - 46);
+          const heroH = Math.max(22, 13 + subLines.length * 4.5 + 4);
+          doc.setFillColor(15, 61, 46);
+          doc.roundedRect(margin, y, contentW, heroH, 3, 3, 'F');
+
+          doc.setTextColor(255, 255, 255);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(15);
+          doc.text(heroTitle, margin + 6, y + 9);
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9.5);
+          doc.setTextColor(216, 243, 229);
+          doc.text(subLines, margin + 6, y + 15);
+
+          // Age pill on right
+          const pillTxt = cleanPdfText(ageLabel || 'Junior');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          const pillW = Math.min(44, doc.getTextWidth(pillTxt) + 8);
+          doc.setFillColor(34, 96, 72);
+          doc.setDrawColor(148, 210, 180);
+          doc.roundedRect(margin + contentW - pillW - 5, y + 5, pillW, 7.5, 3.5, 3.5, 'FD');
+          doc.setTextColor(255, 255, 255);
+          doc.text(pillTxt, margin + contentW - pillW / 2 - 5, y + 10, { align: 'center' });
+
+          y += heroH + 6;
+
+          // --- SECTION 1: WHAT WENT GREAT TODAY ---
+          const wins = (card.celebrate || []).map(cleanPdfText).filter(Boolean);
+          if (wins.length > 0) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            const wrappedWins = wins.map(w => doc.splitTextToSize(w, contentW - 14));
+            const boxH = 11 + wrappedWins.reduce((sum, ls) => sum + ls.length * 4.6 + 2.2, 0) + 2;
+            ensureSpace(boxH);
+            doc.setFillColor(240, 253, 244);
+            doc.setDrawColor(187, 247, 208);
+            doc.roundedRect(margin, y, contentW, boxH, 2.5, 2.5, 'FD');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.setTextColor(15, 61, 46);
+            doc.text('WHAT WENT GREAT TODAY', margin + 5, y + 7);
+            let cy = y + 13;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.setTextColor(30, 41, 59);
+            wrappedWins.forEach(ls => {
+              doc.setFillColor(22, 163, 74);
+              doc.circle(margin + 7, cy - 1.2, 1, 'F');
+              doc.text(ls, margin + 10.5, cy);
+              cy += ls.length * 4.6 + 2.2;
+            });
+            y += boxH + 5;
+          }
+
+          // --- SECTION 2: WHAT REALLY NEEDS TO IMPROVE & GAME PAYOFF ---
+          const cues = (card.topCues || []).filter(c => c && cleanPdfText(c.cue));
+          if (cues.length > 0) {
+            const cueBlocks = cues.map((c, idx) => {
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(10);
+              const titleLs = doc.splitTextToSize(`${idx + 1}. ${cleanPdfText(c.cue)}`, contentW - 16);
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9.2);
+              const whyLs = c.why ? doc.splitTextToSize(`How to make it better: ${cleanPdfText(c.why)}`, contentW - 16) : [];
+              const outLs = c.outcome ? doc.splitTextToSize(`Game payoff: ${cleanPdfText(c.outcome)}`, contentW - 16) : [];
+              const h = 4 + titleLs.length * 4.6 + (whyLs.length ? whyLs.length * 4.3 + 1.5 : 0) + (outLs.length ? outLs.length * 4.3 + 1.5 : 0) + 3;
+              return { titleLs, whyLs, outLs, h };
+            });
+            const totalBoxH = 11 + cueBlocks.reduce((s, b) => s + b.h + 2.5, 0) + 2;
+            ensureSpace(Math.min(totalBoxH, 70));
+            if (y + totalBoxH <= bottomLimit) {
+              doc.setFillColor(240, 249, 255);
+              doc.setDrawColor(186, 230, 253);
+              doc.roundedRect(margin, y, contentW, totalBoxH, 2.5, 2.5, 'FD');
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(9);
+              doc.setTextColor(15, 61, 46);
+              doc.text('WHAT REALLY NEEDS TO IMPROVE & HOW IT HELPS YOUR GAME', margin + 5, y + 7);
+              let cy = y + 11;
+              cueBlocks.forEach(b => {
+                doc.setFillColor(255, 255, 255);
+                doc.setDrawColor(226, 232, 240);
+                doc.roundedRect(margin + 4, cy, contentW - 8, b.h, 2, 2, 'FD');
+                let iy = cy + 5.2;
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10);
+                doc.setTextColor(15, 23, 42);
+                doc.text(b.titleLs, margin + 7.5, iy);
+                iy += b.titleLs.length * 4.6 + 1;
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.2);
+                if (b.whyLs.length) {
+                  doc.setTextColor(51, 65, 85);
+                  doc.text(b.whyLs, margin + 7.5, iy);
+                  iy += b.whyLs.length * 4.3 + 1.2;
+                }
+                if (b.outLs.length) {
+                  doc.setTextColor(15, 118, 110);
+                  doc.text(b.outLs, margin + 7.5, iy);
+                }
+                cy += b.h + 2.5;
+              });
+              y += totalBoxH + 5;
+            } else {
+              // Multi-page safe fallback if very tall
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(9);
+              doc.setTextColor(15, 61, 46);
+              doc.text('WHAT REALLY NEEDS TO IMPROVE & HOW IT HELPS YOUR GAME', margin, y + 5);
+              y += 8;
+              cueBlocks.forEach(b => {
+                ensureSpace(b.h + 3);
+                doc.setFillColor(240, 249, 255);
+                doc.setDrawColor(186, 230, 253);
+                doc.roundedRect(margin, y, contentW, b.h, 2, 2, 'FD');
+                let iy = y + 5.2;
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10);
+                doc.setTextColor(15, 23, 42);
+                doc.text(b.titleLs, margin + 4, iy);
+                iy += b.titleLs.length * 4.6 + 1;
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.2);
+                if (b.whyLs.length) {
+                  doc.setTextColor(51, 65, 85);
+                  doc.text(b.whyLs, margin + 4, iy);
+                  iy += b.whyLs.length * 4.3 + 1.2;
+                }
+                if (b.outLs.length) {
+                  doc.setTextColor(15, 118, 110);
+                  doc.text(b.outLs, margin + 4, iy);
+                }
+                y += b.h + 3;
+              });
+              y += 3;
+            }
+          }
+
+          // --- SECTION 3: VISUAL SNAPSHOTS ---
+          const [loadedBest, loadedFocus] = await Promise.all([
+            bestImg ? loadImageAsJpegDataUrl(bestImg) : Promise.resolve(null),
+            focusImg ? loadImageAsJpegDataUrl(focusImg) : Promise.resolve(null)
+          ]);
+          const snaps = [];
+          if (loadedBest) snaps.push({ img: loadedBest, cap: `GREAT EXECUTION: ${cleanPdfText(bestLabel || 'Strong Position')}` });
+          if (loadedFocus) snaps.push({ img: loadedFocus, cap: `MOMENT TO WORK ON: ${cleanPdfText(focusLabel || 'Key Focus')}` });
+          if (snaps.length > 0) {
+            const snapH = 44;
+            const cardH = 11 + snapH + 7 + 4;
+            ensureSpace(cardH);
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(226, 232, 240);
+            doc.roundedRect(margin, y, contentW, cardH, 2.5, 2.5, 'FD');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.setTextColor(15, 61, 46);
+            doc.text("VISUAL SNAPSHOTS FROM TODAY'S SESSION", margin + 5, y + 7);
+
+            const gap = 5;
+            const eachW = snaps.length === 2 ? (contentW - 10 - gap) / 2 : Math.min(100, contentW - 10);
+            snaps.forEach((sn, idx) => {
+              const sx = margin + 5 + idx * (eachW + gap);
+              const sy = y + 10.5;
+              doc.setFillColor(15, 23, 42);
+              doc.rect(sx, sy, eachW, snapH, 'F');
+              const aspect = sn.img.w / Math.max(1, sn.img.h);
+              let dw = eachW;
+              let dh = dw / aspect;
+              if (dh > snapH) { dh = snapH; dw = dh * aspect; }
+              doc.addImage(sn.img.dataUrl, 'JPEG', sx + (eachW - dw) / 2, sy + (snapH - dh) / 2, dw, dh);
+              doc.setFillColor(30, 41, 59);
+              doc.rect(sx, sy + snapH, eachW, 6.5, 'F');
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(7.8);
+              doc.setTextColor(248, 250, 252);
+              const capTrunc = doc.splitTextToSize(sn.cap, eachW - 4)[0] || sn.cap;
+              doc.text(capTrunc, sx + 2.5, sy + snapH + 4.4);
+            });
+            y += cardH + 5;
+          }
+
+          // --- SECTION 4: PRACTICE DRILLS ---
+          const drills = (card.drills || []).filter(d => d && cleanPdfText(d.name));
+          if (drills.length > 0) {
+            ensureSpace(24);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            doc.setTextColor(15, 61, 46);
+            doc.text("THIS WEEK'S PRACTICE DRILLS (TICK OFF WHEN DONE)", margin, y + 5);
+            y += 8;
+
+            drills.forEach(d => {
+              const nameTxt = cleanPdfText(d.name);
+              const repsTxt = cleanPdfText(d.reps);
+              const headLine = repsTxt ? `${nameTxt} (${repsTxt})` : nameTxt;
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(10);
+              const headLs = doc.splitTextToSize(headLine, contentW - 16);
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9.2);
+              const howLines = cleanPdfMultiline(d.how).flatMap(line => doc.splitTextToSize(line, contentW - 16));
+              const dH = 4.5 + headLs.length * 4.6 + (howLines.length ? howLines.length * 4.2 + 1.5 : 0) + 3;
+              ensureSpace(dH + 2.5);
+              doc.setFillColor(255, 255, 255);
+              doc.setDrawColor(226, 232, 240);
+              doc.roundedRect(margin, y, contentW, dH, 2, 2, 'FD');
+
+              // Vector checkbox
+              doc.setDrawColor(15, 61, 46);
+              doc.setLineWidth(0.45);
+              doc.rect(margin + 4.5, y + 3.6, 3.6, 3.6);
+              doc.setLineWidth(0.2);
+
+              let dy = y + 6.5;
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(10);
+              doc.setTextColor(15, 23, 42);
+              doc.text(headLs, margin + 10.5, dy);
+              dy += headLs.length * 4.6 + 0.8;
+
+              if (howLines.length) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.2);
+                doc.setTextColor(71, 85, 105);
+                doc.text(howLines, margin + 10.5, dy);
+              }
+              y += dH + 2.5;
+            });
+            y += 2.5;
+          }
+
+          // --- SECTION 5: MINDSET CUE ---
+          const mindsetTxt = cleanPdfText(card.mindsetCue || 'Watch the ball closely and trust your training!');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10.5);
+          const mLs = doc.splitTextToSize(`"${mindsetTxt}"`, contentW - 14);
+          const mH = 10 + mLs.length * 5 + 3;
+          ensureSpace(mH + 4);
+          doc.setFillColor(255, 251, 235);
+          doc.setDrawColor(253, 230, 138);
+          doc.roundedRect(margin, y, contentW, mH, 2.5, 2.5, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(146, 64, 14);
+          doc.text('YOUR MINDSET CUE', margin + contentW / 2, y + 6.2, { align: 'center' });
+          doc.setFontSize(10.5);
+          doc.text(mLs, margin + contentW / 2, y + 12, { align: 'center' });
+          y += mH + 5;
+
+          // --- SECTION 6: COACH NOTE ---
+          const noteTxt = cleanPdfText(card.coachNote);
+          if (noteTxt) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.8);
+            const nLs = doc.splitTextToSize(noteTxt, contentW - 10);
+            const nH = 10 + nLs.length * 4.5 + 3;
+            ensureSpace(nH + 4);
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(226, 232, 240);
+            doc.roundedRect(margin, y, contentW, nH, 2.5, 2.5, 'FD');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8.8);
+            doc.setTextColor(15, 61, 46);
+            doc.text('COACH NOTE', margin + 5, y + 6.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.8);
+            doc.setTextColor(30, 41, 59);
+            doc.text(nLs, margin + 5, y + 12);
+            y += nH + 4;
+          }
+
+          if (voiceoverCount > 0) {
+            ensureSpace(8);
+            doc.setFont('helvetica', 'italic');
+            doc.setFontSize(8.5);
+            doc.setTextColor(100, 116, 139);
+            doc.text(`${voiceoverCount} Coach video walkthrough${voiceoverCount === 1 ? '' : 's'} also recorded for this session.`, margin + contentW / 2, y + 4, { align: 'center' });
+          }
+
+          return doc.output('blob');
         }
 
         function encodeRfc2047Utf8(str) {
