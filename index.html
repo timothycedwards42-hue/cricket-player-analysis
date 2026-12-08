@@ -5744,15 +5744,11 @@
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <h2 id="reportTitle">👤 Player Portal</h2>
           </div>
-        <div class="btn-group">
-          <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled title="Run AI biomechanical analysis on the currently loaded clip in the background">✨ Run AI Analysis</button>
-          <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side (same player or choose another player)">🪞 Split View</button>
-          <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
-          <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email coaching &amp; training plan">✉️ Email</button>
-          <button type="button" class="btn-sm" id="exportReportBtn" disabled title="Download Markdown report">⬇️ Export</button>
-          <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
+          <div class="btn-group">
+            <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">✨ Run AI Analysis</button>
+            <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
+          </div>
         </div>
-      </div>
 
       <div class="panel-body" style="flex:1;">
         <!-- PLAYER PORTAL HUB: Active Player, Rolled-Up Profile & Training Plan, Session Dates & Video Grid -->
@@ -5810,17 +5806,6 @@
                 <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">📈 Progress Report</button>
                 <button type="button" class="btn-sm" id="portalModelVaultBtn" title="Browse starred Club Model Clips & curated Pro Reference Videos showing ideal technique">🌟 Models</button>
                 <button type="button" class="btn-sm btn-primary" id="portalAnalyzeSessionBtn" style="display:none;" title="1-click pipeline: analyze all unanalyzed clips in this session individually, then auto-generate the Session AI Summary">⚡ Analyze Session</button>
-                <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
-                  <option value="all">All Clips</option>
-                  <option value="batting">🏏 Batting</option>
-                  <option value="bowling">⚡ Bowling</option>
-                </select>
-                <button type="button" class="btn-sm btn-ghost" id="portalSelectAllBtn" title="Select or clear all visible clips for joined or bulk AI analysis">☑️ Select All</button>
-                <button type="button" class="btn-sm" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">✨ Bulk Analyze</button>
-                <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
-                <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
-                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">✨ Analyze Selected (0)</button>
-                <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">✨ Analyze Each (0)</button>
               </div>
             </div>
 
@@ -6074,6 +6059,25 @@
               <button type="button" class="btn-sm btn-ghost" id="portalClearFiltersBtn" style="display:none; padding:2px 7px; font-size:0.7rem;">✕ Clear</button>
             </div>
 
+            <!-- Clip Grid Actions Bar (right above clips grid) -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="btn-group">
+                <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
+                  <option value="all">All Clips</option>
+                  <option value="batting">🏏 Batting</option>
+                  <option value="bowling">⚡ Bowling</option>
+                </select>
+                <button type="button" class="btn-sm btn-ghost" id="portalSelectAllBtn" title="Select or clear all visible clips for joined or bulk AI analysis">☑️ Select All</button>
+                <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
+                <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">📅 Edit Date</button>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn-sm" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">✨ Bulk Analyze</button>
+                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">✨ Analyze Selected (0)</button>
+                <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">✨ Analyze Each (0)</button>
+              </div>
+            </div>
+
             <div class="portal-clips-grid" id="portalClipsGrid"></div>
           </div>
         </div>
@@ -6263,6 +6267,9 @@
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="reportBadges"></div>
               <div class="btn-group">
                 <button type="button" class="btn-sm btn-ghost" id="editReportMetaBtn" title="Add or edit Tag and Coaching Notes for this report">✏️ Tag / Notes</button>
+                <button type="button" class="btn-sm" id="speakReportBtn" disabled title="Read verdict &amp; key cues aloud">🔊 Audio</button>
+                <button type="button" class="btn-sm" id="emailReportBtn" disabled title="Email this clip's coaching report">✉️ Email</button>
+                <button type="button" class="btn-sm" id="exportReportBtn" disabled title="Download Markdown report for this clip">⬇️ Export</button>
                 <span class="help-text" id="reportTimestamp"></span>
               </div>
             </div>
@@ -6303,7 +6310,8 @@
                   <span class="help-text" id="portalClipPosBadge" style="font-variant-numeric:tabular-nums; font-size:0.72rem; padding:0 3px;">1/1</span>
                   <button type="button" class="btn-sm" id="portalNextClipBtn" title="Load next clip in this session">Next Clip ▶</button>
                 </span>
-                <button type="button" class="btn-sm" id="playSavedFramesQuickBtn" title="Play through all stored frames">▶ Play Frames</button>
+                <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side or with OnForm/CoachNow Pro Overlay">🪞 Split View / Overlay</button>
+                <button type="button" class="btn-sm" id="playSavedFramesQuickBtn" style="display:none;" title="Play through all stored frames">▶ Play Frames</button>
                 <button type="button" class="btn-sm btn-primary" id="analyzeStoredFramesBtn" style="display:none;" title="Run AI biomechanical analysis on this clip in the background">✨ Analyze with AI</button>
               </div>
             </div>
@@ -6321,6 +6329,7 @@
                   <span id="savedFrameLargeLabel" style="font-variant-numeric:tabular-nums; white-space:nowrap;"></span>
                 </div>
                 <div class="scrubber-markers-track" id="savedFrameNoteMarkers" aria-label="Frame note markers"></div>
+                <!-- Row 1: Playback, Zoom & View -->
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                   <div class="btn-group">
                     <button type="button" class="btn-sm" id="savedFramePrevBtn" title="Previous frame">◀</button>
@@ -6334,6 +6343,35 @@
                     </select>
                   </div>
                   <div class="btn-group">
+                    <select id="savedFrameZoomSelect" aria-label="Stored frame zoom" style="width:auto; padding:3px 6px; font-size:0.72rem;">
+                      <option value="1" selected>1× Zoom</option>
+                      <option value="2">2× Zoom</option>
+                      <option value="3">3× Zoom</option>
+                    </select>
+                    <button type="button" class="btn-sm" id="savedFrameBoxZoomBtn" title="Drag a box on the stored frame to zoom in">🔍 Box Zoom</button>
+                    <button type="button" class="btn-sm" id="savedFrameAimBtn" title="Tap where zoom should center without changing zoom level">🎯 Aim</button>
+                    <span style="width:1px; height:16px; background:var(--border); margin:0 2px;"></span>
+                    <button type="button" class="btn-sm" id="savedFrameFsBtn" title="Fullscreen frame viewer with controls">⛶</button>
+                    <button type="button" class="btn-sm btn-ghost" id="closeFramePreviewBtn">Hide ✕</button>
+                  </div>
+                </div>
+                <!-- Row 2: Coach Telestrator & AI Tracking Overlays -->
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:5px;">
+                  <div class="btn-group">
+                    <button type="button" class="btn-sm" id="savedFrameDrawBtn" title="Draw lines, arrows, circles, text callouts &amp; anchor plumb lines">✏️ Draw</button>
+                    <button type="button" class="btn-sm" id="savedFrameAngleBtn" title="Tap 3 points (e.g. Hip → Knee → Ankle) to measure exact angle">📐 Angle</button>
+                    <button type="button" class="btn-sm" id="savedFrameBallTrackBtn" title="Tap the ball across frames to plot a Hawk-Eye trajectory trail, bounce marker &amp; speed">🏏 Ball Track</button>
+                    <button type="button" class="btn-sm" id="savedFrameTimerBtn" title="Measure phase timing (ms) and estimated ball speed between any 2 frames">⏱ Timer</button>
+                    <button type="button" class="btn-sm btn-ghost" id="savedFrameClearBtn" title="Clear drawings &amp; angle measurements">Clear</button>
+                  </div>
+                  <div class="btn-group">
+                    <button type="button" class="btn-sm" id="savedFrameSkelBtn" title="Toggle AI body skeleton &amp; joint angles on stored frames">🦴 Skeleton</button>
+                    <div class="btn-group" id="savedFrameSkelParts" style="display:none;">
+                      <button type="button" class="btn-sm" data-skel="spine">Head/Back</button>
+                      <button type="button" class="btn-sm" data-skel="hands">Hands</button>
+                      <button type="button" class="btn-sm" data-skel="legs">Legs</button>
+                      <button type="button" class="btn-sm" data-skel="labels">°</button>
+                    </div>
                     <button type="button" class="btn-sm" id="savedFrameGridBtn" title="Toggle alignment grid &amp; plumb line (click frame to move center)">⊞ Grid</button>
                     <button type="button" class="btn-sm" id="savedFramePathsBtn" title="Trace glowing motion paths of selected body joints">📈 Paths</button>
                     <button type="button" class="btn-sm" id="savedFrameGhostBtn" title="Draw fading stroboscopic stick-figure skeletons from previous frames">👻 Ghost</button>
@@ -6344,37 +6382,16 @@
                       <option value="8">8f</option>
                       <option value="99">All</option>
                     </select>
-                    <button type="button" class="btn-sm" id="savedFrameAngleBtn" title="Tap 3 points (e.g. Hip → Knee → Ankle) to measure exact angle">📐 Angle</button>
-                    <button type="button" class="btn-sm" id="savedFrameDrawBtn" title="Draw lines, arrows, circles, text callouts &amp; anchor plumb lines">✏️ Draw</button>
-                    <button type="button" class="btn-sm" id="savedFrameBallTrackBtn" title="Tap the ball across frames to plot a Hawk-Eye trajectory trail, bounce marker &amp; speed">🏏 Ball Track</button>
-                    <button type="button" class="btn-sm" id="savedFrameTimerBtn" title="Measure phase timing (ms) and estimated ball speed between any 2 frames">⏱ Timer</button>
                     <button type="button" class="btn-sm" id="savedFrameSparkBtn" title="Plot synced biomechanics graph (Knee, Elbow, Trunk, Head Drift)">📊 Graph</button>
-                    <button type="button" class="btn-sm" id="savedFrameClearBtn" title="Clear drawings &amp; angle measurements">Clear</button>
-                    <button type="button" class="btn-sm" id="savedFrameSnapBtn" title="Export annotated frame as PNG">📸 PNG</button>
-                    <button type="button" class="btn-sm" id="savedFrameStripBtn" title="Export 4-frame key-phase coaching contact sheet PNG">🎞 Strip</button>
-                    <button type="button" class="btn-sm" id="savedFrameVoiceoverBtn" title="Record a Coach Voiceover video while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">🎙️ Voiceover</button>
-                    <button type="button" class="btn-sm" id="savedFrameFsBtn" title="Fullscreen frame viewer with controls">⛶</button>
-                    <button type="button" class="btn-sm btn-ghost" id="closeFramePreviewBtn">Hide ✕</button>
                   </div>
                 </div>
+                <!-- Row 3: Record & Export -->
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:5px;">
+                  <span class="phase-pin-label" style="font-size:0.7rem;">📤 Export &amp; Share:</span>
                   <div class="btn-group">
-                    <select id="savedFrameZoomSelect" aria-label="Stored frame zoom" style="width:auto; padding:3px 6px; font-size:0.72rem;">
-                      <option value="1" selected>1× Zoom</option>
-                      <option value="2">2× Zoom</option>
-                      <option value="3">3× Zoom</option>
-                    </select>
-                    <button type="button" class="btn-sm" id="savedFrameBoxZoomBtn" title="Drag a box on the stored frame to zoom in">🔍 Box Zoom</button>
-                    <button type="button" class="btn-sm" id="savedFrameAimBtn" title="Tap where zoom should center without changing zoom level">🎯 Aim</button>
-                  </div>
-                  <div class="btn-group">
-                    <button type="button" class="btn-sm" id="savedFrameSkelBtn" title="Toggle AI body skeleton &amp; joint angles on stored frames">🦴 Skeleton</button>
-                    <div class="btn-group" id="savedFrameSkelParts" style="display:none;">
-                      <button type="button" class="btn-sm" data-skel="spine">Head/Back</button>
-                      <button type="button" class="btn-sm" data-skel="hands">Hands</button>
-                      <button type="button" class="btn-sm" data-skel="legs">Legs</button>
-                      <button type="button" class="btn-sm" data-skel="labels">°</button>
-                    </div>
+                    <button type="button" class="btn-sm" id="savedFrameVoiceoverBtn" title="Record a Coach Voiceover video while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">🎙️ Voiceover</button>
+                    <button type="button" class="btn-sm" id="savedFrameSnapBtn" title="Export annotated frame as PNG">📸 PNG</button>
+                    <button type="button" class="btn-sm" id="savedFrameStripBtn" title="Export 4-frame key-phase coaching contact sheet PNG">🎞 Strip</button>
                   </div>
                 </div>
                 <!-- Upgraded Telestrator Palette (shown when Draw is active) -->
@@ -30620,6 +30637,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         inlineSbsCard.classList.add('active');
         toggleInlineSbsBtn.classList.add('btn-active');
         if (window.innerWidth <= 1080) setMobileView('report');
+        inlineSbsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       document.getElementById('closeInlineSbsBtn')?.addEventListener('click', () => {
         stopInlineSbsPlayback();
