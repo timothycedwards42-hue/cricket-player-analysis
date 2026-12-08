@@ -21586,7 +21586,7 @@ Return STRICT JSON matching this exact schema:
                 { inlineData: { mimeType, data: b64 } }
               ]
             }],
-            generationConfig: buildGenerationConfig({ temperature: 0.2, responseMimeType: 'application/json' }, model, 'low')
+            generationConfig: buildGenerationConfig({ temperature: 0.2, responseMimeType: 'application/json' }, targetModel, 'low')
           })
         });
         if (!res.ok) {
@@ -21594,7 +21594,7 @@ Return STRICT JSON matching this exact schema:
           throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
         }
         const data = await res.json();
-        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('');
         const parsed = safeParseModelJson(raw);
         const usage = extractGeminiUsage(data.usageMetadata, targetModel);
         return {
