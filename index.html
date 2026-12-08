@@ -30260,7 +30260,11 @@ Respond in STRICT JSON matching ONE of these two shapes:
           imgB.style.filter = 'none';
           imgB.style.mixBlendMode = 'normal';
           imgB.style.clipPath = 'none';
-          if (legend) legend.textContent = '🦴 Skeleton-Only Ghost · Drag to align · 🟠 Left (Current) vs 🔵 Right (Model)';
+          if (legend) {
+            const aOk = inlineSbs.A.landmarks ? '✓' : '…';
+            const bOk = inlineSbs.B.landmarks ? '✓' : '…';
+            legend.textContent = `🦴 Skeleton-Only · 🟠 Left ${aOk} · 🔵 Right ${bOk} · Drag or 🎯 Auto-Align`;
+          }
         } else {
           imgB.style.opacity = String(inlineSbs.onionOpacity);
           imgB.style.filter = 'none';
@@ -30379,19 +30383,22 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
       async function evalInlineSbsPose(side, dataUrl) {
         const p = inlineSbs[side];
-        if (!p.skeletonEnabled || !dataUrl) {
+        const isOnionSkeleton = Boolean(inlineSbs.onionMode && inlineSbs.overlayMode === 'skeleton');
+        const needPose = Boolean(p.skeletonEnabled || isOnionSkeleton);
+        if (!needPose || !dataUrl) {
           p.landmarks = null;
           p.metrics = null;
           redrawInlineSbsPane(side);
           return;
         }
-        const zKey = p.zoomLevel > 1.05 ? `${dataUrl}|z${p.zoomLevel.toFixed(1)}_${p.zoomFocusX.toFixed(2)}_${p.zoomFocusY.toFixed(2)}` : dataUrl;
+        const effZoom = isOnionSkeleton ? 1 : (p.zoomLevel || 1);
+        const zKey = effZoom > 1.05 ? `${dataUrl}|z${effZoom.toFixed(1)}_${p.zoomFocusX.toFixed(2)}_${p.zoomFocusY.toFixed(2)}` : dataUrl;
         if (savedFramePlayer.poseCache.has(zKey)) {
           const cached = savedFramePlayer.poseCache.get(zKey);
           p.landmarks = cached.landmarks;
           p.metrics = cached.metrics;
           redrawInlineSbsPane(side);
-          if (inlineSbs.onionMode && inlineSbs.overlayMode === 'skeleton') redrawInlineSbsOnion();
+          if (isOnionSkeleton) redrawInlineSbsOnion();
           return;
         }
         try {
@@ -30402,7 +30409,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
             el.src = dataUrl;
           });
           const prevTorso = getPoseTorsoCenter(p.landmarks);
-          const lm = await detectPoseWithZoom(img, p.zoomLevel, p.zoomFocusX, p.zoomFocusY, prevTorso);
+          const lm = await detectPoseWithZoom(img, effZoom, p.zoomFocusX, p.zoomFocusY, prevTorso);
           const metrics = lm ? computePoseMetrics(lm) : null;
           savedFramePlayer.poseCache.set(zKey, { landmarks: lm, metrics });
           p.landmarks = lm;
