@@ -4775,13 +4775,13 @@
       scroll-snap-type: x proximity;
     }
     .portal-clips-grid .portal-clip-card {
-      flex: 0 0 185px;
+      flex: 0 0 212px;
       scroll-snap-align: start;
     }
     .portal-clips-grid.grid-mode {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-      max-height: 360px;
+      grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+      max-height: 380px;
       overflow-y: auto;
       overflow-x: hidden;
       padding-right: 2px;
@@ -4839,6 +4839,7 @@
       padding: 7px 8px;
       display: flex;
       flex-direction: column;
+      flex: 1;
       gap: 4px;
       font-size: 0.74rem;
     }
@@ -4849,13 +4850,54 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .portal-clip-sub {
+      font-size: 0.68rem;
+      line-height: 1.35;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.7em;
+    }
     .portal-clip-actions {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
-      padding-top: 4px;
+      flex-wrap: nowrap;
+      gap: 5px;
+      margin-top: auto;
+      padding-top: 6px;
       border-top: 1px dashed var(--border);
+    }
+    .portal-clip-action-primary {
+      white-space: nowrap;
+      flex-shrink: 0;
+      height: 26px;
+      min-height: 26px;
+      padding: 0 8px !important;
+      font-size: 0.69rem !important;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .portal-clip-icon-group {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .portal-clip-icon-btn {
+      width: 26px;
+      height: 26px;
+      min-height: 26px;
+      padding: 0 !important;
+      font-size: 0.72rem !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     /* Coaching Session Brief, Outcomes & Optional AI Summary Card */
@@ -22817,8 +22859,7 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           const discIcon = sess.role === 'bowling' ? '⚡' : '🏏';
           title.textContent = `${discIcon} ${sess.sessionTag || sess.clipsMeta?.[0]?.name || 'Clip'}`;
           const sub = document.createElement('div');
-          sub.className = 'help-text';
-          sub.style.fontSize = '0.68rem';
+          sub.className = 'help-text portal-clip-sub';
           const fCount = getSessionFrameCount(sess);
           const ovNum = isAnalyzed && Number.isFinite(Number(sess.report?.overallRating)) ? Number(sess.report.overallRating) : null;
           const clipTypeShort = isAnalyzed && sess.report?.clipType ? String(sess.report.clipType).trim() : '';
@@ -22827,14 +22868,14 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
             clipTypeShort || null,
             `${sess.fileStamp || ''}${fCount ? ` · ${fCount}f` : ''}`
           ].filter(Boolean).join(' · ');
+          sub.title = sub.textContent;
 
           const actRow = document.createElement('div');
           actRow.className = 'portal-clip-actions';
 
           const stageBtn = document.createElement('button');
           stageBtn.type = 'button';
-          stageBtn.className = 'btn-sm btn-primary';
-          stageBtn.style.cssText = 'padding:2px 6px; font-size:0.68rem;';
+          stageBtn.className = 'btn-sm btn-primary portal-clip-action-primary';
           stageBtn.textContent = isAnalyzed ? '✨ Re-Run' : '✨ Analyze';
           stageBtn.title = isAnalyzed ? 'Re-run AI analysis in the background' : 'Run AI analysis in the background';
           stageBtn.addEventListener('click', (e) => {
@@ -22843,16 +22884,16 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           });
 
           const rightBtns = document.createElement('div');
-          rightBtns.className = 'btn-group';
+          rightBtns.className = 'portal-clip-icon-group';
           const isModel = Boolean(sess.isModelClip);
           const starBtn = document.createElement('button');
           starBtn.type = 'button';
-          starBtn.className = 'btn-sm btn-ghost';
-          starBtn.style.cssText = `padding:2px 5px; font-size:0.68rem;${isModel ? ' color:#fde68a; border-color:rgba(251,191,36,0.65); background:rgba(251,191,36,0.16);' : ''}`;
+          starBtn.className = 'btn-sm btn-ghost portal-clip-icon-btn';
+          if (isModel) starBtn.style.cssText = 'color:#fde68a; border-color:rgba(251,191,36,0.65); background:rgba(251,191,36,0.16);';
           starBtn.textContent = isModel ? '⭐' : '☆';
           starBtn.title = isModel
-            ? `Club Model Clip (${(sess.modelPillars || []).join(', ') || 'General'})${sess.modelNote ? ` — ${sess.modelNote}` : ''} · Click to edit`
-            : 'Star as a Club Model Clip showing ideal technique';
+            ? `Best Clip (${(sess.modelPillars || []).join(', ') || 'General'})${sess.modelNote ? ` — ${sess.modelNote}` : ''} · Click to edit`
+            : 'Star as a Best Clip showing ideal technique';
           starBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             openModelClipDialog(sess);
@@ -22861,8 +22902,8 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           const hasNote = Boolean((sess.note || sess.report?._meta?.coachNotes || sess.clipsMeta?.[0]?.notes || '').trim());
           const noteBtn = document.createElement('button');
           noteBtn.type = 'button';
-          noteBtn.className = 'btn-sm btn-ghost';
-          noteBtn.style.cssText = `padding:2px 5px; font-size:0.68rem;${hasNote ? ' color:#93c5fd; border-color:rgba(79,195,247,0.5); background:rgba(79,195,247,0.12);' : ''}`;
+          noteBtn.className = 'btn-sm btn-ghost portal-clip-icon-btn';
+          if (hasNote) noteBtn.style.cssText = 'color:#93c5fd; border-color:rgba(79,195,247,0.5); background:rgba(79,195,247,0.12);';
           noteBtn.textContent = '📝';
           noteBtn.title = hasNote ? `Edit clip tag & notes (${(sess.note || sess.report?._meta?.coachNotes || '').slice(0, 60)})` : 'Add optional clip tag & coaching notes before AI analysis';
           noteBtn.addEventListener('click', (e) => {
@@ -22872,8 +22913,7 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
 
           const dateBtn = document.createElement('button');
           dateBtn.type = 'button';
-          dateBtn.className = 'btn-sm btn-ghost';
-          dateBtn.style.cssText = 'padding:2px 5px; font-size:0.68rem;';
+          dateBtn.className = 'btn-sm btn-ghost portal-clip-icon-btn';
           dateBtn.textContent = '📅';
           dateBtn.title = 'Edit filmed date';
           dateBtn.addEventListener('click', (e) => {
@@ -22883,8 +22923,8 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
-          delBtn.className = 'btn-sm btn-ghost';
-          delBtn.style.cssText = 'padding:2px 5px; font-size:0.68rem; color:var(--danger);';
+          delBtn.className = 'btn-sm btn-ghost portal-clip-icon-btn';
+          delBtn.style.color = 'var(--danger)';
           delBtn.textContent = '🗑️';
           delBtn.title = 'Delete clip from storage';
           delBtn.addEventListener('click', async (e) => {
