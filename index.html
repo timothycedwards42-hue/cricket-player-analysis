@@ -17102,7 +17102,7 @@ Return ONLY valid JSON matching this exact schema:
           savedFrameVoiceoverSaveBtn.disabled = true;
         }
         if (portalState.playerName && portalState.playerName.toLowerCase() === pName.toLowerCase()) {
-          renderPortalSessionOverview(pName, dk);
+          renderPortalSessions(pName);
         }
         if (!silent) showToast(`💾 Saved Coach Voiceover to ${pName} (${dk})`);
         return true;
@@ -20733,6 +20733,10 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
         ) || null;
       }
 
+      function getCoachingSessionMeta(playerName, dateKey) {
+        return getCoachingSessionRecord(playerName, dateKey)?.sessionMeta || {};
+      }
+
       async function saveCoachingSessionMeta(playerName, dateKey, partialMeta) {
         const cleanName = (playerName || '').trim();
         if (!cleanName || !dateKey || dateKey === 'all') return null;
@@ -21911,7 +21915,7 @@ Return STRICT JSON matching this exact schema:
             const curMeta = getCoachingSessionMeta(pName, dateKey);
             const nextList = (Array.isArray(curMeta.coachVoiceovers) ? curMeta.coachVoiceovers : []).filter(x => x.id !== item.id);
             await saveCoachingSessionMeta(pName, dateKey, { coachVoiceovers: nextList });
-            renderPortalSessionOverview(pName, dateKey);
+            renderPortalSessions(pName);
             showToast('🗑️ Deleted Coach Voiceover clip');
           });
 
