@@ -8010,13 +8010,14 @@
     </div>
     <div class="dialog-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
       <div class="btn-group">
-        <button type="button" class="btn-sm" id="hwOpenMailBtn" title="Open your Mail app with a pre-filled email draft (then drag/attach the saved PDF)">✉️ Open Email Draft</button>
-        <button type="button" class="btn-sm btn-ghost" id="hwCopyMailBtn" title="Copy formatted email text to clipboard">📋 Copy Email</button>
+        <button type="button" class="btn-sm btn-primary" id="hwMailEmlBtn" title="Generates the PDF and packages a ready-to-send Apple Mail draft (.eml) with the PDF already attached">📧 Mail Draft w/ PDF (.eml)</button>
+        <button type="button" class="btn-sm" id="hwOpenMailBtn" title="Open default Mail app with a short cover note (then drag the downloaded PDF in)">✉️ Short Mailto</button>
+        <button type="button" class="btn-sm btn-ghost" id="hwCopyMailBtn" title="Copy short cover note to clipboard">📋 Copy Note</button>
       </div>
       <div class="btn-group">
         <button type="button" class="btn-ghost" id="cancelHomeworkPdfBtn">Close</button>
-        <button type="button" class="btn-sm" id="hwPreviewBtn" title="Generate and preview/edit the Homework Card right here before saving as PDF">👁️ Preview Draft</button>
-        <button type="button" class="btn-primary" id="hwGeneratePdfBtn">📄 Save / Print PDF</button>
+        <button type="button" class="btn-sm" id="hwPreviewBtn" title="Generate and preview/edit the Homework Card right here before exporting">👁️ Preview Draft</button>
+        <button type="button" class="btn-sm" id="hwGeneratePdfBtn" title="Download the formatted Homework Card directly as a .pdf file">📄 Download PDF</button>
       </div>
     </div>
   </dialog>
@@ -21968,6 +21969,7 @@ Return STRICT JSON matching this exact schema:
         const statusEl = document.getElementById('hwStatusMsg');
         const previewBtn = document.getElementById('hwPreviewBtn');
         const genBtn = document.getElementById('hwGeneratePdfBtn');
+        const mailEmlBtn = document.getElementById('hwMailEmlBtn');
         const mailBtn = document.getElementById('hwOpenMailBtn');
         const copyBtn = document.getElementById('hwCopyMailBtn');
         const previewWrap = document.getElementById('hwPreviewWrap');
@@ -22076,42 +22078,104 @@ Return STRICT JSON matching this exact schema:
 
         function buildEmailDraftFromCard(card, pName, dateKey, voiceoverCount) {
           const firstName = pName.split(/\s+/)[0] || pName;
-          const subject = `🏏 ${pName} — Cricket Session Summary & Practice Card (${dateKey})`;
+          const subject = `🏏 ${pName} — Cricket Session Homework Card (${dateKey})`;
           const lines = [
             `Hi ${firstName} & family,`,
             '',
-            `Attached is ${firstName}'s Cricket Session Homework Card (PDF) from ${dateKey}${card.headline ? ` — ${card.headline}` : ''}.`,
-            ''
+            `Please find attached ${firstName}'s Cricket Session Homework Card (PDF) from ${dateKey}.`
           ];
-          if (card.celebrate?.length) {
-            lines.push('🌟 WHAT WENT GREAT:');
-            card.celebrate.forEach(c => lines.push(`• ${c}`));
-            lines.push('');
-          }
-          if (card.topCues?.length) {
-            lines.push('🎯 TOP FOCUS CUES FOR THIS WEEK:');
-            card.topCues.forEach((c, i) => lines.push(`${i + 1}. ${c.cue}${c.why ? ` — ${c.why}` : ''}`));
-            lines.push('');
-          }
-          if (card.drills?.length) {
-            lines.push('🏏 PRACTICE DRILLS:');
-            card.drills.forEach(d => lines.push(`• ${d.name}${d.reps ? ` (${d.reps})` : ''}${d.how ? `: ${d.how}` : ''}`));
-            lines.push('');
-          }
-          if (card.mindsetCue) {
-            lines.push(`🧠 MINDSET CUE: "${card.mindsetCue}"`);
-            lines.push('');
-          }
           if (card.coachNote) {
-            lines.push(`💬 Coach Note: ${card.coachNote}`);
-            lines.push('');
+            lines.push('', card.coachNote);
           }
           if (voiceoverCount > 0) {
-            lines.push(`🎬 Note: I also recorded ${voiceoverCount} short Coach Voiceover video clip${voiceoverCount === 1 ? '' : 's'} — please see the attached video / check the session portal.`);
-            lines.push('');
+            lines.push('', `I also recorded ${voiceoverCount} short Coach Voiceover video clip${voiceoverCount === 1 ? '' : 's'} from the session.`);
           }
-          lines.push('See you at training!');
+          lines.push('', 'See you at training!');
           return { subject, body: lines.join('\n') };
+        }
+
+        let html2pdfLoaderPromise = null;
+        function ensureHtml2Pdf() {
+          if (window.html2pdf) return Promise.resolve(window.html2pdf);
+          if (html2pdfLoaderPromise) return html2pdfLoaderPromise;
+          html2pdfLoaderPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
+            s.onload = () => window.html2pdf ? resolve(window.html2pdf) : reject(new Error('html2pdf failed to initialize'));
+            s.onerror = () => reject(new Error('Could not load PDF generator library'));
+            document.head.appendChild(s);
+          });
+          return html2pdfLoaderPromise.catch(err => { html2pdfLoaderPromise = null; throw err; });
+        }
+
+        async function renderHomeworkPdfBlob(card, opts) {
+          const html2pdf = await ensureHtml2Pdf();
+          const iframe = document.createElement('iframe');
+          iframe.style.cssText = 'position:fixed; left:-10000px; top:0; width:820px; height:1200px; border:0; opacity:0; pointer-events:none;';
+          document.body.appendChild(iframe);
+          try {
+            const doc = iframe.contentDocument;
+            doc.open();
+            doc.write(buildHomeworkCardHtml(card, { ...opts, autoPrint: false }));
+            doc.close();
+            // Wait for any embedded thumbnails to decode
+            await new Promise(r => setTimeout(r, 260));
+            const sheet = doc.querySelector('.sheet') || doc.body;
+            const pdfBlob = await html2pdf().set({
+              margin: [8, 8, 8, 8],
+              filename: `${(opts.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_')}-Homework-${opts.dateKey || ''}.pdf`,
+              image: { type: 'jpeg', quality: 0.94 },
+              html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 800 },
+              jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+              pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            }).from(sheet).outputPdf('blob');
+            return pdfBlob;
+          } finally {
+            iframe.remove();
+          }
+        }
+
+        function encodeRfc2047Utf8(str) {
+          const bytes = new TextEncoder().encode(String(str || ''));
+          let bin = '';
+          bytes.forEach(b => { bin += String.fromCharCode(b); });
+          return `=?UTF-8?B?${btoa(bin)}?=`;
+        }
+
+        function wrapBase6476(b64) {
+          return String(b64 || '').replace(/.{1,76}/g, '$&\r\n').trim();
+        }
+
+        async function buildHomeworkEmlBlob({ to, subject, body, pdfBlob, pdfFileName }) {
+          const pdfB64 = await fileToBase64(pdfBlob);
+          const boundary = `----cricket_hw_${Date.now().toString(36)}`;
+          const safeTo = String(to || '').replace(/[\r\n]+/g, '').trim();
+          const safePdfName = String(pdfFileName || 'Homework-Card.pdf').replace(/["\r\n]/g, '');
+          const bodyNorm = String(body || '').replace(/\r?\n/g, '\r\n');
+          const lines = [
+            'X-Unsent: 1',
+            safeTo ? `To: ${safeTo}` : 'To: ',
+            `Subject: ${encodeRfc2047Utf8(subject)}`,
+            'MIME-Version: 1.0',
+            `Content-Type: multipart/mixed; boundary="${boundary}"`,
+            '',
+            `--${boundary}`,
+            'Content-Type: text/plain; charset="UTF-8"',
+            'Content-Transfer-Encoding: 8bit',
+            '',
+            bodyNorm,
+            '',
+            `--${boundary}`,
+            `Content-Type: application/pdf; name="${safePdfName}"`,
+            `Content-Disposition: attachment; filename="${safePdfName}"`,
+            'Content-Transfer-Encoding: base64',
+            '',
+            wrapBase6476(pdfB64),
+            '',
+            `--${boundary}--`,
+            ''
+          ];
+          return new Blob([lines.join('\r\n')], { type: 'message/rfc822' });
         }
 
         function buildHomeworkCardHtml(card, { playerName, dateKey, ageLabel, bestImg, focusImg, bestLabel, focusLabel, voiceoverCount, autoPrint = false }) {
@@ -22451,38 +22515,101 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           }
         });
 
+        async function ensurePreparedDraftForExport() {
+          if (!hwContext.card || !hwContext.renderOpts) {
+            await prepareHomeworkDraft();
+          } else {
+            hwContext.card = readCardFromEditFields();
+            refreshInlinePreviewFromContext();
+          }
+          return Boolean(hwContext.card && hwContext.renderOpts);
+        }
+
         genBtn?.addEventListener('click', async () => {
           const origBtnTxt = genBtn.textContent;
           genBtn.disabled = true;
-          genBtn.textContent = '⏳ Preparing PDF...';
+          genBtn.textContent = '⏳ Creating PDF...';
           if (previewBtn) previewBtn.disabled = true;
+          if (mailEmlBtn) mailEmlBtn.disabled = true;
           try {
-            if (!hwContext.card || !hwContext.renderOpts) {
-              await prepareHomeworkDraft();
-            } else {
-              hwContext.card = readCardFromEditFields();
-              refreshInlinePreviewFromContext();
-            }
-            if (hwContext.card && hwContext.renderOpts) {
+            if (!(await ensurePreparedDraftForExport())) return;
+            const pdfFileName = `${(hwContext.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_')}-Homework-${hwContext.dateKey || ''}.pdf`;
+            try {
+              const pdfBlob = await renderHomeworkPdfBlob(hwContext.card, hwContext.renderOpts);
+              const u = URL.createObjectURL(pdfBlob);
+              const a = document.createElement('a');
+              a.href = u;
+              a.download = pdfFileName;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(u), 8000);
+              if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = `✓ Downloaded ${pdfFileName}!`;
+              }
+              showToast(`📄 Downloaded ${pdfFileName}`);
+            } catch (pdfErr) {
+              console.warn('Direct PDF download fallback to print window:', pdfErr);
               openHomeworkPrintWindow(hwContext.card, hwContext.renderOpts);
               if (statusEl) {
                 statusEl.style.display = 'block';
-                statusEl.textContent = '✓ PDF print view opened! Save as PDF, then click "✉️ Open Email Draft" to attach & send.';
+                statusEl.textContent = '✓ Opened Print-to-PDF view (choose "Save as PDF").';
               }
             }
           } finally {
             genBtn.disabled = false;
             genBtn.textContent = origBtnTxt;
             if (previewBtn) previewBtn.disabled = false;
+            if (mailEmlBtn) mailEmlBtn.disabled = false;
+          }
+        });
+
+        mailEmlBtn?.addEventListener('click', async () => {
+          const origTxt = mailEmlBtn.textContent;
+          mailEmlBtn.disabled = true;
+          mailEmlBtn.textContent = '⏳ Packaging Mail + PDF...';
+          if (genBtn) genBtn.disabled = true;
+          if (previewBtn) previewBtn.disabled = true;
+          try {
+            if (!(await ensurePreparedDraftForExport())) return;
+            const safePlayer = (hwContext.playerName || 'Player').replace(/[^a-z0-9_-]+/gi, '_');
+            const pdfFileName = `${safePlayer}-Homework-${hwContext.dateKey || ''}.pdf`;
+            const emlFileName = `${safePlayer}-Homework-Draft-${hwContext.dateKey || ''}.eml`;
+            const pdfBlob = await renderHomeworkPdfBlob(hwContext.card, hwContext.renderOpts);
+            const emlBlob = await buildHomeworkEmlBlob({
+              to: (emailInput?.value || '').trim(),
+              subject: hwContext.emailSubject || `Cricket Session Homework (${hwContext.dateKey})`,
+              body: hwContext.emailBody || '',
+              pdfBlob,
+              pdfFileName
+            });
+            const u = URL.createObjectURL(emlBlob);
+            const a = document.createElement('a');
+            a.href = u;
+            a.download = emlFileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(u), 8000);
+            if (statusEl) {
+              statusEl.style.display = 'block';
+              statusEl.textContent = `✓ Downloaded ${emlFileName} — double-click it to open Apple Mail with the PDF already attached!`;
+            }
+            showToast('📧 Downloaded Mail Draft (.eml) with PDF attached — double-click to open in Apple Mail!');
+          } catch (err) {
+            console.error('EML generation failed:', err);
+            showToast(`⚠️ Could not package .eml: ${err.message} — try Download PDF instead.`);
+          } finally {
+            mailEmlBtn.disabled = false;
+            mailEmlBtn.textContent = origTxt;
+            if (genBtn) genBtn.disabled = false;
+            if (previewBtn) previewBtn.disabled = false;
           }
         });
 
         mailBtn?.addEventListener('click', () => {
           const to = (emailInput?.value || '').trim();
-          const subj = encodeURIComponent(hwContext.emailSubject || `Cricket Session Summary (${hwContext.dateKey})`);
+          const subj = encodeURIComponent(hwContext.emailSubject || `Cricket Session Homework (${hwContext.dateKey})`);
           const body = encodeURIComponent(hwContext.emailBody || '');
           window.location.href = `mailto:${encodeURIComponent(to)}?subject=${subj}&body=${body}`;
-          showToast('✉️ Opened Email Draft — drag your saved PDF into the email to attach!');
+          showToast('✉️ Opened short Email Draft — attach your downloaded PDF!');
         });
 
         copyBtn?.addEventListener('click', async () => {
