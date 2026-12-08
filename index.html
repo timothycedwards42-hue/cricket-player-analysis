@@ -6307,7 +6307,7 @@
           <!-- Saved Video Reference Frames Viewer (shown above Report Summary) -->
           <div class="saved-frames-card" id="savedFramesCard">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <strong style="font-size:0.86rem;">🎞️ Video<span id="savedFramesShotSuffix"></span> <span class="help-text" style="font-weight:500;">(<span id="savedFramesCount">0</span>)</span></strong>
+              <strong style="font-size:0.86rem;">🎞️ <span id="savedFramesPlayerName">Video</span><span id="savedFramesShotSuffix"></span> <span class="help-text" style="font-weight:500;">(<span id="savedFramesCount">0</span>)</span></strong>
               <div class="btn-group">
                 <span id="portalClipStepperWrap" style="display:none; align-items:center; gap:4px; padding-right:4px; border-right:1px solid var(--border);">
                   <button type="button" class="btn-sm" id="portalPrevClipBtn" title="Load previous clip in this session">◀ Prev Clip</button>
@@ -18017,9 +18017,15 @@ Return ONLY valid JSON matching this exact schema:
         }
         savedFramesCard.classList.add('active');
         savedFramesCount.textContent = String(savedFramePlayer.frames.length);
+        const playerTitleEl = document.getElementById('savedFramesPlayerName');
         const shotSuffixEl = document.getElementById('savedFramesShotSuffix');
+        const rep = state.currentReport;
+        if (playerTitleEl) {
+          const activeSess = state.activeLoadedSessionId ? cachedSessions.find(s => s.id === state.activeLoadedSessionId) : null;
+          const pName = String(rep?._meta?.playerName || activeSess?.playerName || portalState.playerName || '').trim();
+          playerTitleEl.textContent = pName || 'Video';
+        }
         if (shotSuffixEl) {
-          const rep = state.currentReport;
           const shotName = (rep && !rep._framesOnly) ? String(rep.clipType || rep.shotType || '').trim() : '';
           shotSuffixEl.textContent = shotName ? ` - ${shotName}` : '';
         }
