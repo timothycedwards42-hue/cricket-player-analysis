@@ -22475,7 +22475,7 @@ Return STRICT JSON matching this exact schema:
           const mindsetCue = cleanRobotic(vr?.mindsetCue || '') || 'Watch the ball closely, trust your game, and enjoy competing!';
 
           return {
-            headline: meta?.title || `${pName} — Session Homework (${dateKey})`,
+            headline: meta?.title || 'Net Session Focus',
             celebrate: celebrate.filter(Boolean).slice(0, 3),
             topCues: topCues.slice(0, 3),
             drills: drills.slice(0, 3),
@@ -22581,7 +22581,10 @@ Return STRICT JSON matching this exact schema:
 
           // --- HERO BANNER ---
           const heroTitle = `${cleanPdfText(playerName || 'Player')} - Session Homework`;
-          const heroSub = cleanPdfText(`${dateKey || ''}${card.headline ? ` | ${card.headline}` : ''}`);
+          const cleanHead = cleanPdfText(card.headline || '');
+          const heroSub = cleanHead
+            ? (dateKey && !cleanHead.includes(dateKey) ? `${dateKey} | ${cleanHead}` : cleanHead)
+            : cleanPdfText(dateKey || '');
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(15);
           const subLines = doc.splitTextToSize(heroSub, contentW - 46);
@@ -22973,7 +22976,7 @@ Return STRICT JSON matching this exact schema:
     <div class="hero">
       <div>
         <h1>🏏 ${escapeHtmlSimple(playerName)} — Session Homework</h1>
-        <div class="hero-sub">${escapeHtmlSimple(dateKey)}${card.headline ? ` · ${escapeHtmlSimple(card.headline)}` : ''}</div>
+        <div class="hero-sub">${escapeHtmlSimple(card.headline ? (dateKey && !card.headline.includes(dateKey) ? `${dateKey} · ${card.headline}` : card.headline) : dateKey)}</div>
       </div>
       <div class="stage-pill">${escapeHtmlSimple(ageLabel)}</div>
     </div>
