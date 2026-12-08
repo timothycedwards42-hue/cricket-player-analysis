@@ -7994,7 +7994,7 @@
             <textarea id="hwEditCelebrate" rows="3"></textarea>
           </div>
           <div class="field" style="gap:3px;">
-            <label for="hwEditCues" style="font-size:0.72rem;">🎯 Top Focus Cues (format: Cue | Why — one per line)</label>
+            <label for="hwEditCues" style="font-size:0.72rem;">🎯 What Really Needs to Improve (format: Focus | How to improve | How it helps your game — one per line)</label>
             <textarea id="hwEditCues" rows="3"></textarea>
           </div>
           <div class="field" style="gap:3px;">
@@ -21517,7 +21517,7 @@ Return STRICT JSON matching this exact schema:
   "coachNotesResponse": "Direct 1-2 sentence response addressing the Overall Coaching Notes and per-clip notes (or empty string if none were provided)",
   "batting": ${battingClips.length > 0 ? disciplineSchemaHint : 'null'},
   "bowling": ${bowlingClips.length > 0 ? disciplineSchemaHint : 'null'},
-  "playerMessage": "Encouraging 4-5 line WhatsApp/email recap message addressed directly to the player"
+  "playerMessage": "Encouraging 4-5 line WhatsApp/email recap message addressed directly to the player like a real human coach talking after nets — focus on what went well, the 1-2 biggest things to work on, and how improving them will help their game. NEVER mention clips, clip counts, frames, timestamps, or AI."
 }`;
 
         const origText = portalAiSessionBtn?.textContent || '✨ AI Summary';
@@ -22024,26 +22024,36 @@ Return STRICT JSON matching this exact schema:
           const primaryBlock = batting?.headline ? batting : (bowling?.headline ? bowling : null);
 
           const celebrate = [];
-          if (ai?.playerMessage) celebrate.push(ai.playerMessage);
+          const cleanRobotic = (txt) => String(txt || '')
+            .replace(/across\s+\d+\s+(batting|bowling|video)?\s*clips?\b/gi, 'in today\'s session')
+            .replace(/\bclips?\s*#?\d+(\s*@\s*[\d.]+s)?/gi, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
           if (primaryBlock?.topStrengths?.length) {
-            primaryBlock.topStrengths.slice(0, 2).forEach(s => celebrate.push(typeof s === 'string' ? s : (s.title || s.detail || '')));
+            primaryBlock.topStrengths.slice(0, 2).forEach(s => celebrate.push(cleanRobotic(typeof s === 'string' ? s : (s.title || s.detail || ''))));
           }
-          if (celebrate.length === 0 && meta?.outcomes) celebrate.push(meta.outcomes);
-          if (celebrate.length === 0) celebrate.push(`Great work putting in the reps at today's session (${clips.length} clip${clips.length === 1 ? '' : 's'} reviewed).`);
+          if (celebrate.length === 0 && ai?.playerMessage) celebrate.push(cleanRobotic(ai.playerMessage));
+          if (celebrate.length === 0 && meta?.outcomes) celebrate.push(cleanRobotic(meta.outcomes));
+          if (celebrate.length === 0) celebrate.push('Great energy and effort in the nets today — you put in quality work.');
 
           const topCues = [];
           if (primaryBlock?.rankedThemes?.length) {
             primaryBlock.rankedThemes.slice(0, 2).forEach(t => {
               topCues.push({
-                cue: t.theme || t.title || 'Key Focus',
-                why: t.coachCue || t.rootCause || t.detail || ''
+                cue: cleanRobotic(t.theme || t.title || 'Key Focus'),
+                why: cleanRobotic(t.coachCue || t.rootCause || t.detail || ''),
+                outcome: cleanRobotic(t.matchImpact || t.impact || '')
               });
             });
           } else if (Array.isArray(meta?.focusAreas) && meta.focusAreas.length) {
-            meta.focusAreas.slice(0, 2).forEach(f => topCues.push({ cue: f, why: meta.plan || '' }));
+            meta.focusAreas.slice(0, 2).forEach(f => topCues.push({ cue: f, why: cleanRobotic(meta.plan || ''), outcome: '' }));
           }
           if (topCues.length === 0) {
-            topCues.push({ cue: 'Keep your head still and watch the ball closely onto the bat', why: 'Balance and still eyes make every shot easier.' });
+            topCues.push({
+              cue: 'Keep your head still and watch the ball closely onto the bat',
+              why: 'Hold your head level through contact instead of falling away.',
+              outcome: 'Cleaner timing, more control, and fewer edges in matches.'
+            });
           }
 
           const drills = [];
@@ -22183,8 +22193,8 @@ Return STRICT JSON matching this exact schema:
             <div class="section">
               <div class="section-title">📸 Visual Snapshots from Today's Session</div>
               <div class="img-grid">
-                ${bestImg ? `<div class="img-card"><img src="${bestImg}" alt="Best Rep"><div class="img-cap">⭐ Best Rep: ${escapeHtmlSimple(bestLabel || 'Great Execution')}</div></div>` : ''}
-                ${focusImg ? `<div class="img-card"><img src="${focusImg}" alt="Focus Clip"><div class="img-cap">🎯 Key Focus Clip: ${escapeHtmlSimple(focusLabel || 'Work-On Frame')}</div></div>` : ''}
+                ${bestImg ? `<div class="img-card"><img src="${bestImg}" alt="Great Shot"><div class="img-cap">⭐ Great Execution: ${escapeHtmlSimple(bestLabel || 'Strong Position')}</div></div>` : ''}
+                ${focusImg ? `<div class="img-card"><img src="${focusImg}" alt="Focus Moment"><div class="img-cap">🎯 Moment to Work On: ${escapeHtmlSimple(focusLabel || 'Key Focus')}</div></div>` : ''}
               </div>
             </div>` : '';
 
@@ -22251,11 +22261,12 @@ Return STRICT JSON matching this exact schema:
       </div>
 
       <div class="section blue">
-        <div class="section-title">🎯 Your Top Focus Cues</div>
+        <div class="section-title">🎯 What Really Needs to Improve &amp; How It Helps Your Game</div>
         ${(card.topCues || []).map((c, i) => `
           <div class="cue-item">
             <div class="cue-title">${i + 1}. ${escapeHtmlSimple(c.cue)}</div>
-            ${c.why ? `<div class="cue-why">${escapeHtmlSimple(c.why)}</div>` : ''}
+            ${c.why ? `<div class="cue-why"><strong>How to make it better:</strong> ${escapeHtmlSimple(c.why)}</div>` : ''}
+            ${c.outcome ? `<div class="cue-why" style="color:#0f766e;"><strong>Game payoff:</strong> ${escapeHtmlSimple(c.outcome)}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -22281,7 +22292,7 @@ Return STRICT JSON matching this exact schema:
       </div>
 
       ${card.coachNote ? `<div class="section"><div class="section-title">💬 Coach Note</div><div style="font-size:0.9rem;">${escapeHtmlSimple(card.coachNote)}</div></div>` : ''}
-      ${voiceoverCount > 0 ? `<div style="font-size:0.78rem; color:#64748b; text-align:center;">🎬 ${voiceoverCount} Coach Voiceover video clip${voiceoverCount === 1 ? '' : 's'} also recorded for this session.</div>` : ''}
+      ${voiceoverCount > 0 ? `<div style="font-size:0.78rem; color:#64748b; text-align:center;">🎬 ${voiceoverCount} Coach video walkthrough${voiceoverCount === 1 ? '' : 's'} also recorded for this session.</div>` : ''}
     </div>
   </div>
   ${autoPrint ? `<script>setTimeout(() => { window.focus(); window.print(); }, 450);<\/script>` : ''}
@@ -22303,15 +22314,15 @@ Return STRICT JSON matching this exact schema:
         function syncEditFieldsFromCard(card) {
           if (editHeadline) editHeadline.value = card.headline || '';
           if (editCelebrate) editCelebrate.value = (card.celebrate || []).join('\n');
-          if (editCues) editCues.value = (card.topCues || []).map(c => c.why ? `${c.cue} | ${c.why}` : c.cue).join('\n');
+          if (editCues) editCues.value = (card.topCues || []).map(c => [c.cue, c.why || '', c.outcome || ''].filter((v, idx) => idx === 0 || v).join(' | ')).join('\n');
           if (editDrills) editDrills.value = (card.drills || []).map(d => [d.name, d.reps || '', d.how || ''].filter((v, idx) => idx === 0 || v).join(' | ')).join('\n');
           if (editMindset) editMindset.value = card.mindsetCue || '';
         }
 
         function readCardFromEditFields() {
           const cues = (editCues?.value || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
-            const [cue, ...rest] = l.split('|');
-            return { cue: (cue || '').trim(), why: rest.join('|').trim() };
+            const parts = l.split('|').map(x => x.trim());
+            return { cue: parts[0] || '', why: parts[1] || '', outcome: parts.slice(2).join(' | ') || '' };
           });
           const drills = (editDrills?.value || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
             const parts = l.split('|').map(x => x.trim());
@@ -22381,19 +22392,31 @@ Return STRICT JSON matching this exact schema:
                 })),
                 coachSignOffNote: coachNote
               };
-              const prompt = `You are a supportive cricket coach creating a 1-page Player Session Homework Card PDF for ${pName} (${ageLabel}).
+              const prompt = `You are a warm, natural, real-world cricket coach writing a 1-page Player Session Homework Card for ${pName} (${ageLabel}).
 TONE & AGE REQUIREMENT: ${AGE_TONE_GUIDES[ageKey] || AGE_TONE_GUIDES.dev_u13}
 
-SESSION DATA:
+CRITICAL WRITING RULES (MUST FOLLOW):
+1. Write naturally like a real coach speaking directly to ${pName.split(/\s+/)[0] || pName} ("you" / "your") right after a net session.
+2. NEVER mention "clips", "video clips", "51 batting clips", "frames", "timestamps", "AI", "biomechanics", "pillars", or "ratings". Talk naturally about "today's net session", "your batting/bowling today", "when the ball was pitched up", etc.
+3. Focus ONLY on what truly matters most: what went well, the 1–2 biggest things that really need to improve, clear advice on HOW to make them better, and the concrete GAME OUTCOME (how fixing it will help them score more runs, hit cleaner, or take more wickets in matches).
+4. Keep every sentence crisp, human, and encouraging — no robotic summaries or jargon.
+
+SESSION NOTES & DATA (rewrite into natural coach language, stripping all clip/video jargon):
 ${JSON.stringify(sourceContext).slice(0, 14000)}
 
 Return ONLY valid JSON with this exact schema:
 {
-  "headline": "Short encouraging title for this session",
-  "celebrate": ["2-3 specific positive wins from today's session"],
-  "topCues": [{"cue": "Short memorable coaching cue", "why": "Simple age-appropriate explanation"}],
+  "headline": "Short, natural, encouraging title for today's session (NO clip counts)",
+  "celebrate": ["2-3 specific things that went really well today, written warmly to the player"],
+  "topCues": [
+    {
+      "cue": "The #1 thing that really needs to improve (plain cricket language)",
+      "why": "Simple, practical coaching advice on HOW to make it better",
+      "outcome": "What this improvement will actually do for their game in matches"
+    }
+  ],
   "drills": [{"name": "Drill name", "how": "Simple step-by-step instructions", "reps": "e.g. 2 x 12 balls"}],
-  "mindsetCue": "One short, confidence-building cue to remember at the crease or top of the mark"
+  "mindsetCue": "One short, confidence-building cue to carry into the next net or game"
 }
 Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 2-3 items.`;
               const { parsed } = await callGeminiJson({ prompt, temperature: 0.3, thinkingLevel: 'low' });
