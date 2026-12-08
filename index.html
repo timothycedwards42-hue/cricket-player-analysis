@@ -4115,6 +4115,12 @@
       border-top: 1px solid var(--border);
     }
 
+    #savedFramesCard,
+    #inlineSbsCard,
+    #reportContent {
+      scroll-margin-top: 112px;
+    }
+
     .saved-frames-card {
       display: none;
       flex-direction: column;
@@ -17834,7 +17840,7 @@ Return ONLY valid JSON matching this exact schema:
         showSavedFrameAt(bestIdx);
         const f = frames[bestIdx];
         if (savedFramesCard) {
-          savedFramesCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          savedFramesCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
         const tStr = f ? `${Number(f.time || 0).toFixed(2)}s` : '';
         showToast(`▶ ${label ? `${label} · ` : ''}Frame ${bestIdx + 1}/${frames.length}${tStr ? ` @ ${tStr}` : ''}`);
