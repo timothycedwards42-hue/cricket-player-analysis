@@ -28471,6 +28471,262 @@ Return strict JSON with keys:
         if (!coachMatchScorecardBody) return;
         coachMatchScorecardBody.textContent = '';
 
+        // --- YOUTUBE CUT TIME ESTIMATOR (Uses ball-by-ball overs from Supabase deliveries) ---
+        const ytDetails = document.createElement('details');
+        ytDetails.style.cssText = 'border:1px solid rgba(56,189,248,0.35); border-radius:8px; background:rgba(14,116,144,0.12); padding:8px 10px;';
+        const ytSum = document.createElement('summary');
+        ytSum.style.cssText = 'cursor:pointer; font-size:0.8rem; font-weight:700; color:#7dd3fc; display:flex; align-items:center; justify-content:space-between; gap:8px; list-style:none;';
+        ytSum.innerHTML = '<span>🎬 YouTube Cut Time Estimator (Jump straight to any Innings or Bowling Spell)</span><span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to open</span>';
+        ytDetails.appendChild(ytSum);
+
+        const ytBody = document.createElement('div');
+        ytBody.style.cssText = 'display:flex; flex-direction:column; gap:8px; margin-top:8px;';
+        ytBody.innerHTML = '<span class="help-text" style="font-size:0.74rem;">Expand to load ball-by-ball overs from Supabase...</span>';
+        ytDetails.appendChild(ytBody);
+        coachMatchScorecardBody.appendChild(ytDetails);
+
+        let ytInitialized = false;
+        const parseHmsToSec = (str) => {
+          const clean = String(str || '').trim();
+          if (!clean) return 0;
+          const parts = clean.split(':').map(x => parseFloat(x));
+          if (parts.some(n => !Number.isFinite(n) || n < 0)) return 0;
+          if (parts.length === 3) return Math.round(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+          if (parts.length === 2) return Math.round(parts[0] * 60 + parts[1]);
+          return Math.round(parts[0] * 60);
+        };
+        const formatSecToHms = (totalSec) => {
+          const s = Math.max(0, Math.round(totalSec));
+          const h = Math.floor(s / 3600);
+          const m = Math.floor((s % 3600) / 60);
+          const rem = s % 60;
+          return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        };
+        const parseBallOverFloat = (d) => {
+          const lbl = String(d.ball_label || '').trim();
+          const m = lbl.match(/^(\d+)\.(\d+)/);
+          if (m) return Number(m[1]) + Math.min(6, Number(m[2])) / 6;
+          return Math.max(0, Number(d.over_number || 1) - 1);
+        };
+
+        ytDetails.addEventListener('toggle', async () => {
+          if (!ytDetails.open || ytInitialized) return;
+          ytInitialized = true;
+          ytBody.innerHTML = '<span class="help-text" style="font-size:0.74rem;">⏳ Loading ball-by-ball overs from Supabase...</span>';
+          try {
+            if (!Array.isArray(data.deliveries)) {
+              const delRes = await supabaseClient
+                .from('deliveries')
+                .select('innings_number, seq, over_number, ball_label, score_after, bowler_name, batter_name, batter_runs, is_wicket, outcome_text')
+                .eq('match_key', mKey)
+                .order('innings_number', { ascending: true })
+                .order('seq', { ascending: true })
+                .limit(2500);
+              if (delRes.error) throw new Error(delRes.error.message);
+              data.deliveries = Array.isArray(delRes.data) ? delRes.data : [];
+            }
+            const dels = data.deliveries;
+            if (!dels.length) {
+              ytBody.innerHTML = '<span class="help-text" style="font-size:0.74rem;">No ball-by-ball delivery data stored for this match.</span>';
+              return;
+            }
+
+            const playersSet = new Set();
+            dels.forEach(d => {
+              if (d.batter_name) playersSet.add(String(d.batter_name).trim());
+              if (d.bowler_name) playersSet.add(String(d.bowler_name).trim());
+            });
+            const playersList = Array.from(playersSet).filter(Boolean).sort((a, b) => a.localeCompare(b));
+
+            ytBody.textContent = '';
+            const controls = document.createElement('div');
+            controls.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:7px; align-items:end;';
+
+            const mkField = (labelTxt, inputEl) => {
+              const f = document.createElement('div');
+              f.style.cssText = 'display:flex; flex-direction:column; gap:2px;';
+              const l = document.createElement('label');
+              l.style.cssText = 'font-size:0.68rem; color:var(--text-dim);';
+              l.textContent = labelTxt;
+              f.append(l, inputEl);
+              return f;
+            };
+
+            const playerSel = document.createElement('select');
+            playerSel.style.cssText = 'padding:5px 7px; font-size:0.75rem;';
+            playersList.forEach(pn => {
+              const o = document.createElement('option');
+              o.value = pn;
+              o.textContent = pn;
+              playerSel.appendChild(o);
+            });
+
+            const modeSel = document.createElement('select');
+            modeSel.style.cssText = 'padding:5px 7px; font-size:0.75rem;';
+            [
+              ['batting', '🏏 Batting Innings'],
+              ['bowling', '⚡ Bowling Spells'],
+              ['highlights', '💥 4s, 6s & Wickets']
+            ].forEach(([val, lbl]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = lbl;
+              modeSel.appendChild(o);
+            });
+
+            const startIn = document.createElement('input');
+            startIn.type = 'text';
+            startIn.value = '0:05:00';
+            startIn.placeholder = 'e.g. 0:08:00 or 3:45:00';
+            startIn.style.cssText = 'padding:5px 7px; font-size:0.75rem;';
+
+            const mpoIn = document.createElement('input');
+            mpoIn.type = 'number';
+            mpoIn.step = '0.1';
+            mpoIn.min = '2';
+            mpoIn.max = '7';
+            mpoIn.value = '4.0';
+            mpoIn.style.cssText = 'padding:5px 7px; font-size:0.75rem;';
+
+            const bufIn = document.createElement('input');
+            bufIn.type = 'number';
+            bufIn.step = '1';
+            bufIn.min = '0';
+            bufIn.max = '10';
+            bufIn.value = '2';
+            bufIn.style.cssText = 'padding:5px 7px; font-size:0.75rem;';
+
+            controls.append(
+              mkField('Player', playerSel),
+              mkField('What to Cut', modeSel),
+              mkField('Innings Start on YouTube (H:MM:SS)', startIn),
+              mkField('Min / Over (default 4.0)', mpoIn),
+              mkField('Buffer (± min)', bufIn)
+            );
+
+            const outBox = document.createElement('div');
+            outBox.style.cssText = 'display:flex; flex-direction:column; gap:6px; padding:8px 10px; border-radius:7px; background:rgba(15,23,42,0.65); border:1px solid rgba(255,255,255,0.08); font-size:0.75rem;';
+
+            const computeAndRenderYt = () => {
+              const pName = playerSel.value;
+              const mode = modeSel.value;
+              const baseSec = parseHmsToSec(startIn.value);
+              const secPerOver = Math.max(120, Math.min(420, (parseFloat(mpoIn.value) || 4.0) * 60));
+              const bufSec = Math.max(0, (parseFloat(bufIn.value) || 0) * 60);
+              outBox.textContent = '';
+
+              const rangesForScript = [];
+              const rows = [];
+
+              if (mode === 'batting') {
+                const byInn = new Map();
+                dels.filter(d => String(d.batter_name || '').trim() === pName).forEach(d => {
+                  const inn = Number(d.innings_number || 1);
+                  if (!byInn.has(inn)) byInn.set(inn, []);
+                  byInn.get(inn).push(d);
+                });
+                byInn.forEach((arr, inn) => {
+                  const first = arr[0];
+                  const last = arr[arr.length - 1];
+                  const ovStart = parseBallOverFloat(first);
+                  const ovEnd = parseBallOverFloat(last) + 0.25;
+                  const tStart = formatSecToHms(Math.max(0, baseSec + ovStart * secPerOver - bufSec));
+                  const tEnd = formatSecToHms(baseSec + ovEnd * secPerOver + bufSec);
+                  const runs = arr.reduce((s, d) => s + Number(d.batter_runs || 0), 0);
+                  const rangeStr = `${tStart}-${tEnd}`;
+                  rangesForScript.push(rangeStr);
+                  rows.push(`🏏 Innings ${inn}: Overs ${first.ball_label || first.over_number} → ${last.ball_label || last.over_number} (${runs} runs off ${arr.length} balls · Exit score ${last.score_after || '—'})  ⇒  ${rangeStr}`);
+                });
+                if (!rows.length) rows.push(`${pName} did not face a recorded ball in this match.`);
+              } else if (mode === 'bowling') {
+                const byInn = new Map();
+                dels.filter(d => String(d.bowler_name || '').trim() === pName).forEach(d => {
+                  const inn = Number(d.innings_number || 1);
+                  if (!byInn.has(inn)) byInn.set(inn, []);
+                  byInn.get(inn).push(d);
+                });
+                byInn.forEach((arr, inn) => {
+                  const overNums = Array.from(new Set(arr.map(d => Number(d.over_number || 0)).filter(n => n > 0))).sort((a, b) => a - b);
+                  const spells = [];
+                  overNums.forEach(ov => {
+                    const lastSp = spells[spells.length - 1];
+                    if (!lastSp || ov - lastSp[lastSp.length - 1] > 2) spells.push([ov]);
+                    else lastSp.push(ov);
+                  });
+                  spells.forEach((sp, sIdx) => {
+                    const ovStart = Math.max(0, sp[0] - 1);
+                    const ovEnd = sp[sp.length - 1];
+                    const tStart = formatSecToHms(Math.max(0, baseSec + ovStart * secPerOver - bufSec));
+                    const tEnd = formatSecToHms(baseSec + ovEnd * secPerOver + bufSec);
+                    const rangeStr = `${tStart}-${tEnd}`;
+                    rangesForScript.push(rangeStr);
+                    const spSet = new Set(sp);
+                    const spBalls = arr.filter(d => spSet.has(Number(d.over_number || 0)));
+                    const spWkts = spBalls.filter(d => d.is_wicket && !/run out/i.test(String(d.outcome_text || ''))).length;
+                    rows.push(`⚡ Innings ${inn} · Spell ${sIdx + 1}: Overs ${sp[0]}–${sp[sp.length - 1]} (${sp.length} ov, ${spWkts}w)  ⇒  ${rangeStr}`);
+                  });
+                });
+                if (!rows.length) rows.push(`${pName} did not bowl a recorded over in this match.`);
+              } else {
+                const hi = dels.filter(d =>
+                  (String(d.batter_name || '').trim() === pName && (Number(d.batter_runs || 0) >= 4 || d.is_wicket)) ||
+                  (String(d.bowler_name || '').trim() === pName && d.is_wicket)
+                );
+                hi.slice(0, 20).forEach(d => {
+                  const ov = parseBallOverFloat(d);
+                  const tAt = formatSecToHms(baseSec + ov * secPerOver);
+                  const tStart = formatSecToHms(Math.max(0, baseSec + ov * secPerOver - 45));
+                  const tEnd = formatSecToHms(baseSec + ov * secPerOver + 45);
+                  rangesForScript.push(`${tStart}-${tEnd}`);
+                  const ev = d.is_wicket ? `🔴 WICKET (${d.outcome_text || 'Out'})` : `🟢 ${d.batter_runs} runs`;
+                  rows.push(`Inn ${d.innings_number} · Ov ${d.ball_label || d.over_number} (${d.score_after || ''}) · ${ev}  ⇒  ~${tAt}`);
+                });
+                if (!rows.length) rows.push(`No 4s, 6s, or wickets recorded for ${pName} in this match.`);
+              }
+
+              rows.forEach(txt => {
+                const line = document.createElement('div');
+                line.style.cssText = 'color:#e2e8f0; font-variant-numeric:tabular-nums; line-height:1.4;';
+                line.textContent = txt;
+                outBox.appendChild(line);
+              });
+
+              if (rangesForScript.length > 0) {
+                const copyRow = document.createElement('div');
+                copyRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed rgba(255,255,255,0.12);';
+                const cmdStr = rangesForScript.join(', ');
+                const codeSpan = document.createElement('code');
+                codeSpan.style.cssText = 'font-size:0.73rem; color:#7dd3fc; word-break:break-all;';
+                codeSpan.textContent = cmdStr;
+                const copyBtn = document.createElement('button');
+                copyBtn.type = 'button';
+                copyBtn.className = 'btn-sm btn-primary';
+                copyBtn.textContent = '📋 Copy Cut Times';
+                copyBtn.addEventListener('click', async () => {
+                  try {
+                    await navigator.clipboard.writeText(cmdStr);
+                    showToast('📋 Copied cut times — paste into download_yt_clip.command!');
+                  } catch {
+                    prompt('Copy cut times:', cmdStr);
+                  }
+                });
+                copyRow.append(codeSpan, copyBtn);
+                outBox.appendChild(copyRow);
+              }
+            };
+
+            [playerSel, modeSel, startIn, mpoIn, bufIn].forEach(el => {
+              el.addEventListener('change', computeAndRenderYt);
+              el.addEventListener('input', computeAndRenderYt);
+            });
+
+            ytBody.append(controls, outBox);
+            computeAndRenderYt();
+          } catch (err) {
+            ytBody.innerHTML = `<span class="help-text" style="color:var(--danger);">Could not load deliveries: ${err.message}</span>`;
+          }
+        });
+
         // Deduplicate player_match_stats per (team, player_name) in case both match_key & match_id or dual names exist
         const byTeamPlayer = new Map();
         (data.playerStats || []).forEach(r => {
