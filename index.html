@@ -28881,27 +28881,42 @@ Return strict JSON with keys:
                 dlBridgeBtn.type = 'button';
                 dlBridgeBtn.className = 'btn-sm btn-primary';
                 dlBridgeBtn.textContent = '⬇️ Download & Load into Step 1';
+                const dlProgTxt = document.createElement('div');
+                dlProgTxt.className = 'help-text';
+                dlProgTxt.style.cssText = 'display:none; font-size:0.72rem; color:#7dd3fc; font-variant-numeric:tabular-nums; width:100%;';
                 dlBridgeBtn.addEventListener('click', async () => {
                   const orig = dlBridgeBtn.textContent;
+                  const startedAt = Date.now();
                   dlBridgeBtn.disabled = true;
                   dlBridgeBtn.textContent = '⏳ Downloading...';
+                  dlProgTxt.style.display = 'block';
+                  dlProgTxt.style.color = '#7dd3fc';
+                  dlProgTxt.textContent = '⏳ Starting download via local Mac Bridge...';
                   try {
                     const clipSlug = `${pName}_${mode}_${matchObj.round ? 'R' + matchObj.round : (matchObj.match_date || '')}`;
                     await downloadYouTubeViaBridge({
                       url: ytUrlIn.value,
                       ranges: cmdStr,
                       name: clipSlug,
-                      playerName: pName
+                      playerName: pName,
+                      onProgress: (m) => {
+                        const sec = Math.floor((Date.now() - startedAt) / 1000);
+                        const mm = Math.floor(sec / 60);
+                        const ss = String(sec % 60).padStart(2, '0');
+                        dlProgTxt.textContent = `⏳ [${mm}:${ss}] ${m}`;
+                      }
                     });
                     if (coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
                   } catch (err) {
+                    dlProgTxt.style.color = '#fca5a5';
+                    dlProgTxt.textContent = `⚠️ ${err.message}`;
                     showToast(`⚠️ ${err.message}`);
                   } finally {
                     dlBridgeBtn.disabled = false;
                     dlBridgeBtn.textContent = orig;
                   }
                 });
-                dlRow.append(ytUrlIn, dlBridgeBtn);
+                dlRow.append(ytUrlIn, dlBridgeBtn, dlProgTxt);
 
                 copyRow.append(topLine, dlRow);
                 outBox.appendChild(copyRow);
