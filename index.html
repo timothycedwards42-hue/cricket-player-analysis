@@ -5573,6 +5573,28 @@
             <span class="help-text" style="font-size:0.74rem;">Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.</span>
           </div>
 
+          <!-- Import from YouTube via Local Mac Bridge -->
+          <details id="ytBridgeCaptureDetails" style="border:1px solid rgba(56,189,248,0.32); border-radius:8px; background:rgba(14,116,144,0.1); padding:7px 10px; margin-bottom:8px;">
+            <summary style="cursor:pointer; font-size:0.78rem; font-weight:700; color:#7dd3fc; display:flex; align-items:center; justify-content:space-between; gap:8px; list-style:none;">
+              <span>📺 Import Clip from YouTube <span class="badge" id="ytBridgeStatusBadge" style="margin-left:6px; font-size:0.65rem; background:rgba(148,163,184,0.2); color:#cbd5e1;">Checking Mac Bridge...</span></span>
+              <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to expand</span>
+            </summary>
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:8px;">
+              <div style="display:grid; grid-template-columns:2fr 1.2fr 1fr; gap:6px;">
+                <input type="url" id="ytCaptureUrlInput" placeholder="🔗 Paste YouTube URL (e.g. FrogBox match stream)..." style="padding:5px 8px; font-size:0.76rem;">
+                <input type="text" id="ytCaptureRangesInput" placeholder="⏱️ Cut times (e.g. 1:14:20-1:29:00)" style="padding:5px 8px; font-size:0.76rem;">
+                <input type="text" id="ytCaptureNameInput" placeholder="🏷️ Clip name (optional)" style="padding:5px 8px; font-size:0.76rem;">
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="help-text" id="ytCaptureStatusText" style="font-size:0.72rem;">Run <code>start_yt_bridge.command</code> on your Mac to enable 1-click YouTube downloads.</span>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm btn-ghost" id="ytBridgeCheckBtn" title="Re-check local Mac Bridge on localhost:8765">↻ Check Bridge</button>
+                  <button type="button" class="btn-sm btn-primary" id="ytCaptureDownloadBtn">⬇️ Download &amp; Load Video</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
           <div class="studio-work-area" id="studioWorkArea">
             <!-- Drop Zone -->
             <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload cricket batting or bowling videos">
@@ -10396,6 +10418,127 @@
       }
 
       // --- STEP 1: SOURCE VIDEOS (RAW VIDEOS TO CUT CLIPS FROM) ---
+      const YT_BRIDGE_BASE = 'http://127.0.0.1:8765';
+
+      async function checkYtBridgeHealth() {
+        const badge = document.getElementById('ytBridgeStatusBadge');
+        const statusTxt = document.getElementById('ytCaptureStatusText');
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1800);
+          const res = await fetch(`${YT_BRIDGE_BASE}/health`, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const d = await res.json();
+          if (d.ok && d.ytdlp && d.ffmpeg) {
+            if (badge) { badge.textContent = '🟢 Mac Bridge Connected'; badge.style.background = 'rgba(34,197,94,0.22)'; badge.style.color = '#86efac'; }
+            if (statusTxt) statusTxt.textContent = 'Ready — paste a YouTube URL & optional time range(s) to download and load straight into Step 1.';
+            return { ok: true, data: d };
+          }
+          const missing = [!d.ytdlp ? 'yt-dlp' : '', !d.ffmpeg ? 'ffmpeg' : ''].filter(Boolean).join(' & ');
+          if (badge) { badge.textContent = `⚠️ Missing ${missing}`; badge.style.background = 'rgba(245,158,11,0.22)'; badge.style.color = '#fde68a'; }
+          if (statusTxt) statusTxt.textContent = `Bridge is running, but missing ${missing}. Run: brew install yt-dlp ffmpeg`;
+          return { ok: false, error: `Missing ${missing}` };
+        } catch {
+          if (badge) { badge.textContent = '⚪ Bridge Offline'; badge.style.background = 'rgba(148,163,184,0.2)'; badge.style.color = '#cbd5e1'; }
+          if (statusTxt) statusTxt.textContent = 'Start the local Mac Bridge (open start_yt_bridge.command in Terminal) to download YouTube clips directly here.';
+          return { ok: false, error: 'Mac Bridge is not running on localhost:8765. Open start_yt_bridge.command in Terminal first.' };
+        }
+      }
+
+      async function downloadYouTubeViaBridge({ url, ranges = '', name = '', playerName = '', onProgress = null } = {}) {
+        const cleanUrl = String(url || '').trim();
+        if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(cleanUrl)) {
+          throw new Error('Please paste a valid YouTube URL first.');
+        }
+        const health = await checkYtBridgeHealth();
+        if (!health.ok) throw new Error(health.error);
+
+        const reportProg = (msg) => {
+          if (typeof onProgress === 'function') onProgress(msg);
+          setStagingAnalysisStatus('running', '📺 Downloading YouTube Clip...', msg, { playerName });
+        };
+
+        reportProg('Sending job to local Mac Bridge...');
+        const startRes = await fetch(`${YT_BRIDGE_BASE}/download`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: cleanUrl, ranges: String(ranges || '').trim(), name: String(name || '').trim() })
+        });
+        const startData = await startRes.json().catch(() => ({}));
+        if (!startRes.ok || !startData.jobId) {
+          throw new Error(startData.error || `Bridge error (${startRes.status})`);
+        }
+
+        let job = null;
+        while (true) {
+          await new Promise(r => setTimeout(r, 900));
+          const pollRes = await fetch(`${YT_BRIDGE_BASE}/job/${encodeURIComponent(startData.jobId)}`);
+          job = await pollRes.json().catch(() => ({}));
+          if (job.status === 'error') throw new Error(job.error || 'YouTube download failed');
+          if (job.progress) reportProg(job.progress);
+          if (job.status === 'done') break;
+        }
+
+        const files = [];
+        for (let i = 0; i < (job.files || []).length; i++) {
+          const fMeta = job.files[i];
+          reportProg(`Loading ${fMeta.name} into Step 1 (${i + 1}/${job.files.length})...`);
+          const fRes = await fetch(`${YT_BRIDGE_BASE}/file/${encodeURIComponent(fMeta.name)}`);
+          if (!fRes.ok) throw new Error(`Could not load downloaded file ${fMeta.name}`);
+          const blob = await fRes.blob();
+          files.push(new File([blob], fMeta.name, { type: 'video/mp4', lastModified: Date.now() }));
+        }
+        if (files.length === 0) throw new Error('No video files were returned from the bridge.');
+
+        if (playerName && playerNameInput) {
+          playerNameInput.value = playerName;
+          autoFillPlayerDefaults(playerName);
+        }
+        if (typeof setStep === 'function') setStep('capture');
+        addVideoFiles(files);
+        setStagingAnalysisStatus('done', `✓ Loaded ${files.length} YouTube clip${files.length === 1 ? '' : 's'} into Step 1`, 'Ready to scrub or run ⚡ Auto-Find Clips!', { playerName });
+        showToast(`📺 Loaded ${files[0].name} into Step 1!`);
+        return files;
+      }
+
+      (function initYtBridgeCaptureControls() {
+        const details = document.getElementById('ytBridgeCaptureDetails');
+        const checkBtn = document.getElementById('ytBridgeCheckBtn');
+        const dlBtn = document.getElementById('ytCaptureDownloadBtn');
+        const urlIn = document.getElementById('ytCaptureUrlInput');
+        const rangesIn = document.getElementById('ytCaptureRangesInput');
+        const nameIn = document.getElementById('ytCaptureNameInput');
+        const statusTxt = document.getElementById('ytCaptureStatusText');
+
+        details?.addEventListener('toggle', () => {
+          if (details.open) checkYtBridgeHealth();
+        });
+        checkBtn?.addEventListener('click', () => checkYtBridgeHealth());
+        dlBtn?.addEventListener('click', async () => {
+          const orig = dlBtn.textContent;
+          dlBtn.disabled = true;
+          dlBtn.textContent = '⏳ Downloading...';
+          try {
+            await downloadYouTubeViaBridge({
+              url: urlIn?.value || '',
+              ranges: rangesIn?.value || '',
+              name: nameIn?.value || (playerNameInput?.value || '').trim() || 'Match_Clip',
+              playerName: (playerNameInput?.value || '').trim(),
+              onProgress: (m) => { if (statusTxt) statusTxt.textContent = m; }
+            });
+            if (statusTxt) statusTxt.textContent = '✓ Video loaded into Step 1! Run ⚡ Auto-Find Clips or trim deliveries below.';
+          } catch (err) {
+            if (statusTxt) statusTxt.textContent = `⚠️ ${err.message}`;
+            setStagingAnalysisStatus('error', '⚠️ YouTube download failed', err.message);
+            showToast(`⚠️ ${err.message}`);
+          } finally {
+            dlBtn.disabled = false;
+            dlBtn.textContent = orig;
+          }
+        });
+      })();
+
       function addVideoFiles(files) {
         clearError();
         let firstNewId = null;
@@ -28693,24 +28836,74 @@ Return strict JSON with keys:
 
               if (rangesForScript.length > 0) {
                 const copyRow = document.createElement('div');
-                copyRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed rgba(255,255,255,0.12);';
+                copyRow.style.cssText = 'display:flex; flex-direction:column; gap:6px; padding-top:6px; border-top:1px dashed rgba(255,255,255,0.12);';
                 const cmdStr = rangesForScript.join(', ');
+
+                const topLine = document.createElement('div');
+                topLine.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;';
                 const codeSpan = document.createElement('code');
                 codeSpan.style.cssText = 'font-size:0.73rem; color:#7dd3fc; word-break:break-all;';
                 codeSpan.textContent = cmdStr;
+
+                const topBtns = document.createElement('div');
+                topBtns.className = 'btn-group';
+                const findYtBtn = document.createElement('button');
+                findYtBtn.type = 'button';
+                findYtBtn.className = 'btn-sm';
+                findYtBtn.textContent = '🔍 Find on YouTube';
+                findYtBtn.title = 'Search YouTube for this match stream';
+                findYtBtn.addEventListener('click', () => {
+                  const q = [matchObj.team, matchObj.opponent, matchObj.grade, matchObj.match_date ? matchObj.match_date.slice(0, 4) : ''].filter(Boolean).join(' ');
+                  window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`, '_blank', 'noopener');
+                });
                 const copyBtn = document.createElement('button');
                 copyBtn.type = 'button';
-                copyBtn.className = 'btn-sm btn-primary';
-                copyBtn.textContent = '📋 Copy Cut Times';
+                copyBtn.className = 'btn-sm btn-ghost';
+                copyBtn.textContent = '📋 Copy Times';
                 copyBtn.addEventListener('click', async () => {
                   try {
                     await navigator.clipboard.writeText(cmdStr);
-                    showToast('📋 Copied cut times — paste into download_yt_clip.command!');
+                    showToast('📋 Copied cut times!');
                   } catch {
                     prompt('Copy cut times:', cmdStr);
                   }
                 });
-                copyRow.append(codeSpan, copyBtn);
+                topBtns.append(findYtBtn, copyBtn);
+                topLine.append(codeSpan, topBtns);
+
+                const dlRow = document.createElement('div');
+                dlRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+                const ytUrlIn = document.createElement('input');
+                ytUrlIn.type = 'url';
+                ytUrlIn.placeholder = '🔗 Paste YouTube match URL here for 1-click download into Step 1...';
+                ytUrlIn.style.cssText = 'flex:1; min-width:200px; padding:5px 8px; font-size:0.74rem;';
+                const dlBridgeBtn = document.createElement('button');
+                dlBridgeBtn.type = 'button';
+                dlBridgeBtn.className = 'btn-sm btn-primary';
+                dlBridgeBtn.textContent = '⬇️ Download & Load into Step 1';
+                dlBridgeBtn.addEventListener('click', async () => {
+                  const orig = dlBridgeBtn.textContent;
+                  dlBridgeBtn.disabled = true;
+                  dlBridgeBtn.textContent = '⏳ Downloading...';
+                  try {
+                    const clipSlug = `${pName}_${mode}_${matchObj.round ? 'R' + matchObj.round : (matchObj.match_date || '')}`;
+                    await downloadYouTubeViaBridge({
+                      url: ytUrlIn.value,
+                      ranges: cmdStr,
+                      name: clipSlug,
+                      playerName: pName
+                    });
+                    if (coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
+                  } catch (err) {
+                    showToast(`⚠️ ${err.message}`);
+                  } finally {
+                    dlBridgeBtn.disabled = false;
+                    dlBridgeBtn.textContent = orig;
+                  }
+                });
+                dlRow.append(ytUrlIn, dlBridgeBtn);
+
+                copyRow.append(topLine, dlRow);
                 outBox.appendChild(copyRow);
               }
             };
