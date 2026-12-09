@@ -1554,6 +1554,30 @@
       background: rgba(79, 195, 247, 0.16);
       color: #ffffff;
     }
+    .coach-team-fav-btn {
+      flex-shrink: 0;
+      width: 30px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.88rem;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .coach-team-fav-btn:hover {
+      border-color: #ffd54f;
+      background: rgba(255, 213, 79, 0.14);
+      color: #ffd54f;
+    }
+    .coach-team-fav-btn.favorited {
+      border-color: rgba(255, 213, 79, 0.55);
+      background: rgba(255, 213, 79, 0.14);
+      color: #ffd54f;
+    }
     .coach-scout-overlay {
       display: none;
       position: fixed;
@@ -6732,8 +6756,17 @@
           </div>
 
           <div class="coach-layout">
-            <!-- LEFT SIDEBAR: TEAMS LIST (PlayCricket + Custom Groups) -->
+            <!-- LEFT SIDEBAR: TEAMS LIST (My Teams + PlayCricket + Custom Groups) -->
             <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; flex-direction:column; gap:6px; border-bottom:1px dashed var(--border); padding-bottom:10px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                  <strong style="font-size:0.76rem; color:#ffd54f; text-transform:uppercase; letter-spacing:0.04em;">⭐ My Teams</strong>
+                  <span class="badge" id="coachMyTeamsCountBadge" style="font-size:0.65rem; background:rgba(255,213,79,0.16); color:#ffd54f; border-color:rgba(255,213,79,0.4);">0</span>
+                </div>
+                <div class="coach-team-list" id="coachMyTeamsList" style="max-height:190px; overflow-y:auto; padding-right:2px;">
+                  <span class="help-text">Tap ☆ on any PlayCricket team below to pin it here.</span>
+                </div>
+              </div>
               <div style="display:flex; flex-direction:column; gap:6px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                   <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.04em;">🏏 PlayCricket Teams</strong>
@@ -26155,6 +26188,8 @@ Return STRICT JSON matching this exact schema:
       const coachTeamPlayerCheckboxes = document.getElementById('coachTeamPlayerCheckboxes');
       const coachTeamAddPlayerInput = document.getElementById('coachTeamAddPlayerInput');
       const coachTeamAddPlayerBtn = document.getElementById('coachTeamAddPlayerBtn');
+      const coachMyTeamsList = document.getElementById('coachMyTeamsList');
+      const coachMyTeamsCountBadge = document.getElementById('coachMyTeamsCountBadge');
       const coachPlayCricketTeamsList = document.getElementById('coachPlayCricketTeamsList');
       const coachCustomTeamsList = document.getElementById('coachCustomTeamsList');
       const coachTeamEmptyState = document.getElementById('coachTeamEmptyState');
@@ -26195,6 +26230,36 @@ Return STRICT JSON matching this exact schema:
       const coachRosterCount = document.getElementById('coachRosterCount');
       const coachRosterList = document.getElementById('coachRosterList');
       const coachRosterSortBar = document.getElementById('coachRosterSortBar');
+      const COACH_FAVORITE_TEAMS_KEY = 'cpa_coach_favorite_teams_v1';
+      function getCoachFavoriteTeams() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(COACH_FAVORITE_TEAMS_KEY) || '[]');
+          return Array.isArray(raw) ? raw.map(s => String(s || '').trim()).filter(Boolean) : [];
+        } catch { return []; }
+      }
+      function isCoachFavoriteTeam(teamName) {
+        const needle = String(teamName || '').trim().toLowerCase();
+        if (!needle) return false;
+        return getCoachFavoriteTeams().some(n => n.toLowerCase() === needle);
+      }
+      function toggleCoachFavoriteTeam(teamName) {
+        const clean = String(teamName || '').trim();
+        if (!clean) return false;
+        const list = getCoachFavoriteTeams();
+        const idx = list.findIndex(n => n.toLowerCase() === clean.toLowerCase());
+        let added = false;
+        if (idx >= 0) {
+          list.splice(idx, 1);
+        } else {
+          list.push(clean);
+          added = true;
+        }
+        try { localStorage.setItem(COACH_FAVORITE_TEAMS_KEY, JSON.stringify(list)); } catch {}
+        showToast(added ? `⭐ Added "${clean}" to My Teams` : `Removed "${clean}" from My Teams`);
+        renderCoachPortal();
+        return added;
+      }
+
       const coachTeamSearchInput = document.getElementById('coachTeamSearchInput');
       const coachPcTeamsCountBadge = document.getElementById('coachPcTeamsCountBadge');
       const coachScoutModalOverlay = document.getElementById('coachScoutModalOverlay');
@@ -27853,6 +27918,78 @@ Return strict JSON with keys:
 
         const sortedPcTeams = Array.from(pcTeams.values()).sort((a, b) => a.team.localeCompare(b.team));
         const customTeams = getCustomTeamsList();
+        const favNames = getCoachFavoriteTeams();
+        const favLowerSet = new Set(favNames.map(n => n.toLowerCase()));
+        const myFavPcTeams = sortedPcTeams.filter(t => favLowerSet.has(String(t.team || '').toLowerCase()));
+
+        const buildPcTeamRow = (t) => {
+          const key = `pc|${activeSeason}|${t.team}`;
+          const isFav = favLowerSet.has(String(t.team || '').toLowerCase());
+          const rowWrap = document.createElement('div');
+          rowWrap.className = 'coach-team-row';
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `coach-team-item${coachState.selectedTeamKey === key ? ' active' : ''}`;
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; flex-direction:column; gap:1px; min-width:0;';
+          const nm = document.createElement('strong');
+          nm.style.cssText = 'font-size:0.8rem; color:var(--text);';
+          nm.textContent = t.team;
+          const sub = document.createElement('span');
+          sub.className = 'help-text';
+          sub.style.fontSize = '0.68rem';
+          const pCount = t.playerCount || t.players.size;
+          const mCount = t.matchCount || t.matches.length;
+          sub.textContent = `${pCount} players · ${mCount} matches`;
+          left.append(nm, sub);
+          const bdg = document.createElement('span');
+          bdg.className = 'badge badge-pitch';
+          bdg.textContent = `${pCount}`;
+          btn.append(left, bdg);
+          btn.addEventListener('click', () => {
+            coachState.selectedTeamKey = key;
+            renderCoachPortal();
+          });
+
+          const favBtn = document.createElement('button');
+          favBtn.type = 'button';
+          favBtn.className = `coach-team-fav-btn${isFav ? ' favorited' : ''}`;
+          favBtn.textContent = isFav ? '★' : '☆';
+          favBtn.title = isFav ? `Remove ${t.team} from My Teams` : `Add ${t.team} to My Teams`;
+          favBtn.setAttribute('aria-label', favBtn.title);
+          favBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleCoachFavoriteTeam(t.team);
+          });
+
+          const scoutBtn = document.createElement('button');
+          scoutBtn.type = 'button';
+          scoutBtn.className = 'coach-team-scout-btn';
+          scoutBtn.textContent = '🔍';
+          scoutBtn.title = `Competitor Scouting — ${t.team}`;
+          scoutBtn.setAttribute('aria-label', `Competitor Scouting for ${t.team}`);
+          scoutBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openCoachCompetitorScouting(t.team, activeSeason);
+          });
+
+          rowWrap.append(btn, favBtn, scoutBtn);
+          return rowWrap;
+        };
+
+        // Render ⭐ My Teams sidebar (favorited teams pinned at top)
+        if (coachMyTeamsCountBadge) {
+          coachMyTeamsCountBadge.textContent = String(myFavPcTeams.length);
+        }
+        if (coachMyTeamsList) {
+          coachMyTeamsList.textContent = '';
+          if (myFavPcTeams.length === 0) {
+            coachMyTeamsList.innerHTML = '<span class="help-text">Tap ☆ on any PlayCricket team below to pin it here.</span>';
+          } else {
+            myFavPcTeams.forEach(t => coachMyTeamsList.appendChild(buildPcTeamRow(t)));
+          }
+        }
 
         // Render PlayCricket Teams sidebar (filtered by search query)
         const searchTerms = (coachState.teamSearchQuery || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -27874,49 +28011,7 @@ Return strict JSON with keys:
         } else if (filteredPcTeams.length === 0) {
           coachPlayCricketTeamsList.innerHTML = '<span class="help-text">No teams match your search.</span>';
         } else {
-          filteredPcTeams.forEach(t => {
-            const key = `pc|${activeSeason}|${t.team}`;
-            const rowWrap = document.createElement('div');
-            rowWrap.className = 'coach-team-row';
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `coach-team-item${coachState.selectedTeamKey === key ? ' active' : ''}`;
-            const left = document.createElement('div');
-            left.style.cssText = 'display:flex; flex-direction:column; gap:1px; min-width:0;';
-            const nm = document.createElement('strong');
-            nm.style.cssText = 'font-size:0.8rem; color:var(--text);';
-            nm.textContent = t.team;
-            const sub = document.createElement('span');
-            sub.className = 'help-text';
-            sub.style.fontSize = '0.68rem';
-            const pCount = t.playerCount || t.players.size;
-            const mCount = t.matchCount || t.matches.length;
-            sub.textContent = `${pCount} players · ${mCount} matches`;
-            left.append(nm, sub);
-            const bdg = document.createElement('span');
-            bdg.className = 'badge badge-pitch';
-            bdg.textContent = `${pCount}`;
-            btn.append(left, bdg);
-            btn.addEventListener('click', () => {
-              coachState.selectedTeamKey = key;
-              renderCoachPortal();
-            });
-
-            const scoutBtn = document.createElement('button');
-            scoutBtn.type = 'button';
-            scoutBtn.className = 'coach-team-scout-btn';
-            scoutBtn.textContent = '🔍';
-            scoutBtn.title = `Competitor Scouting — ${t.team}`;
-            scoutBtn.setAttribute('aria-label', `Competitor Scouting for ${t.team}`);
-            scoutBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              openCoachCompetitorScouting(t.team, activeSeason);
-            });
-
-            rowWrap.append(btn, scoutBtn);
-            coachPlayCricketTeamsList.appendChild(rowWrap);
-          });
+          filteredPcTeams.forEach(t => coachPlayCricketTeamsList.appendChild(buildPcTeamRow(t)));
         }
 
         // Render Custom Teams sidebar
@@ -27953,9 +28048,10 @@ Return strict JSON with keys:
           });
         }
 
-        // Auto-select first team if none selected
+        // Auto-select first favorite team (or first PlayCricket/custom team) if none selected
         if (!coachState.selectedTeamKey) {
-          if (sortedPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${sortedPcTeams[0].team}`;
+          if (myFavPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${myFavPcTeams[0].team}`;
+          else if (sortedPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${sortedPcTeams[0].team}`;
           else if (customTeams.length > 0) coachState.selectedTeamKey = `custom|${customTeams[0].id}`;
         }
 
@@ -28076,6 +28172,18 @@ Return strict JSON with keys:
           coachSelectedTeamActions.textContent = '';
           if (key.startsWith('pc|')) {
             const pcTeamName = key.split('|').slice(2).join('|');
+            const isFav = isCoachFavoriteTeam(pcTeamName);
+            const favHeaderBtn = document.createElement('button');
+            favHeaderBtn.type = 'button';
+            favHeaderBtn.className = 'btn-sm';
+            favHeaderBtn.style.cssText = isFav
+              ? 'border-color:rgba(255,213,79,0.55); background:rgba(255,213,79,0.14); color:#ffd54f;'
+              : 'border-color:var(--border-strong); color:var(--text-muted);';
+            favHeaderBtn.textContent = isFav ? '★ My Team' : '☆ Favorite';
+            favHeaderBtn.title = isFav ? `Remove ${pcTeamName} from My Teams` : `Pin ${pcTeamName} to My Teams`;
+            favHeaderBtn.addEventListener('click', () => toggleCoachFavoriteTeam(pcTeamName));
+            coachSelectedTeamActions.appendChild(favHeaderBtn);
+
             const scoutTeamBtn = document.createElement('button');
             scoutTeamBtn.type = 'button';
             scoutTeamBtn.className = 'btn-sm';
