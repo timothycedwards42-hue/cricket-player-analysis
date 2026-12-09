@@ -6773,14 +6773,13 @@
                 <details class="portal-card" id="coachTeamSeasonStatsDetails" style="display:none;">
                   <summary>
                     <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <span id="coachTeamSeasonStatsChevron" aria-hidden="true" style="font-size:0.74rem; color:var(--muted);">▸</span>
                       <span>📈 Season Stats</span>
                       <span class="badge badge-pitch" id="coachTeamSeasonStatsBadge" style="font-size:0.66rem;"></span>
                     </span>
                     <button type="button" class="btn-sm btn-primary" id="coachOpenSeasonReportBtn" style="padding:3px 10px; font-size:0.72rem;" title="Write, edit, and print/save the Coach's Season Report for this team">📝 Coach's Report</button>
                   </summary>
-                  <div class="portal-card-body" style="padding:8px;">
-                    <iframe id="coachTeamSeasonStatsIframe" title="Team Season Stats" style="width:100%; height:580px; border:1px solid var(--border-strong); border-radius:6px; background:#f8fafc;" loading="lazy" allow="clipboard-write"></iframe>
+                  <div class="portal-card-body" style="padding:6px;">
+                    <iframe id="coachTeamSeasonStatsIframe" title="Team Season Stats" style="width:100%; height:580px; border:none; border-radius:6px; background:var(--bg);" allow="clipboard-write"></iframe>
                   </div>
                 </details>
 
@@ -26163,7 +26162,6 @@ Return STRICT JSON matching this exact schema:
       const coachSelectedTeamSub = document.getElementById('coachSelectedTeamSub');
       const coachSelectedTeamActions = document.getElementById('coachSelectedTeamActions');
       const coachTeamSeasonStatsDetails = document.getElementById('coachTeamSeasonStatsDetails');
-      const coachTeamSeasonStatsChevron = document.getElementById('coachTeamSeasonStatsChevron');
       const coachTeamSeasonStatsBadge = document.getElementById('coachTeamSeasonStatsBadge');
       const coachTeamSeasonStatsIframe = document.getElementById('coachTeamSeasonStatsIframe');
       const coachOpenSeasonReportBtn = document.getElementById('coachOpenSeasonReportBtn');
@@ -28117,18 +28115,14 @@ Return strict JSON with keys:
             if (coachTeamSeasonStatsBadge) {
               coachTeamSeasonStatsBadge.textContent = (!activeSeason || activeSeason === 'all') ? 'Latest Season' : `Season ${activeSeason}`;
             }
-            if (coachTeamSeasonStatsDetails.open && coachTeamSeasonStatsIframe) {
-              if (coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
-                coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', pcTeamName, activeSeason);
-                coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
-              }
-            } else if (coachTeamSeasonStatsIframe && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
-              coachTeamSeasonStatsIframe.dataset.loadedKey = '';
+            // Preload immediately on team selection so expanding Season Stats is instant with zero flash
+            if (coachTeamSeasonStatsIframe && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
+              coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', pcTeamName, activeSeason);
+              coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
             }
           } else {
             coachTeamSeasonStatsDetails.style.display = 'none';
             coachTeamSeasonStatsDetails.open = false;
-            if (coachTeamSeasonStatsChevron) coachTeamSeasonStatsChevron.textContent = '▸';
           }
         }
 
@@ -28511,21 +28505,6 @@ Return strict JSON with keys:
         coachSeasonReportIframe.src = reportUrl;
         coachSeasonReportOverlay.style.display = 'flex';
       }
-
-      coachTeamSeasonStatsDetails?.addEventListener('toggle', () => {
-        if (coachTeamSeasonStatsChevron) {
-          coachTeamSeasonStatsChevron.textContent = coachTeamSeasonStatsDetails.open ? '▾' : '▸';
-        }
-        if (coachTeamSeasonStatsDetails.open && coachTeamSeasonStatsIframe) {
-          const teamName = coachTeamSeasonStatsDetails.dataset.team || '';
-          const season = coachTeamSeasonStatsDetails.dataset.season || 'all';
-          const statsKey = `${season}|${teamName}`;
-          if (teamName && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
-            coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', teamName, season);
-            coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
-          }
-        }
-      });
 
       coachOpenSeasonReportBtn?.addEventListener('click', (e) => {
         e.preventDefault();
