@@ -8759,7 +8759,7 @@
         if (embedMode) params.set('embed', embedMode);
         if (season && season !== 'all') params.set('season', season);
         if (teamName) params.set('team', teamName);
-        params.set('v', '2');
+        params.set('v', '3');
         return `${SCOREBOOK_URLS.stats}?${params.toString()}`;
       }
 
@@ -26165,6 +26165,23 @@ Return STRICT JSON matching this exact schema:
       const coachTeamSeasonStatsDetails = document.getElementById('coachTeamSeasonStatsDetails');
       const coachTeamSeasonStatsBadge = document.getElementById('coachTeamSeasonStatsBadge');
       const coachTeamSeasonStatsIframe = document.getElementById('coachTeamSeasonStatsIframe');
+      let coachSeasonStatsIframeReady = false;
+      window.addEventListener('message', (event) => {
+        if (event.origin !== 'https://timothycedwards42-hue.github.io') return;
+        if (event.data && event.data.type === 'sca-stats-ready' && event.source === coachTeamSeasonStatsIframe?.contentWindow) {
+          coachSeasonStatsIframeReady = true;
+          const pendingTeam = coachTeamSeasonStatsDetails?.dataset.team || '';
+          const pendingSeason = coachTeamSeasonStatsDetails?.dataset.season || 'all';
+          const pendingKey = `${pendingSeason}|${pendingTeam}`;
+          if (pendingTeam && coachTeamSeasonStatsIframe.dataset.loadedKey !== pendingKey) {
+            coachTeamSeasonStatsIframe.contentWindow.postMessage(
+              { type: 'sca-select-team', season: pendingSeason, team: pendingTeam },
+              'https://timothycedwards42-hue.github.io'
+            );
+            coachTeamSeasonStatsIframe.dataset.loadedKey = pendingKey;
+          }
+        }
+      });
       const coachOpenSeasonReportBtn = document.getElementById('coachOpenSeasonReportBtn');
       const coachSeasonReportOverlay = document.getElementById('coachSeasonReportOverlay');
       const coachSeasonReportTitle = document.getElementById('coachSeasonReportTitle');
@@ -28116,10 +28133,22 @@ Return strict JSON with keys:
             if (coachTeamSeasonStatsBadge) {
               coachTeamSeasonStatsBadge.textContent = (!activeSeason || activeSeason === 'all') ? 'Latest Season' : `Season ${activeSeason}`;
             }
-            // Preload immediately on team selection so expanding Season Stats is instant with zero flash
+            // Switch in place via postMessage once iframe is loaded (avoids reloading 2.6MB index.json!)
             if (coachTeamSeasonStatsIframe && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
-              coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', pcTeamName, activeSeason);
-              coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
+              if (coachSeasonStatsIframeReady && coachTeamSeasonStatsIframe.contentWindow) {
+                coachTeamSeasonStatsIframe.contentWindow.postMessage(
+                  { type: 'sca-select-team', season: activeSeason || 'all', team: pcTeamName },
+                  'https://timothycedwards42-hue.github.io'
+                );
+                coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
+              } else if (!coachTeamSeasonStatsIframe.src) {
+                coachSeasonStatsIframeReady = false;
+                coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', pcTeamName, activeSeason);
+                coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
+              } else {
+                // Iframe is still loading its initial page; sca-stats-ready listener will switch to dataset.team once ready
+                coachTeamSeasonStatsIframe.dataset.loadedKey = '';
+              }
             }
           } else {
             coachTeamSeasonStatsDetails.style.display = 'none';
