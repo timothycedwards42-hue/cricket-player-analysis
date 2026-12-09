@@ -448,8 +448,38 @@
       max-width: 1520px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: 1fr 1fr minmax(0, 3.15fr) 1fr;
       gap: 6px;
+      align-items: stretch;
+    }
+
+    .step-tab-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(199, 176, 136, 0.08);
+      border: 1px solid rgba(199, 176, 136, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .step-tab-group .step-tab {
+      min-height: 28px;
+      padding: 4px 8px;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .step-tab-group .step-tab:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(199, 176, 136, 0.28);
+    }
+
+    .step-tab-group .step-tab.active {
+      background: var(--accent);
+      border-color: var(--accent-bright);
+      color: #fff;
     }
 
     .step-tab {
@@ -5517,7 +5547,7 @@
     </div>
   </header>
 
-  <!-- 5-STEP WORKFLOW STEPPER (DESKTOP / TABLET) -->
+  <!-- 6-STEP WORKFLOW STEPPER (DESKTOP / TABLET) -->
   <nav class="workflow-stepper" aria-label="Workflow steps">
     <div class="workflow-stepper-inner">
       <button type="button" class="step-tab active" id="stepTabCapture" data-step="capture">
@@ -5529,21 +5559,23 @@
         <span>👤 Player Portal</span>
         <span class="mobile-report-dot" id="stepperReportDot"></span>
       </button>
-      <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
-        <span class="step-tab-num">3</span>
-        <span>🏆 Coach Portal</span>
-      </button>
+      <div class="step-tab-group" role="group" aria-label="Team Hub — shared Team and Season across Coach Portal, Field Planner, and Scorebook" title="Linked Team Hub: Coach Portal, Field Planner &amp; Scorebook share your selected Team &amp; Season">
+        <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
+          <span class="step-tab-num">3</span>
+          <span>🏆 Coach Portal</span>
+        </button>
+        <button type="button" class="step-tab" id="stepTabField" data-step="field">
+          <span class="step-tab-num">4</span>
+          <span>🏟️ Field Planner</span>
+        </button>
+        <button type="button" class="step-tab" id="stepTabScorebook" data-step="scorebook">
+          <span class="step-tab-num">5</span>
+          <span>📖 Scorebook</span>
+        </button>
+      </div>
       <button type="button" class="step-tab" id="stepTabExplorer" data-step="explorer">
-        <span class="step-tab-num">4</span>
-        <span>🔎 Match Explorer</span>
-      </button>
-      <button type="button" class="step-tab" id="stepTabField" data-step="field">
-        <span class="step-tab-num">5</span>
-        <span>🏟️ Field Planner</span>
-      </button>
-      <button type="button" class="step-tab" id="stepTabScorebook" data-step="scorebook">
         <span class="step-tab-num">6</span>
-        <span>📖 Scorebook</span>
+        <span>🔎 Match Explorer</span>
       </button>
     </div>
   </nav>
@@ -7268,6 +7300,7 @@
         <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <h2 style="margin:0;">📖 SCA Digital Scorebook</h2>
+            <span class="badge badge-pitch" id="scorebookSyncedTeamBadge" style="display:none; font-size:0.7rem;"></span>
           </div>
           <div class="btn-group">
             <button type="button" class="btn-sm btn-ghost" id="scorebookReloadBtn" title="Reload to pull newly synced games">↻ Reload</button>
@@ -7282,13 +7315,13 @@
   </main>
 
   <!-- MOBILE / TABLET 6-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Match Explorer, Field Planner, and Scorebook">
+  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Field Planner, Scorebook, and Match Explorer">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
     <button type="button" id="mobileTabCoach">🏆 Coach</button>
-    <button type="button" id="mobileTabExplorer">🔎 Explore</button>
     <button type="button" id="mobileTabField">🏟️ Field</button>
     <button type="button" id="mobileTabScorebook">📖 Book</button>
+    <button type="button" id="mobileTabExplorer">🔎 Explore</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -8786,6 +8819,19 @@
       };
       let scorebookCurrentMode = 'book';
       let scorebookIframeLoaded = false;
+      let scorebookIframeReady = false;
+      let scorebookLastSyncedKey = '';
+
+      function getSharedTeamHubContext() {
+        const key = (typeof coachState !== 'undefined' && coachState.selectedTeamKey) ? coachState.selectedTeamKey : '';
+        if (key.startsWith('pc|')) {
+          const parts = key.split('|');
+          const season = parts[1] || '';
+          const teamName = parts.slice(2).join('|');
+          return { key, type: 'pc', season, teamName };
+        }
+        return { key, type: key.startsWith('custom|') ? 'custom' : '', season: (typeof coachState !== 'undefined' ? coachState.selectedSeason : '') || '', teamName: '' };
+      }
 
       function buildCoachSeasonStatsUrl(embedMode, teamName, season) {
         const params = new URLSearchParams();
@@ -8796,14 +8842,62 @@
         return `${SCOREBOOK_URLS.stats}?${params.toString()}`;
       }
 
+      function buildScorebookBookUrl(teamName, season, forceReload = false) {
+        const params = new URLSearchParams();
+        if (season && season !== 'all' && season !== 'latest') params.set('season', season);
+        if (teamName) params.set('team', teamName);
+        params.set('v', '2');
+        if (forceReload) params.set('t', String(Date.now()));
+        return `${SCOREBOOK_URLS.book}?${params.toString()}`;
+      }
+
+      function syncScorebookHeaderBadge(ctx) {
+        const badge = document.getElementById('scorebookSyncedTeamBadge');
+        if (!badge) return;
+        if (ctx && ctx.type === 'pc' && ctx.teamName) {
+          const sLbl = (!ctx.season || ctx.season === 'all' || ctx.season === 'latest') ? 'Latest' : ctx.season;
+          badge.textContent = `🎯 ${ctx.teamName} · ${sLbl}`;
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+
+      window.addEventListener('message', (event) => {
+        if (event.origin !== 'https://timothycedwards42-hue.github.io') return;
+        const iframe = document.getElementById('scorebookEmbedIframe');
+        if (event.data && event.data.type === 'sca-book-ready' && event.source === iframe?.contentWindow) {
+          scorebookIframeReady = true;
+          const ctx = getSharedTeamHubContext();
+          const syncKey = `${ctx.season}|${ctx.teamName}`;
+          if (ctx.type === 'pc' && ctx.teamName && scorebookLastSyncedKey !== syncKey) {
+            iframe.contentWindow.postMessage(
+              { type: 'sca-select-team', season: ctx.season || 'all', team: ctx.teamName },
+              'https://timothycedwards42-hue.github.io'
+            );
+            scorebookLastSyncedKey = syncKey;
+          }
+        }
+      });
+
       function loadScorebookEmbed(mode = 'book', forceReload = false) {
         scorebookCurrentMode = 'book';
         const iframe = document.getElementById('scorebookEmbedIframe');
+        const ctx = getSharedTeamHubContext();
+        syncScorebookHeaderBadge(ctx);
         if (!iframe) return;
-        const targetUrl = SCOREBOOK_URLS.book;
-        if (!scorebookIframeLoaded || forceReload || !iframe.src.startsWith(targetUrl)) {
-          iframe.src = forceReload ? `${targetUrl}?t=${Date.now()}` : targetUrl;
+        const syncKey = `${ctx.season}|${ctx.teamName}`;
+        if (!scorebookIframeLoaded || forceReload) {
+          scorebookIframeReady = false;
+          iframe.src = buildScorebookBookUrl(ctx.teamName, ctx.season, forceReload);
           scorebookIframeLoaded = true;
+          scorebookLastSyncedKey = ctx.teamName ? syncKey : '';
+        } else if (scorebookIframeReady && ctx.type === 'pc' && ctx.teamName && scorebookLastSyncedKey !== syncKey && iframe.contentWindow) {
+          iframe.contentWindow.postMessage(
+            { type: 'sca-select-team', season: ctx.season || 'all', team: ctx.teamName },
+            'https://timothycedwards42-hue.github.io'
+          );
+          scorebookLastSyncedKey = syncKey;
         }
       }
 
@@ -26260,6 +26354,39 @@ Return STRICT JSON matching this exact schema:
         return added;
       }
 
+      function getAvailableSeasonsForTeam(teamName) {
+        const needle = String(teamName || '').trim().toLowerCase();
+        if (!needle) return [];
+        const sSet = new Set();
+        (coachState.teamCatalog || []).forEach(c => {
+          if (c.season && String(c.team || '').trim().toLowerCase() === needle) sSet.add(c.season);
+        });
+        (coachState.seasonStats || []).forEach(ss => {
+          if (ss.season && String(ss.team || '').trim().toLowerCase() === needle) sSet.add(ss.season);
+        });
+        (coachState.matches || []).forEach(m => {
+          if (m.season && String(m.team || '').trim().toLowerCase() === needle) sSet.add(m.season);
+        });
+        return Array.from(sSet).sort().reverse();
+      }
+
+      function switchCoachSeasonPreservingTeam(nextSeason) {
+        const prevKey = coachState.selectedTeamKey || '';
+        const prevTeamName = prevKey.startsWith('pc|') ? prevKey.split('|').slice(2).join('|') : '';
+        coachState.selectedSeason = nextSeason || 'latest';
+        if (prevTeamName) {
+          const avail = getAvailableSeasonsForTeam(prevTeamName);
+          if (nextSeason === 'all' || avail.includes(nextSeason)) {
+            coachState.selectedTeamKey = `pc|${nextSeason}|${prevTeamName}`;
+          } else {
+            coachState.selectedTeamKey = '';
+          }
+        } else {
+          coachState.selectedTeamKey = '';
+        }
+        renderCoachPortal();
+      }
+
       const coachTeamSearchInput = document.getElementById('coachTeamSearchInput');
       const coachPcTeamsCountBadge = document.getElementById('coachPcTeamsCountBadge');
       const coachScoutModalOverlay = document.getElementById('coachScoutModalOverlay');
@@ -28172,6 +28299,25 @@ Return strict JSON with keys:
           coachSelectedTeamActions.textContent = '';
           if (key.startsWith('pc|')) {
             const pcTeamName = key.split('|').slice(2).join('|');
+            const teamSeasons = getAvailableSeasonsForTeam(pcTeamName);
+            if (teamSeasons.length > 0) {
+              const teamSeasonSel = document.createElement('select');
+              teamSeasonSel.setAttribute('aria-label', `Select season for ${pcTeamName}`);
+              teamSeasonSel.title = `Switch season for ${pcTeamName} (syncs across Coach Portal, Field Planner & Scorebook)`;
+              teamSeasonSel.style.cssText = 'width:auto; padding:4px 8px; font-size:0.74rem; font-weight:600; background:var(--surface-elevated); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; cursor:pointer;';
+              [...teamSeasons.map(s => ({ v: s, t: `📅 ${s}` })), { v: 'all', t: '📅 All Seasons' }].forEach(o => {
+                const opt = document.createElement('option');
+                opt.value = o.v;
+                opt.textContent = o.t;
+                if (activeSeason === o.v) opt.selected = true;
+                teamSeasonSel.appendChild(opt);
+              });
+              teamSeasonSel.addEventListener('change', () => {
+                switchCoachSeasonPreservingTeam(teamSeasonSel.value);
+              });
+              coachSelectedTeamActions.appendChild(teamSeasonSel);
+            }
+
             const isFav = isCoachFavoriteTeam(pcTeamName);
             const favHeaderBtn = document.createElement('button');
             favHeaderBtn.type = 'button';
@@ -29323,9 +29469,7 @@ Return strict JSON with keys:
         }
       });
       coachSeasonSelect?.addEventListener('change', () => {
-        coachState.selectedSeason = coachSeasonSelect.value || 'latest';
-        coachState.selectedTeamKey = '';
-        renderCoachPortal();
+        switchCoachSeasonPreservingTeam(coachSeasonSelect.value || 'latest');
       });
       coachRefreshTeamsBtn?.addEventListener('click', () => renderCoachPortal({ forceRefresh: true }));
       coachNewTeamBtn?.addEventListener('click', () => openCoachCustomTeamEditor(null));
@@ -35910,22 +36054,13 @@ Return ONLY valid JSON matching this exact schema:
           ph.textContent = '-- Choose Coach Portal Team --';
           sel.appendChild(ph);
 
+          // 0. ⭐ My Teams (Favorited PlayCricket squads pinned at top)
+          const favTeamNames = typeof getCoachFavoriteTeams === 'function' ? getCoachFavoriteTeams() : [];
+          const favLowerSet = new Set(favTeamNames.map(n => n.toLowerCase()));
+
           // 1. Coach Portal Custom Teams
           const customTeams = typeof getCustomTeamsList === 'function' ? getCustomTeamsList() : [];
           const filtCustom = customTeams.filter(r => matchesSearch(r.teamMeta?.name || r.playerName || ''));
-          if (filtCustom.length > 0) {
-            const grp = document.createElement('optgroup');
-            grp.label = `📋 Coach Portal — Custom Teams (${filtCustom.length})`;
-            filtCustom.forEach(rec => {
-              const nm = rec.teamMeta?.name || rec.playerName || 'Custom Team';
-              const pCount = Array.isArray(rec.teamMeta?.players) ? rec.teamMeta.players.length : 0;
-              const opt = document.createElement('option');
-              opt.value = `custom|${rec.id}`;
-              opt.textContent = `${nm} (${pCount} players)`;
-              grp.appendChild(opt);
-            });
-            sel.appendChild(grp);
-          }
 
           // 2. Coach Portal PlayCricket Squads (from coachState.teamCatalog or fallback)
           const pcEntries = [];
@@ -35948,6 +36083,35 @@ Return ONLY valid JSON matching this exact schema:
               const label = `${ss.team} (${ss.season})`;
               if (matchesSearch(label)) pcEntries.push({ key, label, count: 0, season: ss.season, team: ss.team });
             });
+          }
+
+          const favPcEntries = pcEntries
+            .filter(e => favLowerSet.has(String(e.team || '').toLowerCase()))
+            .sort((a, b) => b.season.localeCompare(a.season) || a.team.localeCompare(b.team));
+          if (favPcEntries.length > 0) {
+            const favGrp = document.createElement('optgroup');
+            favGrp.label = `⭐ My Teams (${favPcEntries.length})`;
+            favPcEntries.forEach(e => {
+              const opt = document.createElement('option');
+              opt.value = e.key;
+              opt.textContent = e.count > 0 ? `★ ${e.label} · ${e.count}p` : `★ ${e.label}`;
+              favGrp.appendChild(opt);
+            });
+            sel.appendChild(favGrp);
+          }
+
+          if (filtCustom.length > 0) {
+            const grp = document.createElement('optgroup');
+            grp.label = `📋 Coach Portal — Custom Teams (${filtCustom.length})`;
+            filtCustom.forEach(rec => {
+              const nm = rec.teamMeta?.name || rec.playerName || 'Custom Team';
+              const pCount = Array.isArray(rec.teamMeta?.players) ? rec.teamMeta.players.length : 0;
+              const opt = document.createElement('option');
+              opt.value = `custom|${rec.id}`;
+              opt.textContent = `${nm} (${pCount} players)`;
+              grp.appendChild(opt);
+            });
+            sel.appendChild(grp);
           }
           if (pcEntries.length > 0) {
             const grp = document.createElement('optgroup');
@@ -36526,11 +36690,18 @@ Return ONLY valid JSON matching this exact schema:
           $('fpCloseLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar', false));
           $('fpCloseRightDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpRosterSidebar', false));
 
-          // Coach Portal Team Picker
+          // Coach Portal Team Picker (synced with Team Hub: Coach Portal, Field Planner & Scorebook)
           $('fpCoachTeamSearch')?.addEventListener('input', refreshCoachTeamDropdown);
           $('fpCoachTeamSelect')?.addEventListener('change', () => {
             const val = $('fpCoachTeamSelect').value;
             if (val) {
+              if (typeof coachState !== 'undefined') {
+                coachState.selectedTeamKey = val;
+                if (val.startsWith('pc|')) {
+                  const s = val.split('|')[1];
+                  if (s) coachState.selectedSeason = s;
+                }
+              }
               loadCoachTeamByKey(val);
             } else {
               if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; }
@@ -36700,6 +36871,11 @@ Return ONLY valid JSON matching this exact schema:
             await fetchPlayCricketTeamsData();
           }
           refreshCoachTeamDropdown();
+          // Sync with Coach Portal's active Team & Season when switching between linked Team Hub tabs
+          const sharedKey = (typeof coachState !== 'undefined' && coachState.selectedTeamKey) ? coachState.selectedTeamKey : '';
+          if (sharedKey && sharedKey !== activeCoachTeamKey) {
+            await loadCoachTeamByKey(sharedKey);
+          }
         }
 
         async function openScoutForTeam(season, teamName) {
