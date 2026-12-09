@@ -6769,6 +6769,21 @@
                   <div class="btn-group" id="coachSelectedTeamActions"></div>
                 </div>
 
+                <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) + Coach's Report button -->
+                <details class="portal-card" id="coachTeamSeasonStatsDetails" style="display:none;">
+                  <summary>
+                    <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span id="coachTeamSeasonStatsChevron" aria-hidden="true" style="font-size:0.74rem; color:var(--muted);">▸</span>
+                      <span>📈 Season Stats</span>
+                      <span class="badge badge-pitch" id="coachTeamSeasonStatsBadge" style="font-size:0.66rem;"></span>
+                    </span>
+                    <button type="button" class="btn-sm btn-primary" id="coachOpenSeasonReportBtn" style="padding:3px 10px; font-size:0.72rem;" title="Write, edit, and print/save the Coach's Season Report for this team">📝 Coach's Report</button>
+                  </summary>
+                  <div class="portal-card-body" style="padding:8px;">
+                    <iframe id="coachTeamSeasonStatsIframe" title="Team Season Stats" style="width:100%; height:580px; border:1px solid var(--border-strong); border-radius:6px; background:#f8fafc;" loading="lazy" allow="clipboard-write"></iframe>
+                  </div>
+                </details>
+
                 <!-- Team Match Results (Collapsible, shown for PlayCricket teams) -->
                 <details class="portal-card" id="coachTeamResultsDetails" open style="display:none;">
                   <summary>
@@ -6837,6 +6852,25 @@
           </div>
           <div id="coachMatchScorecardBody" style="display:flex; flex-direction:column; gap:12px;">
             <span class="help-text" style="text-align:center; padding:24px;">Loading batting &amp; bowling cards...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Coach's Season Report Modal -->
+      <div id="coachSeasonReportOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachSeasonReportTitle">
+        <div class="coach-scout-modal" style="max-width:1120px; width:96vw; height:90vh; max-height:90vh; display:flex; flex-direction:column;">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
+            <div style="min-width:0;">
+              <h3 id="coachSeasonReportTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">📝 Coach's Season Report</h3>
+              <div id="coachSeasonReportSub" class="help-text" style="font-size:0.74rem; margin-top:2px;">Auto-saved to your browser — click Print / Save PDF inside to print the full report.</div>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="coachSeasonReportOpenFullBtn" title="Open Coach's Report in a full browser tab">↗ Open Full Tab</button>
+              <button type="button" class="btn-sm btn-ghost" id="closeCoachSeasonReportBtn" aria-label="Close coach's season report">✕</button>
+            </div>
+          </div>
+          <div style="flex:1; min-height:0; display:flex; padding-top:8px;">
+            <iframe id="coachSeasonReportIframe" title="Coach's Season Report" style="width:100%; height:100%; flex:1; border:1px solid var(--border-strong); border-radius:8px; background:#f8fafc;" allow="clipboard-write"></iframe>
           </div>
         </div>
       </div>
@@ -7198,14 +7232,10 @@
     <!-- STEP 6: SCA DIGITAL SCOREBOOK & SEASON REPORT (EMBEDDED)  -->
     <!-- ========================================================= -->
     <div class="step-view" id="stepScorebookView">
-      <section class="panel" style="width:100%; display:flex; flex-direction:column;" aria-label="SCA Digital Scorebook and Season Stats">
+      <section class="panel" style="width:100%; display:flex; flex-direction:column;" aria-label="SCA Digital Scorebook">
         <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <h2 style="margin:0;">📖 SCA Digital Scorebook &amp; Season Reports</h2>
-            <div class="segmented" role="group" aria-label="Scorebook view switcher" style="width:auto;">
-              <button type="button" id="scorebookModeBookBtn" class="active">📖 Digital Scorebook</button>
-              <button type="button" id="scorebookModeStatsBtn">📊 Season Stats &amp; Coach's Report</button>
-            </div>
+            <h2 style="margin:0;">📖 SCA Digital Scorebook</h2>
           </div>
           <div class="btn-group">
             <button type="button" class="btn-sm btn-ghost" id="scorebookReloadBtn" title="Reload to pull newly synced games">↻ Reload</button>
@@ -7213,7 +7243,7 @@
           </div>
         </div>
         <div class="panel-body" style="padding:8px; flex:1;">
-          <iframe id="scorebookEmbedIframe" title="SCA Cricket Scorebook &amp; Season Stats" style="width:100%; height:calc(100vh - 185px); min-height:660px; border:1px solid var(--border-strong); border-radius:8px; background:#ffffff;" loading="lazy" allow="clipboard-write"></iframe>
+          <iframe id="scorebookEmbedIframe" title="SCA Cricket Scorebook" style="width:100%; height:calc(100vh - 185px); min-height:660px; border:1px solid var(--border-strong); border-radius:8px; background:#ffffff;" loading="lazy" allow="clipboard-write"></iframe>
         </div>
       </section>
     </div><!-- /#stepScorebookView -->
@@ -8725,15 +8755,19 @@
       let scorebookCurrentMode = 'book';
       let scorebookIframeLoaded = false;
 
-      function loadScorebookEmbed(mode = scorebookCurrentMode, forceReload = false) {
-        scorebookCurrentMode = mode === 'stats' ? 'stats' : 'book';
+      function buildCoachSeasonStatsUrl(embedMode, teamName, season) {
+        const params = new URLSearchParams();
+        if (embedMode) params.set('embed', embedMode);
+        if (season && season !== 'all') params.set('season', season);
+        if (teamName) params.set('team', teamName);
+        return `${SCOREBOOK_URLS.stats}?${params.toString()}`;
+      }
+
+      function loadScorebookEmbed(mode = 'book', forceReload = false) {
+        scorebookCurrentMode = 'book';
         const iframe = document.getElementById('scorebookEmbedIframe');
-        const bookBtn = document.getElementById('scorebookModeBookBtn');
-        const statsBtn = document.getElementById('scorebookModeStatsBtn');
-        if (bookBtn) bookBtn.classList.toggle('active', scorebookCurrentMode === 'book');
-        if (statsBtn) statsBtn.classList.toggle('active', scorebookCurrentMode === 'stats');
         if (!iframe) return;
-        const targetUrl = SCOREBOOK_URLS[scorebookCurrentMode];
+        const targetUrl = SCOREBOOK_URLS.book;
         if (!scorebookIframeLoaded || forceReload || !iframe.src.startsWith(targetUrl)) {
           iframe.src = forceReload ? `${targetUrl}?t=${Date.now()}` : targetUrl;
           scorebookIframeLoaded = true;
@@ -8930,11 +8964,9 @@
         mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
         mobileTabField?.addEventListener('click', () => setStep('field'));
         mobileTabScorebook?.addEventListener('click', () => setStep('scorebook'));
-        document.getElementById('scorebookModeBookBtn')?.addEventListener('click', () => loadScorebookEmbed('book', false));
-        document.getElementById('scorebookModeStatsBtn')?.addEventListener('click', () => loadScorebookEmbed('stats', false));
-        document.getElementById('scorebookReloadBtn')?.addEventListener('click', () => loadScorebookEmbed(scorebookCurrentMode, true));
+        document.getElementById('scorebookReloadBtn')?.addEventListener('click', () => loadScorebookEmbed('book', true));
         document.getElementById('scorebookOpenExternalBtn')?.addEventListener('click', () => {
-          window.open(SCOREBOOK_URLS[scorebookCurrentMode], '_blank', 'noopener');
+          window.open(SCOREBOOK_URLS.book, '_blank', 'noopener');
         });
         const openSelectedPlayerInPortal = () => {
           const typedName = (playerNameInput?.value || '').trim();
@@ -26130,6 +26162,17 @@ Return STRICT JSON matching this exact schema:
       const coachSelectedTeamTitle = document.getElementById('coachSelectedTeamTitle');
       const coachSelectedTeamSub = document.getElementById('coachSelectedTeamSub');
       const coachSelectedTeamActions = document.getElementById('coachSelectedTeamActions');
+      const coachTeamSeasonStatsDetails = document.getElementById('coachTeamSeasonStatsDetails');
+      const coachTeamSeasonStatsChevron = document.getElementById('coachTeamSeasonStatsChevron');
+      const coachTeamSeasonStatsBadge = document.getElementById('coachTeamSeasonStatsBadge');
+      const coachTeamSeasonStatsIframe = document.getElementById('coachTeamSeasonStatsIframe');
+      const coachOpenSeasonReportBtn = document.getElementById('coachOpenSeasonReportBtn');
+      const coachSeasonReportOverlay = document.getElementById('coachSeasonReportOverlay');
+      const coachSeasonReportTitle = document.getElementById('coachSeasonReportTitle');
+      const coachSeasonReportSub = document.getElementById('coachSeasonReportSub');
+      const coachSeasonReportIframe = document.getElementById('coachSeasonReportIframe');
+      const coachSeasonReportOpenFullBtn = document.getElementById('coachSeasonReportOpenFullBtn');
+      const closeCoachSeasonReportBtn = document.getElementById('closeCoachSeasonReportBtn');
       const coachTeamResultsDetails = document.getElementById('coachTeamResultsDetails');
       const coachTeamResultsCount = document.getElementById('coachTeamResultsCount');
       const coachTeamResultsStrip = document.getElementById('coachTeamResultsStrip');
@@ -28063,6 +28106,32 @@ Return strict JSON with keys:
           }
         }
 
+        // Season Stats Dropdown + Coach's Report Button (PlayCricket teams)
+        if (coachTeamSeasonStatsDetails) {
+          if (key.startsWith('pc|')) {
+            const pcTeamName = key.split('|').slice(2).join('|');
+            const statsKey = `${activeSeason || 'all'}|${pcTeamName}`;
+            coachTeamSeasonStatsDetails.style.display = 'block';
+            coachTeamSeasonStatsDetails.dataset.team = pcTeamName;
+            coachTeamSeasonStatsDetails.dataset.season = activeSeason || 'all';
+            if (coachTeamSeasonStatsBadge) {
+              coachTeamSeasonStatsBadge.textContent = (!activeSeason || activeSeason === 'all') ? 'Latest Season' : `Season ${activeSeason}`;
+            }
+            if (coachTeamSeasonStatsDetails.open && coachTeamSeasonStatsIframe) {
+              if (coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
+                coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', pcTeamName, activeSeason);
+                coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
+              }
+            } else if (coachTeamSeasonStatsIframe && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
+              coachTeamSeasonStatsIframe.dataset.loadedKey = '';
+            }
+          } else {
+            coachTeamSeasonStatsDetails.style.display = 'none';
+            coachTeamSeasonStatsDetails.open = false;
+            if (coachTeamSeasonStatsChevron) coachTeamSeasonStatsChevron.textContent = '▸';
+          }
+        }
+
         // Team Match Results Strip (PlayCricket teams)
         if (coachTeamResultsDetails && coachTeamResultsStrip && coachTeamResultsCount) {
           if (teamMatches.length > 0) {
@@ -28431,6 +28500,53 @@ Return strict JSON with keys:
       const closeCoachMatchScorecardBtn = document.getElementById('closeCoachMatchScorecardBtn');
       const coachMatchScorecardCache = new Map();
 
+      function openCoachSeasonReportModal(teamName, season) {
+        if (!coachSeasonReportOverlay || !coachSeasonReportIframe || !teamName) return;
+        const seasonLabel = (!season || season === 'all') ? 'Latest Season' : `Season ${season}`;
+        if (coachSeasonReportTitle) coachSeasonReportTitle.textContent = `📝 Coach's Season Report — ${teamName}`;
+        if (coachSeasonReportSub) coachSeasonReportSub.textContent = `${seasonLabel} · Auto-saved to your browser — click Print / Save PDF inside to print the full report.`;
+        coachSeasonReportOverlay.dataset.team = teamName;
+        coachSeasonReportOverlay.dataset.season = season || 'all';
+        const reportUrl = buildCoachSeasonStatsUrl('report', teamName, season);
+        coachSeasonReportIframe.src = reportUrl;
+        coachSeasonReportOverlay.style.display = 'flex';
+      }
+
+      coachTeamSeasonStatsDetails?.addEventListener('toggle', () => {
+        if (coachTeamSeasonStatsChevron) {
+          coachTeamSeasonStatsChevron.textContent = coachTeamSeasonStatsDetails.open ? '▾' : '▸';
+        }
+        if (coachTeamSeasonStatsDetails.open && coachTeamSeasonStatsIframe) {
+          const teamName = coachTeamSeasonStatsDetails.dataset.team || '';
+          const season = coachTeamSeasonStatsDetails.dataset.season || 'all';
+          const statsKey = `${season}|${teamName}`;
+          if (teamName && coachTeamSeasonStatsIframe.dataset.loadedKey !== statsKey) {
+            coachTeamSeasonStatsIframe.src = buildCoachSeasonStatsUrl('stats', teamName, season);
+            coachTeamSeasonStatsIframe.dataset.loadedKey = statsKey;
+          }
+        }
+      });
+
+      coachOpenSeasonReportBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const teamName = coachTeamSeasonStatsDetails?.dataset.team || '';
+        const season = coachTeamSeasonStatsDetails?.dataset.season || 'all';
+        if (teamName) openCoachSeasonReportModal(teamName, season);
+      });
+
+      closeCoachSeasonReportBtn?.addEventListener('click', () => {
+        if (coachSeasonReportOverlay) coachSeasonReportOverlay.style.display = 'none';
+      });
+      coachSeasonReportOverlay?.addEventListener('click', (e) => {
+        if (e.target === coachSeasonReportOverlay) coachSeasonReportOverlay.style.display = 'none';
+      });
+      coachSeasonReportOpenFullBtn?.addEventListener('click', () => {
+        const teamName = coachSeasonReportOverlay?.dataset.team || '';
+        const season = coachSeasonReportOverlay?.dataset.season || 'all';
+        window.open(buildCoachSeasonStatsUrl('', teamName, season), '_blank', 'noopener');
+      });
+
       closeCoachMatchScorecardBtn?.addEventListener('click', () => {
         if (coachMatchScorecardOverlay) coachMatchScorecardOverlay.style.display = 'none';
       });
@@ -28443,6 +28559,9 @@ Return strict JSON with keys:
         }
         if (e.key === 'Escape' && coachMatchScorecardOverlay && coachMatchScorecardOverlay.style.display === 'flex') {
           coachMatchScorecardOverlay.style.display = 'none';
+        }
+        if (e.key === 'Escape' && coachSeasonReportOverlay && coachSeasonReportOverlay.style.display === 'flex') {
+          coachSeasonReportOverlay.style.display = 'none';
         }
       });
 
