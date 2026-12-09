@@ -6794,11 +6794,11 @@
                   </div>
                 </details>
 
-                <!-- Team Roster & Player Sessions -->
+                <!-- Team Roster -->
                 <div style="display:flex; flex-direction:column; gap:8px;">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                      <strong style="font-size:0.84rem; color:var(--pitch);">👥 Players &amp; Coaching Sessions (<span id="coachRosterCount">0</span>)</strong>
+                      <strong style="font-size:0.84rem; color:var(--pitch);">👥 Players (<span id="coachRosterCount">0</span>)</strong>
                       <div class="coach-sort-bar" id="coachRosterSortBar" role="group" aria-label="Sort team players">
                         <button type="button" class="coach-sort-btn active" data-sort="name" title="Sort alphabetically A–Z">A–Z</button>
                         <button type="button" class="coach-sort-btn" data-sort="runs" title="Sort by most batting runs">🏏 Most Runs</button>
@@ -6807,7 +6807,7 @@
                         <button type="button" class="coach-sort-btn" data-sort="econ" title="Sort by lowest bowling economy rate">🎯 Economy</button>
                       </div>
                     </div>
-                    <span class="help-text">Click a player name or session pill to open Player Portal</span>
+                    <span class="help-text">Click a player name or Player Profile to open Player Portal</span>
                   </div>
                   <div id="coachRosterList" style="display:flex; flex-direction:column; gap:7px;"></div>
                 </div>
@@ -28258,9 +28258,18 @@ Return strict JSON with keys:
             pBtn.addEventListener('click', () => jumpToPlayerPortal(pName, 'all'));
             nameLine.appendChild(pBtn);
 
-            // If this player isn't saved in your Players list yet, offer 1-click Save Player right on the roster!
+            // Show Player Profile button if saved in app, otherwise 1-click Save Player in the exact same slot
             const isSavedInApp = getKnownPlayerNames().some(n => n.toLowerCase() === pName.toLowerCase()) || Boolean(getPlayerProfile(pName));
-            if (!isSavedInApp && !parseCoachPlayerNameParts(pName).isInitial) {
+            if (isSavedInApp) {
+              const profBtn = document.createElement('button');
+              profBtn.type = 'button';
+              profBtn.className = 'btn-sm btn-ghost';
+              profBtn.style.cssText = 'padding:1px 7px; font-size:0.65rem; min-height:20px; color:#b3e5fc; border-color:rgba(79,195,247,0.4);';
+              profBtn.textContent = '👤 Player Profile';
+              profBtn.title = `Open ${pName}'s Player Profile in Player Portal`;
+              profBtn.addEventListener('click', () => jumpToPlayerPortal(pName, 'all'));
+              nameLine.appendChild(profBtn);
+            } else if (!parseCoachPlayerNameParts(pName).isInitial) {
               const savePlBtn = document.createElement('button');
               savePlBtn.type = 'button';
               savePlBtn.className = 'btn-sm btn-ghost';
@@ -28444,29 +28453,7 @@ Return strict JSON with keys:
               left.appendChild(wbBox);
             }
 
-            const sessionsStrip = document.createElement('div');
-            sessionsStrip.className = 'coach-sessions-strip';
-            sessionsStrip.style.flex = '0 1 auto';
-            const sessions = getAllPlayerSessionsForCoach(pName);
-            if (sessions.length === 0) {
-              const none = document.createElement('span');
-              none.className = 'help-text';
-              none.style.fontSize = '0.72rem';
-              none.textContent = 'No sessions yet';
-              sessionsStrip.appendChild(none);
-            } else {
-              sessions.forEach(sess => {
-                const pill = document.createElement('button');
-                pill.type = 'button';
-                pill.className = 'coach-session-pill';
-                pill.textContent = `${sess.hasPlan ? '📋' : '📅'} ${sess.dateKey}${sess.clipCount ? ` (${sess.clipCount})` : ''}`;
-                pill.title = `${sess.title ? sess.title + ' — ' : ''}Open ${pName}'s ${sess.dateKey} session in Player Portal`;
-                pill.addEventListener('click', () => jumpToPlayerPortal(pName, sess.dateKey));
-                sessionsStrip.appendChild(pill);
-              });
-            }
-
-            row.append(left, sessionsStrip);
+            row.append(left);
             coachRosterList.appendChild(row);
           });
         }
