@@ -6770,7 +6770,7 @@
                 </div>
 
                 <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) + Coach's Report button -->
-                <details class="portal-card" id="coachTeamSeasonStatsDetails" style="display:none;">
+                <details class="portal-card" id="coachTeamSeasonStatsDetails" open style="display:none;">
                   <summary>
                     <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
                       <span>📈 Season Stats</span>
@@ -28123,7 +28123,6 @@ Return strict JSON with keys:
             }
           } else {
             coachTeamSeasonStatsDetails.style.display = 'none';
-            coachTeamSeasonStatsDetails.open = false;
           }
         }
 
