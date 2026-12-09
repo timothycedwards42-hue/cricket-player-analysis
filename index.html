@@ -545,6 +545,7 @@
     body.step-coach #stepCoachView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-explorer #stepExplorerView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-field #stepFieldView { display: flex; max-width: 1520px; margin: 0 auto; }
+    body.step-scorebook #stepScorebookView { display: flex; max-width: 1560px; margin: 0 auto; }
 
     .global-ai-bar {
       display: none;
@@ -5516,6 +5517,10 @@
         <span class="step-tab-num">5</span>
         <span>🏟️ Field Planner</span>
       </button>
+      <button type="button" class="step-tab" id="stepTabScorebook" data-step="scorebook">
+        <span class="step-tab-num">6</span>
+        <span>📖 Scorebook</span>
+      </button>
     </div>
   </nav>
 
@@ -7188,15 +7193,40 @@
         </div>
       </div>
     </div><!-- /#stepFieldView -->
+
+    <!-- ========================================================= -->
+    <!-- STEP 6: SCA DIGITAL SCOREBOOK & SEASON REPORT (EMBEDDED)  -->
+    <!-- ========================================================= -->
+    <div class="step-view" id="stepScorebookView">
+      <section class="panel" style="width:100%; display:flex; flex-direction:column;" aria-label="SCA Digital Scorebook and Season Stats">
+        <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <h2 style="margin:0;">📖 SCA Digital Scorebook &amp; Season Reports</h2>
+            <div class="segmented" role="group" aria-label="Scorebook view switcher" style="width:auto;">
+              <button type="button" id="scorebookModeBookBtn" class="active">📖 Digital Scorebook</button>
+              <button type="button" id="scorebookModeStatsBtn">📊 Season Stats &amp; Coach's Report</button>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn-sm btn-ghost" id="scorebookReloadBtn" title="Reload to pull newly synced games">↻ Reload</button>
+            <button type="button" class="btn-sm" id="scorebookOpenExternalBtn" title="Open in a full browser tab (recommended for A4/A3 Landscape PDF printing)">↗ Open Full Tab</button>
+          </div>
+        </div>
+        <div class="panel-body" style="padding:8px; flex:1;">
+          <iframe id="scorebookEmbedIframe" title="SCA Cricket Scorebook &amp; Season Stats" style="width:100%; height:calc(100vh - 185px); min-height:660px; border:1px solid var(--border-strong); border-radius:8px; background:#ffffff;" loading="lazy" allow="clipboard-write"></iframe>
+        </div>
+      </section>
+    </div><!-- /#stepScorebookView -->
   </main>
 
-  <!-- MOBILE / TABLET 5-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Match Explorer, and Field Planner">
+  <!-- MOBILE / TABLET 6-STEP BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Match Explorer, Field Planner, and Scorebook">
     <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
     <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
     <button type="button" id="mobileTabCoach">🏆 Coach</button>
     <button type="button" id="mobileTabExplorer">🔎 Explore</button>
     <button type="button" id="mobileTabField">🏟️ Field</button>
+    <button type="button" id="mobileTabScorebook">📖 Book</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -8561,11 +8591,13 @@
       const stepTabCoach = document.getElementById('stepTabCoach');
       const stepTabExplorer = document.getElementById('stepTabExplorer');
       const stepTabField = document.getElementById('stepTabField');
+      const stepTabScorebook = document.getElementById('stepTabScorebook');
       const stepperReportDot = document.getElementById('stepperReportDot');
       const mobileTabCapture = document.getElementById('mobileTabCapture');
       const mobileTabCoach = document.getElementById('mobileTabCoach');
       const mobileTabExplorer = document.getElementById('mobileTabExplorer');
       const mobileTabField = document.getElementById('mobileTabField');
+      const mobileTabScorebook = document.getElementById('mobileTabScorebook');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
       const roleBowlingBtn = document.getElementById('roleBowlingBtn');
@@ -8686,9 +8718,31 @@
         }
       }
 
+      const SCOREBOOK_URLS = {
+        book: 'https://timothycedwards42-hue.github.io/sca-scorebook-generator/',
+        stats: 'https://timothycedwards42-hue.github.io/sca-scorebook-generator/stats.html'
+      };
+      let scorebookCurrentMode = 'book';
+      let scorebookIframeLoaded = false;
+
+      function loadScorebookEmbed(mode = scorebookCurrentMode, forceReload = false) {
+        scorebookCurrentMode = mode === 'stats' ? 'stats' : 'book';
+        const iframe = document.getElementById('scorebookEmbedIframe');
+        const bookBtn = document.getElementById('scorebookModeBookBtn');
+        const statsBtn = document.getElementById('scorebookModeStatsBtn');
+        if (bookBtn) bookBtn.classList.toggle('active', scorebookCurrentMode === 'book');
+        if (statsBtn) statsBtn.classList.toggle('active', scorebookCurrentMode === 'stats');
+        if (!iframe) return;
+        const targetUrl = SCOREBOOK_URLS[scorebookCurrentMode];
+        if (!scorebookIframeLoaded || forceReload || !iframe.src.startsWith(targetUrl)) {
+          iframe.src = forceReload ? `${targetUrl}?t=${Date.now()}` : targetUrl;
+          scorebookIframeLoaded = true;
+        }
+      }
+
       function setStep(step) {
         const mapped = step === 'staging' ? 'report' : step;
-        const validStep = ['capture', 'report', 'coach', 'explorer', 'field'].includes(mapped) ? mapped : 'capture';
+        const validStep = ['capture', 'report', 'coach', 'explorer', 'field', 'scorebook'].includes(mapped) ? mapped : 'capture';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -8700,7 +8754,7 @@
         }
         const stepChanged = state.step !== validStep;
         state.step = validStep;
-        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field');
+        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field', 'step-scorebook');
         document.body.classList.add(`step-${validStep}`);
 
         [
@@ -8709,14 +8763,20 @@
           [stepTabCoach, validStep === 'coach'],
           [stepTabExplorer, validStep === 'explorer'],
           [stepTabField, validStep === 'field'],
+          [stepTabScorebook, validStep === 'scorebook'],
           [mobileTabCapture, validStep === 'capture'],
           [mobileTabReport, validStep === 'report'],
           [mobileTabCoach, validStep === 'coach'],
           [mobileTabExplorer, validStep === 'explorer'],
-          [mobileTabField, validStep === 'field']
+          [mobileTabField, validStep === 'field'],
+          [mobileTabScorebook, validStep === 'scorebook']
         ].forEach(([el, active]) => {
           if (el) el.classList.toggle('active', active);
         });
+
+        if (validStep === 'scorebook') {
+          loadScorebookEmbed(scorebookCurrentMode, false);
+        }
 
         if (validStep === 'report') {
           if (typeof renderPlayerPortal === 'function') renderPlayerPortal();
@@ -8863,11 +8923,19 @@
         stepTabCoach?.addEventListener('click', () => setStep('coach'));
         stepTabExplorer?.addEventListener('click', () => setStep('explorer'));
         stepTabField?.addEventListener('click', () => setStep('field'));
+        stepTabScorebook?.addEventListener('click', () => setStep('scorebook'));
         mobileTabCapture?.addEventListener('click', () => setStep('capture'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
         mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
         mobileTabField?.addEventListener('click', () => setStep('field'));
+        mobileTabScorebook?.addEventListener('click', () => setStep('scorebook'));
+        document.getElementById('scorebookModeBookBtn')?.addEventListener('click', () => loadScorebookEmbed('book', false));
+        document.getElementById('scorebookModeStatsBtn')?.addEventListener('click', () => loadScorebookEmbed('stats', false));
+        document.getElementById('scorebookReloadBtn')?.addEventListener('click', () => loadScorebookEmbed(scorebookCurrentMode, true));
+        document.getElementById('scorebookOpenExternalBtn')?.addEventListener('click', () => {
+          window.open(SCOREBOOK_URLS[scorebookCurrentMode], '_blank', 'noopener');
+        });
         const openSelectedPlayerInPortal = () => {
           const typedName = (playerNameInput?.value || '').trim();
           const lastSavedForTyped = typedName
