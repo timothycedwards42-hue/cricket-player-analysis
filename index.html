@@ -8838,7 +8838,7 @@
         if (embedMode) params.set('embed', embedMode);
         if (season && season !== 'all') params.set('season', season);
         if (teamName) params.set('team', teamName);
-        params.set('v', '9');
+        params.set('v', '10');
         return `${SCOREBOOK_URLS.stats}?${params.toString()}`;
       }
 
@@ -20362,12 +20362,23 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             .select('alias_name, canonical_name')
             .limit(1000);
           if (!error && Array.isArray(data)) {
+            let addedAny = false;
             data.forEach(r => {
               if (r.alias_name && r.canonical_name) {
                 const k = String(r.alias_name).trim().toLowerCase();
-                if (!playerAliasMap.has(k)) playerAliasMap.set(k, String(r.canonical_name).trim());
+                if (!playerAliasMap.has(k)) {
+                  playerAliasMap.set(k, String(r.canonical_name).trim());
+                  addedAny = true;
+                }
               }
             });
+            if (addedAny) {
+              try {
+                const obj = {};
+                playerAliasMap.forEach((v, k) => { obj[k] = v; });
+                localStorage.setItem('cpa_player_aliases', JSON.stringify(obj));
+              } catch {}
+            }
           }
         } catch {
           // Optional table — silently ignored if not created in Supabase yet
