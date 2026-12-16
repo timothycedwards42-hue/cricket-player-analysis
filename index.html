@@ -7303,9 +7303,19 @@
               </div>
               <div id="ttpAiAudioAttachedBar" style="display:none; align-items:center; justify-content:space-between; gap:8px; padding:6px 9px; border-radius:6px; background:rgba(79,195,247,0.12); border:1px solid rgba(79,195,247,0.38); font-size:0.74rem; color:#b3e5fc;">
                 <span id="ttpAiAudioAttachedLabel"></span>
-                <button type="button" class="btn-sm btn-ghost" id="ttpAiClearAudioBtn" style="padding:1px 6px; min-height:20px; font-size:0.68rem;">✕ Clear</button>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="ttpAiTranscribeOnlyBtn" style="padding:1px 7px; min-height:20px; font-size:0.68rem; border-color:rgba(79,195,247,0.5); color:#d4f0fd;" title="Transcribe this voice memo and append it to your saved notes without drafting a plan yet">📝 Transcribe to Notes</button>
+                  <button type="button" class="btn-sm btn-ghost" id="ttpAiClearAudioBtn" style="padding:1px 6px; min-height:20px; font-size:0.68rem;">✕ Clear</button>
+                </div>
               </div>
-              <textarea id="ttpAiNotesInput" rows="3" placeholder="Optional: type or paste your post-match notes here (or leave blank if you attached a voice memo above — e.g. 'Dropped 3 high catches, struggled rotating strike vs spin, need 15 min on death yorkers')..." style="width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:7px 9px; font-size:0.78rem; font-family:inherit; line-height:1.45;"></textarea>
+              <textarea id="ttpAiNotesInput" rows="4" placeholder="Jot down match notes piecemeal during or after the game — save anytime and run AI Draft whenever you're ready (e.g. 'Over 10: slow backing up; Over 22: struggled rotating strike vs spin; dropped 2 high catches')..." style="width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:7px 9px; font-size:0.78rem; font-family:inherit; line-height:1.45;"></textarea>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="help-text" id="ttpAiNotesSavedStatus" style="font-size:0.7rem;">Notes are saved per team — add ideas anytime and draft later.</span>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm btn-ghost" id="ttpAiClearNotesBtn" style="padding:2px 7px; min-height:22px; font-size:0.68rem; color:var(--text-muted);" title="Clear saved notes for this team">Clear Notes</button>
+                  <button type="button" class="btn-sm" id="ttpAiSaveNotesBtn" style="padding:2px 9px; min-height:22px; font-size:0.72rem; border-color:rgba(76,175,80,0.5); color:#b9f6ca;" title="Save your notes now and run AI Draft later">💾 Save Notes</button>
+                </div>
+              </div>
             </div>
 
             <!-- Session Constraints -->
@@ -29269,6 +29279,7 @@ Return strict JSON with keys:
       // =========================================================================
       const TTP_PLANS_KEY = 'cpa_team_training_plans_v1';
       const TTP_CUSTOM_IDEAS_KEY = 'cpa_team_training_custom_ideas_v1';
+      const TTP_SCRATCHPAD_KEY = 'cpa_team_training_scratchpad_v1';
 
       const TTP_CATEGORY_META = {
         batting: { label: '🏏 Batting', cls: 'ttp-cat-batting' },
@@ -29781,6 +29792,9 @@ Return strict JSON with keys:
         const badge = document.getElementById('coachTrainingPlanCountBadge');
         if (badge) {
           badge.textContent = sessions.length === 0 ? 'Plan a session' : `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+        }
+        if (typeof updateTtpScratchpadIndicator === 'function') {
+          updateTtpScratchpadIndicator(cleanTeam);
         }
 
         const datesBar = document.getElementById('coachTrainingDatesBar');
@@ -30419,6 +30433,60 @@ Return strict JSON with keys:
         if (ov) ov.style.display = 'none';
       }
 
+      function loadAllTtpScratchpads() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(TTP_SCRATCHPAD_KEY) || '{}');
+          return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch { return {}; }
+      }
+      function getTeamTtpScratchpad(teamName) {
+        if (!teamName) return null;
+        const all = loadAllTtpScratchpads();
+        return all[teamName.trim().toLowerCase()] || null;
+      }
+      function saveTeamTtpScratchpad(teamName, showConfirmToast = false) {
+        if (!teamName) return;
+        const notes = (document.getElementById('ttpAiNotesInput')?.value || '').trim();
+        const date = (document.getElementById('ttpAiDateInput')?.value || '').trim();
+        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 90;
+        const level = document.getElementById('ttpAiLevelSelect')?.value || inferLevelFromTeamName(teamName);
+        const venues = [];
+        if (document.getElementById('ttpAiVenueNets')?.checked) venues.push('nets');
+        if (document.getElementById('ttpAiVenueOval')?.checked) venues.push('oval');
+        if (document.getElementById('ttpAiVenueCw')?.checked) venues.push('centre_wicket');
+        const all = loadAllTtpScratchpads();
+        const key = teamName.trim().toLowerCase();
+        if (!notes) {
+          delete all[key];
+        } else {
+          all[key] = { notes, date, targetMin, level, venues, updatedAt: new Date().toISOString() };
+        }
+        try { localStorage.setItem(TTP_SCRATCHPAD_KEY, JSON.stringify(all)); } catch {}
+        updateTtpScratchpadIndicator(teamName);
+        const st = document.getElementById('ttpAiNotesSavedStatus');
+        if (st) {
+          if (notes) {
+            const tStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            st.textContent = `✓ Notes saved for ${teamName} at ${tStr} — safe to close and run AI Draft later.`;
+            st.style.color = '#b9f6ca';
+          } else {
+            st.textContent = 'Notes are saved per team — add ideas anytime and draft later.';
+            st.style.color = '';
+          }
+        }
+        if (showConfirmToast) {
+          showToast(notes ? `💾 Saved match notes for ${teamName}` : `Cleared saved notes for ${teamName}`);
+        }
+      }
+      function updateTtpScratchpadIndicator(teamName) {
+        const sp = getTeamTtpScratchpad(teamName);
+        const hasNotes = Boolean(sp && sp.notes && sp.notes.trim());
+        const topBtn = document.getElementById('coachOpenAiTrainingDraftBtn');
+        if (topBtn) {
+          topBtn.textContent = hasNotes ? '✨ AI Draft Plan · 📝 Notes' : '✨ AI Draft Plan';
+        }
+      }
+
       function openCoachAiTrainingDraftModal(existingDateId = '') {
         const ov = document.getElementById('coachAiTrainingDraftOverlay');
         if (!ov) return;
@@ -30431,12 +30499,37 @@ Return strict JSON with keys:
         if (statusEl) statusEl.textContent = `Uses all ${COACH_TRAINING_LIBRARY.length} built-in CA/ECB modules${customCount ? ` + ${customCount} of your saved custom ideas` : ''}.`;
 
         const activeSess = existingDateId ? getTeamTrainingSessions(ttpState.activeTeam).find(s => s.id === existingDateId) : null;
+        const savedSp = getTeamTtpScratchpad(ttpState.activeTeam);
+
+        const notesInp = document.getElementById('ttpAiNotesInput');
+        if (notesInp) notesInp.value = savedSp?.notes || '';
+        const notesStatus = document.getElementById('ttpAiNotesSavedStatus');
+        if (notesStatus) {
+          if (savedSp?.notes) {
+            const d = savedSp.updatedAt ? new Date(savedSp.updatedAt) : null;
+            const when = d && !Number.isNaN(d.getTime()) ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+            notesStatus.textContent = `✓ Loaded saved notes${when ? ` (last saved ${when})` : ''} — add more or click Transcribe & Draft when ready.`;
+            notesStatus.style.color = '#b9f6ca';
+          } else {
+            notesStatus.textContent = 'Notes are saved per team — add ideas anytime and draft later.';
+            notesStatus.style.color = '';
+          }
+        }
+
         const dateInp = document.getElementById('ttpAiDateInput');
-        if (dateInp) dateInp.value = activeSess?.date || new Date().toISOString().slice(0, 10);
+        if (dateInp) dateInp.value = activeSess?.date || savedSp?.date || new Date().toISOString().slice(0, 10);
         const durSel = document.getElementById('ttpAiDurationSelect');
-        if (durSel && activeSess?.targetMin) durSel.value = String(activeSess.targetMin);
+        if (durSel) durSel.value = String(activeSess?.targetMin || savedSp?.targetMin || 90);
         const lvlSel = document.getElementById('ttpAiLevelSelect');
-        if (lvlSel) lvlSel.value = inferLevelFromTeamName(ttpState.activeTeam);
+        if (lvlSel) lvlSel.value = savedSp?.level || inferLevelFromTeamName(ttpState.activeTeam);
+        if (Array.isArray(savedSp?.venues) && savedSp.venues.length > 0) {
+          const nCb = document.getElementById('ttpAiVenueNets');
+          const oCb = document.getElementById('ttpAiVenueOval');
+          const cCb = document.getElementById('ttpAiVenueCw');
+          if (nCb) nCb.checked = savedSp.venues.includes('nets');
+          if (oCb) oCb.checked = savedSp.venues.includes('oval');
+          if (cCb) cCb.checked = savedSp.venues.includes('centre_wicket');
+        }
 
         const titleEl = document.getElementById('coachAiTrainingDraftTitle');
         if (titleEl) titleEl.textContent = `✨ AI Draft Training Plan — ${ttpState.activeTeam || 'Team'}`;
@@ -30471,6 +30564,82 @@ Return strict JSON with keys:
       document.getElementById('ttpAiClearAudioBtn')?.addEventListener('click', () => {
         stopTtpAiRecording(false);
         updateTtpAiAudioBadge();
+      });
+
+      // Save Notes & auto-save piecemeal match notes before running AI Draft
+      let ttpScratchpadSaveTimer = null;
+      document.getElementById('ttpAiNotesInput')?.addEventListener('input', () => {
+        if (ttpScratchpadSaveTimer) clearTimeout(ttpScratchpadSaveTimer);
+        ttpScratchpadSaveTimer = setTimeout(() => saveTeamTtpScratchpad(ttpState.activeTeam, false), 500);
+      });
+      document.getElementById('ttpAiSaveNotesBtn')?.addEventListener('click', () => {
+        if (ttpScratchpadSaveTimer) { clearTimeout(ttpScratchpadSaveTimer); ttpScratchpadSaveTimer = null; }
+        saveTeamTtpScratchpad(ttpState.activeTeam, true);
+      });
+      document.getElementById('ttpAiClearNotesBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('ttpAiNotesInput');
+        if (inp) inp.value = '';
+        saveTeamTtpScratchpad(ttpState.activeTeam, true);
+      });
+
+      // Transcribe voice memo directly into saved notes without drafting a plan yet
+      document.getElementById('ttpAiTranscribeOnlyBtn')?.addEventListener('click', async () => {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings first.');
+          return;
+        }
+        stopTtpAiRecording(true);
+        if (!ttpAiState.audioBlob) return;
+        const btn = document.getElementById('ttpAiTranscribeOnlyBtn');
+        const st = document.getElementById('ttpAiNotesSavedStatus');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Transcribing...'; }
+        if (st) st.textContent = 'Transcribing voice memo into your saved match notes...';
+        try {
+          const mimeType = inferAudioMimeType(ttpAiState.audioBlob, ttpAiState.audioFilename);
+          const b64 = await fileToBase64(ttpAiState.audioBlob);
+          const targetModel = state.model || 'gemini-2.5-flash';
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: `Transcribe this cricket coach's voice note cleanly and accurately (preserve their coaching observations and spell cricket terminology correctly). Return plain text only.` },
+                  { inlineData: { mimeType, data: b64 } }
+                ]
+              }],
+              generationConfig: buildGenerationConfig({ temperature: 0.1 }, targetModel, 'low')
+            })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+          }
+          const data = await res.json();
+          const transcript = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
+          if (!transcript) throw new Error('Empty transcript returned.');
+          if (typeof recordApiUsage === 'function') {
+            try { recordApiUsage('team_training_transcribe', extractGeminiUsage(data.usageMetadata, targetModel)); } catch {}
+          }
+          const inp = document.getElementById('ttpAiNotesInput');
+          if (inp) {
+            const existing = inp.value.trim();
+            inp.value = existing ? `${existing}\n\n${transcript}` : transcript;
+          }
+          stopTtpAiRecording(false);
+          updateTtpAiAudioBadge();
+          saveTeamTtpScratchpad(ttpState.activeTeam, false);
+          showToast('📝 Voice memo transcribed and saved to your match notes!');
+        } catch (err) {
+          showToast(`Transcription failed: ${err.message || err}`);
+          if (st) st.textContent = `❌ ${err.message || err}`;
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '📝 Transcribe to Notes'; }
+        }
       });
 
       document.getElementById('ttpAiRecordBtn')?.addEventListener('click', async () => {
