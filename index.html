@@ -31217,7 +31217,11 @@ Return STRICT JSON matching this exact schema:
         if (!coachMatchScorecardBody) return;
         coachMatchScorecardBody.textContent = '';
 
-        // --- YOUTUBE CUT TIME ESTIMATOR (Uses ball-by-ball overs from Supabase deliveries) ---
+        // --- YOUTUBE CUT TIME ESTIMATOR (Shown for Senior / Premier matches only; hidden on junior U8-U15 games) ---
+        const ytMatchText = [matchObj.team, matchObj.opponent, matchObj.grade, matchObj.comp, matchObj.competition].filter(Boolean).join(' ');
+        const isJuniorMatchForYt = /\b(u\s?0?[89]|u\s?1[0-5]|under\s?0?[89]|under\s?1[0-5]|cawsey|gee\s+shield|creak|webber|archdale|boland|stage\s+[123]|junior)\b/i.test(ytMatchText)
+          && !/\b(1st|2nd|3rd|4th|5th|first|second|third|premier|poidevin|pgs|green\s+shield)\b/i.test(ytMatchText);
+
         const ytDetails = document.createElement('details');
         ytDetails.style.cssText = 'border:1px solid rgba(56,189,248,0.35); border-radius:8px; background:rgba(14,116,144,0.12); padding:8px 10px;';
         const ytSum = document.createElement('summary');
@@ -31229,7 +31233,9 @@ Return STRICT JSON matching this exact schema:
         ytBody.style.cssText = 'display:flex; flex-direction:column; gap:8px; margin-top:8px;';
         ytBody.innerHTML = '<span class="help-text" style="font-size:0.74rem;">Expand to load ball-by-ball overs from Supabase...</span>';
         ytDetails.appendChild(ytBody);
-        coachMatchScorecardBody.appendChild(ytDetails);
+        if (!isJuniorMatchForYt) {
+          coachMatchScorecardBody.appendChild(ytDetails);
+        }
 
         let ytInitialized = false;
         const parseHmsToSec = (str) => {
