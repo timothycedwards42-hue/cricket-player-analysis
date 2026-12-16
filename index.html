@@ -1715,6 +1715,7 @@
     .ttp-cat-fielding { background: rgba(255, 183, 77, 0.16); color: #ffe0b2; border-color: rgba(255, 183, 77, 0.4); }
     .ttp-cat-fitness { background: rgba(239, 83, 80, 0.16); color: #ffcdd2; border-color: rgba(239, 83, 80, 0.4); }
     .ttp-cat-match { background: rgba(186, 104, 200, 0.18); color: #e1bee7; border-color: rgba(186, 104, 200, 0.45); }
+    .ttp-cat-reflection { background: rgba(255, 213, 79, 0.16); color: #ffe082; border-color: rgba(255, 213, 79, 0.45); }
     .ttp-meta-tag {
       font-size: 0.64rem;
       padding: 1px 6px;
@@ -7112,6 +7113,7 @@
                             <option value="fielding">🧤 Fielding</option>
                             <option value="fitness">🏃 Cricket Fitness</option>
                             <option value="match">🎯 Match Simulation</option>
+                            <option value="reflection">💡 Reflection / Inspiration</option>
                           </select>
                           <input type="number" id="ttpManualDuration" value="15" min="5" max="120" step="5" placeholder="Mins" aria-label="Duration in minutes">
                           <select id="ttpManualVenue" aria-label="Venue">
@@ -7251,6 +7253,7 @@
               <button type="button" class="ttp-filter-pill" data-val="fielding">🧤 Fielding</button>
               <button type="button" class="ttp-filter-pill" data-val="fitness">🏃 Fitness &amp; Warm-Up</button>
               <button type="button" class="ttp-filter-pill" data-val="match">🎯 Match Sim</button>
+              <button type="button" class="ttp-filter-pill" data-val="reflection">💡 Reflection / Inspiration</button>
             </div>
             <div class="ttp-filter-row" id="coachDrillLibVenueFilters">
               <span class="ttp-filter-label">Venue</span>
@@ -29272,7 +29275,8 @@ Return strict JSON with keys:
         bowling: { label: '⚡ Bowling', cls: 'ttp-cat-bowling' },
         fielding: { label: '🧤 Fielding', cls: 'ttp-cat-fielding' },
         fitness: { label: '🏃 Fitness & Warm-Up', cls: 'ttp-cat-fitness' },
-        match: { label: '🎯 Match Sim', cls: 'ttp-cat-match' }
+        match: { label: '🎯 Match Sim', cls: 'ttp-cat-match' },
+        reflection: { label: '💡 Reflection / Inspiration', cls: 'ttp-cat-reflection' }
       };
       const TTP_VENUE_LABELS = {
         nets: '🥅 Nets',
@@ -29684,6 +29688,34 @@ Return strict JSON with keys:
           setup: 'Simulate the opening 6 overs with only 2 fielders allowed outside the 30-yard circle. New-ball bowlers hunt early wickets with attacking slips; openers balance seeing off good balls with punishing width over or through the ring.',
           cues: 'Bowlers pitch full enough to bring slips/bowled into play · Batters leave well & punish anything too full or wide',
           source: 'CA Framework'
+        },
+
+        // --- REFLECTION / INSPIRATION (2) ---
+        {
+          id: 'lib_ref_weekend_review',
+          title: 'Reflect on the Weekend\'s Game',
+          category: 'reflection',
+          venues: ['nets', 'centre_wicket', 'oval'],
+          levels: ['junior', 'youth', 'senior'],
+          durationMin: 10,
+          players: 'Full squad',
+          equipment: 'None (optional whiteboard or match scorecard)',
+          setup: 'Gather the squad in a tight circle before or after warm-up. Go around the group for 2–3 standout team moments or effort plays from the weekend\'s game, then agree on 1–2 honest areas to sharpen in tonight\'s session.',
+          cues: 'Lead with effort & attitude wins first · Keep feedback constructive & specific · Link every reflection directly to tonight\'s drills',
+          source: 'Team Culture'
+        },
+        {
+          id: 'lib_ref_weekend_inspire',
+          title: 'Get Inspired for This Weekend\'s Game',
+          category: 'reflection',
+          venues: ['nets', 'centre_wicket', 'oval'],
+          levels: ['junior', 'youth', 'senior'],
+          durationMin: 10,
+          players: 'Full squad',
+          equipment: 'None (optional opposition scouting brief or team theme card)',
+          setup: 'Close the session with an upbeat, player-led huddle focused on the upcoming weekend match. Share 1 simple team goal, highlight what each player can control (body language, backing up, backing their strengths), and finish on a high note.',
+          cues: 'Focus on controllables (energy, intent, teamwork) · Let players voice their own game-day goal · Finish confident and united',
+          source: 'Team Culture'
         }
       ];
 
@@ -30561,7 +30593,7 @@ Return STRICT JSON matching this exact schema:
     {
       "libraryId": "exact id from AVAILABLE DRILL LIBRARY or empty string if bespoke",
       "title": "Module title",
-      "category": "batting|bowling|fielding|fitness|match",
+      "category": "batting|bowling|fielding|fitness|match|reflection",
       "venues": ["nets"|"centre_wicket"|"oval"],
       "levels": ["junior"|"youth"|"senior"],
       "durationMin": 15,
