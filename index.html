@@ -7060,7 +7060,10 @@
                       <div class="ttp-dates-bar" id="coachTrainingDatesBar">
                         <span class="help-text">No training dates yet — create one below.</span>
                       </div>
-                      <button type="button" class="btn-sm" id="coachToggleNewTrainingDateBtn">➕ New Training Date</button>
+                      <div class="btn-group">
+                        <button type="button" class="btn-sm" id="coachOpenAiTrainingDraftBtn" style="border-color:rgba(186,104,200,0.5); color:#e1bee7; background:rgba(186,104,200,0.12);" title="Record or upload a post-match voice memo and let AI draft a full training plan from your drill library">✨ AI Draft Plan</button>
+                        <button type="button" class="btn-sm" id="coachToggleNewTrainingDateBtn">➕ New Training Date</button>
+                      </div>
                     </div>
 
                     <div class="ttp-new-date-row" id="coachNewTrainingDateForm" style="display:none;">
@@ -7090,6 +7093,7 @@
                           </div>
                         </div>
                         <div class="btn-group">
+                          <button type="button" class="btn-sm" id="coachAiDraftForDateBtn" style="border-color:rgba(186,104,200,0.5); color:#e1bee7; background:rgba(186,104,200,0.12);" title="Use a voice memo or match notes to draft drills for this session">✨ AI Draft</button>
                           <button type="button" class="btn-sm btn-primary" id="coachOpenDrillLibraryBtn" title="Browse &amp; filter curated batting, bowling, fielding &amp; fitness drills">📚 Browse Drill Library</button>
                           <button type="button" class="btn-sm" id="coachToggleManualIdeaBtn" title="Add a manual training drill or custom idea to this session">➕ Manual Idea</button>
                           <button type="button" class="btn-sm" id="coachPrintTrainingPlanBtn" title="Print a clean 1-page training run-sheet for the oval">🖨️ Print</button>
@@ -7133,6 +7137,9 @@
                           </div>
                         </div>
                       </div>
+
+                      <!-- Coach Post-Match Voice Note / Focus Summary (if drafted via AI) -->
+                      <div id="coachActiveTrainingMemoBox" style="display:none; padding:8px 10px; border-radius:var(--radius-sm); background:rgba(186,104,200,0.08); border:1px solid rgba(186,104,200,0.32); font-size:0.74rem; color:#e1bee7; line-height:1.45;"></div>
 
                       <!-- Ordered Session Modules Timeline -->
                       <div id="coachTrainingModulesList" style="display:flex; flex-direction:column; gap:7px;"></div>
@@ -7266,6 +7273,94 @@
           </div>
 
           <div class="ttp-lib-grid" id="coachDrillLibGrid" style="flex:1; min-height:0;"></div>
+        </div>
+      </div>
+
+      <!-- AI Voice Memo to Team Training Plan Modal -->
+      <div id="coachAiTrainingDraftOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachAiTrainingDraftTitle">
+        <div class="coach-scout-modal" style="max-width:860px; width:96vw; max-height:90vh; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
+            <div style="min-width:0;">
+              <h3 id="coachAiTrainingDraftTitle" style="margin:0; font-size:1.02rem; color:#e1bee7;">✨ AI Draft Training Plan from Voice Memo</h3>
+              <div id="coachAiTrainingDraftSub" class="help-text" style="font-size:0.74rem; margin-top:2px;">Upload or record your post-match thoughts — AI transcribes them and builds a timed session from your drill library &amp; saved ideas.</div>
+            </div>
+            <button type="button" class="btn-sm btn-ghost" id="closeCoachAiTrainingDraftBtn" aria-label="Close AI training draft">✕</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; padding-right:2px; flex:1; min-height:0;">
+            <!-- Voice Memo Capture / Upload -->
+            <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border-strong); border-radius:var(--radius-sm);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:0.78rem; color:var(--pitch);">🎙️ Post-Match Coach Voice Memo or Notes</strong>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="ttpAiRecordBtn" title="Record your voice thoughts live using your Mac microphone">🎙️ Record Live</button>
+                  <button type="button" class="btn-sm" id="ttpAiUploadAudioBtn" title="Upload an iPhone Voice Memo (.m4a, .mp3, .wav, .webm)">📎 Upload Voice Memo</button>
+                  <input type="file" id="ttpAiAudioFileInput" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac" hidden>
+                </div>
+              </div>
+              <div id="ttpAiAudioAttachedBar" style="display:none; align-items:center; justify-content:space-between; gap:8px; padding:6px 9px; border-radius:6px; background:rgba(79,195,247,0.12); border:1px solid rgba(79,195,247,0.38); font-size:0.74rem; color:#b3e5fc;">
+                <span id="ttpAiAudioAttachedLabel"></span>
+                <button type="button" class="btn-sm btn-ghost" id="ttpAiClearAudioBtn" style="padding:1px 6px; min-height:20px; font-size:0.68rem;">✕ Clear</button>
+              </div>
+              <textarea id="ttpAiNotesInput" rows="3" placeholder="Optional: type or paste your post-match notes here (or leave blank if you attached a voice memo above — e.g. 'Dropped 3 high catches, struggled rotating strike vs spin, need 15 min on death yorkers')..." style="width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:7px 9px; font-size:0.78rem; font-family:inherit; line-height:1.45;"></textarea>
+            </div>
+
+            <!-- Session Constraints -->
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm);">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
+                <span>Training Date</span>
+                <input type="date" id="ttpAiDateInput" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
+                <span>Target Duration</span>
+                <select id="ttpAiDurationSelect" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
+                  <option value="60">60 minutes</option>
+                  <option value="75">75 minutes</option>
+                  <option value="90" selected>90 minutes</option>
+                  <option value="120">120 minutes</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
+                <span>Player Level</span>
+                <select id="ttpAiLevelSelect" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
+                  <option value="junior">🌱 Junior (U9–U11)</option>
+                  <option value="youth" selected>⚡ Youth / Rep (U12–U15)</option>
+                  <option value="senior">🏆 Senior / Grade (U16+)</option>
+                </select>
+              </label>
+              <div style="display:flex; flex-direction:column; gap:4px; font-size:0.72rem; color:var(--text-muted);">
+                <span>Available Venues</span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:3px; color:var(--text);">
+                  <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueNets" checked> 🥅 Nets</label>
+                  <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueOval" checked> 🌿 Oval</label>
+                  <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueCw"> 🏟️ Centre Wicket</label>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <span class="help-text" id="ttpAiStatusText" style="font-size:0.74rem;">Uses all 30 built-in CA/ECB modules + your saved custom ideas.</span>
+              <button type="button" class="btn-primary" id="ttpAiGenerateDraftBtn" style="background:#6d28d9; border-color:#8b5cf6;">✨ Transcribe &amp; Draft Training Plan</button>
+            </div>
+
+            <!-- AI Draft Preview Container -->
+            <div id="ttpAiDraftPreviewBox" style="display:none; flex-direction:column; gap:10px; padding:11px 12px; background:rgba(186,104,200,0.06); border:1px solid rgba(186,104,200,0.36); border-radius:var(--radius-sm);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong id="ttpAiPreviewTitle" style="font-size:0.88rem; color:#e1bee7;"></strong>
+                <span class="badge badge-pitch" id="ttpAiPreviewTotalBadge"></span>
+              </div>
+              <div id="ttpAiPreviewRationale" style="font-size:0.76rem; color:var(--text); line-height:1.45;"></div>
+              <div id="ttpAiPreviewTranscriptWrap" style="display:none; flex-direction:column; gap:3px;">
+                <label style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Transcribed Coach Voice Memo (editable)</label>
+                <textarea id="ttpAiPreviewTranscript" rows="2" style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:5px; padding:6px 8px; font-size:0.75rem; font-family:inherit; line-height:1.4;"></textarea>
+              </div>
+              <div id="ttpAiPreviewModulesList" style="display:flex; flex-direction:column; gap:6px;"></div>
+              <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:8px;">
+                <button type="button" class="btn-sm" id="ttpAiApplyAppendBtn" style="display:none;">➕ Append to Current Date</button>
+                <button type="button" class="btn-sm btn-primary" id="ttpAiApplyNewDateBtn">✓ Save as Training Plan</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div><!-- /#stepCoachView -->
@@ -29161,6 +29256,9 @@ Return strict JSON with keys:
         if (e.key === 'Escape' && document.getElementById('coachDrillLibraryOverlay')?.style.display === 'flex') {
           document.getElementById('coachDrillLibraryOverlay').style.display = 'none';
         }
+        if (e.key === 'Escape' && document.getElementById('coachAiTrainingDraftOverlay')?.style.display === 'flex') {
+          closeCoachAiTrainingDraftModal();
+        }
       });
 
       // =========================================================================
@@ -29704,6 +29802,32 @@ Return strict JSON with keys:
           fillEl.classList.toggle('over', totalMin > targetMin);
         }
 
+        const memoBox = document.getElementById('coachActiveTrainingMemoBox');
+        if (memoBox) {
+          if (activeSess.coachMemo || activeSess.aiRationale) {
+            memoBox.style.display = 'block';
+            memoBox.textContent = '';
+            if (activeSess.aiRationale) {
+              const rDiv = document.createElement('div');
+              const rLbl = document.createElement('strong');
+              rLbl.textContent = '✨ Plan Focus: ';
+              rDiv.append(rLbl, activeSess.aiRationale);
+              memoBox.appendChild(rDiv);
+            }
+            if (activeSess.coachMemo) {
+              const mDiv = document.createElement('div');
+              mDiv.style.cssText = activeSess.aiRationale ? 'margin-top:4px; color:var(--text-muted);' : '';
+              const mLbl = document.createElement('strong');
+              mLbl.style.color = '#e1bee7';
+              mLbl.textContent = '🎙️ Coach Notes: ';
+              mDiv.append(mLbl, activeSess.coachMemo);
+              memoBox.appendChild(mDiv);
+            }
+          } else {
+            memoBox.style.display = 'none';
+          }
+        }
+
         const modListEl = document.getElementById('coachTrainingModulesList');
         if (!modListEl) return;
         modListEl.textContent = '';
@@ -30195,6 +30319,458 @@ Return strict JSON with keys:
       bindTtpFilterGroup('coachDrillLibCatFilters', 'libFilterCat');
       bindTtpFilterGroup('coachDrillLibVenueFilters', 'libFilterVenue');
       bindTtpFilterGroup('coachDrillLibLevelFilters', 'libFilterLevel');
+
+      // --- AI VOICE MEMO -> TEAM TRAINING PLAN DRAFTER ---
+      const ttpAiState = {
+        audioBlob: null,
+        audioFilename: '',
+        mediaRecorder: null,
+        mediaStream: null,
+        recChunks: [],
+        recTimer: null,
+        recSeconds: 0,
+        lastDraft: null,
+        targetExistingDateId: ''
+      };
+
+      function inferLevelFromTeamName(teamName) {
+        const s = String(teamName || '').toLowerCase();
+        const uMatch = s.match(/\bu(\d{1,2})\b/);
+        if (uMatch) {
+          const age = Number(uMatch[1]);
+          if (age <= 11) return 'junior';
+          if (age <= 15) return 'youth';
+          return 'senior';
+        }
+        if (/\b(1st|2nd|3rd|4th|5th|grade|premier|senior|open|men|women|pgs|poidevin|green shield)\b/.test(s)) return 'senior';
+        return 'youth';
+      }
+
+      function stopTtpAiRecording(keepBlob = true) {
+        if (ttpAiState.recTimer) { clearInterval(ttpAiState.recTimer); ttpAiState.recTimer = null; }
+        const recBtn = document.getElementById('ttpAiRecordBtn');
+        if (recBtn) {
+          recBtn.textContent = '🎙️ Record Live';
+          recBtn.style.borderColor = '';
+          recBtn.style.color = '';
+        }
+        if (ttpAiState.mediaRecorder && ttpAiState.mediaRecorder.state !== 'inactive') {
+          try { ttpAiState.mediaRecorder.stop(); } catch {}
+        }
+        if (!keepBlob) {
+          ttpAiState.audioBlob = null;
+          ttpAiState.audioFilename = '';
+        }
+        if (ttpAiState.mediaStream) {
+          ttpAiState.mediaStream.getTracks().forEach(t => t.stop());
+          ttpAiState.mediaStream = null;
+        }
+      }
+
+      function updateTtpAiAudioBadge() {
+        const bar = document.getElementById('ttpAiAudioAttachedBar');
+        const lbl = document.getElementById('ttpAiAudioAttachedLabel');
+        if (!bar || !lbl) return;
+        if (ttpAiState.audioBlob) {
+          const kb = Math.max(1, Math.round(ttpAiState.audioBlob.size / 1024));
+          const sizeStr = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+          lbl.textContent = `🎙️ Attached: ${ttpAiState.audioFilename || 'voice-memo.webm'} (${sizeStr})`;
+          bar.style.display = 'flex';
+        } else {
+          bar.style.display = 'none';
+        }
+      }
+
+      function closeCoachAiTrainingDraftModal() {
+        stopTtpAiRecording(true);
+        const ov = document.getElementById('coachAiTrainingDraftOverlay');
+        if (ov) ov.style.display = 'none';
+      }
+
+      function openCoachAiTrainingDraftModal(existingDateId = '') {
+        const ov = document.getElementById('coachAiTrainingDraftOverlay');
+        if (!ov) return;
+        ttpAiState.targetExistingDateId = existingDateId || '';
+        ttpAiState.lastDraft = null;
+        const previewBox = document.getElementById('ttpAiDraftPreviewBox');
+        if (previewBox) previewBox.style.display = 'none';
+        const statusEl = document.getElementById('ttpAiStatusText');
+        const customCount = loadCustomTrainingIdeas().length;
+        if (statusEl) statusEl.textContent = `Uses all ${COACH_TRAINING_LIBRARY.length} built-in CA/ECB modules${customCount ? ` + ${customCount} of your saved custom ideas` : ''}.`;
+
+        const activeSess = existingDateId ? getTeamTrainingSessions(ttpState.activeTeam).find(s => s.id === existingDateId) : null;
+        const dateInp = document.getElementById('ttpAiDateInput');
+        if (dateInp) dateInp.value = activeSess?.date || new Date().toISOString().slice(0, 10);
+        const durSel = document.getElementById('ttpAiDurationSelect');
+        if (durSel && activeSess?.targetMin) durSel.value = String(activeSess.targetMin);
+        const lvlSel = document.getElementById('ttpAiLevelSelect');
+        if (lvlSel) lvlSel.value = inferLevelFromTeamName(ttpState.activeTeam);
+
+        const titleEl = document.getElementById('coachAiTrainingDraftTitle');
+        if (titleEl) titleEl.textContent = `✨ AI Draft Training Plan — ${ttpState.activeTeam || 'Team'}`;
+        updateTtpAiAudioBadge();
+        ov.style.display = 'flex';
+      }
+
+      document.getElementById('coachOpenAiTrainingDraftBtn')?.addEventListener('click', () => {
+        openCoachAiTrainingDraftModal('');
+      });
+      document.getElementById('coachAiDraftForDateBtn')?.addEventListener('click', () => {
+        openCoachAiTrainingDraftModal(ttpState.selectedDateId || '');
+      });
+      document.getElementById('closeCoachAiTrainingDraftBtn')?.addEventListener('click', closeCoachAiTrainingDraftModal);
+      document.getElementById('coachAiTrainingDraftOverlay')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeCoachAiTrainingDraftModal();
+      });
+
+      document.getElementById('ttpAiUploadAudioBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('ttpAiAudioFileInput');
+        if (inp) { inp.value = ''; inp.click(); }
+      });
+      document.getElementById('ttpAiAudioFileInput')?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        stopTtpAiRecording(false);
+        ttpAiState.audioBlob = f;
+        ttpAiState.audioFilename = f.name;
+        updateTtpAiAudioBadge();
+        showToast(`🎙️ Loaded voice memo "${f.name}"`);
+      });
+      document.getElementById('ttpAiClearAudioBtn')?.addEventListener('click', () => {
+        stopTtpAiRecording(false);
+        updateTtpAiAudioBadge();
+      });
+
+      document.getElementById('ttpAiRecordBtn')?.addEventListener('click', async () => {
+        const recBtn = document.getElementById('ttpAiRecordBtn');
+        if (ttpAiState.mediaRecorder && ttpAiState.mediaRecorder.state === 'recording') {
+          stopTtpAiRecording(true);
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Live microphone recording is not supported in this browser — use Upload Voice Memo instead.');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          ttpAiState.mediaStream = stream;
+          ttpAiState.recChunks = [];
+          ttpAiState.recSeconds = 0;
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          ttpAiState.mediaRecorder = mr;
+          mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) ttpAiState.recChunks.push(ev.data); };
+          mr.onstop = () => {
+            if (ttpAiState.recChunks.length > 0) {
+              const ext = (mr.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+              ttpAiState.audioBlob = new Blob(ttpAiState.recChunks, { type: mr.mimeType || 'audio/webm' });
+              ttpAiState.audioFilename = `coach-memo-${new Date().toISOString().slice(0, 10)}.${ext}`;
+              updateTtpAiAudioBadge();
+            }
+          };
+          mr.start();
+          if (recBtn) {
+            recBtn.textContent = '⏹ Stop (0:00)';
+            recBtn.style.borderColor = '#ef5350';
+            recBtn.style.color = '#ffcdd2';
+          }
+          ttpAiState.recTimer = setInterval(() => {
+            ttpAiState.recSeconds += 1;
+            const m = Math.floor(ttpAiState.recSeconds / 60);
+            const s = ttpAiState.recSeconds % 60;
+            if (recBtn) recBtn.textContent = `⏹ Stop (${m}:${String(s).padStart(2, '0')})`;
+          }, 1000);
+        } catch (err) {
+          showToast(`Microphone access denied: ${err.message || err}`);
+        }
+      });
+
+      document.getElementById('ttpAiGenerateDraftBtn')?.addEventListener('click', async () => {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings first.');
+          return;
+        }
+        stopTtpAiRecording(true);
+        const typedNotes = (document.getElementById('ttpAiNotesInput')?.value || '').trim();
+        if (!ttpAiState.audioBlob && !typedNotes) {
+          showToast('Record/upload a voice memo or type your post-match notes first.');
+          return;
+        }
+        if (ttpAiState.audioBlob && ttpAiState.audioBlob.size > 18 * 1024 * 1024) {
+          showToast('Voice memo is over 18 MB — please keep recordings under ~15 minutes.');
+          return;
+        }
+
+        const venues = [];
+        if (document.getElementById('ttpAiVenueNets')?.checked) venues.push('nets');
+        if (document.getElementById('ttpAiVenueOval')?.checked) venues.push('oval');
+        if (document.getElementById('ttpAiVenueCw')?.checked) venues.push('centre_wicket');
+        if (venues.length === 0) venues.push('nets', 'oval');
+
+        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 90;
+        const level = document.getElementById('ttpAiLevelSelect')?.value || 'youth';
+        const levelLabel = TTP_LEVEL_LABELS[level] || level;
+        const venueLabels = venues.map(v => TTP_VENUE_LABELS[v] || v).join(', ');
+
+        const customIdeas = loadCustomTrainingIdeas();
+        const allCatalog = [
+          ...customIdeas.map(c => ({ ...c, isCustom: true })),
+          ...COACH_TRAINING_LIBRARY
+        ];
+        const catalogIndex = new Map(allCatalog.map(m => [m.id, m]));
+        const catalogBrief = allCatalog.map(m => ({
+          id: m.id,
+          source: m.isCustom ? 'SAVED_CUSTOM' : 'LIBRARY',
+          title: m.title,
+          category: m.category,
+          venues: m.venues,
+          levels: m.levels,
+          defaultMin: m.durationMin,
+          summary: (m.setup || '').slice(0, 140)
+        }));
+
+        const genBtn = document.getElementById('ttpAiGenerateDraftBtn');
+        const statusEl = document.getElementById('ttpAiStatusText');
+        if (genBtn) { genBtn.disabled = true; genBtn.textContent = '⏳ Transcribing & Drafting...'; }
+        if (statusEl) statusEl.textContent = ttpAiState.audioBlob ? 'Transcribing your voice memo & matching drills from your library...' : 'Building a balanced training plan from your notes & drill library...';
+
+        try {
+          const promptText = `You are an elite Cricket Australia / ECB accredited head coach designing this week's training session for "${ttpState.activeTeam || 'our team'}".
+
+SESSION CONSTRAINTS:
+- Player Level: ${levelLabel} (level key: "${level}")
+- Available Venues: ${venueLabels} (allowed venue keys: ${JSON.stringify(venues)})
+- Target Total Duration: ${targetMin} minutes (total of all module durations should be within ±5 minutes of ${targetMin} minutes)
+- Structure a realistic flow: start with a 10 min warm-up/ignition, spend the core time directly attacking the weaknesses/priorities from the coach's post-match feedback, and finish cleanly (e.g. pressure scenario or cool-down/debrief).
+
+COACH POST-MATCH INPUT:
+${typedNotes ? `Typed notes: """${typedNotes}"""` : 'See attached audio voice memo from the coach.'}
+${ttpAiState.audioBlob ? 'An audio voice memo from the coach is attached — transcribe it cleanly (accurate cricket terminology) and base the session directly on what the coach observed.' : ''}
+
+AVAILABLE DRILL LIBRARY (built-in CA/ECB modules + coach's SAVED_CUSTOM ideas — PREFER selecting from this catalog using exact "libraryId" whenever a drill fits, especially SAVED_CUSTOM ideas when relevant; only invent a bespoke drill with libraryId="" if the coach asks for something specific not covered here):
+${JSON.stringify(catalogBrief)}
+
+Return STRICT JSON matching this exact schema:
+{
+  "transcript": "Clean verbatim transcript of the coach's voice memo (or cleaned summary of typed notes if no audio)",
+  "sessionTitle": "Short 3-6 word session focus title",
+  "coachingSummary": "2-3 crisp sentences explaining how this plan addresses the post-match gaps",
+  "modules": [
+    {
+      "libraryId": "exact id from AVAILABLE DRILL LIBRARY or empty string if bespoke",
+      "title": "Module title",
+      "category": "batting|bowling|fielding|fitness|match",
+      "venues": ["nets"|"centre_wicket"|"oval"],
+      "levels": ["junior"|"youth"|"senior"],
+      "durationMin": 15,
+      "equipment": "Equipment needed",
+      "setup": "Clear 1-2 sentence setup tailored to this week's match focus",
+      "cues": "2-3 short coaching cues separated by ·",
+      "reason": "Short 5-10 word reason linking to the coach's memo"
+    }
+  ]
+}`;
+
+          const parts = [{ text: promptText }];
+          if (ttpAiState.audioBlob) {
+            const mimeType = inferAudioMimeType(ttpAiState.audioBlob, ttpAiState.audioFilename);
+            const b64 = await fileToBase64(ttpAiState.audioBlob);
+            parts.push({ inlineData: { mimeType, data: b64 } });
+          }
+
+          const targetModel = state.model || 'gemini-2.5-flash';
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: buildGenerationConfig({ temperature: 0.3, responseMimeType: 'application/json' }, targetModel, 'low')
+            })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+          }
+          const data = await res.json();
+          const raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('');
+          const parsed = safeParseModelJson(raw);
+          if (!parsed || !Array.isArray(parsed.modules) || parsed.modules.length === 0) {
+            throw new Error('AI returned an empty training plan — please try again.');
+          }
+          if (typeof recordApiUsage === 'function') {
+            try { recordApiUsage('team_training_draft', extractGeminiUsage(data.usageMetadata, targetModel)); } catch {}
+          }
+
+          // Hydrate & validate modules against catalog
+          const draftedModules = parsed.modules.map(m => {
+            const libMatch = m.libraryId ? catalogIndex.get(m.libraryId) : null;
+            return {
+              id: libMatch ? libMatch.id : '',
+              sourceTag: libMatch ? (libMatch.isCustom ? '⭐ Saved Idea' : '📚 Library') : '✨ AI Custom',
+              title: String(m.title || libMatch?.title || 'Training Module').trim(),
+              category: TTP_CATEGORY_META[m.category] ? m.category : (libMatch?.category || 'batting'),
+              venues: Array.isArray(m.venues) && m.venues.length ? m.venues.filter(v => TTP_VENUE_LABELS[v]) : (libMatch?.venues || venues),
+              levels: Array.isArray(m.levels) && m.levels.length ? m.levels.filter(l => TTP_LEVEL_LABELS[l]) : [level],
+              durationMin: Math.max(5, Math.min(90, Math.round((Number(m.durationMin) || libMatch?.durationMin || 15) / 5) * 5)),
+              equipment: String(m.equipment || libMatch?.equipment || '').trim(),
+              setup: String(m.setup || libMatch?.setup || '').trim(),
+              cues: String(m.cues || libMatch?.cues || '').trim(),
+              reason: String(m.reason || '').trim()
+            };
+          });
+
+          ttpAiState.lastDraft = {
+            transcript: String(parsed.transcript || typedNotes || '').trim(),
+            sessionTitle: String(parsed.sessionTitle || 'Weekly Training Session').trim(),
+            coachingSummary: String(parsed.coachingSummary || '').trim(),
+            targetMin,
+            modules: draftedModules
+          };
+
+          // Render preview
+          const previewBox = document.getElementById('ttpAiDraftPreviewBox');
+          const pTitle = document.getElementById('ttpAiPreviewTitle');
+          const pTotal = document.getElementById('ttpAiPreviewTotalBadge');
+          const pRat = document.getElementById('ttpAiPreviewRationale');
+          const pTransWrap = document.getElementById('ttpAiPreviewTranscriptWrap');
+          const pTrans = document.getElementById('ttpAiPreviewTranscript');
+          const pList = document.getElementById('ttpAiPreviewModulesList');
+          const appendBtn = document.getElementById('ttpAiApplyAppendBtn');
+          const applyBtn = document.getElementById('ttpAiApplyNewDateBtn');
+
+          const totalDraftMin = draftedModules.reduce((acc, m) => acc + m.durationMin, 0);
+          if (pTitle) pTitle.textContent = `📋 ${ttpAiState.lastDraft.sessionTitle}`;
+          if (pTotal) pTotal.textContent = `⏱ ${totalDraftMin} / ${targetMin} min · ${draftedModules.length} modules`;
+          if (pRat) pRat.textContent = ttpAiState.lastDraft.coachingSummary;
+          if (pTransWrap && pTrans) {
+            if (ttpAiState.lastDraft.transcript) {
+              pTrans.value = ttpAiState.lastDraft.transcript;
+              pTransWrap.style.display = 'flex';
+            } else {
+              pTransWrap.style.display = 'none';
+            }
+          }
+          if (pList) {
+            pList.textContent = '';
+            let cur = 0;
+            draftedModules.forEach(m => {
+              const span = `${formatMinOffset(cur)}–${formatMinOffset(cur + m.durationMin)}`;
+              cur += m.durationMin;
+              const row = document.createElement('div');
+              row.style.cssText = 'padding:7px 9px; background:var(--bg); border:1px solid var(--border); border-radius:6px; display:flex; flex-direction:column; gap:3px;';
+              const top = document.createElement('div');
+              top.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;';
+              const left = document.createElement('div');
+              left.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+              const tc = document.createElement('span');
+              tc.className = 'ttp-time-chip';
+              tc.textContent = span;
+              const cm = TTP_CATEGORY_META[m.category] || { label: m.category, cls: 'ttp-cat-batting' };
+              const cb = document.createElement('span');
+              cb.className = `ttp-cat-badge ${cm.cls}`;
+              cb.textContent = cm.label;
+              const nm = document.createElement('strong');
+              nm.style.cssText = 'font-size:0.78rem; color:var(--text);';
+              nm.textContent = m.title;
+              const srcTag = document.createElement('span');
+              srcTag.className = 'ttp-meta-tag';
+              srcTag.textContent = m.sourceTag;
+              left.append(tc, cb, nm, srcTag);
+              const dm = document.createElement('span');
+              dm.className = 'help-text';
+              dm.style.fontSize = '0.7rem';
+              dm.textContent = `${m.durationMin} min`;
+              top.append(left, dm);
+              row.appendChild(top);
+              if (m.reason) {
+                const re = document.createElement('div');
+                re.style.cssText = 'font-size:0.71rem; color:#c7b088;';
+                re.textContent = `Why: ${m.reason}`;
+                row.appendChild(re);
+              }
+              pList.appendChild(row);
+            });
+          }
+
+          const hasCurrentDate = Boolean(ttpAiState.targetExistingDateId && getTeamTrainingSessions(ttpState.activeTeam).some(s => s.id === ttpAiState.targetExistingDateId));
+          if (appendBtn) appendBtn.style.display = hasCurrentDate ? 'inline-flex' : 'none';
+          if (applyBtn) applyBtn.textContent = hasCurrentDate ? '✓ Replace Selected Date Plan' : '✓ Save as New Training Date';
+          if (previewBox) previewBox.style.display = 'flex';
+          if (statusEl) statusEl.textContent = '✓ Draft ready — review above and save to your Team Training Plan.';
+        } catch (err) {
+          if (statusEl) statusEl.textContent = `❌ ${err.message || err}`;
+          showToast(`AI Draft failed: ${err.message || err}`);
+        } finally {
+          if (genBtn) { genBtn.disabled = false; genBtn.textContent = '✨ Transcribe & Draft Training Plan'; }
+        }
+      });
+
+      function applyTtpAiDraft(mode) {
+        if (!ttpAiState.lastDraft || !ttpState.activeTeam) return;
+        const draft = ttpAiState.lastDraft;
+        const editedTranscript = (document.getElementById('ttpAiPreviewTranscript')?.value || draft.transcript || '').trim();
+        const dateVal = (document.getElementById('ttpAiDateInput')?.value || '').trim() || new Date().toISOString().slice(0, 10);
+        const mappedModules = draft.modules.map(m => ({
+          instanceId: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sourceId: m.id || '',
+          title: m.title,
+          category: m.category,
+          venues: m.venues,
+          levels: m.levels,
+          durationMin: m.durationMin,
+          equipment: m.equipment,
+          setup: m.setup,
+          cues: m.cues
+        }));
+
+        const sessions = getTeamTrainingSessions(ttpState.activeTeam);
+        const existingIdx = ttpAiState.targetExistingDateId
+          ? sessions.findIndex(s => s.id === ttpAiState.targetExistingDateId)
+          : -1;
+
+        if (mode === 'append' && existingIdx >= 0) {
+          sessions[existingIdx].modules = [...(sessions[existingIdx].modules || []), ...mappedModules];
+          if (editedTranscript) sessions[existingIdx].coachMemo = editedTranscript;
+          if (draft.coachingSummary) sessions[existingIdx].aiRationale = draft.coachingSummary;
+          ttpState.selectedDateId = sessions[existingIdx].id;
+        } else if (mode === 'replace' && existingIdx >= 0) {
+          sessions[existingIdx].date = dateVal;
+          sessions[existingIdx].title = draft.sessionTitle;
+          sessions[existingIdx].targetMin = draft.targetMin;
+          sessions[existingIdx].coachMemo = editedTranscript;
+          sessions[existingIdx].aiRationale = draft.coachingSummary;
+          sessions[existingIdx].modules = mappedModules;
+          ttpState.selectedDateId = sessions[existingIdx].id;
+        } else {
+          const newSess = {
+            id: `ttp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            date: dateVal,
+            title: draft.sessionTitle,
+            targetMin: draft.targetMin,
+            coachMemo: editedTranscript,
+            aiRationale: draft.coachingSummary,
+            modules: mappedModules
+          };
+          sessions.unshift(newSess);
+          ttpState.selectedDateId = newSess.id;
+        }
+
+        setTeamTrainingSessions(ttpState.activeTeam, sessions);
+        const detailsEl = document.getElementById('coachTeamTrainingPlanDetails');
+        if (detailsEl) detailsEl.open = true;
+        renderCoachTeamTrainingPlan(ttpState.activeTeam);
+        closeCoachAiTrainingDraftModal();
+        showToast(`✨ Applied AI Training Plan (${mappedModules.length} modules) for ${dateVal}`);
+      }
+
+      document.getElementById('ttpAiApplyAppendBtn')?.addEventListener('click', () => applyTtpAiDraft('append'));
+      document.getElementById('ttpAiApplyNewDateBtn')?.addEventListener('click', () => {
+        const hasExisting = Boolean(ttpAiState.targetExistingDateId && getTeamTrainingSessions(ttpState.activeTeam).some(s => s.id === ttpAiState.targetExistingDateId));
+        applyTtpAiDraft(hasExisting ? 'replace' : 'new');
+      });
 
       function buildMatchScorecardTables(inningsRow, battingRows, bowlingRows) {
         const card = document.createElement('details');
