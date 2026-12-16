@@ -7026,7 +7026,7 @@
                 </div>
 
                 <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) + Coach's Report button -->
-                <details class="portal-card" id="coachTeamSeasonStatsDetails" open style="display:none;">
+                <details class="portal-card" id="coachTeamSeasonStatsDetails" style="display:none;">
                   <summary>
                     <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
                       <span>📈 Season Stats</span>
@@ -7040,7 +7040,7 @@
                 </details>
 
                 <!-- Team Match Results (Collapsible, shown for PlayCricket teams) -->
-                <details class="portal-card" id="coachTeamResultsDetails" open style="display:none;">
+                <details class="portal-card" id="coachTeamResultsDetails" style="display:none;">
                   <summary>
                     <span>📊 Team Match Results</span>
                     <span class="badge badge-blue" id="coachTeamResultsCount">0 matches</span>
@@ -7150,7 +7150,7 @@
                 </details>
 
                 <!-- Team Roster (Collapsible, aligned with Season Stats & Team Match Results) -->
-                <details class="portal-card" id="coachTeamPlayersDetails" open>
+                <details class="portal-card" id="coachTeamPlayersDetails">
                   <summary>
                     <span>👥 Players (<span id="coachRosterCount">0</span>)</span>
                     <span class="help-text" style="font-weight:400; font-size:0.7rem;">Click a player name or Player Profile to open Player Portal</span>
@@ -28640,7 +28640,15 @@ Return strict JSON with keys:
         if (!key) {
           coachTeamEmptyState.style.display = 'block';
           coachTeamDetailContent.style.display = 'none';
+          coachState.lastRenderedTeamKey = '';
           return;
+        }
+        if (coachState.lastRenderedTeamKey !== key) {
+          coachState.lastRenderedTeamKey = key;
+          ['coachTeamSeasonStatsDetails', 'coachTeamResultsDetails', 'coachTeamTrainingPlanDetails', 'coachTeamPlayersDetails'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.open = false;
+          });
         }
 
         let teamTitle = '';
