@@ -7080,9 +7080,9 @@
                       <button type="button" class="btn-sm btn-ghost" id="coachCancelTrainingDateBtn">Cancel</button>
                     </div>
 
-                    <div id="coachActiveTrainingWorkspace" style="display:none; flex-direction:column; gap:10px;">
-                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm);">
-                        <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:200px;">
+                    <details class="portal-card" id="coachActiveTrainingWorkspace" style="display:none; background:var(--surface);">
+                      <summary style="padding:8px 10px;">
+                        <div style="display:flex; flex-direction:column; gap:3px; flex:1; min-width:180px;">
                           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                             <strong id="coachActiveTrainingHeading" style="font-size:0.84rem; color:var(--pitch);"></strong>
                             <span class="help-text" id="coachActiveTrainingDurationText" style="font-size:0.72rem; font-weight:600;"></span>
@@ -7093,7 +7093,10 @@
                             </div>
                           </div>
                         </div>
-                        <div class="btn-group">
+                        <span class="help-text" style="font-size:0.68rem; font-weight:500;">Tap to expand/collapse</span>
+                      </summary>
+                      <div class="portal-card-body" style="gap:10px; background:var(--bg);">
+                        <div class="btn-group" style="flex-wrap:wrap;">
                           <button type="button" class="btn-sm" id="coachAiDraftForDateBtn" style="border-color:rgba(186,104,200,0.5); color:#e1bee7; background:rgba(186,104,200,0.12);" title="Use a voice memo or match notes to draft drills for this session">✨ AI Draft</button>
                           <button type="button" class="btn-sm btn-primary" id="coachOpenDrillLibraryBtn" title="Browse &amp; filter curated batting, bowling, fielding &amp; fitness drills">📚 Browse Drill Library</button>
                           <button type="button" class="btn-sm" id="coachToggleManualIdeaBtn" title="Add a manual training drill or custom idea to this session">➕ Manual Idea</button>
@@ -7102,7 +7105,6 @@
                           <button type="button" class="btn-sm" id="coachPrintTrainingPlanBtn" title="Print a clean 1-page training run-sheet for the oval">🖨️ Print</button>
                           <button type="button" class="btn-sm btn-ghost" id="coachDeleteTrainingDateBtn" style="color:var(--danger);" title="Delete this training date">🗑️</button>
                         </div>
-                      </div>
 
                       <!-- Inline Manual Training Idea Form -->
                       <div class="ttp-manual-form" id="coachManualIdeaForm">
@@ -7147,7 +7149,23 @@
 
                       <!-- Ordered Session Modules Timeline -->
                       <div id="coachTrainingModulesList" style="display:flex; flex-direction:column; gap:7px;"></div>
-                    </div>
+
+                      <!-- Post-Training Coach Notes & Review (Text + Voice Transcription) -->
+                      <div style="display:flex; flex-direction:column; gap:7px; padding:9px 11px; border-radius:var(--radius-sm); background:var(--surface); border:1px solid var(--border);">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                          <strong style="font-size:0.76rem; color:var(--pitch);">📝 Training Review &amp; Coach Notes (saved to this session)</strong>
+                          <div class="btn-group">
+                            <button type="button" class="btn-sm" id="ttpReviewRecordBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem;" title="Record a voice note about how this training went">🎙️ Record Voice</button>
+                            <button type="button" class="btn-sm" id="ttpReviewUploadAudioBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem;" title="Upload a voice memo (.m4a, .mp3, .wav) and transcribe it into this session's notes">📎 Upload Voice</button>
+                            <input type="file" id="ttpReviewAudioInput" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac" hidden>
+                            <button type="button" class="btn-sm" id="ttpReviewSaveBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem; border-color:rgba(76,175,80,0.5); color:#b9f6ca;">💾 Save Notes</button>
+                          </div>
+                        </div>
+                        <textarea id="ttpReviewNotesInput" rows="3" placeholder="How did this training go? Note what worked well, standout players, drills that ran long/short, or carry-over items for next week..." style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:7px 9px; font-size:0.76rem; font-family:inherit; line-height:1.45;"></textarea>
+                        <span class="help-text" id="ttpReviewStatusText" style="font-size:0.68rem;">Auto-saves to this training date.</span>
+                      </div>
+                      </div>
+                    </details>
                   </div>
                 </details>
 
@@ -29925,10 +29943,17 @@ Return strict JSON with keys:
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = `ttp-date-pill${sess.id === ttpState.selectedDateId ? ' active' : ''}`;
-              btn.textContent = `📅 ${sess.date}${sess.title ? ` · ${sess.title}` : ''} (${totalMin}m)`;
+              const hasReview = Boolean(sess.reviewNotes && sess.reviewNotes.trim());
+              btn.textContent = `📅 ${sess.date}${sess.title ? ` · ${sess.title}` : ''} (${totalMin}m)${hasReview ? ' 📝' : ''}`;
               btn.addEventListener('click', () => {
-                ttpState.selectedDateId = sess.id;
-                renderCoachTeamTrainingPlan(ttpState.activeTeam);
+                const ws = document.getElementById('coachActiveTrainingWorkspace');
+                if (ttpState.selectedDateId === sess.id && ws) {
+                  ws.open = !ws.open;
+                } else {
+                  ttpState.selectedDateId = sess.id;
+                  renderCoachTeamTrainingPlan(ttpState.activeTeam);
+                  if (ws) ws.open = true;
+                }
               });
               datesBar.appendChild(btn);
             });
@@ -29942,7 +29967,18 @@ Return strict JSON with keys:
           workspace.style.display = 'none';
           return;
         }
-        workspace.style.display = 'flex';
+        workspace.style.display = 'block';
+        if (teamChanged) workspace.open = false;
+
+        const reviewInp = document.getElementById('ttpReviewNotesInput');
+        if (reviewInp && document.activeElement !== reviewInp) {
+          reviewInp.value = activeSess.reviewNotes || '';
+        }
+        const reviewSt = document.getElementById('ttpReviewStatusText');
+        if (reviewSt) {
+          reviewSt.textContent = activeSess.reviewNotes ? '✓ Saved to this training date.' : 'Auto-saves to this training date.';
+          reviewSt.style.color = activeSess.reviewNotes ? '#b9f6ca' : '';
+        }
 
         const modules = Array.isArray(activeSess.modules) ? activeSess.modules : [];
         const totalMin = modules.reduce((acc, m) => acc + (Number(m.durationMin) || 0), 0);
@@ -30378,7 +30414,139 @@ Return strict JSON with keys:
         const titleInp = document.getElementById('coachNewTrainingTitleInput');
         if (titleInp) titleInp.value = '';
         renderCoachTeamTrainingPlan(ttpState.activeTeam);
+        const wsEl = document.getElementById('coachActiveTrainingWorkspace');
+        if (wsEl) wsEl.open = true;
         showToast(`📅 Created training session for ${dateVal}`);
+      });
+
+      // --- POST-TRAINING REVIEW NOTES (TEXT + VOICE TRANSCRIPTION) ---
+      const ttpReviewRec = { recorder: null, stream: null, chunks: [], timer: null, sec: 0 };
+
+      function saveActiveTrainingReviewNotes(showMsg = false) {
+        const activeSess = getActiveTrainingSession();
+        if (!activeSess || !ttpState.activeTeam) return;
+        const val = (document.getElementById('ttpReviewNotesInput')?.value || '').trim();
+        const allSess = getTeamTrainingSessions(ttpState.activeTeam);
+        const target = allSess.find(s => s.id === activeSess.id);
+        if (!target) return;
+        target.reviewNotes = val;
+        setTeamTrainingSessions(ttpState.activeTeam, allSess);
+        const st = document.getElementById('ttpReviewStatusText');
+        if (st) {
+          const tStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          st.textContent = val ? `✓ Saved at ${tStr}` : 'Auto-saves to this training date.';
+          st.style.color = val ? '#b9f6ca' : '';
+        }
+        if (showMsg) showToast('💾 Saved training review notes');
+      }
+
+      async function transcribeAudioIntoTrainingReview(audioBlob, filename) {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) {
+          openApiDialog();
+          showToast('Add your Gemini API key in Settings to transcribe voice notes.');
+          return;
+        }
+        const st = document.getElementById('ttpReviewStatusText');
+        if (st) { st.textContent = '⏳ Transcribing voice note...'; st.style.color = '#b3e5fc'; }
+        try {
+          const mimeType = inferAudioMimeType(audioBlob, filename);
+          const b64 = await fileToBase64(audioBlob);
+          const targetModel = 'gemini-2.5-flash';
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: 'Transcribe this cricket coach\'s post-training review note cleanly and accurately (spelling cricket terminology properly). Return plain text only.' },
+                  { inlineData: { mimeType, data: b64 } }
+                ]
+              }],
+              generationConfig: buildGenerationConfig({ temperature: 0.1 }, targetModel, 'low')
+            })
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
+          }
+          const data = await res.json();
+          const transcript = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
+          if (!transcript) throw new Error('Empty transcript returned.');
+          const inp = document.getElementById('ttpReviewNotesInput');
+          if (inp) {
+            const prev = inp.value.trim();
+            inp.value = prev ? `${prev}\n\n${transcript}` : transcript;
+          }
+          saveActiveTrainingReviewNotes(false);
+          renderCoachTeamTrainingPlan(ttpState.activeTeam);
+          showToast('🎙️ Voice note transcribed & saved to this training!');
+        } catch (err) {
+          if (st) { st.textContent = `❌ ${err.message || err}`; st.style.color = '#ffcdd2'; }
+          showToast(`Transcription failed: ${err.message || err}`);
+        }
+      }
+
+      let ttpReviewSaveTimer = null;
+      document.getElementById('ttpReviewNotesInput')?.addEventListener('input', () => {
+        if (ttpReviewSaveTimer) clearTimeout(ttpReviewSaveTimer);
+        ttpReviewSaveTimer = setTimeout(() => saveActiveTrainingReviewNotes(false), 500);
+      });
+      document.getElementById('ttpReviewSaveBtn')?.addEventListener('click', () => {
+        if (ttpReviewSaveTimer) { clearTimeout(ttpReviewSaveTimer); ttpReviewSaveTimer = null; }
+        saveActiveTrainingReviewNotes(true);
+        renderCoachTeamTrainingPlan(ttpState.activeTeam);
+      });
+      document.getElementById('ttpReviewUploadAudioBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('ttpReviewAudioInput');
+        if (inp) { inp.value = ''; inp.click(); }
+      });
+      document.getElementById('ttpReviewAudioInput')?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) transcribeAudioIntoTrainingReview(f, f.name);
+      });
+      document.getElementById('ttpReviewRecordBtn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('ttpReviewRecordBtn');
+        if (ttpReviewRec.recorder && ttpReviewRec.recorder.state === 'recording') {
+          if (ttpReviewRec.timer) { clearInterval(ttpReviewRec.timer); ttpReviewRec.timer = null; }
+          try { ttpReviewRec.recorder.stop(); } catch {}
+          if (ttpReviewRec.stream) { ttpReviewRec.stream.getTracks().forEach(t => t.stop()); ttpReviewRec.stream = null; }
+          if (btn) { btn.textContent = '🎙️ Record Voice'; btn.style.borderColor = ''; btn.style.color = ''; }
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Live recording not supported — use Upload Voice instead.');
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          ttpReviewRec.stream = stream;
+          ttpReviewRec.chunks = [];
+          ttpReviewRec.sec = 0;
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          ttpReviewRec.recorder = mr;
+          mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) ttpReviewRec.chunks.push(ev.data); };
+          mr.onstop = () => {
+            if (ttpReviewRec.chunks.length > 0) {
+              const ext = (mr.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+              const blob = new Blob(ttpReviewRec.chunks, { type: mr.mimeType || 'audio/webm' });
+              transcribeAudioIntoTrainingReview(blob, `training-review.${ext}`);
+            }
+          };
+          mr.start();
+          if (btn) { btn.textContent = '⏹ Stop (0:00)'; btn.style.borderColor = '#ef5350'; btn.style.color = '#ffcdd2'; }
+          ttpReviewRec.timer = setInterval(() => {
+            ttpReviewRec.sec += 1;
+            const m = Math.floor(ttpReviewRec.sec / 60);
+            const s = ttpReviewRec.sec % 60;
+            if (btn) btn.textContent = `⏹ Stop (${m}:${String(s).padStart(2, '0')})`;
+          }, 1000);
+        } catch (err) {
+          showToast(`Microphone access denied: ${err.message || err}`);
+        }
       });
 
       document.getElementById('coachDeleteTrainingDateBtn')?.addEventListener('click', () => {
@@ -31358,6 +31526,8 @@ Return STRICT JSON matching this exact schema:
         const detailsEl = document.getElementById('coachTeamTrainingPlanDetails');
         if (detailsEl) detailsEl.open = true;
         renderCoachTeamTrainingPlan(ttpState.activeTeam);
+        const wsEl = document.getElementById('coachActiveTrainingWorkspace');
+        if (wsEl) wsEl.open = true;
         closeCoachAiTrainingDraftModal();
         showToast(`✨ Applied AI Training Plan (${mappedModules.length} modules) for ${dateVal}`);
       }
