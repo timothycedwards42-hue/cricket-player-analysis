@@ -30893,11 +30893,11 @@ Return strict JSON with keys:
           card.style.cssText = 'text-align:left; flex-direction:column; align-items:flex-start; gap:3px; padding:9px 11px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm);';
           const top = document.createElement('strong');
           top.style.cssText = 'font-size:0.8rem; color:#b3e5fc;';
-          top.textContent = `🏟️ ${scName}`;
+          top.textContent = scName;
           const sub = document.createElement('span');
           sub.className = 'help-text';
           sub.style.fontSize = '0.68rem';
-          sub.textContent = [sc.gamePhase || null, sc.batterHand || 'RHB', bowler ? `⚡ ${bowler}` : null, `${dotCount} placed`].filter(Boolean).join(' · ');
+          sub.textContent = [sc.gamePhase || null, sc.batterHand || 'RHB', bowler || null, `${dotCount} placed`].filter(Boolean).join(' · ');
           card.append(top, sub);
           card.addEventListener('click', () => {
             FieldPlanner.openSavedScenarioForTeam(teamKey, scName, playersList, teamName);
@@ -30907,7 +30907,7 @@ Return strict JSON with keys:
         const newBtn = document.createElement('button');
         newBtn.type = 'button';
         newBtn.style.cssText = 'justify-content:center; padding:10px 12px; background:rgba(76,175,80,0.1); border:1px dashed rgba(76,175,80,0.45); color:#b9f6ca; border-radius:var(--radius-sm); font-size:0.76rem;';
-        newBtn.textContent = '➕ Open Field Planner';
+        newBtn.textContent = '+ Open Field Planner';
         newBtn.addEventListener('click', () => {
           setStep('field');
           if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
@@ -40217,13 +40217,13 @@ Return ONLY valid JSON matching this exact schema:
             filterBtn.classList.toggle('btn-active', Boolean(filterScenariosByBowler && activeBowler));
             if (activeBowler) {
               filterBtn.textContent = filterScenariosByBowler
-                ? `⚡ ${shortBowler} (${matchingNames.length})`
-                : `⚡ All (${allNames.length}) · ${shortBowler}: ${matchingNames.length}`;
+                ? `${shortBowler} (${matchingNames.length})`
+                : `All (${allNames.length}) · ${shortBowler}: ${matchingNames.length}`;
               filterBtn.title = filterScenariosByBowler
                 ? `Showing only fields for ${activeBowler} — click to show all`
                 : `Click to filter saved fields to ${activeBowler}`;
             } else {
-              filterBtn.textContent = `⚡ All Bowlers (${allNames.length})`;
+              filterBtn.textContent = `All Bowlers (${allNames.length})`;
               filterBtn.title = 'Mark a Bowler (B) in the Squad Roster to filter saved fields by bowler';
             }
           }
@@ -40263,7 +40263,7 @@ Return ONLY valid JSON matching this exact schema:
                 itemBtn.style.cssText = `flex:1; min-width:0; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:38px; padding:6px 8px; text-align:left;${isActive ? ' border-color:var(--accent-bright); background:rgba(76,175,80,0.16);' : ''}`;
                 const titleEl = document.createElement('span');
                 titleEl.style.cssText = 'font-size:0.74rem; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
-                titleEl.textContent = scBowler ? `⚡ ${bowlerLine}` : `🏟️ ${bowlerLine}`;
+                titleEl.textContent = bowlerLine;
                 const subEl = document.createElement('span');
                 subEl.style.cssText = 'font-size:0.66rem; color:#a5d6a7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
                 subEl.textContent = [scPhase || null, sc.batterHand || 'RHB'].filter(Boolean).join(' · ');
@@ -40274,8 +40274,8 @@ Return ONLY valid JSON matching this exact schema:
                 const delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'btn-sm btn-ghost';
-                delBtn.style.cssText = 'flex-shrink:0; padding:0 7px; min-height:38px; font-size:0.72rem; color:var(--danger); border:1px solid var(--border);';
-                delBtn.textContent = '🗑';
+                delBtn.style.cssText = 'flex-shrink:0; padding:0 8px; min-height:38px; font-size:0.84rem; font-weight:700; color:var(--danger); border:1px solid var(--border);';
+                delBtn.textContent = '×';
                 delBtn.title = `Delete "${name}"`;
                 delBtn.setAttribute('aria-label', `Delete ${name}`);
                 delBtn.addEventListener('click', (e) => {
