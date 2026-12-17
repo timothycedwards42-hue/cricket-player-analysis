@@ -6708,16 +6708,11 @@
 
         <!-- Empty State -->
         <div class="report-empty" id="reportEmpty">
-          <div class="report-empty-icon">🎯</div>
           <h3>Upload a Clip to Unlock Technique &amp; Matchup Intelligence</h3>
           <p>
             Get a biomechanical phase-by-phase breakdown, strengths &amp; weaknesses, actionable coaching drills, and an
             <strong>Avenues of Attack</strong> playbook.
           </p>
-          <div class="demo-row">
-            <button type="button" class="btn-primary" id="emptyBatterDemoBtn">Preview Batter Report</button>
-            <button type="button" id="emptyBowlerDemoBtn">Preview Bowler Report</button>
-          </div>
         </div>
 
         <!-- Loading State -->
@@ -10426,8 +10421,7 @@
           showToast('✓ Saved Tag & Coaching Notes');
         });
         document.getElementById('sendReportToStagingBtn')?.addEventListener('click', runAiOnCurrentReport);
-        document.getElementById('emptyBatterDemoBtn')?.addEventListener('click', () => loadDemo('batting'));
-        document.getElementById('emptyBowlerDemoBtn')?.addEventListener('click', () => loadDemo('bowling'));
+        // Demo buttons removed from Player Portal empty state
         speakReportBtn.addEventListener('click', toggleSpeakReport);
         document.getElementById('cloudSyncQuickBtn')?.addEventListener('click', async () => {
           const btn = document.getElementById('cloudSyncQuickBtn');
