@@ -40882,15 +40882,116 @@ Return ONLY valid JSON matching this exact schema:
               return;
             }
             const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+            // Preserve current live canvas state while rendering each saved field's diagram & position list
+            const savedState = {
+              roster: JSON.parse(JSON.stringify(roster)),
+              elements: JSON.parse(JSON.stringify(elements)),
+              batterHand, strikerEnd, bowlingAngle, bowlerType,
+              pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null
+            };
+
             const cardsHtml = names.map(nm => {
               const sc = scenarios[nm] || {};
+              if (Array.isArray(sc.roster) && sc.roster.length > 0) roster = JSON.parse(JSON.stringify(sc.roster));
+              elements = JSON.parse(JSON.stringify(sc.elements || []));
+              batterHand = sc.batterHand || 'RHB';
+              strikerEnd = sc.strikerEnd || 'top';
+              bowlingAngle = sc.bowlingAngle || 'right';
+              bowlerType = sc.bowlerType || 'ra_fast';
+              pitchTarget = sc.pitchTarget ? JSON.parse(JSON.stringify(sc.pitchTarget)) : null;
+
+              drawCanvas();
+              const imgUrl = fpCanvas ? fpCanvas.toDataURL('image/png') : '';
+
               const bowler = getScenarioBowlerName(sc);
-              const dots = (sc.elements || []).filter(e => e.type === 'dot');
-              return `<div class="card"><h3>🏟️ ${esc(nm)}</h3><div class="meta">${sc.batterHand || 'RHB'} · ${bowler ? `Bowler: ${esc(bowler)}` : 'Team Field'} · ${dots.length} players placed</div><div class="list">${dots.map(d => `<span class="pill">${esc(d.playerName || 'Fielder')}</span>`).join('')}</div></div>`;
+              const dots = elements.filter(e => e.type === 'dot');
+              const posRows = dots.map(d => {
+                const pos = getPositionName(d.x, d.y, d.playerId);
+                const roleRank = pos === 'Bowler' ? 0 : (pos === 'Wicketkeeper' ? 1 : 2);
+                return { pos, name: d.playerName || 'Fielder', roleRank };
+              }).sort((a, b) => a.roleRank - b.roleRank || a.pos.localeCompare(b.pos));
+
+              const posTableHtml = posRows.length > 0
+                ? `<table class="pos-table"><thead><tr><th>Position</th><th>Player</th></tr></thead><tbody>${posRows.map(r => `<tr class="${r.roleRank < 2 ? 'key-role' : ''}"><td>${esc(r.pos)}</td><td>${esc(r.name)}</td></tr>`).join('')}</tbody></table>`
+                : `<div class="empty-msg">No fielders placed on diagram.</div>`;
+
+              const metaParts = [
+                sc.batterHand || 'RHB',
+                sc.gamePhase || null,
+                bowler ? `Bowler: ${bowler}` : null,
+                sc.pitchTarget?.label ? `Target: ${sc.pitchTarget.label}` : null,
+                `${dots.length} placed`
+              ].filter(Boolean);
+
+              return `<div class="card">
+                <div class="card-head">
+                  <h3>${esc(nm)}</h3>
+                  <div class="meta">${esc(metaParts.join(' · '))}</div>
+                </div>
+                <div class="card-body">
+                  ${imgUrl ? `<div class="oval-wrap"><img src="${imgUrl}" alt="${esc(nm)} field diagram"></div>` : ''}
+                  <div class="pos-wrap">${posTableHtml}</div>
+                </div>
+              </div>`;
             }).join('');
-            const w = window.open('', '_blank', 'width=860,height=740');
+
+            // Restore live canvas state
+            roster = savedState.roster;
+            elements = savedState.elements;
+            batterHand = savedState.batterHand;
+            strikerEnd = savedState.strikerEnd;
+            bowlingAngle = savedState.bowlingAngle;
+            bowlerType = savedState.bowlerType;
+            pitchTarget = savedState.pitchTarget;
+            drawCanvas();
+
+            const pageTitle = activeTeamLabel ? `${activeTeamLabel} — Captain's Field Card` : ($('fpDiagTitle')?.value || 'Captain\'s Field Card');
+            const w = window.open('', '_blank', 'width=1020,height=780');
             if (!w) { showToast('Allow pop-ups to open Captain\'s Field Card.'); return; }
-            w.document.write(`<!doctype html><html><head><title>${esc($('fpDiagTitle')?.value || 'Captain\'s Field Card')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#121318;color:#f0f2f8;padding:18px;}h1{color:#c7b088;margin:0 0 12px;font-size:20px;}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}.card{background:#1b1c24;border:1px solid #3e4258;border-radius:10px;padding:12px;}h3{margin:0 0 4px;font-size:15px;color:#b3e5fc;}.meta{font-size:12px;color:#8e92a8;margin-bottom:8px;}.list{display:flex;flex-wrap:wrap;gap:5px;}.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:#242531;border:1px solid #3e4258;}</style></head><body><h1>📋 ${esc($('fpDiagTitle')?.value || 'Match Field Plans')} — Captain's Field Card</h1><div class="grid">${cardsHtml}</div></body></html>`);
+            w.document.write(`<!doctype html><html><head><title>${esc(pageTitle)}</title><style>
+              *{box-sizing:border-box;}
+              body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#121318;color:#f0f2f8;padding:18px;margin:0;}
+              .top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid #2c2f3f;padding-bottom:10px;}
+              h1{color:#d4b679;margin:0;font-size:20px;}
+              .print-btn{background:#2e7d32;color:#fff;border:1px solid #4caf50;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer;}
+              .print-btn:hover{background:#388e3c;}
+              .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;}
+              .card{background:#1b1c24;border:1px solid #3e4258;border-radius:10px;padding:12px;break-inside:avoid;page-break-inside:avoid;}
+              .card-head{margin-bottom:10px;border-bottom:1px solid #2c2f3f;padding-bottom:6px;}
+              h3{margin:0 0 3px;font-size:15px;color:#f3f4f8;}
+              .meta{font-size:12px;color:#9aa0b8;}
+              .card-body{display:grid;grid-template-columns:minmax(180px,1.05fr) minmax(175px,0.95fr);gap:12px;align-items:start;}
+              .oval-wrap img{width:100%;height:auto;border-radius:8px;border:1px solid #2f3346;display:block;background:#0d1a0d;}
+              .pos-table{width:100%;border-collapse:collapse;font-size:12px;}
+              .pos-table th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:#8e92a8;padding:4px 6px;border-bottom:1px solid #34384c;}
+              .pos-table td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,0.06);}
+              .pos-table td:first-child{color:#a5d6a7;font-weight:600;}
+              .pos-table tr.key-role td:first-child{color:#ffd54f;}
+              .empty-msg{font-size:12px;color:#8e92a8;padding:8px 0;}
+              @media (max-width:560px){.grid{grid-template-columns:1fr;}.card-body{grid-template-columns:1fr;}}
+              @media print{
+                body{background:#fff;color:#111;padding:10px;}
+                .print-btn{display:none;}
+                .top{border-color:#ccc;}
+                h1{color:#1b4332;}
+                .grid{grid-template-columns:1fr 1fr;gap:10px;}
+                .card{background:#fff;border:1px solid #bbb;}
+                .card-head{border-color:#ddd;}
+                h3{color:#111;}
+                .meta{color:#555;}
+                .pos-table th{color:#444;border-color:#bbb;}
+                .pos-table td{border-color:#e5e5e5;color:#111;}
+                .pos-table td:first-child{color:#1b5e20;}
+                .pos-table tr.key-role td:first-child{color:#8d5500;}
+              }
+            </style></head><body>
+              <div class="top">
+                <h1>📋 ${esc(pageTitle)}</h1>
+                <button type="button" class="print-btn" onclick="window.print()">🖨️ Print / Save PDF</button>
+              </div>
+              <div class="grid">${cardsHtml}</div>
+            </body></html>`);
             w.document.close();
           });
           ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
