@@ -6201,16 +6201,10 @@
         <div class="inline-sbs-card" id="inlineSbsCard">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <strong style="font-size:0.86rem; color:#b3e5fc;">Split View &amp; 3D Compare</strong>
+              <strong style="font-size:0.86rem; color:#b3e5fc;">Side-by-Side 2-Video Compare</strong>
               <span class="badge badge-pitch" id="inlineSbsContextBadge" style="display:none; font-size:0.68rem;"></span>
             </div>
-            <div class="btn-group" style="flex-wrap:wrap;">
-              <select id="inlineSbsModelSelect" aria-label="Reference Model or 3D View" title="Compare against a 3D Reference Model or inspect your Left Clip from any 3D angle" style="width:auto; max-width:250px; padding:4px 8px; font-size:0.75rem; font-weight:600; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
-                <option value="">Mode: 2-Video Compare</option>
-              </select>
-              <button type="button" class="btn-sm" id="inlineSbsBuildModelBtn" style="border-color:rgba(74,222,128,0.45); color:#a7f3d0;" title="Extract a rotatable 3D Reference Model skeleton from any pro clip or video file">+ Build 3D Model</button>
-              <button type="button" class="btn-sm btn-ghost" id="closeInlineSbsBtn">Hide ✕</button>
-            </div>
+            <button type="button" class="btn-sm btn-ghost" id="closeInlineSbsBtn">Hide ✕</button>
           </div>
           <div class="sbs-grid" id="inlineSbsGrid">
             <!-- LEFT VIDEO -->
@@ -6248,7 +6242,7 @@
             <!-- RIGHT VIDEO -->
             <div class="sbs-pane" id="inlineSbsPaneB">
               <div id="inlineSbsRoleBannerB" style="display:none; padding:5px 9px; font-size:0.72rem; font-weight:800; letter-spacing:0.03em; text-transform:uppercase; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08);"></div>
-              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;" id="inlineSbsHeaderB">
+              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;">
                 <select id="inlineSbsPlayerB" aria-label="Filter Right Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
                 <select id="inlineSbsSelectB" aria-label="Select Right Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
               </div>
@@ -6258,36 +6252,7 @@
                 <div class="pose-hud" id="inlineSbsHudB"></div>
                 <div class="zoom-select-box" id="inlineSbsZoomBoxB"></div>
               </div>
-              <!-- INTERACTIVE 3D SKELETON STAGE (Reference Model OR Left-Clip 3D View) -->
-              <div id="inlineSbs3dWrap" style="display:none; flex-direction:column; flex:1; background:#0d1017;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap; padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border);">
-                  <div class="btn-group" style="gap:3px;">
-                    <button type="button" class="btn-sm sbs3d-cam-btn btn-active" data-cam="front" style="padding:2px 7px; min-height:24px; font-size:0.68rem;">Front</button>
-                    <button type="button" class="btn-sm sbs3d-cam-btn" data-cam="angle45" style="padding:2px 7px; min-height:24px; font-size:0.68rem;">45°</button>
-                    <button type="button" class="btn-sm sbs3d-cam-btn" data-cam="side" style="padding:2px 7px; min-height:24px; font-size:0.68rem;">Side</button>
-                    <button type="button" class="btn-sm sbs3d-cam-btn" data-cam="top" style="padding:2px 7px; min-height:24px; font-size:0.68rem;">Top</button>
-                    <button type="button" class="btn-sm sbs3d-cam-btn" data-cam="rear" style="padding:2px 7px; min-height:24px; font-size:0.68rem;">Rear</button>
-                  </div>
-                  <div class="btn-group" style="gap:4px;">
-                    <button type="button" class="btn-sm" id="inlineSbs3dMirrorBtn" style="padding:2px 7px; min-height:24px; font-size:0.68rem;" title="Mirror left/right (RHB ↔ LHB)">Mirror</button>
-                    <button type="button" class="btn-sm" id="inlineSbs3dGhostBtn" style="padding:2px 7px; min-height:24px; font-size:0.68rem; border-color:rgba(56,189,248,0.45); color:#7dd3fc;" title="Overlay this 3D skeleton at the current angle directly on top of Left Video">Overlay Left</button>
-                  </div>
-                </div>
-                <div style="position:relative; flex:1; min-height:300px; cursor:grab; touch-action:none;" id="inlineSbs3dStage">
-                  <canvas id="inlineSbs3dCanvas" style="width:100%; height:100%; display:block;"></canvas>
-                  <div id="inlineSbs3dHud" style="position:absolute; left:8px; bottom:8px; right:8px; pointer-events:none; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; font-size:0.68rem; color:#cbd5e1; background:rgba(13,16,23,0.78); border:1px solid rgba(255,255,255,0.1); border-radius:6px; padding:4px 8px;">
-                    <span id="inlineSbs3dPhaseText">Drag to rotate 360°</span>
-                    <span id="inlineSbs3dMetricsText" style="color:#7dd3fc; font-variant-numeric:tabular-nums;"></span>
-                  </div>
-                </div>
-                <div id="inlineSbs3dGhostControls" style="display:none; align-items:center; gap:10px; flex-wrap:wrap; padding:5px 8px; background:rgba(56,189,248,0.08); border-top:1px solid rgba(56,189,248,0.25); font-size:0.68rem; color:#bae6fd;">
-                  <strong>Overlay Align:</strong>
-                  <label style="display:inline-flex; align-items:center; gap:4px;">Scale <input type="range" id="inlineSbs3dGhostScale" min="0.5" max="1.8" step="0.05" value="1" style="width:68px;"></label>
-                  <label style="display:inline-flex; align-items:center; gap:4px;">X <input type="range" id="inlineSbs3dGhostX" min="-0.35" max="0.35" step="0.01" value="0" style="width:64px;"></label>
-                  <label style="display:inline-flex; align-items:center; gap:4px;">Y <input type="range" id="inlineSbs3dGhostY" min="-0.35" max="0.35" step="0.01" value="0" style="width:64px;"></label>
-                </div>
-              </div>
-              <div class="sbs-pane-bar" id="inlineSbsPaneBarB">
+              <div class="sbs-pane-bar">
                 <div class="btn-group">
                   <button type="button" class="btn-sm" id="inlineSbsMarkSyncB" title="Mark this frame as Right video Impact/Release sync anchor">Sync B</button>
                   <button type="button" class="btn-sm" id="inlineSbsPrevB" title="Nudge Right video back 1 frame">◀</button>
@@ -9065,54 +9030,6 @@
       <button type="button" class="btn-primary" id="saveModelClipBtn">💾 Save Good Example</button>
     </div>
   </dialog>
-
-  <!-- BUILD 3D REFERENCE MODEL MODAL -->
-  <div id="model3dBuilderOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="model3dBuilderTitle">
-    <div class="coach-scout-modal" style="max-width:560px; max-height:88vh; display:flex; flex-direction:column; gap:12px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--border); padding-bottom:10px;">
-        <div>
-          <h3 id="model3dBuilderTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">Build 3D Reference Model</h3>
-          <span class="help-text" style="font-size:0.72rem;">Extract a rotatable, frame-by-frame 3D skeleton from any pro clip or video file</span>
-        </div>
-        <button type="button" class="btn-sm btn-ghost" id="closeModel3dBuilderBtn" aria-label="Close">✕</button>
-      </div>
-      <div style="display:flex; flex-direction:column; gap:10px; overflow-y:auto;">
-        <div class="form-grid">
-          <div class="field" style="gap:3px;">
-            <label for="model3dNameInput" style="font-size:0.74rem;">Model Name *</label>
-            <input type="text" id="model3dNameInput" placeholder="e.g. Virat Kohli — Cover Drive" autocomplete="off">
-          </div>
-          <div class="field" style="gap:3px;">
-            <label for="model3dDisciplineSelect" style="font-size:0.74rem;">Discipline</label>
-            <select id="model3dDisciplineSelect">
-              <option value="batting">Batting (with Bat Line)</option>
-              <option value="bowling">Bowling</option>
-            </select>
-          </div>
-        </div>
-        <div class="field" style="gap:4px;">
-          <label for="model3dSourceClipSelect" style="font-size:0.74rem;">Source 1: Pick an Existing Saved Clip</label>
-          <select id="model3dSourceClipSelect">
-            <option value="">-- Choose a saved clip with frames --</option>
-          </select>
-        </div>
-        <div class="field" style="gap:4px;">
-          <label for="model3dVideoFileInput" style="font-size:0.74rem;">Or Source 2: Upload a Short Pro Video File (2–5s MP4 / MOV)</label>
-          <input type="file" id="model3dVideoFileInput" accept="video/*" style="padding:6px; font-size:0.76rem;">
-          <span class="help-text" style="font-size:0.68rem;">Tip: Cut a clean 2–3s slow-mo pro shot using Capture &amp; Cut (or YouTube cutter), then upload it here.</span>
-        </div>
-        <div id="model3dProgressBox" style="display:none; padding:8px 10px; border-radius:6px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); font-size:0.76rem; color:#bae6fd;"></div>
-        <div style="display:flex; justify-content:flex-end; gap:8px;">
-          <button type="button" class="btn-sm btn-ghost" id="cancelModel3dBuilderBtn">Cancel</button>
-          <button type="button" class="btn-sm btn-primary" id="runModel3dExtractBtn">Extract &amp; Save 3D Model</button>
-        </div>
-        <div style="border-top:1px dashed var(--border); padding-top:10px; display:flex; flex-direction:column; gap:6px;">
-          <strong style="font-size:0.74rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Your Saved Custom 3D Models</strong>
-          <div id="model3dSavedList" style="display:flex; flex-direction:column; gap:5px; max-height:160px; overflow-y:auto;"></div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- MODEL VAULT DIALOG (CLUB MODEL CLIPS + CURATED PRO REFERENCE VIDEOS) -->
   <dialog id="modelVaultDialog" aria-labelledby="modelVaultDialogTitle" style="width:min(760px, 96vw);">
@@ -14263,26 +14180,6 @@
         return selectBestPose(res?.landmarks || [], focusX, focusY, prevTorso);
       }
 
-      // Extract BOTH 2D normalized landmarks and 3D metric worldLandmarks (in meters, hip-centered)
-      async function detectWorldPoseFromMedia(mediaEl, focusX = 0.5, focusY = 0.5, prevTorso = null) {
-        const detector = await ensurePoseLandmarker();
-        const mw = mediaEl.videoWidth || mediaEl.naturalWidth || 0;
-        const mh = mediaEl.videoHeight || mediaEl.naturalHeight || 0;
-        if (!mw || !mh) return null;
-        const res = detector.detect(mediaEl);
-        const all2d = res?.landmarks || [];
-        const all3d = res?.worldLandmarks || [];
-        if (!all2d.length || !all3d.length) return null;
-        const best2d = selectBestPose(all2d, focusX, focusY, prevTorso);
-        const idx = Math.max(0, all2d.indexOf(best2d));
-        const world = all3d[idx] || all3d[0];
-        if (!Array.isArray(world) || world.length < 29) return null;
-        return {
-          landmarks: best2d,
-          worldLandmarks: world.map(p => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility ?? 1 }))
-        };
-      }
-
       // 1-frame dropout gap-filling & impossible-jump glitch rejection across a frame sequence
       function stabilizeLandmarkSequence(rawList) {
         if (!Array.isArray(rawList) || rawList.length < 3) return rawList || [];
@@ -16460,7 +16357,7 @@ Return ONLY valid JSON matching this exact schema:
 
       // --- LOCAL MAC FOLDER ARCHIVE & HYBRID CLOUD STORAGE ---
       const LOCAL_ARCHIVE_MIRROR_KEY = 'cpa_local_archive_auto_mirror';
-      const NON_CLIP_ROLES = new Set(['player_profile', 'custom_drills', 'training_plan', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'model_vault', 'model_3d_skeleton']);
+      const NON_CLIP_ROLES = new Set(['player_profile', 'custom_drills', 'training_plan', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'model_vault']);
       let localArchiveDirHandle = null;
       let localArchiveHasPermission = false;
 
@@ -20052,7 +19949,7 @@ create policy "Allow anon read/write for personal lab"
           return { ok: false, error: 'Not connected' };
         }
         supabaseStatusText.textContent = 'Checking cloud index...';
-        const LIGHT_ROLES = new Set(['training_plan', 'player_profile', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'custom_drills', 'model_vault', 'model_3d_skeleton']);
+        const LIGHT_ROLES = new Set(['training_plan', 'player_profile', 'coaching_session', 'coach_team', 'progress_report', 'coach_philosophy', 'custom_drills', 'model_vault']);
 
         const mergeCloudRowToLocal = async (row) => {
           const existing = cachedSessions.find(s => s.id === row.id);
@@ -20298,7 +20195,7 @@ create policy "Allow anon read/write for personal lab"
         const namesByLower = new Map();
         const addName = (raw) => {
           const clean = (raw || '').trim();
-          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean === '__MODEL_VAULT__' || clean === '__MODEL_3D_LIBRARY__' || clean.toLowerCase() === 'test - not saved') return;
+          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean === '__MODEL_VAULT__' || clean.toLowerCase() === 'test - not saved') return;
           const key = clean.toLowerCase();
           if (!namesByLower.has(key)) namesByLower.set(key, clean);
         };
@@ -20306,7 +20203,7 @@ create policy "Allow anon read/write for personal lab"
           if (s.role === 'player_profile') addName(s.playerName);
         });
         cachedSessions.forEach(s => {
-          if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy' || s.role === 'model_vault' || s.role === 'model_3d_skeleton') return;
+          if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy' || s.role === 'model_vault') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
           addName(s.playerName);
         });
@@ -35044,7 +34941,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       async function refreshSavedCount() {
         try {
           cachedSessions = await getAllSessions();
-          const fileCount = cachedSessions.filter(s => !NON_CLIP_ROLES.has(s.role)).length;
+          const fileCount = cachedSessions.filter(s => s.role !== 'player_profile' && s.role !== 'custom_drills' && s.role !== 'training_plan' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault').length;
           savedCountEl.textContent = String(fileCount);
           updatePlayerAutocomplete();
           if (state.step === 'report') renderPlayerPortal();
@@ -35537,7 +35434,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         // Group into Player Folder -> Video Filmed Date Folder -> Discipline Subfolder (Batting / Bowling) -> Files
         const byPlayer = new Map();
         filtered.forEach(s => {
-          if (NON_CLIP_ROLES.has(s.role)) return;
+          if (s.role === 'custom_drills' || s.role === 'player_profile' || s.role === 'coaching_session' || s.role === 'coach_team' || s.role === 'progress_report' || s.role === 'coach_philosophy' || s.role === 'model_vault') return;
           const pName = (s.playerName || 'Unassigned Player').trim();
           if (!byPlayer.has(pName)) byPlayer.set(pName, { byDate: new Map(), total: 0, planCount: 0 });
           const pEntry = byPlayer.get(pName);
@@ -36939,9 +36836,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         } else {
           renderPoseHudInto(hud, false, null);
         }
-        if (side === 'A' && typeof drawModel3dGhostOnLeftCanvas === 'function') {
-          drawModel3dGhostOnLeftCanvas(ctx, ox, oy, rw, rh);
-        }
       }
 
       async function evalInlineSbsPose(side, dataUrl) {
@@ -37010,7 +36904,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
           }
         });
         if (inlineSbs.onionMode) redrawInlineSbsOnion();
-        if (typeof syncInlineSbs3dStage === 'function') syncInlineSbs3dStage();
         const scr = document.getElementById('inlineSbsScrubber');
         const badge = document.getElementById('inlineSbsSyncBadge');
         if (scr) {
@@ -37056,7 +36949,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
 
       function getInlineSbsVideoSessions() {
-        return cachedSessions.filter(s => !NON_CLIP_ROLES.has(s.role) && getSessionFrameCount(s) > 0);
+        return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFrameCount(s) > 0);
       }
 
       function getModelShotDescriptor(s) {
@@ -37185,7 +37078,6 @@ Respond in STRICT JSON matching ONE of these two shapes:
         const defaultB = state.loadedSessions[1]?.id || state.activeLoadedSessionId || videoSessions[0]?.id;
         populateInlineSbsSideOptions('A', inlineSbsSelectA.value || defaultA);
         populateInlineSbsSideOptions('B', inlineSbsSelectB.value || (defaultB === defaultA && videoSessions.length > 1 ? videoSessions.find(s => s.id !== defaultA)?.id : defaultB));
-        if (typeof populateModel3dDropdown === 'function') populateModel3dDropdown();
         return true;
       }
 
@@ -37386,730 +37278,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         inlineSbs.syncA = inlineSbs.A.idx;
         inlineSbs.syncOffset = 0;
         renderInlineSbsFrames();
-        showToast(`Marked Left video sync anchor at F${inlineSbs.syncA + 1}`);
-      });
-
-      // =========================================================================
-      // 3D REFERENCE MODEL LIBRARY & INTERACTIVE 3D SKELETON STAGE (SPLIT VIEW)
-      // =========================================================================
-      const MODEL_3D_STORAGE_KEY = 'cpa_3d_ref_models_v1';
-      const MODEL_3D_BONES = [
-        [11, 12, 'torso'], [23, 24, 'torso'], [11, 23, 'torso'], [12, 24, 'torso'],
-        [11, 13, 'lead'], [13, 15, 'lead'], [12, 14, 'trail'], [14, 16, 'trail'],
-        [23, 25, 'lead'], [25, 27, 'lead'], [27, 31, 'lead'],
-        [24, 26, 'trail'], [26, 28, 'trail'], [28, 32, 'trail']
-      ];
-      const model3dState = {
-        mode: '', // '' (2-video) | '__LEFT_3D__' | modelId
-        yaw: 0,
-        pitch: 12,
-        mirror: false,
-        ghostOverlay: false,
-        ghostScale: 1,
-        ghostX: 0,
-        ghostY: 0,
-        dragging: false,
-        dragStartX: 0,
-        dragStartY: 0,
-        dragStartYaw: 0,
-        dragStartPitch: 12,
-        left3dCache: new Map(), // dataUrl -> worldLandmarks
-        activeWorldFrame: null,
-        activeDiscipline: 'batting',
-        activePhaseLabel: ''
-      };
-
-      function buildSyntheticPoseFrame(cfg) {
-        // Construct a 33-point MediaPipe worldLandmarks array (x right, y down, z toward camera, hip-centered in meters)
-        const pts = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0.98 }));
-        const set = (i, x, y, z) => { pts[i] = { x, y, z, visibility: 0.99 }; };
-        const [hx, hy, hz] = cfg.head || [0, -0.72, 0];
-        set(0, hx, hy, hz);
-        set(7, hx - 0.08, hy, hz - 0.02);
-        set(8, hx + 0.08, hy, hz - 0.02);
-        set(11, ...(cfg.lSh || [-0.18, -0.48, 0]));
-        set(12, ...(cfg.rSh || [0.18, -0.48, 0]));
-        set(13, ...(cfg.lEl || [-0.26, -0.22, -0.06]));
-        set(14, ...(cfg.rEl || [0.26, -0.22, -0.06]));
-        set(15, ...(cfg.lWr || [-0.12, -0.04, -0.18]));
-        set(16, ...(cfg.rWr || [0.06, -0.02, -0.18]));
-        set(23, ...(cfg.lHip || [-0.12, 0.0, 0]));
-        set(24, ...(cfg.rHip || [0.12, 0.0, 0]));
-        set(25, ...(cfg.lKn || [-0.18, 0.42, -0.05]));
-        set(26, ...(cfg.rKn || [0.18, 0.42, 0.04]));
-        set(27, ...(cfg.lAn || [-0.22, 0.84, -0.06]));
-        set(28, ...(cfg.rAn || [0.22, 0.84, 0.05]));
-        set(31, (cfg.lAn?.[0] ?? -0.22) - 0.04, 0.88, (cfg.lAn?.[2] ?? -0.06) - 0.14);
-        set(32, (cfg.rAn?.[0] ?? 0.22) + 0.04, 0.88, (cfg.rAn?.[2] ?? 0.05) - 0.12);
-        return pts;
-      }
-      function interpolateKeyframes3d(keyframes, totalFrames = 16) {
-        const out = [];
-        const segs = keyframes.length - 1;
-        for (let f = 0; f < totalFrames; f++) {
-          const u = totalFrames <= 1 ? 0 : (f / (totalFrames - 1)) * segs;
-          const idx = Math.min(segs - 1, Math.floor(u));
-          const t = u - idx;
-          const ease = t * t * (3 - 2 * t);
-          const a = keyframes[idx].pts;
-          const b = keyframes[idx + 1].pts;
-          const pts = a.map((pa, j) => {
-            const pb = b[j];
-            return {
-              x: pa.x + (pb.x - pa.x) * ease,
-              y: pa.y + (pb.y - pa.y) * ease,
-              z: pa.z + (pb.z - pa.z) * ease,
-              visibility: 0.99
-            };
-          });
-          out.push({ pts, label: keyframes[Math.round(u)]?.label || `Frame ${f + 1}` });
-        }
-        return out;
-      }
-
-      const BUILTIN_3D_MODELS = [
-        {
-          id: 'builtin_cover_drive',
-          name: 'Front-Foot Cover Drive',
-          discipline: 'batting',
-          builtin: true,
-          frames: interpolateKeyframes3d([
-            { label: 'Stance', pts: buildSyntheticPoseFrame({ head: [-0.04, -0.68, -0.04], lSh: [-0.16, -0.45, -0.08], rSh: [0.16, -0.44, 0.08], lEl: [-0.22, -0.20, -0.14], rEl: [0.22, -0.18, 0.02], lWr: [-0.04, -0.02, -0.16], rWr: [0.06, 0.0, -0.12], lHip: [-0.11, 0, -0.05], rHip: [0.11, 0, 0.05], lKn: [-0.17, 0.40, -0.10], rKn: [0.17, 0.41, 0.08], lAn: [-0.20, 0.82, -0.08], rAn: [0.20, 0.82, 0.08] }) },
-            { label: 'Backlift', pts: buildSyntheticPoseFrame({ head: [-0.08, -0.67, -0.10], lSh: [-0.18, -0.44, -0.14], rSh: [0.16, -0.44, 0.08], lEl: [-0.12, -0.24, -0.08], rEl: [0.28, -0.32, 0.14], lWr: [0.06, -0.18, 0.04], rWr: [0.16, -0.22, 0.12], lHip: [-0.12, 0, -0.06], rHip: [0.12, 0, 0.06], lKn: [-0.20, 0.40, -0.14], rKn: [0.18, 0.42, 0.08], lAn: [-0.24, 0.82, -0.14], rAn: [0.20, 0.82, 0.10] }) },
-            { label: 'Stride & Head Over Ball', pts: buildSyntheticPoseFrame({ head: [-0.24, -0.60, -0.26], lSh: [-0.28, -0.38, -0.24], rSh: [0.06, -0.38, -0.02], lEl: [-0.28, -0.14, -0.28], rEl: [0.16, -0.16, -0.02], lWr: [-0.14, 0.08, -0.24], rWr: [-0.04, 0.06, -0.18], lHip: [-0.14, 0.04, -0.12], rHip: [0.10, 0.04, 0.06], lKn: [-0.30, 0.42, -0.30], rKn: [0.20, 0.44, 0.16], lAn: [-0.34, 0.84, -0.32], rAn: [0.26, 0.84, 0.24] }) },
-            { label: 'Impact (Full Face)', pts: buildSyntheticPoseFrame({ head: [-0.28, -0.58, -0.32], lSh: [-0.30, -0.36, -0.30], rSh: [0.04, -0.36, -0.04], lEl: [-0.32, -0.16, -0.38], rEl: [0.08, -0.06, -0.18], lWr: [-0.22, 0.16, -0.38], rWr: [-0.14, 0.20, -0.34], lHip: [-0.16, 0.05, -0.14], rHip: [0.08, 0.05, 0.06], lKn: [-0.32, 0.42, -0.34], rKn: [0.20, 0.46, 0.18], lAn: [-0.35, 0.84, -0.34], rAn: [0.28, 0.84, 0.26] }) },
-            { label: 'High-Elbow Follow-Through', pts: buildSyntheticPoseFrame({ head: [-0.26, -0.60, -0.30], lSh: [-0.28, -0.38, -0.28], rSh: [0.06, -0.38, -0.06], lEl: [-0.30, -0.38, -0.44], rEl: [0.02, -0.24, -0.32], lWr: [-0.18, -0.34, -0.46], rWr: [-0.10, -0.28, -0.42], lHip: [-0.14, 0.04, -0.14], rHip: [0.08, 0.04, 0.04], lKn: [-0.30, 0.42, -0.32], rKn: [0.18, 0.45, 0.16], lAn: [-0.34, 0.84, -0.34], rAn: [0.26, 0.84, 0.24] }) }
-          ], 16)
-        },
-        {
-          id: 'builtin_forward_defense',
-          name: 'Forward Defense',
-          discipline: 'batting',
-          builtin: true,
-          frames: interpolateKeyframes3d([
-            { label: 'Stance', pts: buildSyntheticPoseFrame({ head: [-0.04, -0.68, -0.04], lSh: [-0.16, -0.45, -0.08], rSh: [0.16, -0.44, 0.08], lEl: [-0.22, -0.20, -0.14], rEl: [0.22, -0.18, 0.02], lWr: [-0.04, -0.02, -0.16], rWr: [0.06, 0.0, -0.12], lHip: [-0.11, 0, -0.05], rHip: [0.11, 0, 0.05], lKn: [-0.17, 0.40, -0.10], rKn: [0.17, 0.41, 0.08], lAn: [-0.20, 0.82, -0.08], rAn: [0.20, 0.82, 0.08] }) },
-            { label: 'Compact Backlift', pts: buildSyntheticPoseFrame({ head: [-0.10, -0.66, -0.10], lSh: [-0.18, -0.44, -0.12], rSh: [0.15, -0.44, 0.08], lEl: [-0.16, -0.22, -0.10], rEl: [0.24, -0.24, 0.10], lWr: [0.02, -0.12, -0.04], rWr: [0.12, -0.14, 0.04], lHip: [-0.11, 0, -0.06], rHip: [0.11, 0, 0.06], lKn: [-0.20, 0.40, -0.16], rKn: [0.18, 0.42, 0.08], lAn: [-0.22, 0.82, -0.16], rAn: [0.20, 0.82, 0.10] }) },
-            { label: 'Dead-Bat Contact Under Eyes', pts: buildSyntheticPoseFrame({ head: [-0.22, -0.60, -0.26], lSh: [-0.25, -0.38, -0.24], rSh: [0.08, -0.38, 0.0], lEl: [-0.26, -0.22, -0.32], rEl: [0.10, -0.10, -0.14], lWr: [-0.16, 0.12, -0.30], rWr: [-0.08, 0.16, -0.26], lHip: [-0.13, 0.04, -0.12], rHip: [0.10, 0.04, 0.06], lKn: [-0.26, 0.42, -0.28], rKn: [0.19, 0.44, 0.14], lAn: [-0.28, 0.84, -0.28], rAn: [0.24, 0.84, 0.20] }) }
-          ], 16)
-        },
-        {
-          id: 'builtin_pull_shot',
-          name: 'Pull Shot',
-          discipline: 'batting',
-          builtin: true,
-          frames: interpolateKeyframes3d([
-            { label: 'Stance', pts: buildSyntheticPoseFrame({ head: [-0.04, -0.68, -0.04], lSh: [-0.16, -0.45, -0.08], rSh: [0.16, -0.44, 0.08], lEl: [-0.22, -0.20, -0.14], rEl: [0.22, -0.18, 0.02], lWr: [-0.04, -0.02, -0.16], rWr: [0.06, 0.0, -0.12], lHip: [-0.11, 0, -0.05], rHip: [0.11, 0, 0.05], lKn: [-0.17, 0.40, -0.10], rKn: [0.17, 0.41, 0.08], lAn: [-0.20, 0.82, -0.08], rAn: [0.20, 0.82, 0.08] }) },
-            { label: 'Back & Across Transfer', pts: buildSyntheticPoseFrame({ head: [0.12, -0.68, 0.14], lSh: [-0.06, -0.46, 0.06], rSh: [0.24, -0.45, 0.20], lEl: [0.02, -0.34, 0.04], rEl: [0.34, -0.38, 0.22], lWr: [0.14, -0.38, 0.14], rWr: [0.24, -0.40, 0.20], lHip: [0.0, 0, 0.08], rHip: [0.20, 0, 0.18], lKn: [-0.12, 0.42, 0.02], rKn: [0.24, 0.42, 0.22], lAn: [-0.16, 0.82, 0.0], rAn: [0.28, 0.82, 0.24] }) },
-            { label: 'Hip Rotation & Impact', pts: buildSyntheticPoseFrame({ head: [0.04, -0.66, 0.08], lSh: [-0.14, -0.44, 0.14], rSh: [0.18, -0.44, 0.02], lEl: [-0.24, -0.32, -0.06], rEl: [0.16, -0.28, -0.14], lWr: [-0.14, -0.28, -0.24], rWr: [-0.04, -0.26, -0.26], lHip: [-0.10, 0, 0.10], rHip: [0.12, 0, 0.02], lKn: [-0.20, 0.42, 0.06], rKn: [0.20, 0.42, 0.14], lAn: [-0.22, 0.82, 0.04], rAn: [0.24, 0.82, 0.20] }) },
-            { label: 'Roll Wrists Follow-Through', pts: buildSyntheticPoseFrame({ head: [-0.02, -0.66, 0.04], lSh: [-0.16, -0.44, 0.18], rSh: [0.14, -0.44, -0.06], lEl: [-0.30, -0.30, 0.14], rEl: [-0.02, -0.26, -0.22], lWr: [-0.26, -0.24, 0.16], rWr: [-0.20, -0.22, 0.08], lHip: [-0.12, 0, 0.10], rHip: [0.10, 0, -0.02], lKn: [-0.22, 0.42, 0.04], rKn: [0.18, 0.42, 0.14], lAn: [-0.24, 0.82, 0.04], rAn: [0.22, 0.82, 0.20] }) }
-          ], 16)
-        },
-        {
-          id: 'builtin_seam_bowl',
-          name: 'Seam Bowling Action',
-          discipline: 'bowling',
-          builtin: true,
-          frames: interpolateKeyframes3d([
-            { label: 'Gather & Coil', pts: buildSyntheticPoseFrame({ head: [0.02, -0.74, 0.08], lSh: [-0.12, -0.50, -0.08], rSh: [0.16, -0.48, 0.12], lEl: [-0.18, -0.62, -0.22], rEl: [0.24, -0.28, 0.18], lWr: [-0.14, -0.74, -0.30], rWr: [0.12, -0.38, 0.10], lHip: [-0.08, -0.02, -0.04], rHip: [0.12, 0.0, 0.06], lKn: [-0.14, 0.22, -0.22], rKn: [0.14, 0.42, 0.08], lAn: [-0.16, 0.54, -0.18], rAn: [0.16, 0.84, 0.10] }) },
-            { label: 'Back-Foot Contact & Hip Drive', pts: buildSyntheticPoseFrame({ head: [-0.02, -0.72, 0.02], lSh: [-0.14, -0.48, -0.14], rSh: [0.16, -0.46, 0.14], lEl: [-0.16, -0.64, -0.30], rEl: [0.24, -0.22, 0.28], lWr: [-0.10, -0.78, -0.34], rWr: [0.28, -0.06, 0.36], lHip: [-0.08, 0, -0.06], rHip: [0.12, 0, 0.08], lKn: [-0.12, 0.36, -0.28], rKn: [0.16, 0.44, 0.14], lAn: [-0.14, 0.78, -0.36], rAn: [0.20, 0.84, 0.22] }) },
-            { label: 'Front-Foot Brace & High Release', pts: buildSyntheticPoseFrame({ head: [-0.06, -0.68, -0.18], lSh: [-0.18, -0.44, -0.12], rSh: [0.14, -0.50, -0.18], lEl: [-0.26, -0.22, 0.02], rEl: [0.12, -0.78, -0.16], lWr: [-0.18, -0.06, 0.08], rWr: [0.08, -1.04, -0.20], lHip: [-0.10, 0, -0.14], rHip: [0.10, 0, -0.06], lKn: [-0.12, 0.42, -0.28], rKn: [0.16, 0.46, 0.18], lAn: [-0.12, 0.84, -0.32], rAn: [0.22, 0.84, 0.30] }) },
-            { label: 'Follow-Through', pts: buildSyntheticPoseFrame({ head: [-0.10, -0.56, -0.34], lSh: [-0.22, -0.36, -0.24], rSh: [0.08, -0.34, -0.34], lEl: [-0.26, -0.16, -0.04], rEl: [-0.08, -0.10, -0.38], lWr: [-0.22, -0.02, 0.12], rWr: [-0.22, 0.12, -0.26], lHip: [-0.10, 0.02, -0.18], rHip: [0.10, 0.02, -0.14], lKn: [-0.14, 0.44, -0.30], rKn: [0.12, 0.36, 0.04], lAn: [-0.12, 0.84, -0.32], rAn: [0.14, 0.72, 0.14] }) }
-          ], 16)
-        }
-      ];
-
-      function getCustom3dModels() {
-        try {
-          const raw = JSON.parse(localStorage.getItem(MODEL_3D_STORAGE_KEY) || '[]');
-          if (Array.isArray(raw) && raw.length > 0) return raw;
-        } catch {}
-        // Fallback: check synced cloud sessions with role === 'model_3d_skeleton'
-        const fromCloud = (cachedSessions || [])
-          .filter(s => s.role === 'model_3d_skeleton' && s.model3dData)
-          .map(s => s.model3dData);
-        if (fromCloud.length > 0) {
-          try { localStorage.setItem(MODEL_3D_STORAGE_KEY, JSON.stringify(fromCloud)); } catch {}
-        }
-        return fromCloud;
-      }
-
-      async function saveCustom3dModel(modelObj) {
-        const list = getCustom3dModels().filter(m => m.id !== modelObj.id);
-        list.unshift(modelObj);
-        try { localStorage.setItem(MODEL_3D_STORAGE_KEY, JSON.stringify(list)); } catch {}
-        const rec = {
-          id: `m3d_${modelObj.id}`,
-          savedAt: new Date().toISOString(),
-          fileStamp: formatFileTimestamp(new Date()),
-          playerName: '__MODEL_3D_LIBRARY__',
-          sessionTag: modelObj.name,
-          role: 'model_3d_skeleton',
-          handedness: '',
-          style: modelObj.discipline || 'batting',
-          thumbnail: null,
-          clipsMeta: [],
-          includeVideo: false,
-          videoBlobs: [],
-          hasAnalysis: false,
-          model3dData: modelObj,
-          report: { _model3d: true, model3dData: modelObj },
-          synced: false
-        };
-        try {
-          await putSession(rec);
-          if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
-        } catch {}
-        populateModel3dDropdown();
-      }
-
-      async function deleteCustom3dModel(modelId) {
-        const list = getCustom3dModels().filter(m => m.id !== modelId);
-        try { localStorage.setItem(MODEL_3D_STORAGE_KEY, JSON.stringify(list)); } catch {}
-        try {
-          await deleteSessionById(`m3d_${modelId}`);
-          if (supabaseClient) deleteSessionFromSupabase(`m3d_${modelId}`).catch(() => {});
-        } catch {}
-        if (model3dState.mode === modelId) {
-          model3dState.mode = '';
-          const sel = document.getElementById('inlineSbsModelSelect');
-          if (sel) sel.value = '';
-          applyModel3dModeUI();
-        }
-        populateModel3dDropdown();
-        renderModel3dSavedList();
-      }
-
-      function getAll3dModels() {
-        return [...getCustom3dModels(), ...BUILTIN_3D_MODELS];
-      }
-
-      function populateModel3dDropdown() {
-        const sel = document.getElementById('inlineSbsModelSelect');
-        if (!sel) return;
-        const prev = model3dState.mode || sel.value || '';
-        sel.textContent = '';
-        const opt2v = document.createElement('option');
-        opt2v.value = '';
-        opt2v.textContent = 'Mode: 2-Video Compare';
-        sel.appendChild(opt2v);
-
-        const optL3d = document.createElement('option');
-        optL3d.value = '__LEFT_3D__';
-        optL3d.textContent = '3D View: Left Clip (Any Angle)';
-        sel.appendChild(optL3d);
-
-        const custom = getCustom3dModels();
-        if (custom.length > 0) {
-          const grp = document.createElement('optgroup');
-          grp.label = `Your 3D Reference Models (${custom.length})`;
-          custom.forEach(m => {
-            const o = document.createElement('option');
-            o.value = m.id;
-            o.textContent = `Model: ${m.name}`;
-            grp.appendChild(o);
-          });
-          sel.appendChild(grp);
-        }
-        const bGrp = document.createElement('optgroup');
-        bGrp.label = 'Starter Reference Models';
-        BUILTIN_3D_MODELS.forEach(m => {
-          const o = document.createElement('option');
-          o.value = m.id;
-          o.textContent = `Model: ${m.name}`;
-          bGrp.appendChild(o);
-        });
-        sel.appendChild(bGrp);
-
-        if (prev && Array.from(sel.options).some(o => o.value === prev)) {
-          sel.value = prev;
-        }
-      }
-
-      function project3dPoint(pt, yawDeg, pitchDeg, mirror, cx, cy, scale) {
-        const x0 = mirror ? -pt.x : pt.x;
-        const y0 = -pt.y; // Y up
-        const z0 = pt.z;
-        const yaw = (yawDeg * Math.PI) / 180;
-        const pitch = (pitchDeg * Math.PI) / 180;
-        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-        const x1 = x0 * cosY - z0 * sinY;
-        const z1 = x0 * sinY + z0 * cosY;
-        const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
-        const y2 = y0 * cosP - z1 * sinP;
-        const z2 = y0 * sinP + z1 * cosP;
-        const camDist = 3.2;
-        const persp = camDist / Math.max(0.8, camDist + z2);
-        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, depth: z2, persp };
-      }
-
-      function draw3dSkeletonOnCtx(ctx, worldPts, { yaw, pitch, mirror, cx, cy, scale, discipline = 'batting', isGhost = false, showGrid = true }) {
-        if (!Array.isArray(worldPts) || worldPts.length < 29) return;
-        const footY = Math.max(worldPts[27]?.y ?? 0.84, worldPts[28]?.y ?? 0.84, worldPts[31]?.y ?? 0.86, worldPts[32]?.y ?? 0.86);
-        const proj = (pt) => project3dPoint(pt, yaw, pitch, mirror, cx, cy, scale);
-
-        if (showGrid && !isGhost) {
-          ctx.save();
-          // Ground grid + popping crease + stumps alignment
-          ctx.lineWidth = 1;
-          for (let g = -0.8; g <= 0.81; g += 0.2) {
-            const a = proj({ x: g, y: footY + 0.02, z: -0.8 });
-            const b = proj({ x: g, y: footY + 0.02, z: 0.8 });
-            ctx.strokeStyle = Math.abs(g) < 0.01 ? 'rgba(212,182,121,0.38)' : 'rgba(255,255,255,0.08)';
-            ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-
-            const c = proj({ x: -0.8, y: footY + 0.02, z: g });
-            const d = proj({ x: 0.8, y: footY + 0.02, z: g });
-            ctx.strokeStyle = Math.abs(g) < 0.01 ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.08)';
-            ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.stroke();
-          }
-          // Head plumb-line drop onto the ground plane
-          if (worldPts[0]) {
-            const hTop = proj(worldPts[0]);
-            const hGround = proj({ x: worldPts[0].x, y: footY + 0.02, z: worldPts[0].z });
-            ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(hTop.sx, hTop.sy); ctx.lineTo(hGround.sx, hGround.sy); ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = 'rgba(253, 224, 71, 0.75)';
-            ctx.beginPath(); ctx.arc(hGround.sx, hGround.sy, 4, 0, Math.PI * 2); ctx.fill();
-          }
-          ctx.restore();
-        }
-
-        const p2d = worldPts.map(pt => proj(pt));
-        const segments = MODEL_3D_BONES.map(([i, j, group]) => ({
-          i, j, group,
-          depth: (p2d[i].depth + p2d[j].depth) / 2
-        })).sort((a, b) => b.depth - a.depth);
-
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = isGhost ? 0.78 : 1;
-
-        // Draw bones back-to-front
-        segments.forEach(seg => {
-          const a = p2d[seg.i], b = p2d[seg.j];
-          if (!a || !b) return;
-          ctx.lineWidth = isGhost ? 3.5 : 4.2 * Math.max(0.75, (a.persp + b.persp) / 2);
-          ctx.strokeStyle = isGhost
-            ? (seg.group === 'torso' ? '#fde047' : '#38bdf8')
-            : (seg.group === 'torso' ? '#d4b679' : (seg.group === 'lead' ? '#4ade80' : '#38bdf8'));
-          ctx.beginPath();
-          ctx.moveTo(a.sx, a.sy);
-          ctx.lineTo(b.sx, b.sy);
-          ctx.stroke();
-        });
-
-        // Estimated Bat Line for batting models (extends downward/forward from hands)
-        if (discipline === 'batting' && worldPts[15] && worldPts[16] && worldPts[13] && worldPts[14]) {
-          const handMid = {
-            x: (worldPts[15].x + worldPts[16].x) / 2,
-            y: (worldPts[15].y + worldPts[16].y) / 2,
-            z: (worldPts[15].z + worldPts[16].z) / 2
-          };
-          const elMid = {
-            x: (worldPts[13].x + worldPts[14].x) / 2,
-            y: (worldPts[13].y + worldPts[14].y) / 2,
-            z: (worldPts[13].z + worldPts[14].z) / 2
-          };
-          let dx = handMid.x - elMid.x, dy = handMid.y - elMid.y, dz = handMid.z - elMid.z;
-          const len = Math.hypot(dx, dy, dz) || 0.25;
-          // Bias bat blade downward slightly when hands are near waist
-          const tip = {
-            x: handMid.x + (dx / len) * 0.55,
-            y: handMid.y + ((dy / len) * 0.45 + 0.32),
-            z: handMid.z + (dz / len) * 0.55
-          };
-          const pH = proj(handMid);
-          const pT = proj(tip);
-          ctx.strokeStyle = isGhost ? 'rgba(253,224,71,0.85)' : '#f59e0b';
-          ctx.lineWidth = isGhost ? 4.5 : 6;
-          ctx.beginPath(); ctx.moveTo(pH.sx, pH.sy); ctx.lineTo(pT.sx, pT.sy); ctx.stroke();
-        }
-
-        // Draw joints
-        [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach(idx => {
-          const p = p2d[idx];
-          if (!p) return;
-          ctx.fillStyle = isGhost ? '#e0f2fe' : '#f8fafc';
-          ctx.beginPath(); ctx.arc(p.sx, p.sy, isGhost ? 3.2 : 4, 0, Math.PI * 2); ctx.fill();
-        });
-
-        // Draw head sphere
-        if (p2d[0]) {
-          const h = p2d[0];
-          const r = (isGhost ? 10 : 12) * Math.max(0.75, h.persp);
-          ctx.fillStyle = isGhost ? 'rgba(253,224,71,0.35)' : 'rgba(253,224,71,0.22)';
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.arc(h.sx, h.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      function compute3dPostureReadout(worldPts) {
-        if (!Array.isArray(worldPts) || worldPts.length < 29) return '';
-        const head = worldPts[0], lAn = worldPts[27], rAn = worldPts[28];
-        const lSh = worldPts[11], rSh = worldPts[12];
-        const frontAnkle = (lAn.z < rAn.z) ? lAn : rAn;
-        const headOffsetCm = Math.round(Math.hypot(head.x - frontAnkle.x, head.z - frontAnkle.z) * 100);
-        const shAngle = Math.round(Math.atan2(rSh.z - lSh.z, rSh.x - lSh.x) * (180 / Math.PI));
-        return `Head→Front Foot: ${headOffsetCm}cm · Shoulders: ${shAngle}°`;
-      }
-
-      function renderInlineSbs3dCanvas() {
-        const canvas = document.getElementById('inlineSbs3dCanvas');
-        const stage = document.getElementById('inlineSbs3dStage');
-        if (!canvas || !stage) return;
-        const rect = stage.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
-        canvas.width = Math.round(rect.width * dpr);
-        canvas.height = Math.round(rect.height * dpr);
-        const ctx = canvas.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, rect.width, rect.height);
-
-        const bgGrad = ctx.createRadialGradient(rect.width * 0.5, rect.height * 0.45, 20, rect.width * 0.5, rect.height * 0.5, Math.max(rect.width, rect.height) * 0.7);
-        bgGrad.addColorStop(0, '#171c28');
-        bgGrad.addColorStop(1, '#0b0e15');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, rect.width, rect.height);
-
-        const pts = model3dState.activeWorldFrame;
-        const phaseEl = document.getElementById('inlineSbs3dPhaseText');
-        const metEl = document.getElementById('inlineSbs3dMetricsText');
-        if (!pts) {
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(model3dState.mode === '__LEFT_3D__' ? 'Extracting 3D pose from Left Clip frame...' : 'Select a Reference Model above', rect.width / 2, rect.height / 2);
-          if (phaseEl) phaseEl.textContent = 'Drag to rotate 360°';
-          if (metEl) metEl.textContent = '';
-          return;
-        }
-        const scale = Math.min(rect.width, rect.height) * 0.42;
-        draw3dSkeletonOnCtx(ctx, pts, {
-          yaw: model3dState.yaw,
-          pitch: model3dState.pitch,
-          mirror: model3dState.mirror,
-          cx: rect.width * 0.5,
-          cy: rect.height * 0.52,
-          scale,
-          discipline: model3dState.activeDiscipline,
-          isGhost: false,
-          showGrid: true
-        });
-        if (phaseEl) phaseEl.textContent = model3dState.activePhaseLabel || 'Drag to rotate 360°';
-        if (metEl) metEl.textContent = compute3dPostureReadout(pts);
-      }
-
-      function drawModel3dGhostOnLeftCanvas(ctx, ox, oy, rw, rh) {
-        if (!model3dState.mode || !model3dState.ghostOverlay || !model3dState.activeWorldFrame) return;
-        const scale = Math.min(rw, rh) * 0.44 * (model3dState.ghostScale || 1);
-        const cx = ox + rw * (0.5 + (model3dState.ghostX || 0));
-        const cy = oy + rh * (0.54 + (model3dState.ghostY || 0));
-        draw3dSkeletonOnCtx(ctx, model3dState.activeWorldFrame, {
-          yaw: model3dState.yaw,
-          pitch: model3dState.pitch,
-          mirror: model3dState.mirror,
-          cx, cy, scale,
-          discipline: model3dState.activeDiscipline,
-          isGhost: true,
-          showGrid: false
-        });
-      }
-
-      function applyModel3dModeUI() {
-        const is3d = Boolean(model3dState.mode);
-        const hdrB = document.getElementById('inlineSbsHeaderB');
-        const stageB = document.getElementById('inlineSbsStageB');
-        const barB = document.getElementById('inlineSbsPaneBarB');
-        const wrap3d = document.getElementById('inlineSbs3dWrap');
-        const ghostCtrl = document.getElementById('inlineSbs3dGhostControls');
-        const ghostBtn = document.getElementById('inlineSbs3dGhostBtn');
-        if (hdrB) hdrB.style.display = is3d ? 'none' : 'flex';
-        if (stageB) stageB.style.display = is3d ? 'none' : '';
-        if (barB) barB.style.display = is3d ? 'none' : '';
-        if (wrap3d) wrap3d.style.display = is3d ? 'flex' : 'none';
-        if (ghostCtrl) ghostCtrl.style.display = (is3d && model3dState.ghostOverlay) ? 'flex' : 'none';
-        if (ghostBtn) ghostBtn.classList.toggle('btn-active', Boolean(is3d && model3dState.ghostOverlay));
-        if (is3d) {
-          syncInlineSbs3dStage();
-        } else {
-          model3dState.activeWorldFrame = null;
-          redrawInlineSbsPane('A');
-        }
-      }
-
-      async function syncInlineSbs3dStage() {
-        if (!model3dState.mode) return;
-        const pA = inlineSbs.A;
-        if (model3dState.mode === '__LEFT_3D__') {
-          const f = pA.frames[pA.idx];
-          model3dState.activeDiscipline = (pA.session?.role === 'bowling') ? 'bowling' : 'batting';
-          model3dState.activePhaseLabel = f ? `Left Clip F${pA.idx + 1}/${pA.frames.length} (Inferred 3D)` : 'No frame';
-          if (!f?.dataUrl) {
-            model3dState.activeWorldFrame = null;
-            renderInlineSbs3dCanvas();
-            return;
-          }
-          if (model3dState.left3dCache.has(f.dataUrl)) {
-            model3dState.activeWorldFrame = model3dState.left3dCache.get(f.dataUrl);
-            renderInlineSbs3dCanvas();
-            if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-            return;
-          }
-          model3dState.activeWorldFrame = null;
-          renderInlineSbs3dCanvas();
-          try {
-            const img = await new Promise((resolve, reject) => {
-              const el = new Image();
-              el.onload = () => resolve(el);
-              el.onerror = reject;
-              el.src = f.dataUrl;
-            });
-            const res = await detectWorldPoseFromMedia(img);
-            if (res?.worldLandmarks) {
-              model3dState.left3dCache.set(f.dataUrl, res.worldLandmarks);
-              if (inlineSbs.A.frames[inlineSbs.A.idx]?.dataUrl === f.dataUrl && model3dState.mode === '__LEFT_3D__') {
-                model3dState.activeWorldFrame = res.worldLandmarks;
-                renderInlineSbs3dCanvas();
-                if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-              }
-            }
-          } catch {}
-          return;
-        }
-
-        const model = getAll3dModels().find(m => m.id === model3dState.mode);
-        if (!model || !Array.isArray(model.frames) || model.frames.length === 0) return;
-        model3dState.activeDiscipline = model.discipline || 'batting';
-        const totalA = Math.max(1, pA.frames.length - 1);
-        const pct = pA.frames.length > 1 ? (pA.idx / totalA) : 0;
-        const mIdx = Math.max(0, Math.min(model.frames.length - 1, Math.round(pct * (model.frames.length - 1))));
-        const mFrame = model.frames[mIdx];
-        model3dState.activeWorldFrame = mFrame.pts || mFrame;
-        model3dState.activePhaseLabel = `${model.name} · F${mIdx + 1}/${model.frames.length}${mFrame.label ? ` (${mFrame.label})` : ''}`;
-        renderInlineSbs3dCanvas();
-        if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-      }
-
-      // Wire 3D Reference Model controls & Orbit Drag
-      document.getElementById('inlineSbsModelSelect')?.addEventListener('change', (e) => {
-        model3dState.mode = e.target.value || '';
-        applyModel3dModeUI();
-      });
-      document.querySelectorAll('.sbs3d-cam-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.sbs3d-cam-btn').forEach(b => b.classList.remove('btn-active'));
-          btn.classList.add('btn-active');
-          const c = btn.dataset.cam;
-          if (c === 'front') { model3dState.yaw = 0; model3dState.pitch = 12; }
-          else if (c === 'angle45') { model3dState.yaw = 42; model3dState.pitch = 14; }
-          else if (c === 'side') { model3dState.yaw = 90; model3dState.pitch = 10; }
-          else if (c === 'top') { model3dState.yaw = 0; model3dState.pitch = 78; }
-          else if (c === 'rear') { model3dState.yaw = 180; model3dState.pitch = 12; }
-          renderInlineSbs3dCanvas();
-          if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-        });
-      });
-      document.getElementById('inlineSbs3dMirrorBtn')?.addEventListener('click', (e) => {
-        model3dState.mirror = !model3dState.mirror;
-        e.currentTarget.classList.toggle('btn-active', model3dState.mirror);
-        renderInlineSbs3dCanvas();
-        if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-      });
-      document.getElementById('inlineSbs3dGhostBtn')?.addEventListener('click', () => {
-        model3dState.ghostOverlay = !model3dState.ghostOverlay;
-        applyModel3dModeUI();
-        redrawInlineSbsPane('A');
-      });
-      ['inlineSbs3dGhostScale', 'inlineSbs3dGhostX', 'inlineSbs3dGhostY'].forEach(id => {
-        document.getElementById(id)?.addEventListener('input', () => {
-          model3dState.ghostScale = parseFloat(document.getElementById('inlineSbs3dGhostScale')?.value) || 1;
-          model3dState.ghostX = parseFloat(document.getElementById('inlineSbs3dGhostX')?.value) || 0;
-          model3dState.ghostY = parseFloat(document.getElementById('inlineSbs3dGhostY')?.value) || 0;
-          redrawInlineSbsPane('A');
-        });
-      });
-      const stage3dEl = document.getElementById('inlineSbs3dStage');
-      stage3dEl?.addEventListener('pointerdown', (e) => {
-        model3dState.dragging = true;
-        model3dState.dragStartX = e.clientX;
-        model3dState.dragStartY = e.clientY;
-        model3dState.dragStartYaw = model3dState.yaw;
-        model3dState.dragStartPitch = model3dState.pitch;
-        stage3dEl.style.cursor = 'grabbing';
-        try { stage3dEl.setPointerCapture(e.pointerId); } catch {}
-      });
-      stage3dEl?.addEventListener('pointermove', (e) => {
-        if (!model3dState.dragging) return;
-        model3dState.yaw = model3dState.dragStartYaw + (e.clientX - model3dState.dragStartX) * 0.7;
-        model3dState.pitch = Math.max(-15, Math.min(85, model3dState.dragStartPitch + (e.clientY - model3dState.dragStartY) * 0.45));
-        document.querySelectorAll('.sbs3d-cam-btn').forEach(b => b.classList.remove('btn-active'));
-        renderInlineSbs3dCanvas();
-        if (model3dState.ghostOverlay) redrawInlineSbsPane('A');
-      });
-      const end3dDrag = () => {
-        model3dState.dragging = false;
-        if (stage3dEl) stage3dEl.style.cursor = 'grab';
-      };
-      stage3dEl?.addEventListener('pointerup', end3dDrag);
-      stage3dEl?.addEventListener('pointercancel', end3dDrag);
-
-      // Build 3D Reference Model Modal
-      function renderModel3dSavedList() {
-        const listEl = document.getElementById('model3dSavedList');
-        if (!listEl) return;
-        const custom = getCustom3dModels();
-        listEl.textContent = '';
-        if (custom.length === 0) {
-          listEl.innerHTML = '<span class="help-text" style="font-size:0.74rem;">No custom 3D models yet — extract one from any pro clip above.</span>';
-          return;
-        }
-        custom.forEach(m => {
-          const row = document.createElement('div');
-          row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:var(--bg); border:1px solid var(--border); border-radius:6px;';
-          const info = document.createElement('span');
-          info.style.fontSize = '0.76rem';
-          info.textContent = `${m.name} (${m.discipline || 'batting'} · ${m.frames?.length || 0} frames)`;
-          const del = document.createElement('button');
-          del.type = 'button';
-          del.className = 'btn-sm btn-ghost';
-          del.style.cssText = 'color:var(--danger); padding:2px 7px; min-height:24px;';
-          del.textContent = '×';
-          del.title = `Delete ${m.name}`;
-          del.addEventListener('click', () => {
-            if (confirm(`Delete 3D model "${m.name}"?`)) deleteCustom3dModel(m.id);
-          });
-          row.append(info, del);
-          listEl.appendChild(row);
-        });
-      }
-
-      document.getElementById('inlineSbsBuildModelBtn')?.addEventListener('click', () => {
-        const ov = document.getElementById('model3dBuilderOverlay');
-        const clipSel = document.getElementById('model3dSourceClipSelect');
-        const fileInp = document.getElementById('model3dVideoFileInput');
-        const prog = document.getElementById('model3dProgressBox');
-        if (fileInp) fileInp.value = '';
-        if (prog) prog.style.display = 'none';
-        if (clipSel) {
-          clipSel.textContent = '';
-          const ph = document.createElement('option');
-          ph.value = '';
-          ph.textContent = '-- Choose a saved clip with frames --';
-          clipSel.appendChild(ph);
-          getInlineSbsVideoSessions().forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = `${s.playerName || 'Clip'} · ${s.sessionTag || s.fileStamp || s.id}`;
-            clipSel.appendChild(opt);
-          });
-        }
-        renderModel3dSavedList();
-        if (ov) ov.style.display = 'flex';
-      });
-      const closeModel3dModal = () => {
-        const ov = document.getElementById('model3dBuilderOverlay');
-        if (ov) ov.style.display = 'none';
-      };
-      document.getElementById('closeModel3dBuilderBtn')?.addEventListener('click', closeModel3dModal);
-      document.getElementById('cancelModel3dBuilderBtn')?.addEventListener('click', closeModel3dModal);
-      document.getElementById('model3dBuilderOverlay')?.addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) closeModel3dModal();
-      });
-
-      document.getElementById('runModel3dExtractBtn')?.addEventListener('click', async () => {
-        const nameInp = document.getElementById('model3dNameInput');
-        const discSel = document.getElementById('model3dDisciplineSelect');
-        const clipSel = document.getElementById('model3dSourceClipSelect');
-        const fileInp = document.getElementById('model3dVideoFileInput');
-        const prog = document.getElementById('model3dProgressBox');
-        const runBtn = document.getElementById('runModel3dExtractBtn');
-        const name = (nameInp?.value || '').trim();
-        if (!name) { showToast('Enter a name for this 3D Reference Model.'); nameInp?.focus(); return; }
-        const file = fileInp?.files?.[0] || null;
-        const clipId = clipSel?.value || '';
-        if (!file && !clipId) { showToast('Pick a saved clip or upload a short pro video file.'); return; }
-
-        if (runBtn) { runBtn.disabled = true; runBtn.textContent = 'Extracting...'; }
-        if (prog) { prog.style.display = 'block'; prog.textContent = 'Initializing 3D pose model...'; }
-        try {
-          await ensurePoseLandmarker();
-          const frameImgs = [];
-          if (file) {
-            if (prog) prog.textContent = 'Sampling video frames...';
-            const url = URL.createObjectURL(file);
-            const vid = document.createElement('video');
-            vid.muted = true; vid.playsInline = true; vid.src = url;
-            await new Promise((res, rej) => { vid.onloadedmetadata = res; vid.onerror = rej; });
-            const dur = Math.min(vid.duration || 2, 6);
-            const count = 20;
-            const c = document.createElement('canvas');
-            const scale = Math.min(1, 640 / Math.max(vid.videoWidth || 640, vid.videoHeight || 640));
-            c.width = Math.max(64, Math.round((vid.videoWidth || 640) * scale));
-            c.height = Math.max(64, Math.round((vid.videoHeight || 480) * scale));
-            const cCtx = c.getContext('2d');
-            for (let i = 0; i < count; i++) {
-              vid.currentTime = (i / (count - 1)) * Math.max(0.05, dur - 0.05);
-              await new Promise(res => { vid.onseeked = res; });
-              cCtx.drawImage(vid, 0, 0, c.width, c.height);
-              frameImgs.push(c.toDataURL('image/jpeg', 0.82));
-            }
-            URL.revokeObjectURL(url);
-          } else {
-            const fullSess = await getSessionById(clipId);
-            const frames = (fullSess?.frames || []).map(f => f.dataUrl || f).filter(Boolean);
-            frames.forEach(u => frameImgs.push(u));
-          }
-
-          if (frameImgs.length === 0) throw new Error('No video frames found in source.');
-          const extracted = [];
-          for (let i = 0; i < frameImgs.length; i++) {
-            if (prog) prog.textContent = `Extracting 3D skeleton: frame ${i + 1} of ${frameImgs.length}...`;
-            const img = await new Promise((res, rej) => {
-              const el = new Image(); el.onload = () => res(el); el.onerror = rej; el.src = frameImgs[i];
-            });
-            const det = await detectWorldPoseFromMedia(img);
-            if (det?.worldLandmarks) {
-              extracted.push({ pts: det.worldLandmarks, label: `Frame ${i + 1}` });
-            }
-          }
-          if (extracted.length < 2) throw new Error('Could not detect a clear full-body pose in enough frames. Try a cleaner angle.');
-
-          // Mild temporal smoothing (EMA) to remove single-frame depth jitter
-          for (let i = 1; i < extracted.length; i++) {
-            const prev = extracted[i - 1].pts;
-            const cur = extracted[i].pts;
-            for (let j = 0; j < cur.length; j++) {
-              cur[j].x = prev[j].x * 0.35 + cur[j].x * 0.65;
-              cur[j].y = prev[j].y * 0.35 + cur[j].y * 0.65;
-              cur[j].z = prev[j].z * 0.35 + cur[j].z * 0.65;
-            }
-          }
-
-          const newModel = {
-            id: `custom_${Date.now().toString(36)}`,
-            name,
-            discipline: discSel?.value || 'batting',
-            frames: extracted
-          };
-          await saveCustom3dModel(newModel);
-          model3dState.mode = newModel.id;
-          const sel = document.getElementById('inlineSbsModelSelect');
-          if (sel) sel.value = newModel.id;
-          applyModel3dModeUI();
-          closeModel3dModal();
-          showToast(`Saved 3D Reference Model "${name}" (${extracted.length} frames)`);
-        } catch (err) {
-          if (prog) prog.textContent = `Error: ${err.message || err}`;
-          showToast(`3D Model extraction failed: ${err.message || err}`);
-        } finally {
-          if (runBtn) { runBtn.disabled = false; runBtn.textContent = 'Extract & Save 3D Model'; }
-        }
+        showToast(`🎯 Marked Left video sync anchor at F${inlineSbs.syncA + 1}`);
       });
       document.getElementById('inlineSbsMarkSyncB')?.addEventListener('click', () => {
         inlineSbs.syncB = inlineSbs.B.idx;
