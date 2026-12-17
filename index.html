@@ -7753,16 +7753,14 @@
               <button type="button" class="fp-seg-btn" id="fpBtnBowlRaOff">Off</button>
             </div>
 
-            <div class="fp-section-title">1-Click Field Presets</div>
-            <div style="display:flex; flex-direction:column; gap:5px;">
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_full" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ New Ball / Swing</button>
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_good" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ Stock Pace</button>
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_short" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ Short / Bouncer</button>
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_leg_spin" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🌀 Leg-Spin Attack</button>
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_off_spin" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🌀 Off-Spin Stock</button>
-              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="death_defensive" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🛡️ Death (5 Out)</button>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px;">
+              <div class="fp-section-title" style="margin:0;">Saved Fields</div>
+              <button type="button" class="btn-sm" id="fpSidebarSaveScenarioBtn" style="padding:2px 7px; min-height:22px; font-size:0.68rem; border-color:rgba(129,199,132,0.45); color:#a5d6a7;" title="Save current field as Bowler — Game Phase">+ Save</button>
             </div>
-            <!-- Hidden legacy checkboxes kept for full compatibility with gray guide drawing -->
+            <div id="fpSidebarSavedFieldsList" style="display:flex; flex-direction:column; gap:5px; overflow-y:auto; flex:1; min-height:90px;">
+              <span class="help-text" style="font-size:0.7rem;">No saved fields yet — tap + Save to add Bowler — Game Phase.</span>
+            </div>
+            <!-- Hidden legacy checkboxes kept for full compatibility with scout trap & gray guide drawing -->
             <div style="display:none;">
               <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_full">
               <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_good">
@@ -40061,36 +40059,78 @@ Return ONLY valid JSON matching this exact schema:
             }
           }
 
-          if (!container) return;
-          container.textContent = '';
-          if (!activeTeamCode) {
-            const hint = document.createElement('span');
-            hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
-            hint.textContent = 'Select a team to view or save team scenarios';
-            container.appendChild(hint);
-            return;
-          }
           const visibleNames = (filterScenariosByBowler && activeBowler) ? matchingNames : allNames;
-          if (filterScenariosByBowler && activeBowler && visibleNames.length === 0) {
-            const hint = document.createElement('span');
-            hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
-            hint.textContent = `No presets for ${shortBowler} yet — tap + Save`;
-            container.appendChild(hint);
-            return;
+
+          if (container) {
+            container.textContent = '';
+            if (!activeTeamCode) {
+              const hint = document.createElement('span');
+              hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
+              hint.textContent = 'Open a team in Coach Portal to view or save fields';
+              container.appendChild(hint);
+            } else if (filterScenariosByBowler && activeBowler && visibleNames.length === 0) {
+              const hint = document.createElement('span');
+              hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
+              hint.textContent = `No saved fields for ${shortBowler} yet — tap + Save`;
+              container.appendChild(hint);
+            } else {
+              visibleNames.forEach(name => {
+                const sc = scenarios[name];
+                const scBowler = getScenarioBowlerName(sc);
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = `fp-scenario-chip${name === activeScenarioName ? ' active' : ''}`;
+                chip.textContent = (scBowler && !name.startsWith('⚡')) ? `⚡ ${name}` : name;
+                chip.title = scBowler
+                  ? `Bowler: ${scBowler} • ${sc?.batterHand || 'RHB'}`
+                  : `${sc?.batterHand || 'RHB'} tactical scenario`;
+                chip.addEventListener('click', () => loadScenarioByName(name));
+                container.appendChild(chip);
+              });
+            }
           }
-          visibleNames.forEach(name => {
-            const sc = scenarios[name];
-            const scBowler = getScenarioBowlerName(sc);
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = `fp-scenario-chip${name === activeScenarioName ? ' active' : ''}`;
-            chip.textContent = (scBowler && !name.startsWith('⚡')) ? `⚡ ${name}` : name;
-            chip.title = scBowler
-              ? `Bowler: ${scBowler} • ${sc?.batterHand || 'RHB'}`
-              : `${sc?.batterHand || 'RHB'} tactical scenario`;
-            chip.addEventListener('click', () => loadScenarioByName(name));
-            container.appendChild(chip);
-          });
+
+          const sidebarList = $('fpSidebarSavedFieldsList');
+          if (sidebarList) {
+            sidebarList.textContent = '';
+            if (!activeTeamCode) {
+              const empty = document.createElement('span');
+              empty.className = 'help-text';
+              empty.style.fontSize = '0.7rem';
+              empty.textContent = 'Open a team in Coach Portal to view saved fields.';
+              sidebarList.appendChild(empty);
+            } else if (visibleNames.length === 0) {
+              const empty = document.createElement('span');
+              empty.className = 'help-text';
+              empty.style.fontSize = '0.7rem';
+              empty.textContent = (filterScenariosByBowler && activeBowler)
+                ? `No saved fields for ${shortBowler} yet — tap + Save.`
+                : 'No saved fields yet — tap + Save to add Bowler — Game Phase.';
+              sidebarList.appendChild(empty);
+            } else {
+              visibleNames.forEach(name => {
+                const sc = scenarios[name] || {};
+                const scBowler = getScenarioBowlerName(sc);
+                const scPhase = sc.gamePhase || (name.includes('—') ? name.split('—').slice(1).join('—').trim() : '');
+                const bowlerLine = scBowler || (name.includes('—') ? name.split('—')[0].trim() : name);
+                const isActive = name === activeScenarioName;
+                const itemBtn = document.createElement('button');
+                itemBtn.type = 'button';
+                itemBtn.className = `btn-sm${isActive ? ' btn-active' : ''}`;
+                itemBtn.style.cssText = `flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:38px; padding:6px 8px; text-align:left; width:100%;${isActive ? ' border-color:var(--accent-bright); background:rgba(76,175,80,0.16);' : ''}`;
+                const titleEl = document.createElement('span');
+                titleEl.style.cssText = 'font-size:0.74rem; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
+                titleEl.textContent = scBowler ? `⚡ ${bowlerLine}` : `🏟️ ${bowlerLine}`;
+                const subEl = document.createElement('span');
+                subEl.style.cssText = 'font-size:0.66rem; color:#a5d6a7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
+                subEl.textContent = [scPhase || null, sc.batterHand || 'RHB'].filter(Boolean).join(' · ');
+                itemBtn.append(titleEl, subEl);
+                itemBtn.title = name;
+                itemBtn.addEventListener('click', () => loadScenarioByName(name));
+                sidebarList.appendChild(itemBtn);
+              });
+            }
+          }
         }
         const FP_STANDARD_PHASES = ['Power Play', 'Middle Overs', 'Death'];
         function getSelectedSavePhase() {
@@ -40867,22 +40907,7 @@ Return ONLY valid JSON matching this exact schema:
             pop.style.display = pop.style.display === 'flex' ? 'none' : 'flex';
             requestAnimationFrame(() => { fitGroundCanvas(); drawCanvas(); });
           });
-          document.querySelectorAll('#stepFieldView .fp-quick-preset-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const fk = btn.dataset.fieldKey;
-              if (!fk || !GENERIC_FIELD_TEMPLATES[fk]) return;
-              document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => {
-                cb.checked = cb.dataset.fieldKey === fk;
-              });
-              if (fk.includes('leg_spin')) setBowlerType('ra_leg_spin');
-              else if (fk.includes('off_spin')) setBowlerType('ra_off_spin');
-              else if (fk.includes('fast')) setBowlerType('ra_fast');
-              snapSquadToCheckedTemplate();
-              // Clear gray guide after snapping so the canvas stays crisp
-              document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => { cb.checked = false; });
-              drawCanvas();
-            });
-          });
+          $('fpSidebarSaveScenarioBtn')?.addEventListener('click', saveCurrentScenario);
           $('fpCaptainsCardBtn')?.addEventListener('click', () => {
             const scenarios = getSavedScenarios();
             const names = Object.keys(scenarios);
