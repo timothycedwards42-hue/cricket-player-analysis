@@ -31123,16 +31123,28 @@ Return STRICT JSON matching this exact schema:
             parts.push({ inlineData: { mimeType, data: b64 } });
           }
 
-          const targetModel = state.model || 'gemini-2.5-flash';
+          const targetModel = 'gemini-2.5-flash';
           const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
-          const res = await fetch(endpoint, {
+          const fetchOpts = {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ role: 'user', parts }],
               generationConfig: buildGenerationConfig({ temperature: 0.3, responseMimeType: 'application/json' }, targetModel, 'low')
             })
-          });
+          };
+          let res;
+          try {
+            res = await fetch(endpoint, fetchOpts);
+          } catch (netErr) {
+            setTtpAiProgress('working', 'Connection hiccup — retrying automatically...', elapsed);
+            await new Promise(r => setTimeout(r, 1500));
+            try {
+              res = await fetch(endpoint, fetchOpts);
+            } catch (netErr2) {
+              throw new Error('Network connection dropped (Failed to fetch) — check your internet/Wi-Fi and try again.');
+            }
+          }
           if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
             throw new Error(errData.error?.message || `Gemini API error (${res.status})`);
