@@ -6063,7 +6063,8 @@
 
                   <div class="clip-action-bar" style="border-top:1px dashed var(--border);">
                     <button type="button" class="btn-sm btn-ghost" id="cancelDraftClipBtn">✕ Clear / Whole Video</button>
-                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">💾 Save Clip to Storage</button>
+                    <button type="button" class="btn-sm" id="saveClipAsModelBtn" style="border-color:rgba(251,191,36,0.55); background:rgba(251,191,36,0.12); color:#fde68a;" title="Save this cut clip directly as a Good Example (Pro / Club Model) for Split View comparison">★ Save as Good Example</button>
+                    <button type="button" class="btn-primary clip-primary-cta" id="saveClipToStagingBtn">Save Clip to Storage</button>
                   </div>
                 </div>
 
@@ -10345,7 +10346,8 @@
         });
         clearClipZoomBtn?.addEventListener('click', () => clearDraftClip(true));
         cancelDraftClipBtn?.addEventListener('click', () => clearDraftClip(true));
-        saveClipToStagingBtn?.addEventListener('click', () => saveDraftClipToStaging());
+        saveClipToStagingBtn?.addEventListener('click', () => saveDraftClipToStaging({ asModelClip: false }));
+        document.getElementById('saveClipAsModelBtn')?.addEventListener('click', () => saveDraftClipToStaging({ asModelClip: true }));
 
         // Hints Dialog events
         hintsBtn.addEventListener('click', () => hintsDialog.showModal());
@@ -11761,22 +11763,30 @@
         };
       }
 
-      async function saveDraftClipToStaging() {
+      async function saveDraftClipToStaging({ asModelClip = false } = {}) {
         const src = getActiveSource();
         const draft = state.draftClip;
         if (!src || !draft || !videoPlayer.duration) return;
 
-        const playerName = (playerNameInput?.value || '').trim();
+        let playerName = (playerNameInput?.value || '').trim();
         if (!playerName) {
-          showToast('⚠️ Select or type a Player Name at the top before saving');
-          playerNameInput?.focus();
-          return;
+          if (asModelClip) {
+            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Pro Reference';
+          } else {
+            showToast('Select or type a Player Name at the top before saving');
+            playerNameInput?.focus();
+            return;
+          }
         }
 
+        const modelBtn = document.getElementById('saveClipAsModelBtn');
         videoPlayer.pause();
         const origLabel = saveClipToStagingBtn.textContent;
+        const origModelLabel = modelBtn?.textContent || '★ Save as Good Example';
         saveClipToStagingBtn.disabled = true;
-        saveClipToStagingBtn.textContent = '⏳ Saving Clip...';
+        if (modelBtn) modelBtn.disabled = true;
+        if (asModelClip && modelBtn) modelBtn.textContent = 'Saving Example...';
+        else saveClipToStagingBtn.textContent = 'Saving Clip...';
 
         try {
           const start = draft.start;
@@ -11832,6 +11842,20 @@
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
 
+          if (asModelClip && clipObj.storedSessionId) {
+            try {
+              const savedRec = await getSessionById(clipObj.storedSessionId);
+              if (savedRec) {
+                savedRec.isModelClip = true;
+                savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+                if (clipNoteVal) savedRec.modelNote = clipNoteVal;
+                await putSession(savedRec);
+                if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
+                await refreshSavedCount();
+              }
+            } catch {}
+          }
+
           state.sessionSavedClips.push({
             sessionId: clipObj.storedSessionId,
             sourceId: src.id,
@@ -11858,13 +11882,21 @@
           if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
             renderPlayerPortal(playerName);
           }
-          showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
+          if (asModelClip && clipObj.storedSessionId) {
+            showToast(`★ Saved "${clipTagVal || playerName}" as a Good Example clip (available in Split View)!`);
+            if (typeof openModelClipDialog === 'function') {
+              openModelClipDialog(clipObj.storedSessionId);
+            }
+          } else {
+            showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
+          }
         } catch (err) {
           console.error(err);
           showToast(`Could not save clip: ${err.message}`);
         } finally {
           saveClipToStagingBtn.disabled = false;
           saveClipToStagingBtn.textContent = origLabel;
+          if (modelBtn) { modelBtn.disabled = false; modelBtn.textContent = origModelLabel; }
         }
       }
 
@@ -11932,6 +11964,20 @@
 
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
+
+          if (asModelClip && clipObj.storedSessionId) {
+            try {
+              const savedRec = await getSessionById(clipObj.storedSessionId);
+              if (savedRec) {
+                savedRec.isModelClip = true;
+                savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+                if (clipNoteVal) savedRec.modelNote = clipNoteVal;
+                await putSession(savedRec);
+                if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
+                await refreshSavedCount();
+              }
+            } catch {}
+          }
 
           state.sessionSavedClips.push({
             sessionId: clipObj.storedSessionId,
