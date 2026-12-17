@@ -6159,411 +6159,41 @@
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <h2 id="reportTitle">Player Portal</h2>
           </div>
-          <div class="btn-group">
+          <div class="btn-group" style="position:relative;">
             <button type="button" class="btn-sm btn-primary" id="portalOpenCaptureBtn" title="Upload or record video and cut new clips for a player">Capture &amp; Cut</button>
+            <button type="button" class="btn-sm" id="portalMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="Player actions, Model Vault &amp; Progress Reports">More ▾</button>
             <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">Run AI Analysis</button>
             <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
+            <div id="portalMoreMenuPopover" style="display:none; position:absolute; top:calc(100% + 6px); right:0; z-index:80; min-width:190px; background:var(--surface-elevated); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:6px; box-shadow:0 10px 28px rgba(0,0,0,0.45); flex-direction:column; gap:4px;">
+              <button type="button" class="btn-sm btn-ghost" id="portalEditProfileBtn" style="justify-content:flex-start; width:100%;" title="Edit this player's profile">Edit Profile</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalNewPlayerBtn" style="justify-content:flex-start; width:100%;" title="Create a new player profile">+ New Player</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalModelVaultBtn" style="justify-content:flex-start; width:100%;" title="Browse starred Club Model Clips &amp; curated Pro Reference Videos">Model Vault</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalProgressReportBtn" style="justify-content:flex-start; width:100%;" title="Generate or view a Cross-Session Progress Report">Progress Report</button>
+              <div style="height:1px; background:var(--border); margin:2px 0;"></div>
+              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="justify-content:flex-start; width:100%; color:var(--danger);" title="Delete this player and all their saved clips">Delete Player</button>
+            </div>
           </div>
         </div>
 
       <div class="panel-body" style="flex:1;">
-        <!-- PLAYER PORTAL HUB: Active Player, Rolled-Up Profile & Training Plan, Session Dates & Video Grid -->
-        <div class="portal-hub" id="playerPortalHub">
-          <div class="portal-player-bar">
-            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px; flex-wrap:wrap;">
-              <label for="portalPlayerSelect" style="font-size:0.78rem; font-weight:700; color:var(--pitch); white-space:nowrap;">Active Player:</label>
-              <select id="portalPlayerSelect" aria-label="Select Player for Portal" style="flex:1; min-width:170px; max-width:300px; padding:6px 9px; font-size:0.86rem; font-weight:700; border-color:var(--border-strong);"></select>
+        <!-- ZONE 1: COMPACT PLAYER & SESSION DATE STRIP -->
+        <div class="portal-hub" id="playerPortalHub" style="gap:10px;">
+          <div class="portal-player-bar" style="gap:10px; padding:8px 10px;">
+            <div style="display:flex; align-items:center; gap:8px; min-width:200px; flex-wrap:wrap;">
+              <label for="portalPlayerSelect" style="font-size:0.74rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em; white-space:nowrap;">Player</label>
+              <select id="portalPlayerSelect" aria-label="Select Player for Portal" style="min-width:170px; max-width:260px; padding:5px 9px; font-size:0.84rem; font-weight:700; border-color:var(--border-strong);"></select>
             </div>
-            <div class="btn-group">
-              <button type="button" class="btn-sm" id="portalEditProfileBtn" title="Edit this player's profile">Edit Profile</button>
-              <button type="button" class="btn-sm" id="portalNewPlayerBtn" title="Create a new player profile">+ New Player</button>
-              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">Delete Player</button>
-            </div>
-          </div>
-
-          <!-- Last 2 PlayCricket Match Results Strip -->
-          <div class="portal-recent-games" id="portalRecentGamesBar" aria-label="Last 2 games"></div>
-
-          <div class="portal-top-cards" id="portalTopCards" style="display:none;">
-            <!-- Rolled-up Player Profile Card -->
-            <details class="portal-card coach-section-card" id="portalProfileDetails" style="--coach-accent:#a78bfa;">
-              <summary>
-                <span class="coach-sec-title">Player Profile</span>
-                <span class="coach-sec-right">
-                  <span class="help-text" id="portalProfileSummaryChip" style="font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
-                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
-                </span>
-              </summary>
-              <div class="portal-card-body" id="portalProfileBody"></div>
-            </details>
-
-            <!-- Rolled-up Training Plan Card -->
-            <details class="portal-card coach-section-card" id="portalPlanDetails" style="--coach-accent:#4ade80;">
-              <summary>
-                <span class="coach-sec-title">Training Plan</span>
-                <span class="coach-sec-right">
-                  <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
-                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
-                </span>
-              </summary>
-              <div class="portal-card-body" id="portalPlanBody"></div>
-            </details>
-
-            <!-- Rolled-up Match Stats Card (Read-Only from PlayCricket / Supabase) -->
-            <details class="portal-card coach-section-card" id="portalMatchStatsDetails" style="--coach-accent:#60a5fa;">
-              <summary>
-                <span class="coach-sec-title">Match Stats</span>
-                <span class="coach-sec-right">
-                  <span class="help-text" id="portalMatchStatsChip" style="font-weight:600; color:#b3e5fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">PlayCricket</span>
-                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
-                </span>
-              </summary>
-              <div class="portal-card-body" id="portalMatchStatsBody"></div>
-            </details>
-          </div>
-
-          <!-- Session (Date) Selector + Session Overview Card + Visual Clips Grid -->
-          <div id="portalSessionsWrap" style="display:none; flex-direction:column; gap:8px; border-top:1px dashed var(--border); padding-top:8px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:8px; flex:1; justify-content:space-between; flex-wrap:wrap;">
               <div class="portal-date-pills" id="portalDatePills" role="tablist" aria-label="Player sessions by date"></div>
               <div class="btn-group">
-                <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">+ New Session</button>
-                <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">Progress Report</button>
-                <button type="button" class="btn-sm" id="portalModelVaultBtn" title="Browse starred Club Model Clips & curated Pro Reference Videos showing ideal technique">Models</button>
+                <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">+ Session</button>
                 <button type="button" class="btn-sm btn-primary" id="portalAnalyzeSessionBtn" style="display:none;" title="1-click pipeline: analyze all unanalyzed clips in this session individually, then auto-generate the Session AI Summary">Analyze Session</button>
               </div>
             </div>
-
-            <!-- Instant Visual Pillar & Rating Trends Card (Computed from Saved Scores — No AI Call) -->
-            <details class="collapsible-card" id="portalTrendsCard" style="display:none; margin:0;">
-              <summary style="padding:7px 10px; font-size:0.78rem; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <span style="display:inline-flex; align-items:center; gap:6px;">
-                  <strong>Pillar &amp; Rating Trends</strong>
-                  <span class="badge badge-green" id="portalTrendsDeltaBadge" style="display:none; font-size:0.66rem;"></span>
-                </span>
-                <span class="help-text" id="portalTrendsSummaryChip">Instant chart across sessions</span>
-              </summary>
-              <div class="collapsible-body" style="gap:8px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                  <div class="btn-group">
-                    <select id="portalTrendsDiscSelect" aria-label="Trend discipline" style="width:auto; padding:4px 7px; font-size:0.74rem; font-weight:600;">
-                      <option value="batting">Batting</option>
-                      <option value="bowling">Bowling</option>
-                    </select>
-                    <select id="portalTrendsMetricSelect" aria-label="Trend metric" style="width:auto; padding:4px 7px; font-size:0.74rem;"></select>
-                  </div>
-                  <span class="help-text" id="portalTrendsStatsLine" style="font-size:0.72rem;"></span>
-                </div>
-                <canvas id="portalInlineTrendsCanvas" height="175" style="width:100%; height:175px; display:block; background:rgba(9,16,26,0.72); border:1px solid var(--border); border-radius:6px;"></canvas>
-              </div>
-            </details>
-
-            <!-- Cross-Session Progress Report Card (shown when player has saved progress reports) -->
-            <details class="progress-report-card" id="portalProgressCard">
-              <summary style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; list-style:none;">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <strong style="font-size:0.84rem; color:#b3e5fc;">Cross-Session Progress Report</strong>
-                  <span class="badge badge-green" id="portalProgressTrajectoryBadge" style="display:none;"></span>
-                  <span class="help-text" id="portalProgressDateRange" style="font-size:0.72rem;"></span>
-                </div>
-                <div class="btn-group" onclick="event.stopPropagation();">
-                  <select id="portalProgressHistorySelect" aria-label="Saved progress reports" style="display:none; width:auto; padding:3px 6px; font-size:0.72rem;"></select>
-                  <button type="button" class="btn-sm" id="portalCopyProgressBtn" title="Copy cross-session progress report">Copy</button>
-                  <button type="button" class="btn-sm btn-primary" id="portalNewProgressInlineBtn" title="Generate a new cross-session progress report">New Report</button>
-                </div>
-              </summary>
-              <div id="portalProgressBody" style="display:flex; flex-direction:column; gap:8px; padding-top:4px;"></div>
-            </details>
-
-            <!-- Collapsible AI Analysis Options (Focus Areas, Coaching Notes & Pitch Length) -->
-            <details class="collapsible-card" id="stagingSettingsDetails" style="margin:0;">
-              <summary style="padding:7px 10px; font-size:0.78rem;">
-                <span>AI Analysis Options (Focus Areas, Notes &amp; Pitch Length)</span>
-                <span class="help-text" id="focusCountPill">Optional</span>
-              </summary>
-              <div class="collapsible-body">
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="handednessSelect">Handedness</label>
-                    <select id="handednessSelect">
-                      <option value="Right-handed">Right-handed</option>
-                      <option value="Left-handed">Left-handed</option>
-                    </select>
-                  </div>
-                  <div class="field" id="styleField">
-                    <label for="styleSelect" id="styleLabel">Bowling Style</label>
-                    <select id="styleSelect"></select>
-                  </div>
-                  <div class="field">
-                    <label for="formatSelect">Match Context</label>
-                    <select id="formatSelect">
-                      <option value="All-format / Club">All-format / Club</option>
-                      <option value="T20 / White-ball">T20 / White-ball</option>
-                      <option value="One-Day (50-over)">One-Day (50-over)</option>
-                      <option value="Red-ball / Multi-day">Red-ball / Multi-day</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
-                <div class="field">
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                    <label for="notesInput">Overall Coaching Notes for AI (Optional — guides Individual Clips, Session Summaries &amp; Cross-Session Progress)</label>
-                    <button type="button" class="btn-sm" id="portalEditPhilosophyBtn" title="Configure your persistent Coaching Philosophy &amp; AI directives">Coaching Style: <span id="portalPhilosophyBadge">Modern</span></button>
-                  </div>
-                  <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or checking if front-leg brace improved since last month..."></textarea>
-                </div>
-                <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
-                  <select id="pitchLengthSelect" aria-label="Pitch length" style="padding:5px 8px; font-size:0.76rem;">
-                    <option value="20.12" selected>Pitch: 20.12m (Full Senior / 22 yd)</option>
-                    <option value="19">Pitch: 19m (Youth / U15)</option>
-                    <option value="18">Pitch: 18m (Junior / U13)</option>
-                    <option value="16">Pitch: 16m (Junior / U11)</option>
-                  </select>
-                  <select id="arrivalPointSelect" aria-label="Speed arrival marker" style="padding:5px 8px; font-size:0.76rem;">
-                    <option value="crease" selected>Arrival: Batting Crease / Bat (-2.44m)</option>
-                    <option value="stumps">Arrival: Batting Stumps (-1.22m)</option>
-                    <option value="full">Arrival: Full Stump-to-Stump (0m)</option>
-                  </select>
-                </div>
-              </div>
-            </details>
-
-            <!-- Pending / Recent Gemini Batch API Jobs (50% Off Async) -->
-            <div id="portalBatchJobsBar" style="display:none; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:0.8rem; color:#7dd3fc;">Gemini Batch API Jobs (50% Off)</strong>
-                <div class="btn-group">
-                  <button type="button" class="btn-sm" id="portalCheckAllBatchJobsBtn" title="Check status and import completed Gemini Batch API jobs">Check All Jobs</button>
-                </div>
-              </div>
-              <div id="portalBatchJobsList" style="display:flex; flex-direction:column; gap:6px;"></div>
-            </div>
-
-            <!-- First-Class Coaching Session Brief, Outcomes & Optional AI Summary -->
-            <div class="session-overview-card" id="portalSessionOverviewCard">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <strong id="portalSessionHeading" style="font-size:0.84rem; color:var(--pitch);">Session</strong>
-                  <span id="portalSessionFocusChips" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></span>
-                </div>
-                <div class="btn-group">
-                  <span class="badge badge-pitch" id="portalSessionUsageBadge" style="display:none; font-size:0.68rem;" title="Total Gemini AI tokens used across all analyzed clips and summary in this session"></span>
-                  <span class="badge badge-amber" id="portalSessionStaleBadge" style="display:none; font-size:0.68rem;" title="Clips or notes in this session changed after the AI Summary was last generated">Clips updated — Refresh Summary</span>
-                  <button type="button" class="btn-sm" id="portalEditSessionBtn" title="Outline session focus, plan &amp; coaching outcomes">Plan &amp; Outcomes</button>
-                  <button type="button" class="btn-sm" id="portalAiSessionBtn" title="Generate an overall AI debrief &amp; theme-linked drills across all reports, notes &amp; plans in this session">AI Summary</button>
-                  <button type="button" class="btn-sm btn-primary" id="portalHomeworkPdfBtn" title="Generate an age-tailored Player Homework Card (Save as PDF &amp; Email to player/parent)">Homework PDF</button>
-                  <button type="button" class="btn-sm btn-ghost" id="portalCopySessionBtn" title="Copy session plan, outcomes &amp; summary to clipboard">Copy</button>
-                </div>
-              </div>
-
-              <!-- Saved Coach Voiceover Clips Strip (Top of Session) -->
-              <div id="portalSessionVoiceoversBar" style="display:none; flex-direction:column; gap:6px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                  <strong style="font-size:0.78rem; color:#7dd3fc;">Coach Voiceover Clips (<span id="portalSessionVoiceoversCount">0</span>)</strong>
-                  <span class="help-text" style="font-size:0.69rem;">Recorded from any clip via Voiceover</span>
-                </div>
-                <div id="portalSessionVoiceoversList" style="display:flex; flex-direction:column; gap:6px;"></div>
-              </div>
-
-              <!-- Inline Session Plan & Outcomes Editor -->
-              <div id="portalSessionEditor" style="display:none; flex-direction:column; gap:8px; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; padding:10px;">
-                <div class="form-grid">
-                  <div class="field" style="gap:3px;">
-                    <label for="sessTitleInput" style="font-size:0.72rem;">Session Title / Context</label>
-                    <input type="text" id="sessTitleInput" placeholder="e.g. Tuesday Nets — Front-Foot Drives &amp; Head Stillness" autocomplete="off">
-                  </div>
-                  <div class="field" style="gap:3px;">
-                    <label for="sessFocusInput" style="font-size:0.72rem;">Key Focus Areas (comma-separated)</label>
-                    <input type="text" id="sessFocusInput" placeholder="e.g. Front-knee brace, Head stillness, Backfoot balance" autocomplete="off">
-                  </div>
-                </div>
-                <div class="session-two-col">
-                  <div class="field" style="gap:3px;">
-                    <label for="sessPlanInput" style="font-size:0.72rem;">Session Plan / Goals</label>
-                    <textarea id="sessPlanInput" rows="3" placeholder="Outline what you plan to work on in this session..."></textarea>
-                  </div>
-                  <div class="field" style="gap:3px;">
-                    <label for="sessOutcomesInput" style="font-size:0.72rem;">✅ Coach Outcomes &amp; Takeaways</label>
-                    <textarea id="sessOutcomesInput" rows="3" placeholder="Summarize what clicked, what broke down, and next-session priorities..."></textarea>
-                  </div>
-                </div>
-                <div style="display:flex; justify-content:flex-end; gap:6px;">
-                  <button type="button" class="btn-sm btn-ghost" id="cancelSessEditBtn">Cancel</button>
-                  <button type="button" class="btn-sm btn-primary" id="saveSessEditBtn">Save Session</button>
-                </div>
-              </div>
-
-              <!-- Read-Only Session Plan & Outcomes Summary (Collapsible) -->
-              <details class="report-summary-collapse" id="portalSessionNotesDetails">
-                <summary>
-                  <span>Session Plan &amp; Coach Outcomes</span>
-                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
-                </summary>
-                <div class="session-two-col" id="portalSessionDisplay">
-                  <div class="session-info-box">
-                    <span class="s-head">Session Plan &amp; Focus</span>
-                    <div id="portalSessionPlanText" style="white-space:pre-wrap; color:var(--text);"></div>
-                  </div>
-                  <div class="session-info-box">
-                    <span class="s-head">✅ Coach Outcomes &amp; Takeaways</span>
-                    <div id="portalSessionOutcomesText" style="white-space:pre-wrap; color:var(--text);"></div>
-                  </div>
-                </div>
-              </details>
-
-              <!-- Session-Level Practice Drills (Feeds directly into Player Homework Card PDF) -->
-              <details class="report-summary-collapse" id="portalSessionDrillsDetails">
-                <summary>
-                  <span>Session Practice Drills <span class="help-text" id="portalSessionDrillsCount" style="font-weight:500;">(None assigned yet)</span></span>
-                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Used in Homework PDF · Click to expand</span>
-                </summary>
-                <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                    <div class="btn-group">
-                      <button type="button" class="btn-sm btn-primary" id="sessDrillAddToggleBtn" title="Add a practice drill for this session">+ Add Drill</button>
-                      <button type="button" class="btn-sm" id="sessDrillCarryOverBtn" title="Move or copy drills from this player's previous session">From Last Session</button>
-                      <button type="button" class="btn-sm" id="sessDrillImportAiBtn" title="Import recommended drills from this session's AI Summary">Import AI Drills</button>
-                    </div>
-                  </div>
-
-                  <!-- Carry Over from Last Session Inline Picker -->
-                  <div id="sessDrillCarryPicker" style="display:none; flex-direction:column; gap:6px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                      <strong id="sessDrillCarryTitle" style="font-size:0.76rem; color:#7dd3fc;">Carry Over from Last Session</strong>
-                      <div class="btn-group">
-                        <button type="button" class="btn-sm btn-primary" id="sessDrillCarryAllBtn">+ Carry Over All</button>
-                        <button type="button" class="btn-sm btn-ghost" id="sessDrillCarryCloseBtn">✕</button>
-                      </div>
-                    </div>
-                    <div id="sessDrillCarryList" style="display:flex; flex-direction:column; gap:5px;"></div>
-                  </div>
-
-                  <!-- Add / Edit Session Drill Inline Form -->
-                  <div id="sessDrillForm" style="display:none; flex-direction:column; gap:7px; padding:10px; border-radius:8px; background:var(--surface); border:1px solid var(--border-strong);">
-                    <div class="form-grid">
-                      <div class="field" style="gap:3px;">
-                        <label for="sessDrillNameInput" style="font-size:0.72rem;">Drill Name</label>
-                        <input type="text" id="sessDrillNameInput" placeholder="e.g. Cone-Gate Front-Foot Cover Drive" autocomplete="off">
-                      </div>
-                      <div class="field" style="gap:3px;">
-                        <label for="sessDrillRepsInput" style="font-size:0.72rem;">Reps / Volume</label>
-                        <input type="text" id="sessDrillRepsInput" placeholder="e.g. 3 sets × 12 balls (or 10 mins)" autocomplete="off">
-                      </div>
-                    </div>
-                    <div class="field" style="gap:3px;">
-                      <label for="sessDrillFocusInput" style="font-size:0.72rem;">Target Focus / Cue (Optional)</label>
-                      <input type="text" id="sessDrillFocusInput" placeholder="e.g. Keep head still over front knee; finish with high elbow" autocomplete="off">
-                    </div>
-                    <div class="field" style="gap:3px;">
-                      <label for="sessDrillStepsInput" style="font-size:0.72rem;">Clear Step-by-Step Instructions (Setup → Action → What success looks like)</label>
-                      <textarea id="sessDrillStepsInput" rows="3" placeholder="1. Setup: Place two cones 1m apart in front of off-stump as a gate.&#10;2. Action: Drop-feed or underarm full balls; step forward and drive cleanly through the gate.&#10;3. Cue: Hold your finish pose for 2 seconds with head still."></textarea>
-                    </div>
-                    <div style="display:flex; justify-content:flex-end; gap:6px;">
-                      <button type="button" class="btn-sm btn-ghost" id="sessDrillCancelBtn">Cancel</button>
-                      <button type="button" class="btn-sm btn-primary" id="sessDrillSaveBtn">Save Drill</button>
-                    </div>
-                  </div>
-
-                  <div id="portalSessionDrillsList" style="display:flex; flex-direction:column; gap:6px;"></div>
-                </div>
-              </details>
-
-              <!-- Player Voice Reflection (Upload iPhone Voice Memo or Record in Browser ->Gemini Transcript) -->
-              <details class="report-summary-collapse" id="portalVoiceReflectionDetails">
-                <summary>
-                  <span>Player Voice Reflection</span>
-                  <span class="help-text" id="portalVoiceReflectionCount" style="font-size:0.68rem; font-weight:500;">Record or upload a voice memo</span>
-                </summary>
-                <div style="display:flex; flex-direction:column; gap:8px;">
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                    <div class="btn-group">
-                      <button type="button" class="btn-sm btn-primary" id="voiceRecordBtn" title="Record a player voice reflection right here using your microphone">Record Reflection</button>
-                      <button type="button" class="btn-sm" id="voiceUploadBtn" title="Upload an iPhone Voice Memo (.m4a) or audio file (.mp3, .wav, .webm) to transcribe via Gemini">Upload Voice Memo</button>
-                      <input type="file" id="voiceUploadInput" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac" style="display:none;">
-                    </div>
-                    <span class="help-text" id="voiceReflectionStatus" style="font-size:0.71rem;">Transcribed by Gemini &amp; linked into Session AI Summary</span>
-                  </div>
-                  <div id="portalVoiceReflectionList" style="display:flex; flex-direction:column; gap:6px;"></div>
-                </div>
-              </details>
-
-              <!-- Optional AI Session Summary Display (only shown once generated) -->
-              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;">
-                <summary>
-                  <span>AI Overall Session Summary</span>
-                  <span class="help-text" id="portalSessionAiStamp"></span>
-                </summary>
-                <div class="session-ai-body" id="portalSessionAiBody"></div>
-              </details>
-            </div>
-
-            <!-- Clip Search & Filter Bar (Shot Type, Footwork, Problem Pillar, Rating, Keyword) -->
-            <div id="portalClipSearchBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border-radius:7px; background:rgba(13,24,36,0.72); border:1px solid var(--border);">
-              <input type="search" id="portalClipSearchInput" aria-label="Search clips by shot, problem, cue, or note" placeholder="Search shot, problem, cue, note (e.g. back foot, pull, head)..." style="flex:1 1 200px; min-width:160px; padding:4px 8px; font-size:0.74rem;">
-              <select id="portalShotFilter" aria-label="Filter by shot or footwork" style="width:auto; padding:4px 7px; font-size:0.72rem;">
-                <option value="all">All Shots / Footwork</option>
-                <option value="front-foot">Front-Foot</option>
-                <option value="back-foot">Back-Foot</option>
-                <option value="drive">Drive (Cover/Straight/On)</option>
-                <option value="defense">Defense / Leave</option>
-                <option value="pull-cut">Pull / Hook / Cut</option>
-                <option value="sweep-loft">Sweep / Lofted</option>
-                <option value="pace-seam">Pace / Seam / Swing</option>
-                <option value="spin">Spin / Flight</option>
-              </select>
-              <select id="portalPillarFilter" aria-label="Filter by problem or pillar" style="width:auto; padding:4px 7px; font-size:0.72rem;">
-                <option value="all">All Problems / Pillars</option>
-                <option value="any_risk">Injury / High Risk</option>
-                <option value="any_weakness">Any Weakness / Risk</option>
-                <optgroup label="Batting Problem Pillars">
-                  <option value="Head Stability &amp; Balance">Head Stability &amp; Balance</option>
-                  <option value="Stance &amp; Trigger">Stance &amp; Trigger</option>
-                  <option value="Footwork &amp; Alignment">Footwork &amp; Alignment</option>
-                  <option value="Bat Path &amp; Contact">Bat Path &amp; Contact</option>
-                  <option value="Weight Transfer &amp; Follow-Through">Weight Transfer &amp; Follow-Through</option>
-                </optgroup>
-                <optgroup label="Bowling Problem Pillars">
-                  <option value="Run-Up &amp; Rhythm">Run-Up &amp; Rhythm</option>
-                  <option value="Gather &amp; Alignment">Gather &amp; Alignment</option>
-                  <option value="Front-Leg Brace">Front-Leg Brace</option>
-                  <option value="Release &amp; Seam/Wrist">Release &amp; Seam/Wrist</option>
-                  <option value="Follow-Through &amp; Injury Load">Follow-Through &amp; Injury Load</option>
-                </optgroup>
-              </select>
-              <select id="portalRatingFilter" aria-label="Filter by rating or status" style="width:auto; padding:4px 7px; font-size:0.72rem;">
-                <option value="all">All Ratings</option>
-                <option value="best">High Rated (&ge; 7.5)</option>
-                <option value="needs_work">Needs Work (&le; 5.5)</option>
-                <option value="model">Best Clips</option>
-                <option value="unanalyzed">Unanalyzed Only</option>
-              </select>
-              <span class="help-text" id="portalClipFilterCount" style="font-size:0.7rem; white-space:nowrap;"></span>
-              <button type="button" class="btn-sm btn-ghost" id="portalClearFiltersBtn" style="display:none; padding:2px 7px; font-size:0.7rem;">✕ Clear</button>
-            </div>
-
-            <!-- Clip Grid Actions Bar (right above clips grid) -->
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <div class="btn-group">
-                <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
-                  <option value="all">All Clips</option>
-                  <option value="batting">Batting</option>
-                  <option value="bowling">Bowling</option>
-                </select>
-                <button type="button" class="btn-sm btn-ghost" id="portalSelectAllBtn" title="Select or clear all visible clips for joined or bulk AI analysis">Select All</button>
-                <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
-                <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">Edit Date</button>
-              </div>
-              <div class="btn-group">
-                <button type="button" class="btn-sm" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">Bulk Analyze</button>
-                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">Analyze Selected (0)</button>
-                <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">Analyze Each (0)</button>
-              </div>
-            </div>
-
-            <div class="portal-clips-grid" id="portalClipsGrid"></div>
           </div>
         </div>
 
+        <!-- ZONE 2: MAIN VIDEO VIEWER & SESSION CLIPS (FRONT AND CENTER) -->
         <!-- Loaded Multi-Report Switcher Bar (hidden/minimal since Portal clip grid handles switching) -->
         <div class="loaded-reports-bar" id="loadedReportsBar" role="tablist" aria-label="Loaded analysis reports" style="display:none;"></div>
 
@@ -6944,7 +6574,15 @@
             </div>
             <div class="filmstrip" id="savedFramesStrip"></div>
           </div>
-
+          <details class="portal-card coach-section-card" id="portalClipReportDrawer" style="--coach-accent:#60a5fa;">
+            <summary>
+              <span class="coach-sec-title">Clip Report &amp; Notes</span>
+              <span class="coach-sec-right">
+                <span class="coach-sec-meta">Analysis</span>
+                <span class="coach-sec-chevron" aria-hidden="true">›</span>
+              </span>
+            </summary>
+            <div class="portal-card-body" style="gap:10px;">
           <div class="summary-banner">
             <div class="summary-meta">
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="reportBadges"></div>
@@ -7022,6 +6660,418 @@
                   <div class="drill-list" id="drillList"></div>
                 </details>
               </div>
+            </div>
+          </details>
+            </div>
+          </details>
+        </div>
+
+        <div id="portalSessionsWrap" style="display:none; flex-direction:column; gap:10px;">
+          <!-- Session Clips Grid right below Video Viewer -->
+          <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span style="font-size:0.74rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em;">Session Clips</span>
+            </div>
+            <!-- Clip Search & Filter Bar (Shot Type, Footwork, Problem Pillar, Rating, Keyword) -->
+            <div id="portalClipSearchBar" style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border-radius:7px; background:rgba(13,24,36,0.72); border:1px solid var(--border);">
+              <input type="search" id="portalClipSearchInput" aria-label="Search clips by shot, problem, cue, or note" placeholder="Search shot, problem, cue, note (e.g. back foot, pull, head)..." style="flex:1 1 200px; min-width:160px; padding:4px 8px; font-size:0.74rem;">
+              <select id="portalShotFilter" aria-label="Filter by shot or footwork" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Shots / Footwork</option>
+                <option value="front-foot">Front-Foot</option>
+                <option value="back-foot">Back-Foot</option>
+                <option value="drive">Drive (Cover/Straight/On)</option>
+                <option value="defense">Defense / Leave</option>
+                <option value="pull-cut">Pull / Hook / Cut</option>
+                <option value="sweep-loft">Sweep / Lofted</option>
+                <option value="pace-seam">Pace / Seam / Swing</option>
+                <option value="spin">Spin / Flight</option>
+              </select>
+              <select id="portalPillarFilter" aria-label="Filter by problem or pillar" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Problems / Pillars</option>
+                <option value="any_risk">Injury / High Risk</option>
+                <option value="any_weakness">Any Weakness / Risk</option>
+                <optgroup label="Batting Problem Pillars">
+                  <option value="Head Stability &amp; Balance">Head Stability &amp; Balance</option>
+                  <option value="Stance &amp; Trigger">Stance &amp; Trigger</option>
+                  <option value="Footwork &amp; Alignment">Footwork &amp; Alignment</option>
+                  <option value="Bat Path &amp; Contact">Bat Path &amp; Contact</option>
+                  <option value="Weight Transfer &amp; Follow-Through">Weight Transfer &amp; Follow-Through</option>
+                </optgroup>
+                <optgroup label="Bowling Problem Pillars">
+                  <option value="Run-Up &amp; Rhythm">Run-Up &amp; Rhythm</option>
+                  <option value="Gather &amp; Alignment">Gather &amp; Alignment</option>
+                  <option value="Front-Leg Brace">Front-Leg Brace</option>
+                  <option value="Release &amp; Seam/Wrist">Release &amp; Seam/Wrist</option>
+                  <option value="Follow-Through &amp; Injury Load">Follow-Through &amp; Injury Load</option>
+                </optgroup>
+              </select>
+              <select id="portalRatingFilter" aria-label="Filter by rating or status" style="width:auto; padding:4px 7px; font-size:0.72rem;">
+                <option value="all">All Ratings</option>
+                <option value="best">High Rated (&ge; 7.5)</option>
+                <option value="needs_work">Needs Work (&le; 5.5)</option>
+                <option value="model">Best Clips</option>
+                <option value="unanalyzed">Unanalyzed Only</option>
+              </select>
+              <span class="help-text" id="portalClipFilterCount" style="font-size:0.7rem; white-space:nowrap;"></span>
+              <button type="button" class="btn-sm btn-ghost" id="portalClearFiltersBtn" style="display:none; padding:2px 7px; font-size:0.7rem;">✕ Clear</button>
+            </div>
+
+            <!-- Clip Grid Actions Bar (right above clips grid) -->
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="btn-group">
+                <select id="portalDiscFilter" aria-label="Filter clips by discipline" style="width:auto; padding:4px 7px; font-size:0.74rem;">
+                  <option value="all">All Clips</option>
+                  <option value="batting">Batting</option>
+                  <option value="bowling">Bowling</option>
+                </select>
+                <button type="button" class="btn-sm btn-ghost" id="portalSelectAllBtn" title="Select or clear all visible clips for joined or bulk AI analysis">Select All</button>
+                <button type="button" class="btn-sm btn-ghost" id="portalClipsLayoutToggleBtn" title="Switch between compact 1-row filmstrip and multi-row grid">⊞ Grid</button>
+                <button type="button" class="btn-sm btn-ghost" id="portalEditDateBtn" style="display:none;" title="Change filmed date for all clips in this session">Edit Date</button>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn-sm" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">Bulk Analyze</button>
+                <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">Analyze Selected (0)</button>
+                <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">Analyze Each (0)</button>
+              </div>
+            </div>
+
+            <div class="portal-clips-grid" id="portalClipsGrid"></div>
+          </div>
+
+          <!-- ZONE 3: 3 CLEAN COLLAPSIBLE DRAWERS (ALL COLLAPSED BY DEFAULT) -->
+          <details class="portal-card coach-section-card" id="portalSessionCoachingDrawer" style="--coach-accent:#4ade80;">
+            <summary>
+              <span class="coach-sec-title">Session Coaching</span>
+              <span class="coach-sec-right">
+                <span class="coach-sec-meta">Plan · Drills · Voice · Homework</span>
+                <span class="coach-sec-chevron" aria-hidden="true">›</span>
+              </span>
+            </summary>
+            <div class="portal-card-body" style="gap:10px;">
+            <!-- First-Class Coaching Session Brief, Outcomes & Optional AI Summary -->
+            <div class="session-overview-card" id="portalSessionOverviewCard">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong id="portalSessionHeading" style="font-size:0.84rem; color:var(--pitch);">Session</strong>
+                  <span id="portalSessionFocusChips" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></span>
+                </div>
+                <div class="btn-group">
+                  <span class="badge badge-pitch" id="portalSessionUsageBadge" style="display:none; font-size:0.68rem;" title="Total Gemini AI tokens used across all analyzed clips and summary in this session"></span>
+                  <span class="badge badge-amber" id="portalSessionStaleBadge" style="display:none; font-size:0.68rem;" title="Clips or notes in this session changed after the AI Summary was last generated">Clips updated — Refresh Summary</span>
+                  <button type="button" class="btn-sm" id="portalEditSessionBtn" title="Outline session focus, plan &amp; coaching outcomes">Plan &amp; Outcomes</button>
+                  <button type="button" class="btn-sm" id="portalAiSessionBtn" title="Generate an overall AI debrief &amp; theme-linked drills across all reports, notes &amp; plans in this session">AI Summary</button>
+                  <button type="button" class="btn-sm btn-primary" id="portalHomeworkPdfBtn" title="Generate an age-tailored Player Homework Card (Save as PDF &amp; Email to player/parent)">Homework PDF</button>
+                  <button type="button" class="btn-sm btn-ghost" id="portalCopySessionBtn" title="Copy session plan, outcomes &amp; summary to clipboard">Copy</button>
+                </div>
+              </div>
+
+              <!-- Saved Coach Voiceover Clips Strip (Top of Session) -->
+              <div id="portalSessionVoiceoversBar" style="display:none; flex-direction:column; gap:6px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                  <strong style="font-size:0.78rem; color:#7dd3fc;">Coach Voiceover Clips (<span id="portalSessionVoiceoversCount">0</span>)</strong>
+                  <span class="help-text" style="font-size:0.69rem;">Recorded from any clip via Voiceover</span>
+                </div>
+                <div id="portalSessionVoiceoversList" style="display:flex; flex-direction:column; gap:6px;"></div>
+              </div>
+
+              <!-- Inline Session Plan & Outcomes Editor -->
+              <div id="portalSessionEditor" style="display:none; flex-direction:column; gap:8px; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; padding:10px;">
+                <div class="form-grid">
+                  <div class="field" style="gap:3px;">
+                    <label for="sessTitleInput" style="font-size:0.72rem;">Session Title / Context</label>
+                    <input type="text" id="sessTitleInput" placeholder="e.g. Tuesday Nets — Front-Foot Drives &amp; Head Stillness" autocomplete="off">
+                  </div>
+                  <div class="field" style="gap:3px;">
+                    <label for="sessFocusInput" style="font-size:0.72rem;">Key Focus Areas (comma-separated)</label>
+                    <input type="text" id="sessFocusInput" placeholder="e.g. Front-knee brace, Head stillness, Backfoot balance" autocomplete="off">
+                  </div>
+                </div>
+                <div class="session-two-col">
+                  <div class="field" style="gap:3px;">
+                    <label for="sessPlanInput" style="font-size:0.72rem;">Session Plan / Goals</label>
+                    <textarea id="sessPlanInput" rows="3" placeholder="Outline what you plan to work on in this session..."></textarea>
+                  </div>
+                  <div class="field" style="gap:3px;">
+                    <label for="sessOutcomesInput" style="font-size:0.72rem;">✅ Coach Outcomes &amp; Takeaways</label>
+                    <textarea id="sessOutcomesInput" rows="3" placeholder="Summarize what clicked, what broke down, and next-session priorities..."></textarea>
+                  </div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:6px;">
+                  <button type="button" class="btn-sm btn-ghost" id="cancelSessEditBtn">Cancel</button>
+                  <button type="button" class="btn-sm btn-primary" id="saveSessEditBtn">Save Session</button>
+                </div>
+              </div>
+
+              <!-- Read-Only Session Plan & Outcomes Summary (Collapsible) -->
+              <details class="report-summary-collapse" id="portalSessionNotesDetails">
+                <summary>
+                  <span>Session Plan &amp; Coach Outcomes</span>
+                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
+                </summary>
+                <div class="session-two-col" id="portalSessionDisplay">
+                  <div class="session-info-box">
+                    <span class="s-head">Session Plan &amp; Focus</span>
+                    <div id="portalSessionPlanText" style="white-space:pre-wrap; color:var(--text);"></div>
+                  </div>
+                  <div class="session-info-box">
+                    <span class="s-head">✅ Coach Outcomes &amp; Takeaways</span>
+                    <div id="portalSessionOutcomesText" style="white-space:pre-wrap; color:var(--text);"></div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Session-Level Practice Drills (Feeds directly into Player Homework Card PDF) -->
+              <details class="report-summary-collapse" id="portalSessionDrillsDetails">
+                <summary>
+                  <span>Session Practice Drills <span class="help-text" id="portalSessionDrillsCount" style="font-weight:500;">(None assigned yet)</span></span>
+                  <span class="help-text" style="font-size:0.68rem; font-weight:500;">Used in Homework PDF · Click to expand</span>
+                </summary>
+                <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                    <div class="btn-group">
+                      <button type="button" class="btn-sm btn-primary" id="sessDrillAddToggleBtn" title="Add a practice drill for this session">+ Add Drill</button>
+                      <button type="button" class="btn-sm" id="sessDrillCarryOverBtn" title="Move or copy drills from this player's previous session">From Last Session</button>
+                      <button type="button" class="btn-sm" id="sessDrillImportAiBtn" title="Import recommended drills from this session's AI Summary">Import AI Drills</button>
+                    </div>
+                  </div>
+
+                  <!-- Carry Over from Last Session Inline Picker -->
+                  <div id="sessDrillCarryPicker" style="display:none; flex-direction:column; gap:6px; padding:8px 10px; border-radius:8px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                      <strong id="sessDrillCarryTitle" style="font-size:0.76rem; color:#7dd3fc;">Carry Over from Last Session</strong>
+                      <div class="btn-group">
+                        <button type="button" class="btn-sm btn-primary" id="sessDrillCarryAllBtn">+ Carry Over All</button>
+                        <button type="button" class="btn-sm btn-ghost" id="sessDrillCarryCloseBtn">✕</button>
+                      </div>
+                    </div>
+                    <div id="sessDrillCarryList" style="display:flex; flex-direction:column; gap:5px;"></div>
+                  </div>
+
+                  <!-- Add / Edit Session Drill Inline Form -->
+                  <div id="sessDrillForm" style="display:none; flex-direction:column; gap:7px; padding:10px; border-radius:8px; background:var(--surface); border:1px solid var(--border-strong);">
+                    <div class="form-grid">
+                      <div class="field" style="gap:3px;">
+                        <label for="sessDrillNameInput" style="font-size:0.72rem;">Drill Name</label>
+                        <input type="text" id="sessDrillNameInput" placeholder="e.g. Cone-Gate Front-Foot Cover Drive" autocomplete="off">
+                      </div>
+                      <div class="field" style="gap:3px;">
+                        <label for="sessDrillRepsInput" style="font-size:0.72rem;">Reps / Volume</label>
+                        <input type="text" id="sessDrillRepsInput" placeholder="e.g. 3 sets × 12 balls (or 10 mins)" autocomplete="off">
+                      </div>
+                    </div>
+                    <div class="field" style="gap:3px;">
+                      <label for="sessDrillFocusInput" style="font-size:0.72rem;">Target Focus / Cue (Optional)</label>
+                      <input type="text" id="sessDrillFocusInput" placeholder="e.g. Keep head still over front knee; finish with high elbow" autocomplete="off">
+                    </div>
+                    <div class="field" style="gap:3px;">
+                      <label for="sessDrillStepsInput" style="font-size:0.72rem;">Clear Step-by-Step Instructions (Setup → Action → What success looks like)</label>
+                      <textarea id="sessDrillStepsInput" rows="3" placeholder="1. Setup: Place two cones 1m apart in front of off-stump as a gate.&#10;2. Action: Drop-feed or underarm full balls; step forward and drive cleanly through the gate.&#10;3. Cue: Hold your finish pose for 2 seconds with head still."></textarea>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:6px;">
+                      <button type="button" class="btn-sm btn-ghost" id="sessDrillCancelBtn">Cancel</button>
+                      <button type="button" class="btn-sm btn-primary" id="sessDrillSaveBtn">Save Drill</button>
+                    </div>
+                  </div>
+
+                  <div id="portalSessionDrillsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+              </details>
+
+              <!-- Player Voice Reflection (Upload iPhone Voice Memo or Record in Browser ->Gemini Transcript) -->
+              <details class="report-summary-collapse" id="portalVoiceReflectionDetails">
+                <summary>
+                  <span>Player Voice Reflection</span>
+                  <span class="help-text" id="portalVoiceReflectionCount" style="font-size:0.68rem; font-weight:500;">Record or upload a voice memo</span>
+                </summary>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <div class="btn-group">
+                      <button type="button" class="btn-sm btn-primary" id="voiceRecordBtn" title="Record a player voice reflection right here using your microphone">Record Reflection</button>
+                      <button type="button" class="btn-sm" id="voiceUploadBtn" title="Upload an iPhone Voice Memo (.m4a) or audio file (.mp3, .wav, .webm) to transcribe via Gemini">Upload Voice Memo</button>
+                      <input type="file" id="voiceUploadInput" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac" style="display:none;">
+                    </div>
+                    <span class="help-text" id="voiceReflectionStatus" style="font-size:0.71rem;">Transcribed by Gemini &amp; linked into Session AI Summary</span>
+                  </div>
+                  <div id="portalVoiceReflectionList" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+              </details>
+
+              <!-- Optional AI Session Summary Display (only shown once generated) -->
+              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;">
+                <summary>
+                  <span>AI Overall Session Summary</span>
+                  <span class="help-text" id="portalSessionAiStamp"></span>
+                </summary>
+                <div class="session-ai-body" id="portalSessionAiBody"></div>
+              </details>
+            </div>
+            </div>
+          </details>
+
+          <details class="portal-card coach-section-card" id="portalPlayerInfoDrawer" style="--coach-accent:#a78bfa;">
+            <summary>
+              <span class="coach-sec-title">Player Profile, Stats &amp; Trends</span>
+              <span class="coach-sec-right">
+                <span class="coach-sec-meta">Profile · Plan · Match Stats</span>
+                <span class="coach-sec-chevron" aria-hidden="true">›</span>
+              </span>
+            </summary>
+            <div class="portal-card-body" style="gap:10px;">
+          <!-- Last 2 PlayCricket Match Results Strip -->
+          <div class="portal-recent-games" id="portalRecentGamesBar" aria-label="Last 2 games"></div>
+
+          <div class="portal-top-cards" id="portalTopCards" style="display:none;">
+            <!-- Rolled-up Player Profile Card -->
+            <details class="portal-card coach-section-card" id="portalProfileDetails" style="--coach-accent:#a78bfa;">
+              <summary>
+                <span class="coach-sec-title">Player Profile</span>
+                <span class="coach-sec-right">
+                  <span class="help-text" id="portalProfileSummaryChip" style="font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
+              </summary>
+              <div class="portal-card-body" id="portalProfileBody"></div>
+            </details>
+
+            <!-- Rolled-up Training Plan Card -->
+            <details class="portal-card coach-section-card" id="portalPlanDetails" style="--coach-accent:#4ade80;">
+              <summary>
+                <span class="coach-sec-title">Training Plan</span>
+                <span class="coach-sec-right">
+                  <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
+              </summary>
+              <div class="portal-card-body" id="portalPlanBody"></div>
+            </details>
+
+            <!-- Rolled-up Match Stats Card (Read-Only from PlayCricket / Supabase) -->
+            <details class="portal-card coach-section-card" id="portalMatchStatsDetails" style="--coach-accent:#60a5fa;">
+              <summary>
+                <span class="coach-sec-title">Match Stats</span>
+                <span class="coach-sec-right">
+                  <span class="help-text" id="portalMatchStatsChip" style="font-weight:600; color:#b3e5fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">PlayCricket</span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
+              </summary>
+              <div class="portal-card-body" id="portalMatchStatsBody"></div>
+            </details>
+          </div>
+            <!-- Instant Visual Pillar & Rating Trends Card (Computed from Saved Scores — No AI Call) -->
+            <details class="collapsible-card" id="portalTrendsCard" style="display:none; margin:0;">
+              <summary style="padding:7px 10px; font-size:0.78rem; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span style="display:inline-flex; align-items:center; gap:6px;">
+                  <strong>Pillar &amp; Rating Trends</strong>
+                  <span class="badge badge-green" id="portalTrendsDeltaBadge" style="display:none; font-size:0.66rem;"></span>
+                </span>
+                <span class="help-text" id="portalTrendsSummaryChip">Instant chart across sessions</span>
+              </summary>
+              <div class="collapsible-body" style="gap:8px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                  <div class="btn-group">
+                    <select id="portalTrendsDiscSelect" aria-label="Trend discipline" style="width:auto; padding:4px 7px; font-size:0.74rem; font-weight:600;">
+                      <option value="batting">Batting</option>
+                      <option value="bowling">Bowling</option>
+                    </select>
+                    <select id="portalTrendsMetricSelect" aria-label="Trend metric" style="width:auto; padding:4px 7px; font-size:0.74rem;"></select>
+                  </div>
+                  <span class="help-text" id="portalTrendsStatsLine" style="font-size:0.72rem;"></span>
+                </div>
+                <canvas id="portalInlineTrendsCanvas" height="175" style="width:100%; height:175px; display:block; background:rgba(9,16,26,0.72); border:1px solid var(--border); border-radius:6px;"></canvas>
+              </div>
+            </details>
+
+            <!-- Cross-Session Progress Report Card (shown when player has saved progress reports) -->
+            <details class="progress-report-card" id="portalProgressCard">
+              <summary style="cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; list-style:none;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong style="font-size:0.84rem; color:#b3e5fc;">Cross-Session Progress Report</strong>
+                  <span class="badge badge-green" id="portalProgressTrajectoryBadge" style="display:none;"></span>
+                  <span class="help-text" id="portalProgressDateRange" style="font-size:0.72rem;"></span>
+                </div>
+                <div class="btn-group" onclick="event.stopPropagation();">
+                  <select id="portalProgressHistorySelect" aria-label="Saved progress reports" style="display:none; width:auto; padding:3px 6px; font-size:0.72rem;"></select>
+                  <button type="button" class="btn-sm" id="portalCopyProgressBtn" title="Copy cross-session progress report">Copy</button>
+                  <button type="button" class="btn-sm btn-primary" id="portalNewProgressInlineBtn" title="Generate a new cross-session progress report">New Report</button>
+                </div>
+              </summary>
+              <div id="portalProgressBody" style="display:flex; flex-direction:column; gap:8px; padding-top:4px;"></div>
+            </details>
+            </div>
+          </details>
+
+          <details class="portal-card coach-section-card" id="portalAiOptionsDrawer" style="--coach-accent:#d4b679;">
+            <summary>
+              <span class="coach-sec-title">AI Analysis Options &amp; Batch Jobs</span>
+              <span class="coach-sec-right">
+                <span class="coach-sec-meta">Settings</span>
+                <span class="coach-sec-chevron" aria-hidden="true">›</span>
+              </span>
+            </summary>
+            <div class="portal-card-body" style="gap:10px;">
+            <!-- Collapsible AI Analysis Options (Focus Areas, Coaching Notes & Pitch Length) -->
+            <details class="collapsible-card" id="stagingSettingsDetails" style="margin:0;">
+              <summary style="padding:7px 10px; font-size:0.78rem;">
+                <span>AI Analysis Options (Focus Areas, Notes &amp; Pitch Length)</span>
+                <span class="help-text" id="focusCountPill">Optional</span>
+              </summary>
+              <div class="collapsible-body">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="handednessSelect">Handedness</label>
+                    <select id="handednessSelect">
+                      <option value="Right-handed">Right-handed</option>
+                      <option value="Left-handed">Left-handed</option>
+                    </select>
+                  </div>
+                  <div class="field" id="styleField">
+                    <label for="styleSelect" id="styleLabel">Bowling Style</label>
+                    <select id="styleSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="formatSelect">Match Context</label>
+                    <select id="formatSelect">
+                      <option value="All-format / Club">All-format / Club</option>
+                      <option value="T20 / White-ball">T20 / White-ball</option>
+                      <option value="One-Day (50-over)">One-Day (50-over)</option>
+                      <option value="Red-ball / Multi-day">Red-ball / Multi-day</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="focus-chips" id="focusChips" role="group" aria-label="Priority coaching focus areas"></div>
+                <div class="field">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <label for="notesInput">Overall Coaching Notes for AI (Optional — guides Individual Clips, Session Summaries &amp; Cross-Session Progress)</label>
+                    <button type="button" class="btn-sm" id="portalEditPhilosophyBtn" title="Configure your persistent Coaching Philosophy &amp; AI directives">Coaching Style: <span id="portalPhilosophyBadge">Modern</span></button>
+                  </div>
+                  <textarea id="notesInput" placeholder="e.g., Struggles against full inswingers, head falling over to off-side, or checking if front-leg brace improved since last month..."></textarea>
+                </div>
+                <div class="speed-gun-selects" style="padding-top:6px; border-top:1px dashed var(--border);">
+                  <select id="pitchLengthSelect" aria-label="Pitch length" style="padding:5px 8px; font-size:0.76rem;">
+                    <option value="20.12" selected>Pitch: 20.12m (Full Senior / 22 yd)</option>
+                    <option value="19">Pitch: 19m (Youth / U15)</option>
+                    <option value="18">Pitch: 18m (Junior / U13)</option>
+                    <option value="16">Pitch: 16m (Junior / U11)</option>
+                  </select>
+                  <select id="arrivalPointSelect" aria-label="Speed arrival marker" style="padding:5px 8px; font-size:0.76rem;">
+                    <option value="crease" selected>Arrival: Batting Crease / Bat (-2.44m)</option>
+                    <option value="stumps">Arrival: Batting Stumps (-1.22m)</option>
+                    <option value="full">Arrival: Full Stump-to-Stump (0m)</option>
+                  </select>
+                </div>
+              </div>
+            </details>
+
+            <!-- Pending / Recent Gemini Batch API Jobs (50% Off Async) -->
+            <div id="portalBatchJobsBar" style="display:none; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.35); background:rgba(14,116,144,0.12);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:0.8rem; color:#7dd3fc;">Gemini Batch API Jobs (50% Off)</strong>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="portalCheckAllBatchJobsBtn" title="Check status and import completed Gemini Batch API jobs">Check All Jobs</button>
+                </div>
+              </div>
+              <div id="portalBatchJobsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
             </div>
           </details>
         </div>
@@ -9741,6 +9791,25 @@
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabScorebook?.addEventListener('click', () => setStep('scorebook'));
         document.getElementById('portalOpenCaptureBtn')?.addEventListener('click', () => setStep('capture'));
+        const portalMoreMenuBtn = document.getElementById('portalMoreMenuBtn');
+        const portalMoreMenuPopover = document.getElementById('portalMoreMenuPopover');
+        portalMoreMenuBtn?.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!portalMoreMenuPopover) return;
+          const open = portalMoreMenuPopover.style.display === 'flex';
+          portalMoreMenuPopover.style.display = open ? 'none' : 'flex';
+          portalMoreMenuBtn.setAttribute('aria-expanded', String(!open));
+        });
+        portalMoreMenuPopover?.addEventListener('click', () => {
+          portalMoreMenuPopover.style.display = 'none';
+          portalMoreMenuBtn?.setAttribute('aria-expanded', 'false');
+        });
+        document.addEventListener('click', (e) => {
+          if (portalMoreMenuPopover && portalMoreMenuPopover.style.display === 'flex' && !portalMoreMenuPopover.contains(e.target) && e.target !== portalMoreMenuBtn) {
+            portalMoreMenuPopover.style.display = 'none';
+            portalMoreMenuBtn?.setAttribute('aria-expanded', 'false');
+          }
+        });
         document.getElementById('captureBackToPortalBtn')?.addEventListener('click', () => setStep('report'));
         document.getElementById('coachOpenMatchExplorerBtn')?.addEventListener('click', () => setStep('explorer'));
         document.getElementById('explorerBackToCoachBtn')?.addEventListener('click', () => setStep('coach'));
