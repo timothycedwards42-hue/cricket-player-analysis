@@ -29967,22 +29967,39 @@ Return strict JSON with keys:
 
         const memoBox = document.getElementById('coachActiveTrainingMemoBox');
         if (memoBox) {
-          if (activeSess.coachMemo || activeSess.aiRationale) {
+          const hasTargeted = Array.isArray(activeSess.targetedSignals) && activeSess.targetedSignals.length > 0;
+          if (activeSess.coachMemo || activeSess.aiRationale || hasTargeted) {
             memoBox.style.display = 'block';
             memoBox.textContent = '';
+            if (hasTargeted) {
+              const tWrap = document.createElement('div');
+              tWrap.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:5px;';
+              const tLbl = document.createElement('strong');
+              tLbl.style.cssText = 'font-size:0.72rem; color:#b3e5fc;';
+              tLbl.textContent = '🎯 Targeted from Recent Games & Stats:';
+              tWrap.appendChild(tLbl);
+              activeSess.targetedSignals.forEach(sig => {
+                const pill = document.createElement('span');
+                pill.className = 'ttp-meta-tag';
+                pill.style.cssText = 'background:rgba(79,195,247,0.14); border-color:rgba(79,195,247,0.38); color:#d4f0fd; font-weight:600;';
+                pill.textContent = sig;
+                tWrap.appendChild(pill);
+              });
+              memoBox.appendChild(tWrap);
+            }
             if (activeSess.aiRationale) {
               const rDiv = document.createElement('div');
               const rLbl = document.createElement('strong');
-              rLbl.textContent = '✨ Plan Focus: ';
+              rLbl.textContent = '✨ Plan Overview: ';
               rDiv.append(rLbl, activeSess.aiRationale);
               memoBox.appendChild(rDiv);
             }
             if (activeSess.coachMemo) {
               const mDiv = document.createElement('div');
-              mDiv.style.cssText = activeSess.aiRationale ? 'margin-top:4px; color:var(--text-muted);' : '';
+              mDiv.style.cssText = (activeSess.aiRationale || hasTargeted) ? 'margin-top:4px; color:var(--text-muted);' : '';
               const mLbl = document.createElement('strong');
               mLbl.style.color = '#e1bee7';
-              mLbl.textContent = '🎙️ Coach Notes: ';
+              mLbl.textContent = '🎙️ Saved Coach Notes: ';
               mDiv.append(mLbl, activeSess.coachMemo);
               memoBox.appendChild(mDiv);
             }
@@ -30007,11 +30024,12 @@ Return strict JSON with keys:
           cursorMin += dur;
           const endLbl = formatMinOffset(cursorMin);
 
-          const card = document.createElement('div');
+          const card = document.createElement('details');
           card.className = 'ttp-module-card';
 
-          const top = document.createElement('div');
+          const top = document.createElement('summary');
           top.className = 'ttp-module-top';
+          top.style.cssText = 'list-style:none; cursor:pointer;';
 
           const left = document.createElement('div');
           left.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; flex:1;';
@@ -30041,6 +30059,7 @@ Return strict JSON with keys:
 
           const controls = document.createElement('div');
           controls.style.cssText = 'display:flex; align-items:center; gap:4px; flex-shrink:0;';
+          controls.addEventListener('click', (e) => e.stopPropagation());
 
           const durInput = document.createElement('input');
           durInput.type = 'number';
@@ -30126,7 +30145,7 @@ Return strict JSON with keys:
 
           if (mod.setup || mod.cues || mod.equipment) {
             const detail = document.createElement('div');
-            detail.style.cssText = 'font-size:0.73rem; color:var(--text-muted); line-height:1.45; display:flex; flex-direction:column; gap:2px;';
+            detail.style.cssText = 'font-size:0.73rem; color:var(--text-muted); line-height:1.45; display:flex; flex-direction:column; gap:3px; padding-top:6px; margin-top:4px; border-top:1px dashed var(--border);';
             if (mod.setup) {
               const p = document.createElement('div');
               p.textContent = mod.setup;
@@ -31181,6 +31200,8 @@ Return STRICT JSON matching this exact schema:
             transcript: String(parsed.transcript || typedNotes || '').trim(),
             sessionTitle: String(parsed.sessionTitle || 'Weekly Training Session').trim(),
             coachingSummary: String(parsed.coachingSummary || '').trim(),
+            targetedSignals: chosenDiags.map(d => d.chip),
+            phase: phaseKey,
             targetMin,
             modules: draftedModules
           };
@@ -31296,6 +31317,8 @@ Return STRICT JSON matching this exact schema:
           sessions[existingIdx].modules = [...(sessions[existingIdx].modules || []), ...mappedModules];
           if (editedTranscript) sessions[existingIdx].coachMemo = editedTranscript;
           if (draft.coachingSummary) sessions[existingIdx].aiRationale = draft.coachingSummary;
+          if (Array.isArray(draft.targetedSignals) && draft.targetedSignals.length) sessions[existingIdx].targetedSignals = draft.targetedSignals;
+          if (draft.phase) sessions[existingIdx].phase = draft.phase;
           ttpState.selectedDateId = sessions[existingIdx].id;
         } else if (mode === 'replace' && existingIdx >= 0) {
           sessions[existingIdx].date = dateVal;
@@ -31303,6 +31326,8 @@ Return STRICT JSON matching this exact schema:
           sessions[existingIdx].targetMin = draft.targetMin;
           sessions[existingIdx].coachMemo = editedTranscript;
           sessions[existingIdx].aiRationale = draft.coachingSummary;
+          sessions[existingIdx].targetedSignals = Array.isArray(draft.targetedSignals) ? draft.targetedSignals : [];
+          sessions[existingIdx].phase = draft.phase || 'mid_season';
           sessions[existingIdx].modules = mappedModules;
           ttpState.selectedDateId = sessions[existingIdx].id;
         } else {
@@ -31311,13 +31336,23 @@ Return STRICT JSON matching this exact schema:
             date: dateVal,
             title: draft.sessionTitle,
             targetMin: draft.targetMin,
+            phase: draft.phase || 'mid_season',
             coachMemo: editedTranscript,
             aiRationale: draft.coachingSummary,
+            targetedSignals: Array.isArray(draft.targetedSignals) ? draft.targetedSignals : [],
             modules: mappedModules
           };
           sessions.unshift(newSess);
           ttpState.selectedDateId = newSess.id;
         }
+
+        // Auto-clear the match-notes scratchpad now that the notes are archived inside this training session
+        const allSp = loadAllTtpScratchpads();
+        delete allSp[ttpState.activeTeam.trim().toLowerCase()];
+        try { localStorage.setItem(TTP_SCRATCHPAD_KEY, JSON.stringify(allSp)); } catch {}
+        const notesInp = document.getElementById('ttpAiNotesInput');
+        if (notesInp) notesInp.value = '';
+        updateTtpScratchpadIndicator(ttpState.activeTeam);
 
         setTeamTrainingSessions(ttpState.activeTeam, sessions);
         const detailsEl = document.getElementById('coachTeamTrainingPlanDetails');
