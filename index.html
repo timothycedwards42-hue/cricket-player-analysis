@@ -1535,15 +1535,47 @@
       font-size: 0.8rem;
     }
 
-    /* Step 4: Coach Portal (Teams, Results & Player Session Jump Grid) */
+    /* Step 4: Coach Portal (Full-Width Workspace + Top Starred Team Bar) */
     .coach-layout {
-      display: grid;
-      grid-template-columns: 290px minmax(0, 1fr);
-      gap: 14px;
-      align-items: start;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
-    @media (max-width: 860px) {
-      .coach-layout { grid-template-columns: minmax(0, 1fr); }
+    .coach-team-switcher-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .coach-quick-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 32px;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .coach-quick-pill:hover {
+      color: #fff;
+      border-color: var(--border-strong);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .coach-quick-pill.active {
+      background: rgba(212, 182, 121, 0.16);
+      border-color: rgba(212, 182, 121, 0.65);
+      color: #f7e6be;
     }
     .coach-team-list {
       display: flex;
@@ -7045,36 +7077,18 @@
           </div>
 
           <div class="coach-layout">
-            <!-- LEFT SIDEBAR: TEAMS LIST (My Teams + PlayCricket + Custom Groups) -->
-            <div style="display:flex; flex-direction:column; gap:10px;">
-              <div style="display:flex; flex-direction:column; gap:6px; border-bottom:1px dashed var(--border); padding-bottom:10px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                  <strong style="font-size:0.76rem; color:#ffd54f; text-transform:uppercase; letter-spacing:0.05em;">My Teams</strong>
-                  <span class="badge" id="coachMyTeamsCountBadge" style="font-size:0.65rem; background:rgba(255,213,79,0.16); color:#ffd54f; border-color:rgba(255,213,79,0.4);">0</span>
-                </div>
-                <div class="coach-team-list" id="coachMyTeamsList" style="max-height:190px; overflow-y:auto; padding-right:2px;">
-                  <span class="help-text">Tap ☆ on any PlayCricket team below to pin it here.</span>
+            <!-- COMPACT TOP TEAM SWITCHER BAR (1-tap Starred Teams + Browse All Teams modal) -->
+            <div class="coach-team-switcher-bar" id="coachTeamSwitcherBar">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; min-width:200px;">
+                <span style="font-size:0.68rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em;">My Teams</span>
+                <div id="coachQuickTeamPills" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="help-text" style="font-size:0.74rem;">Loading teams...</span>
                 </div>
               </div>
-              <div style="display:flex; flex-direction:column; gap:6px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                  <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.05em;">PlayCricket Teams</strong>
-                  <span class="badge badge-pitch" id="coachPcTeamsCountBadge" style="font-size:0.65rem;">0</span>
-                </div>
-                <input type="search" id="coachTeamSearchInput" placeholder="Search teams (e.g. North Shore U13)..." aria-label="Search PlayCricket teams" autocomplete="off" style="padding:6px 9px; font-size:0.76rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
-                <div class="coach-team-list" id="coachPlayCricketTeamsList" style="max-height:260px; overflow-y:auto; padding-right:2px;">
-                  <span class="help-text">Loading teams...</span>
-                </div>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; border-top:1px dashed var(--border); padding-top:10px;">
-                <strong style="font-size:0.76rem; color:#b3e5fc; text-transform:uppercase; letter-spacing:0.05em;">Custom Teams &amp; Groups</strong>
-                <div class="coach-team-list" id="coachCustomTeamsList">
-                  <span class="help-text">No custom teams yet — tap + Custom Team.</span>
-                </div>
-              </div>
+              <button type="button" class="btn-sm" id="coachOpenTeamBrowserBtn" style="border-color:var(--border-strong);" title="Search all PlayCricket teams, star favorites, or scout opponents">Browse All Teams</button>
             </div>
 
-            <!-- RIGHT DETAIL PANE: TEAM RESULTS + PLAYER ROSTER WITH SESSIONS -->
+            <!-- FULL-WIDTH TEAM DETAIL PANE -->
             <div id="coachTeamDetailPane" style="display:flex; flex-direction:column; gap:12px; min-width:0;">
               <div id="coachTeamEmptyState" style="background:var(--bg); border:1px dashed var(--border-strong); border-radius:var(--radius-sm); padding:28px 16px; text-align:center;">
                 <strong style="font-size:0.95rem;">Select a Team or Create a Custom Group</strong>
@@ -7308,6 +7322,46 @@
           </div>
         </div>
       </section>
+
+      <!-- Team Directory Modal (Search, Star Favorites & Switch Teams) -->
+      <div id="coachTeamBrowserOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachTeamBrowserTitle">
+        <div class="coach-scout-modal" style="max-width:640px; max-height:86vh; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid var(--border); padding-bottom:10px;">
+            <div>
+              <h3 id="coachTeamBrowserTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">Browse &amp; Manage Teams</h3>
+              <span class="help-text" style="font-size:0.72rem;">Star your regular teams (★) to pin them to the top switcher bar</span>
+            </div>
+            <button type="button" class="btn-sm btn-ghost" id="closeCoachTeamBrowserBtn" aria-label="Close">✕</button>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:12px; overflow-y:auto; padding-right:2px;">
+            <div style="display:flex; flex-direction:column; gap:6px; border-bottom:1px dashed var(--border); padding-bottom:10px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <strong style="font-size:0.74rem; color:#ffd54f; text-transform:uppercase; letter-spacing:0.05em;">My Starred Teams</strong>
+                <span class="badge" id="coachMyTeamsCountBadge" style="font-size:0.65rem; background:rgba(255,213,79,0.16); color:#ffd54f; border-color:rgba(255,213,79,0.4);">0</span>
+              </div>
+              <div class="coach-team-list" id="coachMyTeamsList" style="max-height:160px; overflow-y:auto; padding-right:2px;">
+                <span class="help-text">Tap ☆ on any PlayCricket team below to pin it here.</span>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <strong style="font-size:0.74rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.05em;">All PlayCricket Teams</strong>
+                <span class="badge badge-pitch" id="coachPcTeamsCountBadge" style="font-size:0.65rem;">0</span>
+              </div>
+              <input type="search" id="coachTeamSearchInput" placeholder="Search teams (e.g. North Shore U13)..." aria-label="Search PlayCricket teams" autocomplete="off" style="padding:7px 10px; font-size:0.8rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+              <div class="coach-team-list" id="coachPlayCricketTeamsList" style="max-height:280px; overflow-y:auto; padding-right:2px;">
+                <span class="help-text">Loading teams...</span>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; border-top:1px dashed var(--border); padding-top:10px;">
+              <strong style="font-size:0.74rem; color:#b3e5fc; text-transform:uppercase; letter-spacing:0.05em;">Custom Teams &amp; Groups</strong>
+              <div class="coach-team-list" id="coachCustomTeamsList">
+                <span class="help-text">No custom teams yet — tap + Custom Team.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Competitor Scouting Dossier Modal -->
       <div id="coachScoutModalOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachScoutModalTitle">
@@ -28696,6 +28750,8 @@ Return strict JSON with keys:
           btn.append(left, bdg);
           btn.addEventListener('click', () => {
             coachState.selectedTeamKey = key;
+            const browserOv = document.getElementById('coachTeamBrowserOverlay');
+            if (browserOv) browserOv.style.display = 'none';
             renderCoachPortal();
           });
 
@@ -28718,6 +28774,8 @@ Return strict JSON with keys:
           scoutBtn.setAttribute('aria-label', `Competitor Scouting for ${t.team}`);
           scoutBtn.addEventListener('click', (e) => {
             e.stopPropagation();
+            const browserOv = document.getElementById('coachTeamBrowserOverlay');
+            if (browserOv) browserOv.style.display = 'none';
             openCoachCompetitorScouting(t.team, activeSeason);
           });
 
@@ -28789,6 +28847,8 @@ Return strict JSON with keys:
             btn.append(left, bdg);
             btn.addEventListener('click', () => {
               coachState.selectedTeamKey = key;
+              const browserOv = document.getElementById('coachTeamBrowserOverlay');
+              if (browserOv) browserOv.style.display = 'none';
               renderCoachPortal();
             });
             coachCustomTeamsList.appendChild(btn);
@@ -28800,6 +28860,43 @@ Return strict JSON with keys:
           if (myFavPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${myFavPcTeams[0].team}`;
           else if (sortedPcTeams.length > 0) coachState.selectedTeamKey = `pc|${activeSeason}|${sortedPcTeams[0].team}`;
           else if (customTeams.length > 0) coachState.selectedTeamKey = `custom|${customTeams[0].id}`;
+        }
+
+        // Render compact 1-tap Starred Team pills in top switcher bar
+        const quickPillsEl = document.getElementById('coachQuickTeamPills');
+        const openBrowserBtn = document.getElementById('coachOpenTeamBrowserBtn');
+        if (openBrowserBtn) {
+          openBrowserBtn.textContent = sortedPcTeams.length > 0 ? `Browse All Teams (${sortedPcTeams.length})` : 'Browse All Teams';
+        }
+        if (quickPillsEl) {
+          quickPillsEl.textContent = '';
+          const shownKeys = new Set();
+          const addQuickPill = (key, label, isStarred = false) => {
+            if (!key || shownKeys.has(key)) return;
+            shownKeys.add(key);
+            const pill = document.createElement('button');
+            pill.type = 'button';
+            pill.className = `coach-quick-pill${coachState.selectedTeamKey === key ? ' active' : ''}`;
+            pill.textContent = isStarred ? `★ ${label}` : label;
+            pill.addEventListener('click', () => {
+              coachState.selectedTeamKey = key;
+              renderCoachPortal();
+            });
+            quickPillsEl.appendChild(pill);
+          };
+          myFavPcTeams.forEach(t => addQuickPill(`pc|${activeSeason}|${t.team}`, t.team, true));
+          customTeams.forEach(rec => addQuickPill(`custom|${rec.id}`, rec.teamMeta?.name || rec.playerName || 'Custom Group', false));
+          if (coachState.selectedTeamKey && !shownKeys.has(coachState.selectedTeamKey) && coachState.selectedTeamKey.startsWith('pc|')) {
+            const activeName = coachState.selectedTeamKey.split('|').slice(2).join('|');
+            if (activeName) addQuickPill(coachState.selectedTeamKey, activeName, false);
+          }
+          if (shownKeys.size === 0) {
+            const hint = document.createElement('span');
+            hint.className = 'help-text';
+            hint.style.fontSize = '0.74rem';
+            hint.textContent = 'Click Browse All Teams to pick & star your teams.';
+            quickPillsEl.appendChild(hint);
+          }
         }
 
         await renderCoachSelectedTeamDetail(pcTeams, customTeams, activeSeason);
@@ -28844,7 +28941,7 @@ Return strict JSON with keys:
           if (!coachState.teamDetailCache.has(cacheKey) && supabaseClient) {
             coachTeamEmptyState.style.display = 'none';
             coachTeamDetailContent.style.display = 'flex';
-            if (coachSelectedTeamTitle) coachSelectedTeamTitle.textContent = `🏏 ${entry.team}`;
+            if (coachSelectedTeamTitle) coachSelectedTeamTitle.textContent = entry.team;
             if (coachSelectedTeamSub) coachSelectedTeamSub.textContent = 'Loading complete squad, stats & wicket types...';
             if (coachRosterList) coachRosterList.innerHTML = '<span class="help-text">Loading all players, stats &amp; wicket types for this team...</span>';
             const detail = await fetchCoachTeamDetail(teamName, activeSeason);
@@ -28897,7 +28994,7 @@ Return strict JSON with keys:
             entry.playerCount = entry.players.size;
             entry.matchCount = entry.matches.length;
           }
-          teamTitle = `🏏 ${entry.team}`;
+          teamTitle = entry.team;
           teamSub = `PlayCricket Squad · ${activeSeason === 'all' ? 'All Seasons' : `Season ${activeSeason}`} · ${entry.players.size} players · ${entry.matches.length} matches`;
           playersList = Array.from(entry.players);
           statsByPlayer = entry.statsByPlayer;
@@ -28913,7 +29010,7 @@ Return strict JSON with keys:
             return;
           }
           const meta = customRec.teamMeta || {};
-          teamTitle = `📋 ${meta.name || customRec.playerName}`;
+          teamTitle = meta.name || customRec.playerName;
           teamSub = meta.description ? `Custom Group · ${meta.description}` : 'Custom Coaching Group';
           playersList = Array.isArray(meta.players) ? [...meta.players].sort((a, b) => a.localeCompare(b)) : [];
         }
@@ -33796,6 +33893,21 @@ load(0,false);
       coachScoutFieldPlannerBtn?.addEventListener('click', () => {
         if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
         setStep('field');
+      });
+
+      document.getElementById('coachOpenTeamBrowserBtn')?.addEventListener('click', () => {
+        const ov = document.getElementById('coachTeamBrowserOverlay');
+        if (ov) {
+          ov.style.display = 'flex';
+          setTimeout(() => document.getElementById('coachTeamSearchInput')?.focus(), 25);
+        }
+      });
+      document.getElementById('closeCoachTeamBrowserBtn')?.addEventListener('click', () => {
+        const ov = document.getElementById('coachTeamBrowserOverlay');
+        if (ov) ov.style.display = 'none';
+      });
+      document.getElementById('coachTeamBrowserOverlay')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) e.currentTarget.style.display = 'none';
       });
 
       coachTeamSearchInput?.addEventListener('input', () => {
