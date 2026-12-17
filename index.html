@@ -22132,15 +22132,33 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           if (!ai) {
             portalSessionAiBox.style.display = 'none';
             if (portalSessionStaleBadge) portalSessionStaleBadge.style.display = 'none';
-            if (portalAiSessionBtn) portalAiSessionBtn.textContent = '✨ AI Summary';
+            if (portalAiSessionBtn) portalAiSessionBtn.textContent = 'AI Summary';
           } else {
             const isStale = Boolean(ai.sourceClipSignature && ai.sourceClipSignature !== curSig);
             if (portalSessionStaleBadge) portalSessionStaleBadge.style.display = isStale ? 'inline-flex' : 'none';
             portalSessionAiBox.style.display = 'block';
-            if (portalAiSessionBtn) portalAiSessionBtn.textContent = isStale ? '🔄 Refresh Summary' : '🔄 Refresh AI Summary';
+            if (portalAiSessionBtn) portalAiSessionBtn.textContent = isStale ? 'Refresh Summary' : 'Refresh AI Summary';
             if (portalSessionAiStamp) {
-              const sumTokStr = ai._usage?.totalTokens ? ` · 🔢 ${formatTokenCountShort(ai._usage.totalTokens)} tok` : '';
-              portalSessionAiStamp.textContent = `${ai.generatedAt ? `Generated ${ai.generatedAt}` : ''}${sumTokStr}${isStale ? ' · Outdated' : ''}`;
+              const sumTokStr = ai._usage?.totalTokens ? ` · ${formatTokenCountShort(ai._usage.totalTokens)} tok` : '';
+              let genLabel = '';
+              if (ai.generatedIso) {
+                const d = new Date(ai.generatedIso);
+                if (!Number.isNaN(d.getTime())) {
+                  genLabel = d.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                }
+              }
+              if (!genLabel && ai.generatedAt) {
+                const hasDate = /[a-zA-Z]{3}|\d{4}|\//.test(String(ai.generatedAt));
+                if (!hasDate && meta.updatedAt) {
+                  const d = new Date(meta.updatedAt);
+                  if (!Number.isNaN(d.getTime())) {
+                    const dPart = d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+                    genLabel = `${dPart}, ${ai.generatedAt}`;
+                  }
+                }
+                if (!genLabel) genLabel = ai.generatedAt;
+              }
+              portalSessionAiStamp.textContent = `${genLabel ? `Generated ${genLabel}` : ''}${sumTokStr}${isStale ? ' · Outdated' : ''}`;
               if (ai._usage?.totalTokens) portalSessionAiStamp.title = formatUsageBreakdownTooltip(ai._usage, 'Session Summary usage');
             }
             portalSessionAiBody.textContent = '';
@@ -22698,7 +22716,9 @@ Return STRICT JSON matching this exact schema:
               setStagingAnalysisStatus('running', `Synthesizing Session AI Summary (${pName} · ${dateKey})`, `Retry ${att}/${maxAtt}...`, { playerName: pName });
             }
           });
-          parsed.generatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const nowGen = new Date();
+          parsed.generatedIso = nowGen.toISOString();
+          parsed.generatedAt = nowGen.toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
           parsed.clipsAnalyzedCount = analyzedCount;
           parsed.sourceClipSignature = computeSessionClipSignature(clipsInSession);
           parsed.clipRefs = {
