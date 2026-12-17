@@ -7110,31 +7110,21 @@
                   <div class="btn-group" id="coachSelectedTeamActions"></div>
                 </div>
 
-                <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) -->
+                <!-- Season Stats & Results (Merged collapsible section, shown for PlayCricket teams) -->
                 <details class="portal-card coach-section-card" id="coachTeamSeasonStatsDetails" style="display:none; --coach-accent:#d4b679;">
                   <summary>
-                    <span class="coach-sec-title">Season Stats</span>
+                    <span class="coach-sec-title">Season Stats &amp; Results</span>
                     <span class="coach-sec-right">
+                      <span class="coach-sec-meta" id="coachTeamResultsCount" style="display:none;">0 matches</span>
                       <span class="coach-sec-meta" id="coachTeamSeasonStatsBadge"></span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
-                  <div class="portal-card-body" style="padding:6px;">
+                  <div class="portal-card-body" style="padding:10px; gap:10px;">
+                    <div id="coachTeamResultsStripWrap" style="display:none;">
+                      <div class="coach-results-strip" id="coachTeamResultsStrip"></div>
+                    </div>
                     <iframe id="coachTeamSeasonStatsIframe" title="Team Season Stats" style="width:100%; height:580px; border:none; border-radius:6px; background:var(--bg);" allow="clipboard-write"></iframe>
-                  </div>
-                </details>
-
-                <!-- Team Match Results (Collapsible, shown for PlayCricket teams) -->
-                <details class="portal-card coach-section-card" id="coachTeamResultsDetails" style="display:none; --coach-accent:#60a5fa;">
-                  <summary>
-                    <span class="coach-sec-title">Team Match Results</span>
-                    <span class="coach-sec-right">
-                      <span class="coach-sec-meta" id="coachTeamResultsCount">0 matches</span>
-                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
-                    </span>
-                  </summary>
-                  <div class="portal-card-body">
-                    <div class="coach-results-strip" id="coachTeamResultsStrip"></div>
                   </div>
                 </details>
 
@@ -9561,7 +9551,7 @@
         if (embedMode) params.set('embed', embedMode);
         if (season && season !== 'all') params.set('season', season);
         if (teamName) params.set('team', teamName);
-        params.set('v', '10');
+        params.set('v', '11');
         return `${SCOREBOOK_URLS.stats}?${params.toString()}`;
       }
 
@@ -26998,7 +26988,7 @@ Return STRICT JSON matching this exact schema:
       const coachSeasonReportIframe = document.getElementById('coachSeasonReportIframe');
       const coachSeasonReportOpenFullBtn = document.getElementById('coachSeasonReportOpenFullBtn');
       const closeCoachSeasonReportBtn = document.getElementById('closeCoachSeasonReportBtn');
-      const coachTeamResultsDetails = document.getElementById('coachTeamResultsDetails');
+      const coachTeamResultsStripWrap = document.getElementById('coachTeamResultsStripWrap');
       const coachTeamResultsCount = document.getElementById('coachTeamResultsCount');
       const coachTeamResultsStrip = document.getElementById('coachTeamResultsStrip');
       const coachRosterCount = document.getElementById('coachRosterCount');
@@ -28919,7 +28909,7 @@ Return strict JSON with keys:
         }
         if (coachState.lastRenderedTeamKey !== key) {
           coachState.lastRenderedTeamKey = key;
-          ['coachTeamSeasonStatsDetails', 'coachTeamResultsDetails', 'coachTeamTrainingPlanDetails', 'coachSavedFieldPlansDetails', 'coachTeamPlayersDetails'].forEach(id => {
+          ['coachTeamSeasonStatsDetails', 'coachTeamTrainingPlanDetails', 'coachSavedFieldPlansDetails', 'coachTeamPlayersDetails'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.open = false;
           });
@@ -29160,10 +29150,11 @@ Return strict JSON with keys:
           }
         }
 
-        // Team Match Results Strip (PlayCricket teams)
-        if (coachTeamResultsDetails && coachTeamResultsStrip && coachTeamResultsCount) {
+        // Team Match Results Strip (at top of Season Stats & Results for PlayCricket teams)
+        if (coachTeamResultsStrip && coachTeamResultsCount) {
           if (teamMatches.length > 0) {
-            coachTeamResultsDetails.style.display = 'block';
+            if (coachTeamResultsStripWrap) coachTeamResultsStripWrap.style.display = 'block';
+            coachTeamResultsCount.style.display = 'inline-flex';
             coachTeamResultsCount.textContent = `${teamMatches.length} match${teamMatches.length === 1 ? '' : 'es'}`;
             coachTeamResultsStrip.textContent = '';
             teamMatches.slice(0, 50).forEach(m => {
@@ -29181,7 +29172,7 @@ Return strict JSON with keys:
               const ven = document.createElement('span');
               ven.className = 'help-text';
               ven.style.fontSize = '0.67rem';
-              ven.textContent = [m.grade, m.venue, '📋 Scorecard'].filter(Boolean).join(' · ');
+              ven.textContent = [m.grade, m.venue, 'Scorecard'].filter(Boolean).join(' · ');
               card.append(top, res, ven);
               card.addEventListener('click', () => openCoachMatchScorecard(m));
               card.addEventListener('keydown', (e) => {
@@ -29190,7 +29181,8 @@ Return strict JSON with keys:
               coachTeamResultsStrip.appendChild(card);
             });
           } else {
-            coachTeamResultsDetails.style.display = 'none';
+            if (coachTeamResultsStripWrap) coachTeamResultsStripWrap.style.display = 'none';
+            coachTeamResultsCount.style.display = 'none';
           }
         }
 
