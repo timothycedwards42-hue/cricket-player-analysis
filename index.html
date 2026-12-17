@@ -7372,8 +7372,15 @@
             </div>
 
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <span class="help-text" id="ttpAiStatusText" style="font-size:0.74rem;">Uses all 30 built-in CA/ECB modules + your saved custom ideas.</span>
+              <span class="help-text" id="ttpAiStatusText" style="font-size:0.74rem;">Uses all 33 built-in CA/ECB modules + your saved custom ideas.</span>
               <button type="button" class="btn-primary" id="ttpAiGenerateDraftBtn" style="background:#6d28d9; border-color:#8b5cf6;">✨ Transcribe &amp; Draft Training Plan</button>
+            </div>
+
+            <!-- Unmistakable Live Progress / Error Banner -->
+            <div id="ttpAiProgressBanner" style="display:none; align-items:center; gap:10px; padding:10px 12px; border-radius:var(--radius-sm); background:rgba(139,92,246,0.14); border:1px solid rgba(167,139,250,0.5); color:#ede9fe; font-size:0.78rem; font-weight:600;">
+              <span id="ttpAiProgressSpinner" class="spinner" style="width:16px; height:16px; border-width:2px; flex-shrink:0;"></span>
+              <span id="ttpAiProgressMsg" style="flex:1;">Working...</span>
+              <span id="ttpAiProgressElapsed" style="font-size:0.72rem; color:#c4b5fd; font-variant-numeric:tabular-nums; white-space:nowrap;"></span>
             </div>
 
             <!-- AI Draft Preview Container -->
@@ -30735,6 +30742,8 @@ Return strict JSON with keys:
         ttpAiState.lastDraft = null;
         const previewBox = document.getElementById('ttpAiDraftPreviewBox');
         if (previewBox) previewBox.style.display = 'none';
+        const progBanner = document.getElementById('ttpAiProgressBanner');
+        if (progBanner) progBanner.style.display = 'none';
         const statusEl = document.getElementById('ttpAiStatusText');
         const customCount = loadCustomTrainingIdeas().length;
         if (statusEl) statusEl.textContent = `Uses all ${COACH_TRAINING_LIBRARY.length} built-in CA/ECB modules${customCount ? ` + ${customCount} of your saved custom ideas` : ''}.`;
@@ -30961,21 +30970,49 @@ Return strict JSON with keys:
         }
       });
 
+      function setTtpAiProgress(mode, msg, elapsedSec = null) {
+        const banner = document.getElementById('ttpAiProgressBanner');
+        const spin = document.getElementById('ttpAiProgressSpinner');
+        const msgEl = document.getElementById('ttpAiProgressMsg');
+        const elapEl = document.getElementById('ttpAiProgressElapsed');
+        if (!banner) return;
+        if (mode === 'hide') {
+          banner.style.display = 'none';
+          return;
+        }
+        banner.style.display = 'flex';
+        if (msgEl) msgEl.textContent = msg || '';
+        if (elapEl) elapEl.textContent = elapsedSec != null ? `${elapsedSec}s` : '';
+        if (mode === 'working') {
+          if (spin) spin.style.display = 'inline-block';
+          banner.style.background = 'rgba(139,92,246,0.14)';
+          banner.style.borderColor = 'rgba(167,139,250,0.5)';
+          banner.style.color = '#ede9fe';
+        } else if (mode === 'error') {
+          if (spin) spin.style.display = 'none';
+          banner.style.background = 'rgba(239,83,80,0.14)';
+          banner.style.borderColor = 'rgba(239,83,80,0.5)';
+          banner.style.color = '#ffcdd2';
+        } else if (mode === 'done') {
+          if (spin) spin.style.display = 'none';
+          banner.style.background = 'rgba(76,175,80,0.14)';
+          banner.style.borderColor = 'rgba(76,175,80,0.5)';
+          banner.style.color = '#b9f6ca';
+        }
+      }
+
       document.getElementById('ttpAiGenerateDraftBtn')?.addEventListener('click', async () => {
         const cleanApiKey = (state.apiKey || '').trim();
         if (!cleanApiKey) {
+          setTtpAiProgress('error', '⚠️ Add your Gemini API key in Settings first.');
           openApiDialog();
           showToast('Add your Gemini API key in Settings first.');
           return;
         }
         stopTtpAiRecording(true);
         const typedNotes = (document.getElementById('ttpAiNotesInput')?.value || '').trim();
-        const hasChosenDiags = (ttpAiState._diagnosticsList || []).some(d => ttpAiState.selectedDiagnostics.has(d.id));
-        if (!ttpAiState.audioBlob && !typedNotes && !hasChosenDiags) {
-          showToast('Record/upload a voice memo, type notes, or select an auto-detected focus area first.');
-          return;
-        }
         if (ttpAiState.audioBlob && ttpAiState.audioBlob.size > 18 * 1024 * 1024) {
+          setTtpAiProgress('error', '⚠️ Voice memo is over 18 MB — please keep recordings under ~15 minutes.');
           showToast('Voice memo is over 18 MB — please keep recordings under ~15 minutes.');
           return;
         }
@@ -31016,8 +31053,24 @@ Return strict JSON with keys:
 
         const genBtn = document.getElementById('ttpAiGenerateDraftBtn');
         const statusEl = document.getElementById('ttpAiStatusText');
-        if (genBtn) { genBtn.disabled = true; genBtn.textContent = '⏳ Transcribing & Drafting...'; }
-        if (statusEl) statusEl.textContent = ttpAiState.audioBlob ? 'Transcribing your voice memo & matching drills from your library...' : 'Building a balanced training plan from your notes & drill library...';
+        const previewBox = document.getElementById('ttpAiDraftPreviewBox');
+        if (previewBox) previewBox.style.display = 'none';
+        if (genBtn) { genBtn.disabled = true; genBtn.textContent = '⏳ Working...'; }
+
+        let elapsed = 0;
+        const baseWorkingMsg = ttpAiState.audioBlob
+          ? 'Uploading & transcribing your voice memo, then drafting your training plan...'
+          : `Drafting your ${targetMin}-min ${phaseGuide.label.split(' (')[0]} training plan with Gemini...`;
+        setTtpAiProgress('working', baseWorkingMsg, 0);
+        if (statusEl) statusEl.textContent = baseWorkingMsg;
+        document.getElementById('ttpAiProgressBanner')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        const progressTicker = setInterval(() => {
+          elapsed += 1;
+          const slowHint = elapsed >= 15 ? ' (slow connection — still waiting on Gemini...)' : '';
+          setTtpAiProgress('working', `${baseWorkingMsg}${slowHint}`, elapsed);
+          if (genBtn) genBtn.textContent = `⏳ Working (${elapsed}s)...`;
+        }, 1000);
 
         try {
           const promptText = `You are an elite Cricket Australia / ECB accredited head coach designing a single-night weekly representative training session for "${ttpState.activeTeam || 'our team'}".
@@ -31188,12 +31241,18 @@ Return STRICT JSON matching this exact schema:
           const hasCurrentDate = Boolean(ttpAiState.targetExistingDateId && getTeamTrainingSessions(ttpState.activeTeam).some(s => s.id === ttpAiState.targetExistingDateId));
           if (appendBtn) appendBtn.style.display = hasCurrentDate ? 'inline-flex' : 'none';
           if (applyBtn) applyBtn.textContent = hasCurrentDate ? '✓ Replace Selected Date Plan' : '✓ Save as New Training Date';
-          if (previewBox) previewBox.style.display = 'flex';
-          if (statusEl) statusEl.textContent = '✓ Draft ready — review above and save to your Team Training Plan.';
+          if (previewBox) {
+            previewBox.style.display = 'flex';
+            previewBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          setTtpAiProgress('done', `✓ Draft ready in ${elapsed}s (${draftedModules.length} modules · ${totalDraftMin} min) — review below and save!`, null);
+          if (statusEl) statusEl.textContent = '✓ Draft ready — review below and save to your Team Training Plan.';
         } catch (err) {
+          setTtpAiProgress('error', `❌ ${err.message || err}`);
           if (statusEl) statusEl.textContent = `❌ ${err.message || err}`;
           showToast(`AI Draft failed: ${err.message || err}`);
         } finally {
+          clearInterval(progressTicker);
           if (genBtn) { genBtn.disabled = false; genBtn.textContent = '✨ Transcribe & Draft Training Plan'; }
         }
       });
