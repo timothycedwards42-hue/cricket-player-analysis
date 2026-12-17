@@ -7753,6 +7753,7 @@
               <div class="fp-section-title" style="margin:0;">Saved Fields</div>
               <button type="button" class="btn-sm" id="fpSidebarSaveScenarioBtn" style="padding:2px 7px; min-height:22px; font-size:0.68rem; border-color:rgba(129,199,132,0.45); color:#a5d6a7;" title="Save current field as Bowler — Game Phase">+ Save</button>
             </div>
+            <button type="button" class="btn-sm" id="fpFilterBowlerScenariosBtn" style="justify-content:center; min-height:26px; font-size:0.68rem; border-color:var(--border); color:#b3e5fc;" title="Filter saved fields to the currently assigned Bowler (B)">⚡ All Bowlers</button>
             <div id="fpSidebarSavedFieldsList" style="display:flex; flex-direction:column; gap:5px; overflow-y:auto; flex:1; min-height:90px;">
               <span class="help-text" style="font-size:0.7rem;">No saved fields yet — tap + Save to add Bowler — Game Phase.</span>
             </div>
@@ -7810,14 +7811,6 @@
             <div class="fp-mobile-drawers">
               <button type="button" class="btn-sm" id="fpOpenLeftDrawerBtn">⚙️ Settings</button>
               <button type="button" class="btn-sm" id="fpOpenRightDrawerBtn">👥 Squad</button>
-            </div>
-
-            <div class="fp-scenario-ribbon" id="fpScenarioRibbon">
-              <span class="fp-section-title" style="margin:0 4px; font-size:0.64rem;">SCENARIOS:</span>
-              <button type="button" class="fp-scenario-chip" id="fpFilterBowlerScenariosBtn" style="border:1px solid var(--border); color:#b3e5fc;" title="Filter saved scenarios to the currently assigned Bowler (B)">⚡ All Bowlers</button>
-              <div id="fpScenarioChips" style="display:flex; gap:4px;"></div>
-              <button type="button" class="fp-scenario-chip" id="fpSaveScenarioBtn" style="border:1px dashed var(--border); color:#81c784;">+ Save</button>
-              <button type="button" class="fp-scenario-chip" id="fpDeleteScenarioBtn" style="color:var(--danger);" title="Delete active scenario">🗑</button>
             </div>
           </div>
 
@@ -40028,7 +40021,6 @@ Return ONLY valid JSON matching this exact schema:
         }
         function refreshScenarioRibbon() {
           const scenarios = getSavedScenarios();
-          const container = $('fpScenarioChips');
           const filterBtn = $('fpFilterBowlerScenariosBtn');
           const allNames = Object.keys(scenarios);
           const activeBowler = getActiveBowlerName();
@@ -40039,51 +40031,21 @@ Return ONLY valid JSON matching this exact schema:
           const shortBowler = activeBowler ? activeBowler.split(/\s+/)[0] : '';
 
           if (filterBtn) {
-            filterBtn.classList.toggle('active', Boolean(filterScenariosByBowler && activeBowler));
+            filterBtn.classList.toggle('btn-active', Boolean(filterScenariosByBowler && activeBowler));
             if (activeBowler) {
               filterBtn.textContent = filterScenariosByBowler
                 ? `⚡ ${shortBowler} (${matchingNames.length})`
                 : `⚡ All (${allNames.length}) · ${shortBowler}: ${matchingNames.length}`;
               filterBtn.title = filterScenariosByBowler
-                ? `Showing only presets for ${activeBowler} — click to show all scenarios`
-                : `Click to filter saved scenarios to ${activeBowler}`;
+                ? `Showing only fields for ${activeBowler} — click to show all`
+                : `Click to filter saved fields to ${activeBowler}`;
             } else {
               filterBtn.textContent = `⚡ All Bowlers (${allNames.length})`;
-              filterBtn.title = 'Mark a Bowler (B) in the Squad Roster to filter presets by bowler';
+              filterBtn.title = 'Mark a Bowler (B) in the Squad Roster to filter saved fields by bowler';
             }
           }
 
           const visibleNames = (filterScenariosByBowler && activeBowler) ? matchingNames : allNames;
-
-          if (container) {
-            container.textContent = '';
-            if (!activeTeamCode) {
-              const hint = document.createElement('span');
-              hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
-              hint.textContent = 'Open a team in Coach Portal to view or save fields';
-              container.appendChild(hint);
-            } else if (filterScenariosByBowler && activeBowler && visibleNames.length === 0) {
-              const hint = document.createElement('span');
-              hint.style.cssText = 'font-size:0.68rem; color:var(--text-muted); padding:0 6px; white-space:nowrap;';
-              hint.textContent = `No saved fields for ${shortBowler} yet — tap + Save`;
-              container.appendChild(hint);
-            } else {
-              visibleNames.forEach(name => {
-                const sc = scenarios[name];
-                const scBowler = getScenarioBowlerName(sc);
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = `fp-scenario-chip${name === activeScenarioName ? ' active' : ''}`;
-                chip.textContent = (scBowler && !name.startsWith('⚡')) ? `⚡ ${name}` : name;
-                chip.title = scBowler
-                  ? `Bowler: ${scBowler} • ${sc?.batterHand || 'RHB'}`
-                  : `${sc?.batterHand || 'RHB'} tactical scenario`;
-                chip.addEventListener('click', () => loadScenarioByName(name));
-                container.appendChild(chip);
-              });
-            }
-          }
-
           const sidebarList = $('fpSidebarSavedFieldsList');
           if (sidebarList) {
             sidebarList.textContent = '';
@@ -40108,10 +40070,14 @@ Return ONLY valid JSON matching this exact schema:
                 const scPhase = sc.gamePhase || (name.includes('—') ? name.split('—').slice(1).join('—').trim() : '');
                 const bowlerLine = scBowler || (name.includes('—') ? name.split('—')[0].trim() : name);
                 const isActive = name === activeScenarioName;
+
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex; align-items:stretch; gap:4px; width:100%;';
+
                 const itemBtn = document.createElement('button');
                 itemBtn.type = 'button';
                 itemBtn.className = `btn-sm${isActive ? ' btn-active' : ''}`;
-                itemBtn.style.cssText = `flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:38px; padding:6px 8px; text-align:left; width:100%;${isActive ? ' border-color:var(--accent-bright); background:rgba(76,175,80,0.16);' : ''}`;
+                itemBtn.style.cssText = `flex:1; min-width:0; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:38px; padding:6px 8px; text-align:left;${isActive ? ' border-color:var(--accent-bright); background:rgba(76,175,80,0.16);' : ''}`;
                 const titleEl = document.createElement('span');
                 titleEl.style.cssText = 'font-size:0.74rem; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;';
                 titleEl.textContent = scBowler ? `⚡ ${bowlerLine}` : `🏟️ ${bowlerLine}`;
@@ -40121,7 +40087,21 @@ Return ONLY valid JSON matching this exact schema:
                 itemBtn.append(titleEl, subEl);
                 itemBtn.title = name;
                 itemBtn.addEventListener('click', () => loadScenarioByName(name));
-                sidebarList.appendChild(itemBtn);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn-sm btn-ghost';
+                delBtn.style.cssText = 'flex-shrink:0; padding:0 7px; min-height:38px; font-size:0.72rem; color:var(--danger); border:1px solid var(--border);';
+                delBtn.textContent = '🗑';
+                delBtn.title = `Delete "${name}"`;
+                delBtn.setAttribute('aria-label', `Delete ${name}`);
+                delBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  deleteScenarioByName(name);
+                });
+
+                row.append(itemBtn, delBtn);
+                sidebarList.appendChild(row);
               });
             }
           }
@@ -40283,16 +40263,17 @@ Return ONLY valid JSON matching this exact schema:
           if (!preserveHistory) historyStack = [];
           renderRoster(); drawCanvas(); refreshScenarioRibbon();
         }
-        function deleteCurrentScenario() {
-          if (!activeTeamCode) { showToast('Select a team first.'); return; }
-          if (!activeScenarioName) { showToast('Select a scenario chip first.'); return; }
-          if (!confirm(`Delete scenario "${activeScenarioName}"?`)) return;
+        function deleteScenarioByName(name) {
+          if (!activeTeamCode) { showToast('Select a team in Coach Portal first.'); return; }
+          if (!name) return;
+          if (!confirm(`Delete saved field "${name}"?`)) return;
           const scenarios = getSavedScenarios();
-          delete scenarios[activeScenarioName];
+          delete scenarios[name];
           const storageKey = getScenarioStorageKey();
           if (storageKey) localStorage.setItem(storageKey, JSON.stringify(scenarios));
-          activeScenarioName = '';
+          if (activeScenarioName === name) activeScenarioName = '';
           refreshScenarioRibbon(); scheduleCloudPush();
+          showToast(`🗑 Deleted "${name}"`);
         }
 
         // Supabase Cloud Sync (`team_tactics`) + Coach Portal Roster Integration
@@ -40905,7 +40886,7 @@ Return ONLY valid JSON matching this exact schema:
             const scenarios = getSavedScenarios();
             const names = Object.keys(scenarios);
             if (names.length === 0) {
-              showToast('Save at least 1 field scenario first (click 💾 Save in the bottom ribbon) to export a Captain\'s Card.');
+              showToast('Save at least 1 field plan first (click + Save in the left sidebar) to export a Captain\'s Card.');
               return;
             }
             const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -40967,8 +40948,6 @@ Return ONLY valid JSON matching this exact schema:
             refreshScenarioRibbon();
           });
           $('fpBackToCoachBtn')?.addEventListener('click', () => setStep('coach'));
-          $('fpSaveScenarioBtn')?.addEventListener('click', saveCurrentScenario);
-          $('fpDeleteScenarioBtn')?.addEventListener('click', deleteCurrentScenario);
           $('fpCloseSaveScenarioBtn')?.addEventListener('click', () => { if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none'; });
           $('fpCancelSaveScenarioBtn')?.addEventListener('click', () => { if ($('fpSaveScenarioModalOverlay')) $('fpSaveScenarioModalOverlay').style.display = 'none'; });
           $('fpConfirmSaveScenarioBtn')?.addEventListener('click', commitSaveScenario);
