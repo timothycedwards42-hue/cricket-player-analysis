@@ -6210,7 +6210,12 @@
               <strong style="font-size:0.86rem; color:#b3e5fc;">Side-by-Side 2-Video Compare</strong>
               <span class="badge badge-pitch" id="inlineSbsContextBadge" style="display:none; font-size:0.68rem;"></span>
             </div>
-            <button type="button" class="btn-sm btn-ghost" id="closeInlineSbsBtn">Hide ✕</button>
+            <div class="btn-group" style="flex-wrap:wrap;">
+              <select id="inlineSbsGoodExamplesSelect" aria-label="Load a Good Example into Right Video" title="Pick a Good Example clip to load directly into the Right Video for comparison" style="width:auto; max-width:260px; padding:4px 8px; font-size:0.75rem; font-weight:600; background:rgba(251,191,36,0.1); border:1px solid rgba(251,191,36,0.45); border-radius:6px; color:#fde68a;">
+                <option value="">Good Examples (0)</option>
+              </select>
+              <button type="button" class="btn-sm btn-ghost" id="closeInlineSbsBtn">Hide ✕</button>
+            </div>
           </div>
           <div class="sbs-grid" id="inlineSbsGrid">
             <!-- LEFT VIDEO -->
@@ -37116,9 +37121,31 @@ Respond in STRICT JSON matching ONE of these two shapes:
         const videoSessions = getInlineSbsVideoSessions();
         if (videoSessions.length === 0) return false;
 
-        const modelCount = videoSessions.filter(s => Boolean(s.isModelClip)).length;
+        const modelClips = videoSessions.filter(s => Boolean(s.isModelClip));
+        const modelCount = modelClips.length;
         const playerNames = Array.from(new Set(videoSessions.map(s => (s.playerName || 'Unassigned').trim())))
           .sort((a, b) => a.localeCompare(b));
+
+        const goodExSel = document.getElementById('inlineSbsGoodExamplesSelect');
+        if (goodExSel) {
+          const prevGoodVal = goodExSel.value;
+          goodExSel.textContent = '';
+          const ph = document.createElement('option');
+          ph.value = '';
+          ph.textContent = modelCount > 0 ? `Good Examples (${modelCount})` : 'Good Examples (None yet)';
+          goodExSel.appendChild(ph);
+          [...modelClips]
+            .sort((a, b) => getModelShotDescriptor(a).localeCompare(getModelShotDescriptor(b)))
+            .forEach(s => {
+              const opt = document.createElement('option');
+              opt.value = s.id;
+              const desc = getModelShotDescriptor(s) || s.fileStamp || 'Good Example';
+              const pName = (s.playerName || '').trim();
+              opt.textContent = pName ? `${desc} — ${pName}` : desc;
+              goodExSel.appendChild(opt);
+            });
+          if (prevGoodVal && modelClips.some(s => s.id === prevGoodVal)) goodExSel.value = prevGoodVal;
+        }
 
         [inlineSbsPlayerA, inlineSbsPlayerB].forEach(sel => {
           if (!sel) return;
@@ -37151,6 +37178,13 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
       inlineSbsPlayerA?.addEventListener('change', () => { stopInlineSbsPlayback(); populateInlineSbsSideOptions('A'); });
       inlineSbsPlayerB?.addEventListener('change', () => { stopInlineSbsPlayback(); populateInlineSbsSideOptions('B'); });
+      document.getElementById('inlineSbsGoodExamplesSelect')?.addEventListener('change', (e) => {
+        const chosenId = e.target.value;
+        if (!chosenId) return;
+        stopInlineSbsPlayback();
+        if (inlineSbsPlayerB) inlineSbsPlayerB.value = '__MODELS__';
+        populateInlineSbsSideOptions('B', chosenId);
+      });
 
       toggleInlineSbsBtn?.addEventListener('click', async () => {
         const opening = !inlineSbsCard.classList.contains('active');
