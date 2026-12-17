@@ -1123,45 +1123,35 @@
       cursor: pointer;
       box-shadow: 0 4px 18px rgba(0,0,0,0.55);
     }
-    .fp-tool-dock {
-      position: absolute;
-      top: 12px;
-      z-index: 30;
-      background: rgba(27, 28, 36, 0.88);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255,255,255,0.12);
-      padding: 4px 7px;
-      border-radius: 30px;
-      display: flex;
-      align-items: center;
+    .fp-tools-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 4px;
-      box-shadow: 0 8px 28px rgba(0,0,0,0.45);
-      max-width: 94%;
-      overflow-x: auto;
     }
-    .fp-dock-btn {
-      background: transparent;
-      border: 1px solid transparent;
+    .fp-tool-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
       color: var(--text-muted);
-      padding: 5px 10px;
-      border-radius: 20px;
-      font-size: 0.74rem;
+      padding: 6px 6px;
+      border-radius: 6px;
+      font-size: 0.72rem;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 4px;
       white-space: nowrap;
-      min-height: 26px;
+      min-height: 30px;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
     }
-    .fp-dock-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
-    .fp-dock-btn.active {
+    .fp-tool-btn:hover { color: #fff; background: rgba(255,255,255,0.06); border-color: var(--border-strong); }
+    .fp-tool-btn.active {
       background: var(--accent);
       border-color: var(--accent-bright);
       color: #fff;
       box-shadow: 0 0 10px var(--accent-glow);
     }
-    .fp-dock-divider { width: 1px; height: 16px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
     .fp-quota-hud {
       position: absolute;
       top: 12px;
@@ -4971,6 +4961,46 @@
     }
     details.portal-card > summary::-webkit-details-marker { display: none; }
     details.portal-card[open] > summary { border-bottom: 1px solid var(--border); }
+    details.coach-section-card {
+      border-left: 3px solid var(--coach-accent, var(--border-strong));
+      background: var(--surface);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    details.coach-section-card > summary {
+      padding: 11px 14px;
+      background: transparent;
+      transition: background 0.15s ease;
+    }
+    details.coach-section-card > summary:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    details.coach-section-card .coach-sec-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.015em;
+      color: #f3f4f8;
+    }
+    details.coach-section-card .coach-sec-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    details.coach-section-card .coach-sec-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      line-height: 1;
+      transition: transform 0.18s ease, color 0.18s ease;
+    }
+    details.coach-section-card[open] > summary .coach-sec-chevron {
+      transform: rotate(90deg);
+      color: var(--coach-accent, var(--text));
+    }
     .portal-card-body {
       padding: 10px 11px;
       display: flex;
@@ -7020,13 +7050,16 @@
                 </div>
 
                 <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) + Coach's Report button -->
-                <details class="portal-card" id="coachTeamSeasonStatsDetails" style="display:none;">
+                <details class="portal-card coach-section-card" id="coachTeamSeasonStatsDetails" style="display:none; --coach-accent:#d4b679;">
                   <summary>
-                    <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <span>📈 Season Stats</span>
+                    <span style="display:inline-flex; align-items:center; gap:9px; flex-wrap:wrap;">
+                      <span class="coach-sec-title">Season Stats</span>
                       <span class="badge badge-pitch" id="coachTeamSeasonStatsBadge" style="font-size:0.66rem;"></span>
                     </span>
-                    <button type="button" class="btn-sm btn-primary" id="coachOpenSeasonReportBtn" style="padding:3px 10px; font-size:0.72rem;" title="Write, edit, and print/save the Coach's Season Report for this team">📝 Coach's Report</button>
+                    <span class="coach-sec-right">
+                      <button type="button" class="btn-sm btn-primary" id="coachOpenSeasonReportBtn" style="padding:3px 10px; font-size:0.72rem;" title="Write, edit, and print/save the Coach's Season Report for this team">Coach's Report</button>
+                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                    </span>
                   </summary>
                   <div class="portal-card-body" style="padding:6px;">
                     <iframe id="coachTeamSeasonStatsIframe" title="Team Season Stats" style="width:100%; height:580px; border:none; border-radius:6px; background:var(--bg);" allow="clipboard-write"></iframe>
@@ -7034,10 +7067,13 @@
                 </details>
 
                 <!-- Team Match Results (Collapsible, shown for PlayCricket teams) -->
-                <details class="portal-card" id="coachTeamResultsDetails" style="display:none;">
+                <details class="portal-card coach-section-card" id="coachTeamResultsDetails" style="display:none; --coach-accent:#60a5fa;">
                   <summary>
-                    <span>📊 Team Match Results</span>
-                    <span class="badge badge-blue" id="coachTeamResultsCount">0 matches</span>
+                    <span class="coach-sec-title">Team Match Results</span>
+                    <span class="coach-sec-right">
+                      <span class="badge badge-blue" id="coachTeamResultsCount">0 matches</span>
+                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                    </span>
                   </summary>
                   <div class="portal-card-body">
                     <div class="coach-results-strip" id="coachTeamResultsStrip"></div>
@@ -7045,10 +7081,13 @@
                 </details>
 
                 <!-- Team Training Plan (Collapsible, available for all teams) -->
-                <details class="portal-card" id="coachTeamTrainingPlanDetails">
+                <details class="portal-card coach-section-card" id="coachTeamTrainingPlanDetails" style="--coach-accent:#4ade80;">
                   <summary>
-                    <span>🗓️ Team Training Plan</span>
-                    <span class="badge badge-pitch" id="coachTrainingPlanCountBadge">0 sessions</span>
+                    <span class="coach-sec-title">Team Training Plan</span>
+                    <span class="coach-sec-right">
+                      <span class="badge badge-pitch" id="coachTrainingPlanCountBadge">0 sessions</span>
+                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                    </span>
                   </summary>
                   <div class="portal-card-body" style="gap:10px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -7183,10 +7222,13 @@
                 </details>
 
                 <!-- Saved Field Plans (Collapsible, synced from Field Planner) -->
-                <details class="portal-card" id="coachSavedFieldPlansDetails">
+                <details class="portal-card coach-section-card" id="coachSavedFieldPlansDetails" style="--coach-accent:#2dd4bf;">
                   <summary>
-                    <span>🏟️ Saved Field Plans</span>
-                    <span class="badge badge-blue" id="coachSavedFieldPlansCount">0 plans</span>
+                    <span class="coach-sec-title">Saved Field Plans</span>
+                    <span class="coach-sec-right">
+                      <span class="badge badge-blue" id="coachSavedFieldPlansCount">0 plans</span>
+                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                    </span>
                   </summary>
                   <div class="portal-card-body" style="gap:8px;">
                     <div id="coachSavedFieldPlansGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px;"></div>
@@ -7194,10 +7236,16 @@
                 </details>
 
                 <!-- Team Roster (Collapsible, aligned with Season Stats & Team Match Results) -->
-                <details class="portal-card" id="coachTeamPlayersDetails">
+                <details class="portal-card coach-section-card" id="coachTeamPlayersDetails" style="--coach-accent:#a78bfa;">
                   <summary>
-                    <span>👥 Players (<span id="coachRosterCount">0</span>)</span>
-                    <span class="help-text" style="font-weight:400; font-size:0.7rem;">Click a player name or Player Profile to open Player Portal</span>
+                    <span style="display:inline-flex; align-items:center; gap:9px; flex-wrap:wrap;">
+                      <span class="coach-sec-title">Players</span>
+                      <span class="badge" style="font-size:0.66rem; background:rgba(167,139,250,0.14); color:#d8c8ff; border:1px solid rgba(167,139,250,0.35);"><span id="coachRosterCount">0</span></span>
+                    </span>
+                    <span class="coach-sec-right">
+                      <span class="help-text" style="font-weight:400; font-size:0.7rem;">Click a player to open Player Portal</span>
+                      <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                    </span>
                   </summary>
                   <div class="portal-card-body" style="gap:8px;">
                     <div class="coach-sort-bar" id="coachRosterSortBar" role="group" aria-label="Sort team players">
@@ -7731,9 +7779,21 @@
 
         <!-- 3-Column Tactics Workspace -->
         <div class="fp-workspace">
-          <!-- LEFT SIDEBAR: Tablet-First Quick Controls & 1-Click Field Presets -->
+          <!-- LEFT SIDEBAR: Tablet-First Drawing Tools, Quick Controls & Saved Fields -->
           <aside class="fp-sidebar" id="fpSidebar" style="width:205px;">
             <button type="button" class="btn-sm btn-ghost fp-drawer-close" id="fpCloseLeftDrawerBtn">✕ Close</button>
+
+            <div class="fp-section-title">Tools</div>
+            <div class="fp-tools-grid">
+              <button type="button" class="fp-tool-btn active" id="fpModeDot">● Fielder</button>
+              <button type="button" class="fp-tool-btn" id="fpModeArrow">➔ Arrow</button>
+              <button type="button" class="fp-tool-btn" id="fpModeLabel">T Text</button>
+              <button type="button" class="fp-tool-btn" id="fpModeDelete">⌫ Delete</button>
+            </div>
+            <div class="fp-tools-grid">
+              <button type="button" class="fp-tool-btn" id="fpUndoBtn" title="Undo (Ctrl/Cmd+Z)">↶ Undo</button>
+              <button type="button" class="fp-tool-btn" id="fpClearBtn" title="Clear field marks">↺ Clear</button>
+            </div>
 
             <div class="fp-section-title">Striker</div>
             <div class="fp-segmented">
@@ -7772,16 +7832,6 @@
           <!-- CENTER CANVAS VIEWPORT -->
           <div class="fp-canvas-container" id="fpCanvasContainer">
             <button type="button" class="fp-exit-zen-btn" id="fpExitZenBtn" title="Exit Full Screen">✕ Exit Full Screen</button>
-
-            <div class="fp-tool-dock">
-              <button type="button" class="fp-dock-btn active" id="fpModeDot">● Fielder</button>
-              <button type="button" class="fp-dock-btn" id="fpModeArrow">➔ Arrow</button>
-              <button type="button" class="fp-dock-btn" id="fpModeLabel">T Text</button>
-              <button type="button" class="fp-dock-btn" id="fpModeDelete">⌫ Delete</button>
-              <div class="fp-dock-divider"></div>
-              <button type="button" class="fp-dock-btn" id="fpUndoBtn" title="Undo (Ctrl/Cmd+Z)">↶ Undo</button>
-              <button type="button" class="fp-dock-btn" id="fpClearBtn" title="Clear field marks">↺ Clear</button>
-            </div>
 
             <div class="fp-quota-hud" id="fpQuotaHud">
               <div class="fp-hud-header">
