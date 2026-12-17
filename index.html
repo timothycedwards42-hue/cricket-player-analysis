@@ -11842,6 +11842,7 @@
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
 
+          let savedModelRec = null;
           if (asModelClip && clipObj.storedSessionId) {
             try {
               const savedRec = await getSessionById(clipObj.storedSessionId);
@@ -11852,6 +11853,8 @@
                 await putSession(savedRec);
                 if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
                 await refreshSavedCount();
+                savedModelRec = savedRec;
+                if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
               }
             } catch {}
           }
@@ -11882,10 +11885,10 @@
           if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
             renderPlayerPortal(playerName);
           }
-          if (asModelClip && clipObj.storedSessionId) {
+          if (asModelClip && savedModelRec) {
             showToast(`★ Saved "${clipTagVal || playerName}" as a Good Example clip (available in Split View)!`);
             if (typeof openModelClipDialog === 'function') {
-              openModelClipDialog(clipObj.storedSessionId);
+              openModelClipDialog(savedModelRec);
             }
           } else {
             showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
@@ -11965,6 +11968,7 @@
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
 
+          let savedModelRec = null;
           if (asModelClip && clipObj.storedSessionId) {
             try {
               const savedRec = await getSessionById(clipObj.storedSessionId);
@@ -11975,6 +11979,8 @@
                 await putSession(savedRec);
                 if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
                 await refreshSavedCount();
+                savedModelRec = savedRec;
+                if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
               }
             } catch {}
           }
