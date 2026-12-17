@@ -7754,12 +7754,10 @@
             </span>
           </div>
           <div class="fp-top-group">
-            <button type="button" class="btn-sm" id="fpViewOptionsBtn" title="Toggle field overlays (Names, Positions, Pitch Lines, Scoring Gaps, Shot Lines)">⚙️ View</button>
-            <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout</button>
-            <button type="button" class="btn-sm" id="fpCaptainsCardBtn" style="border-color:rgba(255,213,79,0.5); color:#ffe082;" title="Download a clean Captain's Field Card packet of your saved scenarios for tablet/phone">📲 Captain's Card</button>
+            <button type="button" class="btn-sm" id="fpViewOptionsBtn" title="Toggle field overlays (Names, Positions, Pitch Lines, Scoring Gaps)">⚙️ View</button>
+            <button type="button" class="btn-sm" id="fpCaptainsCardBtn" style="border-color:rgba(255,213,79,0.5); color:#ffe082;" title="Open a printable Captain's Field Card packet of all saved fields">📲 Captain's Card</button>
             <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Full Screen (Press F or Esc)">⛶ Full Screen</button>
-            <button type="button" class="btn-sm" id="fpShareBtn" title="Copy shareable link with exact field &amp; pitch target">🔗 Share</button>
-            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG with squad team sheet">⬇ PNG</button>
+            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG of the current field diagram">⬇ PNG</button>
             <button type="button" class="btn-sm btn-ghost" id="fpHelpBtn" title="Field Planner Guide">📖</button>
           </div>
         </div>
@@ -7834,18 +7832,6 @@
                 <span class="fp-hud-sub" id="fpHudCombined" style="color:#cfead1; font-weight:700;">D+S: 0</span>
               </div>
               <div class="fp-hud-alert" id="fpHudAlert" style="display:none;">⚠ Fielder inside 10m safety arc!</div>
-            </div>
-
-            <!-- Active Opposition Batter Scout HUD (non-blocking, pinned when scouting a batter) -->
-            <div class="fp-scout-hud" id="fpActiveScoutHud">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                <strong id="fpActiveScoutName" style="color:#b3e5fc; font-size:0.74rem;">🔍 Batter</strong>
-                <button type="button" class="btn-sm btn-ghost" id="fpClearActiveScoutBtn" style="padding:1px 5px; min-height:18px; font-size:0.65rem;" title="Dismiss batter scout card">✕</button>
-              </div>
-              <div id="fpActiveScoutMeta" class="help-text" style="font-size:0.66rem;"></div>
-              <div id="fpActiveScoutDismissals" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:2px;"></div>
-              <div id="fpActiveScoutPlan" style="color:#a5d6a7; font-size:0.67rem; margin-top:2px;"></div>
-              <button type="button" class="btn-sm btn-primary" id="fpApplyScoutTrapBtn" style="margin-top:3px; min-height:22px; font-size:0.68rem; justify-content:center;">⚡ Apply Suggested Trap</button>
             </div>
 
             <canvas id="fpGroundCanvas" width="800" height="920"></canvas>
@@ -7925,36 +7911,14 @@
         </div>
       </div>
 
-      <div id="fpScoutModalOverlay" class="fp-modal-overlay">
-        <div class="fp-modal-card" style="max-width:600px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <h3 style="color:#b3e5fc; font-size:1rem;">🔍 Opposition Batter Scout (PlayCricket)</h3>
-              <span class="help-text">Pull an opposition team's top batters, dot-ball %, and dismissal modes to plan targeted traps</span>
-            </div>
-            <button type="button" class="btn-sm" id="fpCloseScoutModalBtn">✕</button>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <input type="search" id="fpScoutTeamSearch" placeholder="🔍 Search opposition team (e.g. Mosman, Gordon)..." autocomplete="off" style="flex:1; min-width:170px; padding:6px 9px; font-size:0.78rem; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text);">
-            <select id="fpScoutTeamSelect" aria-label="Select opposition team" style="flex:1; min-width:190px; padding:6px 8px; font-size:0.78rem; font-weight:600; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
-              <option value="">-- Choose Opposition Team --</option>
-            </select>
-          </div>
-          <div id="fpScoutResultsList" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto;">
-            <span class="help-text" style="text-align:center; padding:16px;">Pick an opposition team above to inspect their batters &amp; dismissal patterns.</span>
-          </div>
-        </div>
-      </div>
-
       <div id="fpHelpModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card">
           <h3 style="color:#a5d6a7; font-size:1rem;">📖 Field Planner Guide</h3>
           <ul style="font-size:0.78rem; line-height:1.55; padding-left:18px; color:#ddd; display:flex; flex-direction:column; gap:5px;">
-            <li><strong>🏆 Coach Portal Teams:</strong> Pick any PlayCricket squad or Custom Team from the right-hand dropdown (or click <em>🏟️ Field Planner</em> from the Coach Portal) to load its deduplicated roster and cloud scenarios automatically.</li>
-            <li><strong>⚡ Snap Squad &amp; 🪞 Mirror:</strong> Check any gray Generic Field template and tap <em>⚡ Snap Squad to Template</em>, or use <em>🪞 Mirror Fielders</em> / <em>Auto-mirror on RHB↔LHB</em> to flip fielders, arrows, and bowling targets instantly.</li>
-            <li><strong>⚡ Per-Bowler Scenarios:</strong> Mark a squad player as Bowler (<code>B</code>), save scenarios tagged to them, and toggle the <em>⚡ Bowler</em> filter pill on the bottom ribbon to switch between each bowler's preset fields.</li>
-            <li><strong>🔍 Opposition Batter Scout:</strong> Tap <em>🔍 Scout Opponent</em> to inspect any PlayCricket opposition team's top batters, dot-ball %, and dismissal modes, pin a batter card on the canvas, and click <em>⚡ Apply Suggested Trap</em>.</li>
-            <li><strong>🟡 Scoring Gaps &amp; Shot Lines:</strong> Toggle <em>Show Scoring Gaps</em> (distance-scaled fielder reach) and <em>Show Shot Lines</em> (RA Fast / Leg / Off) to spot open scoring channels.</li>
+            <li><strong>🏆 Coach Portal Teams:</strong> Open Field Planner from your team in Coach Portal to load its deduplicated squad and saved fields automatically.</li>
+            <li><strong>🪞 Mirror Fielders:</strong> Switch between RHB/LHB (with Auto-Mirror on by default) or click <em>🪞 Mirror Fielders</em> to flip fielders, arrows, and pitch targets instantly.</li>
+            <li><strong>⚡ Saved Fields (Bowler — Game Phase):</strong> Mark a squad player as Bowler (<code>B</code>), click <em>+ Save</em> in the left sidebar, pick the Bowler &amp; Game Phase (Power Play, Middle Overs, Death, or custom), and switch or delete saved fields directly from the list.</li>
+            <li><strong>🟡 Scoring Gaps &amp; Overlays:</strong> Use <em>⚙️ View</em> to toggle Player Names, Position Labels, Pitch Lines, Scoring Gaps, and the 10m Safety Arc.</li>
             <li><strong>➔ Attached Arrows:</strong> In <em>Arrow</em> mode, click a fielder first to anchor the arrow tail to them — dragging the fielder moves the tail while keeping the target fixed.</li>
             <li><strong>⛶ Full Screen:</strong> Click <em>⛶ Full Screen</em> (or press <code>F</code> / <code>Esc</code>) for full-screen team talks.</li>
           </ul>
@@ -33789,13 +33753,8 @@ load(0,false);
       });
       coachScoutAiBriefBtn?.addEventListener('click', generateCoachScoutAiGameplan);
       coachScoutFieldPlannerBtn?.addEventListener('click', () => {
-        const d = coachState.activeScoutDossier;
-        if (!d) return;
         if (coachScoutModalOverlay) coachScoutModalOverlay.style.display = 'none';
         setStep('field');
-        if (typeof FieldPlanner !== 'undefined' && FieldPlanner.openScoutForTeam) {
-          FieldPlanner.openScoutForTeam(d.activeSeason, d.teamName);
-        }
       });
 
       coachTeamSearchInput?.addEventListener('input', () => {
@@ -40890,7 +40849,6 @@ Return ONLY valid JSON matching this exact schema:
 
           $('fpZenBtn')?.addEventListener('click', toggleZenMode);
           $('fpExitZenBtn')?.addEventListener('click', toggleZenMode);
-          $('fpShareBtn')?.addEventListener('click', copyShareableLink);
           $('fpExportPngBtn')?.addEventListener('click', exportImage);
           $('fpHelpBtn')?.addEventListener('click', () => { if ($('fpHelpModalOverlay')) $('fpHelpModalOverlay').style.display = 'flex'; });
           $('fpCloseHelpModalBtn')?.addEventListener('click', () => { if ($('fpHelpModalOverlay')) $('fpHelpModalOverlay').style.display = 'none'; });
@@ -41003,22 +40961,6 @@ Return ONLY valid JSON matching this exact schema:
             if (e.key === 'Enter') { e.preventDefault(); commitSaveScenario(); }
           });
 
-          // Opposition Batter Scout bindings
-          $('fpOpenScoutBtn')?.addEventListener('click', openOppositionScoutModal);
-          $('fpCloseScoutModalBtn')?.addEventListener('click', () => { if ($('fpScoutModalOverlay')) $('fpScoutModalOverlay').style.display = 'none'; });
-          $('fpScoutTeamSearch')?.addEventListener('input', refreshScoutTeamDropdown);
-          $('fpScoutTeamSelect')?.addEventListener('change', () => {
-            const val = $('fpScoutTeamSelect')?.value || '';
-            if (!val) return;
-            const sep = val.indexOf('|');
-            if (sep === -1) return;
-            const season = val.slice(0, sep);
-            const teamName = val.slice(sep + 1);
-            loadOppositionTeamScout(season, teamName);
-          });
-          $('fpClearActiveScoutBtn')?.addEventListener('click', clearPinnedScoutBatter);
-          $('fpApplyScoutTrapBtn')?.addEventListener('click', applySuggestedScoutTrap);
-
           $('fpOpenLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar'));
           $('fpOpenRightDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpRosterSidebar'));
           $('fpCloseLeftDrawerBtn')?.addEventListener('click', () => toggleDrawer('fpSidebar', false));
@@ -41038,7 +40980,7 @@ Return ONLY valid JSON matching this exact schema:
           });
 
           // Backdrop click closes modals
-          ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
+          ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay'].forEach(id => {
             $(id)?.addEventListener('click', (e) => { if (e.target === $(id)) $(id).style.display = 'none'; });
           });
 
@@ -41152,7 +41094,7 @@ Return ONLY valid JSON matching this exact schema:
             if (state.step !== 'field') return;
             const tag = document.activeElement?.tagName;
             const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-            const openModal = ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpScoutModalOverlay', 'fpHelpModalOverlay']
+            const openModal = ['fpSaveScenarioModalOverlay', 'fpSquadModalOverlay', 'fpHelpModalOverlay']
               .find(id => $(id)?.style.display === 'flex');
             if (e.key === 'Escape') {
               if (openModal) $(openModal).style.display = 'none';
