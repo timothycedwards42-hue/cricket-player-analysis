@@ -5774,7 +5774,7 @@
 
   <header class="top-bar">
     <div class="brand">
-      <div class="brand-icon" aria-hidden="true">🏏</div>
+      <div class="brand-icon" aria-hidden="true" style="font-size:0.78rem; font-weight:800; letter-spacing:0.06em; color:#d4b679;">CA</div>
       <div>
         <h1>Cricket Player Analysis</h1>
         <span>Video Biomechanics, Coaching &amp; Tactical Matchup Lab</span>
@@ -5782,17 +5782,17 @@
     </div>
 
     <div class="top-actions">
-      <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">📖 Scorebook</button>
-      <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">☁️ Sync</button>
-      <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">📁 Archive</button>
-      <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">👤 Players</button>
-      <button type="button" id="coachingStyleBtn" title="Configure your Coaching Philosophy &amp; high-level AI directives (Modern vs Traditional approaches)">🧠 Style</button>
+      <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">Scorebook</button>
+      <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">Sync</button>
+      <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">Archive</button>
+      <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">Players</button>
+      <button type="button" id="coachingStyleBtn" title="Configure your Coaching Philosophy &amp; high-level AI directives (Modern vs Traditional approaches)">Style</button>
       <button type="button" class="status-pill" id="apiStatusBtn" title="Configure Gemini API key for real video analysis">
         <span class="status-dot"></span>
         <span id="apiStatusText">AI Key Not Set</span>
       </button>
       <span id="savedCount" style="display:none;">0</span>
-      <button type="button" id="hintsBtn" title="Filming, framing, and biomechanics hints for best AI results">💡 Hints</button>
+      <button type="button" id="hintsBtn" title="Filming, framing, and biomechanics hints for best AI results">Hints</button>
     </div>
   </header>
 
@@ -5841,10 +5841,10 @@
         <div class="panel-header">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <button type="button" class="btn-sm" id="captureBackToPortalBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to Player Portal">← Player Portal</button>
-            <h2 style="margin:0;">🎬 Capture &amp; Cut Clips</h2>
+            <h2 style="margin:0;">Capture &amp; Cut Clips</h2>
           </div>
           <div class="btn-group">
-            <button type="button" class="btn-sm" id="recordVideoBtn" title="Record a video directly from your phone or webcam">🎥 Record</button>
+            <button type="button" class="btn-sm" id="recordVideoBtn" title="Record a video directly from your phone or webcam">Record</button>
             <button type="button" class="btn-sm btn-ghost" id="changeVideoBtn" style="display:none;">+ Add Video</button>
           </div>
         </div>
@@ -6090,7 +6090,7 @@
                 <div class="mini-staging-thumbs" id="miniStagingThumbs">
                   <span class="help-text">No clips saved yet this session — cut a ball and tap <strong>💾 Save Clip to Storage</strong>.</span>
                 </div>
-                <button type="button" class="btn-primary" id="nextToStagingBtn">👤 Open Player Portal →</button>
+                <button type="button" class="btn-primary" id="nextToStagingBtn">Open Player Portal →</button>
               </div>
             </div>
           </div><!-- /#studioWorkArea -->
@@ -6105,11 +6105,11 @@
       <section class="panel right-panel" aria-label="Player Portal">
         <div class="panel-header">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2 id="reportTitle">👤 Player Portal</h2>
+            <h2 id="reportTitle">Player Portal</h2>
           </div>
           <div class="btn-group">
-            <button type="button" class="btn-sm btn-primary" id="portalOpenCaptureBtn" title="Upload or record video and cut new clips for a player">🎬 Capture &amp; Cut</button>
-            <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">✨ Run AI Analysis</button>
+            <button type="button" class="btn-sm btn-primary" id="portalOpenCaptureBtn" title="Upload or record video and cut new clips for a player">Capture &amp; Cut</button>
+            <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">Run AI Analysis</button>
             <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
           </div>
         </div>
@@ -6119,13 +6119,13 @@
         <div class="portal-hub" id="playerPortalHub">
           <div class="portal-player-bar">
             <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:220px; flex-wrap:wrap;">
-              <label for="portalPlayerSelect" style="font-size:0.78rem; font-weight:700; color:var(--pitch); white-space:nowrap;">👤 Active Player:</label>
+              <label for="portalPlayerSelect" style="font-size:0.78rem; font-weight:700; color:var(--pitch); white-space:nowrap;">Active Player:</label>
               <select id="portalPlayerSelect" aria-label="Select Player for Portal" style="flex:1; min-width:170px; max-width:300px; padding:6px 9px; font-size:0.86rem; font-weight:700; border-color:var(--border-strong);"></select>
             </div>
             <div class="btn-group">
-              <button type="button" class="btn-sm" id="portalEditProfileBtn" title="Edit this player's profile">✏️ Edit Profile</button>
-              <button type="button" class="btn-sm" id="portalNewPlayerBtn" title="Create a new player profile">➕ New Player</button>
-              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">🗑️ Delete Player</button>
+              <button type="button" class="btn-sm" id="portalEditProfileBtn" title="Edit this player's profile">Edit Profile</button>
+              <button type="button" class="btn-sm" id="portalNewPlayerBtn" title="Create a new player profile">+ New Player</button>
+              <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="color:var(--danger);" title="Delete this player and all their saved clips">Delete Player</button>
             </div>
           </div>
 
@@ -6134,28 +6134,37 @@
 
           <div class="portal-top-cards" id="portalTopCards" style="display:none;">
             <!-- Rolled-up Player Profile Card -->
-            <details class="portal-card" id="portalProfileDetails">
+            <details class="portal-card coach-section-card" id="portalProfileDetails" style="--coach-accent:#a78bfa;">
               <summary>
-                <span>👤 Player Profile</span>
-                <span class="help-text" id="portalProfileSummaryChip" style="font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+                <span class="coach-sec-title">Player Profile</span>
+                <span class="coach-sec-right">
+                  <span class="help-text" id="portalProfileSummaryChip" style="font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
               </summary>
               <div class="portal-card-body" id="portalProfileBody"></div>
             </details>
 
             <!-- Rolled-up Training Plan Card -->
-            <details class="portal-card" id="portalPlanDetails">
+            <details class="portal-card coach-section-card" id="portalPlanDetails" style="--coach-accent:#4ade80;">
               <summary>
-                <span>📋 Training Plan</span>
-                <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
+                <span class="coach-sec-title">Training Plan</span>
+                <span class="coach-sec-right">
+                  <span class="badge badge-pitch" id="portalPlanCountBadge">0 active</span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
               </summary>
               <div class="portal-card-body" id="portalPlanBody"></div>
             </details>
 
             <!-- Rolled-up Match Stats Card (Read-Only from PlayCricket / Supabase) -->
-            <details class="portal-card" id="portalMatchStatsDetails">
+            <details class="portal-card coach-section-card" id="portalMatchStatsDetails" style="--coach-accent:#60a5fa;">
               <summary>
-                <span>📊 Match Stats</span>
-                <span class="help-text" id="portalMatchStatsChip" style="font-weight:600; color:#b3e5fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">PlayCricket</span>
+                <span class="coach-sec-title">Match Stats</span>
+                <span class="coach-sec-right">
+                  <span class="help-text" id="portalMatchStatsChip" style="font-weight:600; color:#b3e5fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">PlayCricket</span>
+                  <span class="coach-sec-chevron" aria-hidden="true">›</span>
+                </span>
               </summary>
               <div class="portal-card-body" id="portalMatchStatsBody"></div>
             </details>
@@ -6166,8 +6175,8 @@
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
               <div class="portal-date-pills" id="portalDatePills" role="tablist" aria-label="Player sessions by date"></div>
               <div class="btn-group">
-                <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">➕ New Session</button>
-                <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">📈 Progress Report</button>
+                <button type="button" class="btn-sm" id="portalNewSessionBtn" title="Plan a new coaching session for today or another date">+ New Session</button>
+                <button type="button" class="btn-sm" id="portalProgressReportBtn" title="Generate or view a Cross-Session Progress Report across multiple sessions">Progress Report</button>
                 <button type="button" class="btn-sm" id="portalModelVaultBtn" title="Browse starred Club Model Clips & curated Pro Reference Videos showing ideal technique">🌟 Models</button>
                 <button type="button" class="btn-sm btn-primary" id="portalAnalyzeSessionBtn" style="display:none;" title="1-click pipeline: analyze all unanalyzed clips in this session individually, then auto-generate the Session AI Summary">⚡ Analyze Session</button>
               </div>
@@ -6944,17 +6953,17 @@
 
                 <div class="two-col-cards">
                   <details class="info-card strengths collapsible-report-section" open>
-                    <summary><span>✅ Strengths</span></summary>
+                    <summary><span>Strengths</span></summary>
                     <ul class="bullet-list" id="strengthsList"></ul>
                   </details>
                   <details class="info-card weaknesses collapsible-report-section" open>
-                    <summary><span>⚠️ Weaknesses &amp; Technical Leaks</span></summary>
+                    <summary><span>Weaknesses &amp; Technical Leaks</span></summary>
                     <ul class="bullet-list" id="weaknessesList"></ul>
                   </details>
                 </div>
 
                 <details class="info-card collapsible-report-section" open>
-                  <summary><span>🎞️ Phase-by-Phase Breakdown</span></summary>
+                  <summary><span>Phase-by-Phase Breakdown</span></summary>
                   <div class="phase-list" id="phaseList"></div>
                 </details>
               </div>
@@ -6962,7 +6971,7 @@
               <!-- TAB 2: TECHNICAL ADJUSTMENTS -->
               <div class="tab-panel" id="tab-improvements">
                 <details class="info-card collapsible-report-section" open>
-                  <summary><span>🛠️ Priority Technical Adjustments <span class="help-text" style="font-weight:500;">(Full theme-linked drills live in the Session AI Summary above)</span></span></summary>
+                  <summary><span>Priority Technical Adjustments <span class="help-text" style="font-weight:500;">(Full theme-linked drills live in the Session AI Summary above)</span></span></summary>
                   <div class="drill-list" id="drillList"></div>
                 </details>
               </div>
@@ -6980,12 +6989,12 @@
       <section class="panel" style="width:100%;" aria-label="Coach Portal">
         <div class="panel-header">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2>🏆 Coach Portal — Teams, Results &amp; Player Sessions</h2>
+            <h2>Coach Portal</h2>
           </div>
           <div class="btn-group">
             <select id="coachSeasonSelect" aria-label="Filter PlayCricket Season" style="width:auto; padding:4px 8px; font-size:0.76rem;"></select>
-            <button type="button" class="btn-sm" id="coachRefreshTeamsBtn" title="Reload PlayCricket teams &amp; match results from Supabase">🔄 Refresh</button>
-            <button type="button" class="btn-sm btn-primary" id="coachNewTeamBtn" title="Create a custom team or training group (e.g. Thursday Casual Net Session)">➕ Custom Team</button>
+            <button type="button" class="btn-sm" id="coachRefreshTeamsBtn" title="Reload PlayCricket teams &amp; match results from Supabase">Refresh</button>
+            <button type="button" class="btn-sm btn-primary" id="coachNewTeamBtn" title="Create a custom team or training group (e.g. Thursday Casual Net Session)">+ Custom Team</button>
           </div>
         </div>
 
@@ -7025,7 +7034,7 @@
             <div style="display:flex; flex-direction:column; gap:10px;">
               <div style="display:flex; flex-direction:column; gap:6px; border-bottom:1px dashed var(--border); padding-bottom:10px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                  <strong style="font-size:0.76rem; color:#ffd54f; text-transform:uppercase; letter-spacing:0.04em;">⭐ My Teams</strong>
+                  <strong style="font-size:0.76rem; color:#ffd54f; text-transform:uppercase; letter-spacing:0.05em;">My Teams</strong>
                   <span class="badge" id="coachMyTeamsCountBadge" style="font-size:0.65rem; background:rgba(255,213,79,0.16); color:#ffd54f; border-color:rgba(255,213,79,0.4);">0</span>
                 </div>
                 <div class="coach-team-list" id="coachMyTeamsList" style="max-height:190px; overflow-y:auto; padding-right:2px;">
@@ -7034,18 +7043,18 @@
               </div>
               <div style="display:flex; flex-direction:column; gap:6px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                  <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.04em;">🏏 PlayCricket Teams</strong>
+                  <strong style="font-size:0.76rem; color:var(--pitch); text-transform:uppercase; letter-spacing:0.05em;">PlayCricket Teams</strong>
                   <span class="badge badge-pitch" id="coachPcTeamsCountBadge" style="font-size:0.65rem;">0</span>
                 </div>
-                <input type="search" id="coachTeamSearchInput" placeholder="🔍 Search teams (e.g. North Shore U13)..." aria-label="Search PlayCricket teams" autocomplete="off" style="padding:6px 9px; font-size:0.76rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+                <input type="search" id="coachTeamSearchInput" placeholder="Search teams (e.g. North Shore U13)..." aria-label="Search PlayCricket teams" autocomplete="off" style="padding:6px 9px; font-size:0.76rem; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
                 <div class="coach-team-list" id="coachPlayCricketTeamsList" style="max-height:260px; overflow-y:auto; padding-right:2px;">
                   <span class="help-text">Loading teams...</span>
                 </div>
               </div>
               <div style="display:flex; flex-direction:column; gap:6px; border-top:1px dashed var(--border); padding-top:10px;">
-                <strong style="font-size:0.76rem; color:#b3e5fc; text-transform:uppercase; letter-spacing:0.04em;">📋 Custom Teams &amp; Groups</strong>
+                <strong style="font-size:0.76rem; color:#b3e5fc; text-transform:uppercase; letter-spacing:0.05em;">Custom Teams &amp; Groups</strong>
                 <div class="coach-team-list" id="coachCustomTeamsList">
-                  <span class="help-text">No custom teams yet — tap ➕ Custom Team.</span>
+                  <span class="help-text">No custom teams yet — tap + Custom Team.</span>
                 </div>
               </div>
             </div>
@@ -7053,8 +7062,7 @@
             <!-- RIGHT DETAIL PANE: TEAM RESULTS + PLAYER ROSTER WITH SESSIONS -->
             <div id="coachTeamDetailPane" style="display:flex; flex-direction:column; gap:12px; min-width:0;">
               <div id="coachTeamEmptyState" style="background:var(--bg); border:1px dashed var(--border-strong); border-radius:var(--radius-sm); padding:28px 16px; text-align:center;">
-                <div style="font-size:2rem; margin-bottom:6px;">🏆</div>
-                <strong style="font-size:0.92rem;">Select a Team or Create a Custom Group</strong>
+                <strong style="font-size:0.95rem;">Select a Team or Create a Custom Group</strong>
                 <p class="help-text" style="margin-top:4px;">View match results, see every player's coaching sessions at a glance, and click any player or session to jump straight into their Player Portal.</p>
               </div>
 
@@ -7296,7 +7304,7 @@
         <div class="coach-scout-modal">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
             <div style="min-width:0;">
-              <h3 id="coachScoutModalTitle" style="margin:0; font-size:1.05rem; color:#b3e5fc;">🔍 Competitor Scouting</h3>
+              <h3 id="coachScoutModalTitle" style="margin:0; font-size:1.05rem; color:#b3e5fc;">Competitor Scouting</h3>
               <div id="coachScoutModalSub" class="help-text" style="font-size:0.74rem; margin-top:2px;"></div>
             </div>
             <div class="btn-group">
@@ -7318,7 +7326,7 @@
         <div class="coach-scout-modal" style="max-width:920px;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
             <div style="min-width:0;">
-              <h3 id="coachMatchScorecardTitle" style="margin:0; font-size:1.02rem; color:#b3e5fc;">📋 Match Scorecard</h3>
+              <h3 id="coachMatchScorecardTitle" style="margin:0; font-size:1.02rem; color:#b3e5fc;">Match Scorecard</h3>
               <div id="coachMatchScorecardSub" class="help-text" style="font-size:0.74rem; margin-top:2px;"></div>
             </div>
             <button type="button" class="btn-sm btn-ghost" id="closeCoachMatchScorecardBtn" aria-label="Close match scorecard">✕</button>
@@ -7334,7 +7342,7 @@
         <div class="coach-scout-modal" style="max-width:1120px; width:96vw; height:90vh; max-height:90vh; display:flex; flex-direction:column;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
             <div style="min-width:0;">
-              <h3 id="coachSeasonReportTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">📝 Coach's Season Report</h3>
+              <h3 id="coachSeasonReportTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">Coach's Season Report</h3>
               <div id="coachSeasonReportSub" class="help-text" style="font-size:0.74rem; margin-top:2px;">Auto-saved to your browser — click Print / Save PDF inside to print the full report.</div>
             </div>
             <div class="btn-group">
@@ -7353,7 +7361,7 @@
         <div class="coach-scout-modal" style="max-width:1040px; width:96vw; height:88vh; max-height:88vh; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
             <div style="min-width:0;">
-              <h3 id="coachDrillLibraryTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">📚 Cricket Training Module Library</h3>
+              <h3 id="coachDrillLibraryTitle" style="margin:0; font-size:1.02rem; color:var(--pitch);">Cricket Training Module Library</h3>
               <div id="coachDrillLibrarySub" class="help-text" style="font-size:0.74rem; margin-top:2px;">Curated Cricket Australia, ECB &amp; academy coaching drills — filter by skill, venue, and player level.</div>
             </div>
             <div class="btn-group">
@@ -7403,7 +7411,7 @@
         <div class="coach-scout-modal" style="max-width:860px; width:96vw; max-height:90vh; display:flex; flex-direction:column; gap:10px;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
             <div style="min-width:0;">
-              <h3 id="coachAiTrainingDraftTitle" style="margin:0; font-size:1.02rem; color:#e1bee7;">✨ AI Draft Training Plan from Voice Memo</h3>
+              <h3 id="coachAiTrainingDraftTitle" style="margin:0; font-size:1.02rem; color:#e1bee7;">AI Draft Training Plan</h3>
               <div id="coachAiTrainingDraftSub" class="help-text" style="font-size:0.74rem; margin-top:2px;">Upload or record your post-match thoughts — AI transcribes them and builds a timed session from your drill library &amp; saved ideas.</div>
             </div>
             <button type="button" class="btn-sm btn-ghost" id="closeCoachAiTrainingDraftBtn" aria-label="Close AI training draft">✕</button>
@@ -7526,7 +7534,7 @@
         <div class="coach-scout-modal" style="max-width:520px; width:100%; max-height:94vh; display:flex; flex-direction:column; gap:10px; padding:14px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--border); padding-bottom:8px; flex-shrink:0;">
             <div style="min-width:0;">
-              <h3 id="coachLiveTimerTitle" style="margin:0; font-size:0.96rem; color:var(--pitch);">📱 Live Training Session</h3>
+              <h3 id="coachLiveTimerTitle" style="margin:0; font-size:0.96rem; color:var(--pitch);">Live Training Session</h3>
               <div id="coachLiveTimerSub" class="help-text" style="font-size:0.72rem; margin-top:2px;"></div>
             </div>
             <div class="btn-group">
@@ -7592,7 +7600,7 @@
         <div class="coach-scout-modal" style="max-width:1180px; width:98vw; height:92vh; max-height:92vh; display:flex; flex-direction:column; gap:10px; padding:14px 16px;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
-              <h3 id="coachGameDayTitle" style="margin:0; font-size:1.08rem; color:var(--pitch);">🏏 GameDay Command Center</h3>
+              <h3 id="coachGameDayTitle" style="margin:0; font-size:1.08rem; color:var(--pitch);">GameDay Command Center</h3>
               <input type="text" id="gdOpponentInput" placeholder="vs Opponent (e.g. Manly U13/1)" style="width:190px; padding:5px 8px; font-size:0.78rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
               <input type="date" id="gdMatchDateInput" style="padding:5px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
               <select id="gdMatchOversSelect" style="padding:5px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
@@ -7603,25 +7611,25 @@
               </select>
             </div>
             <div class="btn-group">
-              <button type="button" class="btn-sm" id="gdPrintSheetBtn" title="Print clean Match-Day Team Sheet &amp; Bowling Plan">🖨️ Team Sheet</button>
+              <button type="button" class="btn-sm" id="gdPrintSheetBtn" title="Print clean Match-Day Team Sheet &amp; Bowling Plan">Team Sheet</button>
               <button type="button" class="btn-sm btn-ghost" id="closeCoachGameDayBtn" aria-label="Close GameDay">✕ Close</button>
             </div>
           </div>
 
           <!-- Big Tablet-Friendly 4-Tab Bar -->
           <div id="gdTabBar" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; flex-shrink:0;">
-            <button type="button" class="btn-sm gd-tab-btn active" data-gd-tab="batting" style="min-height:42px; justify-content:center; font-size:0.82rem;">📋 Playing XI &amp; Batting</button>
-            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="bowling" style="min-height:42px; justify-content:center; font-size:0.82rem;">⚡ Bowling &amp; Overs</button>
-            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="fields" style="min-height:42px; justify-content:center; font-size:0.82rem;">🏟️ Bowler Fields</button>
-            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="notes" style="min-height:42px; justify-content:center; font-size:0.82rem;">🎙️ Match Notes &amp; Kids</button>
+            <button type="button" class="btn-sm gd-tab-btn active" data-gd-tab="batting" style="min-height:42px; justify-content:center; font-size:0.82rem;">Playing XI &amp; Batting</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="bowling" style="min-height:42px; justify-content:center; font-size:0.82rem;">Bowling &amp; Overs</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="fields" style="min-height:42px; justify-content:center; font-size:0.82rem;">Bowler Fields</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="notes" style="min-height:42px; justify-content:center; font-size:0.82rem;">Match Notes &amp; Kids</button>
           </div>
 
           <!-- TAB 1: PLAYING XI & BATTING ORDER -->
           <div id="gdPanelBatting" class="gd-tab-panel" style="display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; overflow-y:auto;">
             <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:7px;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:0.8rem; color:var(--pitch);">✅ Select Today's Playing XI (<span id="gdXiCountBadge">0</span> selected)</strong>
-                <button type="button" class="btn-sm btn-primary" id="gdSyncXiToFieldBtn" style="min-height:32px;">🏟️ Load This XI into Field Planner</button>
+                <strong style="font-size:0.8rem; color:var(--pitch);">Select Today's Playing XI (<span id="gdXiCountBadge">0</span> selected)</strong>
+                <button type="button" class="btn-sm btn-primary" id="gdSyncXiToFieldBtn" style="min-height:32px;">Load XI into Field Planner</button>
               </div>
               <div id="gdSquadPickerPills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
             </div>
@@ -7782,11 +7790,11 @@
             </span>
           </div>
           <div class="fp-top-group">
-            <button type="button" class="btn-sm" id="fpViewOptionsBtn" title="Toggle field overlays (Names, Positions, Pitch Lines, Scoring Gaps)">⚙️ View</button>
-            <button type="button" class="btn-sm" id="fpCaptainsCardBtn" style="border-color:rgba(255,213,79,0.5); color:#ffe082;" title="Open a printable Captain's Field Card packet of all saved fields">📲 Captain's Card</button>
-            <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Full Screen (Press F or Esc)">⛶ Full Screen</button>
-            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG of the current field diagram">⬇ PNG</button>
-            <button type="button" class="btn-sm btn-ghost" id="fpHelpBtn" title="Field Planner Guide">📖</button>
+            <button type="button" class="btn-sm" id="fpViewOptionsBtn" title="Toggle field overlays (Names, Positions, Pitch Lines, Scoring Gaps)">View</button>
+            <button type="button" class="btn-sm" id="fpCaptainsCardBtn" style="border-color:rgba(255,213,79,0.5); color:#ffe082;" title="Open a printable Captain's Field Card packet of all saved fields">Captain's Card</button>
+            <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Full Screen (Press F or Esc)">Full Screen</button>
+            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG of the current field diagram">Export PNG</button>
+            <button type="button" class="btn-sm btn-ghost" id="fpHelpBtn" title="Field Planner Guide">Guide</button>
           </div>
         </div>
 
@@ -7825,13 +7833,13 @@
               <button type="button" class="fp-seg-btn active" id="fpBtnRhb">RHB</button>
               <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
             </div>
-            <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:30px; font-size:0.74rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch">🪞 Mirror Fielders</button>
+            <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:30px; font-size:0.74rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch">Mirror Fielders</button>
 
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px;">
               <div class="fp-section-title" style="margin:0;">Saved Fields</div>
               <button type="button" class="btn-sm" id="fpSidebarSaveScenarioBtn" style="padding:2px 7px; min-height:22px; font-size:0.68rem; border-color:rgba(129,199,132,0.45); color:#a5d6a7;" title="Save current field as Bowler — Game Phase">+ Save</button>
             </div>
-            <button type="button" class="btn-sm" id="fpFilterBowlerScenariosBtn" style="justify-content:center; min-height:26px; font-size:0.68rem; border-color:var(--border); color:#b3e5fc;" title="Filter saved fields to the currently assigned Bowler (B)">⚡ All Bowlers</button>
+            <button type="button" class="btn-sm" id="fpFilterBowlerScenariosBtn" style="justify-content:center; min-height:26px; font-size:0.68rem; border-color:var(--border); color:#b3e5fc;" title="Filter saved fields to the currently assigned Bowler (B)">All Bowlers</button>
             <div id="fpSidebarSavedFieldsList" style="display:flex; flex-direction:column; gap:5px; overflow-y:auto; flex:1; min-height:90px;">
               <span class="help-text" style="font-size:0.7rem;">No saved fields yet — tap + Save to add Bowler — Game Phase.</span>
             </div>
@@ -7877,11 +7885,11 @@
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                 <span class="fp-section-title" id="fpRosterHeading">Squad Roster (14)</span>
                 <div class="btn-group">
-                  <button type="button" class="btn-sm" id="fpPasteSquadBtn" style="padding:2px 6px; min-height:22px; font-size:0.68rem;" title="Quick paste custom names">📝 Paste</button>
+                  <button type="button" class="btn-sm" id="fpPasteSquadBtn" style="padding:2px 6px; min-height:22px; font-size:0.68rem;" title="Quick paste custom names">Paste</button>
                 </div>
               </div>
-              <div id="fpSyncedTeamLabel" style="padding:6px 9px; font-size:0.76rem; font-weight:700; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:#a5d6a7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🏏 Synced from Coach Portal</div>
-              <span class="help-text" id="fpTeamSourceHint" style="font-size:0.66rem;">Open a team in 🏆 Coach Portal to load its squad.</span>
+              <div id="fpSyncedTeamLabel" style="padding:6px 9px; font-size:0.76rem; font-weight:700; background:var(--bg); border:1px solid var(--border-strong); border-radius:6px; color:#a5d6a7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Synced from Coach Portal</div>
+              <span class="help-text" id="fpTeamSourceHint" style="font-size:0.66rem;">Open a team in Coach Portal to load its squad.</span>
             </div>
             <div class="fp-roster-list" id="fpRosterList"></div>
           </aside>
@@ -7893,7 +7901,7 @@
         <div class="fp-modal-card" style="max-width:440px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <div>
-              <h3 style="color:#a5d6a7; font-size:1rem; margin:0;">💾 Save Field Plan</h3>
+              <h3 style="color:#a5d6a7; font-size:1rem; margin:0;">Save Field Plan</h3>
               <span class="help-text" id="fpSaveScenarioTeamHint" style="font-size:0.72rem;">Saves to your active Coach Portal team</span>
             </div>
             <button type="button" class="btn-sm btn-ghost" id="fpCloseSaveScenarioBtn" aria-label="Close">✕</button>
@@ -7929,7 +7937,7 @@
 
       <div id="fpSquadModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card">
-          <h3 style="color:#a5d6a7; font-size:1rem;">📝 Quick Paste Squad Names</h3>
+          <h3 style="color:#a5d6a7; font-size:1rem;">Quick Paste Squad Names</h3>
           <p class="help-text">Paste player names (one per line or comma-separated) to override the current board roster, or pick a team from Coach Portal directly.</p>
           <textarea id="fpBulkSquadInput" rows="7" placeholder="Roman Edwards&#10;Stirling Elliot&#10;Tom Brownie..." style="background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px; color:var(--text); font-size:0.82rem;"></textarea>
           <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -7941,7 +7949,7 @@
 
       <div id="fpHelpModalOverlay" class="fp-modal-overlay">
         <div class="fp-modal-card">
-          <h3 style="color:#a5d6a7; font-size:1rem;">📖 Field Planner Guide</h3>
+          <h3 style="color:#a5d6a7; font-size:1rem;">Field Planner Guide</h3>
           <ul style="font-size:0.78rem; line-height:1.55; padding-left:18px; color:#ddd; display:flex; flex-direction:column; gap:5px;">
             <li><strong>🏆 Coach Portal Teams:</strong> Open Field Planner from your team in Coach Portal to load its deduplicated squad and saved fields automatically.</li>
             <li><strong>🪞 Mirror Fielders:</strong> Switch between RHB/LHB (with Auto-Mirror on by default) or click <em>🪞 Mirror Fielders</em> to flip fielders, arrows, and pitch targets instantly.</li>
@@ -7965,7 +7973,7 @@
         <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <button type="button" class="btn-sm" id="scorebookBackBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to Portal">← Back</button>
-            <h2 style="margin:0;">📖 SCA Digital Scorebook</h2>
+            <h2 style="margin:0;">SCA Digital Scorebook</h2>
           </div>
           <div class="btn-group">
             <button type="button" class="btn-sm btn-ghost" id="scorebookReloadBtn" title="Reload to pull newly synced games">↻ Reload</button>
@@ -7981,9 +7989,9 @@
 
   <!-- MOBILE / TABLET BOTTOM VIEW SWITCHER -->
   <nav class="mobile-nav" aria-label="Switch between Coach Portal, Player Portal, and Scorebook">
-    <button type="button" id="mobileTabCoach" class="active">🏆 Coach</button>
-    <button type="button" id="mobileTabReport">👤 Players <span class="mobile-report-dot" id="mobileReportDot"></span></button>
-    <button type="button" id="mobileTabScorebook">📖 Scorebook</button>
+    <button type="button" id="mobileTabCoach" class="active">Coach</button>
+    <button type="button" id="mobileTabReport">Players <span class="mobile-report-dot" id="mobileReportDot"></span></button>
+    <button type="button" id="mobileTabScorebook">Scorebook</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -7993,7 +8001,7 @@
   <dialog id="playerProfilesDialog" aria-labelledby="playerProfilesTitle" style="width:min(760px, 95vw);">
     <div class="dialog-header">
       <div>
-        <h3 id="playerProfilesTitle">👤 Player Profiles</h3>
+        <h3 id="playerProfilesTitle">Player Profiles</h3>
         <span class="help-text">Record batting/bowling handedness, bowling style, age/level &amp; goals so they auto-attach to every clip and AI report.</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closePlayerProfilesBtn" aria-label="Close">✕</button>
@@ -8095,7 +8103,7 @@
   <!-- GEMINI API SETTINGS DIALOG -->
   <dialog id="apiDialog" aria-labelledby="apiDialogTitle">
     <div class="dialog-header">
-      <h3 id="apiDialogTitle">🤖 AI Video Analysis Settings (Gemini)</h3>
+      <h3 id="apiDialogTitle">AI Video Analysis Settings (Gemini)</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeApiDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body">
@@ -8163,7 +8171,7 @@
   <!-- LIVE CAMERA DIALOG -->
   <dialog id="cameraDialog" aria-labelledby="cameraDialogTitle" style="max-width:620px;">
     <div class="dialog-header">
-      <h3 id="cameraDialogTitle">🎥 Live Camera Recorder</h3>
+      <h3 id="cameraDialogTitle">Live Camera Recorder</h3>
       <div class="btn-group">
         <button type="button" class="btn-sm btn-active" id="toggleCrosshairBtn" title="Toggle stumps &amp; pitch alignment guide">🎯 Guide</button>
         <button type="button" class="btn-sm" id="camFullscreenBtn" title="Fullscreen live camera preview">⛶</button>
@@ -8217,7 +8225,7 @@
   <!-- EMAIL COACHING & TRAINING PLAN DIALOG -->
   <dialog id="emailDialog" aria-labelledby="emailDialogTitle" style="max-width:600px;">
     <div class="dialog-header">
-      <h3 id="emailDialogTitle">✉️ Email Coaching Advice &amp; Training Plan</h3>
+      <h3 id="emailDialogTitle">Email Coaching Advice &amp; Training Plan</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeEmailDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body">
@@ -8267,7 +8275,7 @@
   <!-- SAVED SESSIONS FOLDER BROWSER & SUPABASE SYNC DIALOG -->
   <dialog id="historyDialog" aria-labelledby="historyDialogTitle" style="max-width:660px;">
     <div class="dialog-header">
-      <h3 id="historyDialogTitle">📚 Player Storage Folders (Local &amp; Cloud)</h3>
+      <h3 id="historyDialogTitle">Player Storage Folders (Local &amp; Cloud)</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeHistoryDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body">
@@ -8331,7 +8339,7 @@
   <dialog id="trainingPlanDialog" aria-labelledby="trainingPlanTitle" style="max-width:720px;">
     <div class="dialog-header">
       <div>
-        <h3 id="trainingPlanTitle">📋 Training Plan</h3>
+        <h3 id="trainingPlanTitle">Training Plan</h3>
         <span class="help-text" id="trainingPlanSubtitle">Build &amp; track drills from video analyses or the drill library</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closeTrainingPlanBtn" aria-label="Close">✕</button>
@@ -8406,7 +8414,7 @@
   <!-- HINTS & BEST PRACTICES DIALOG -->
   <dialog id="hintsDialog" aria-labelledby="hintsDialogTitle" style="width:min(700px, 95vw);">
     <div class="dialog-header">
-      <h3 id="hintsDialogTitle">💡 Hints for Best Biomechanical Results</h3>
+      <h3 id="hintsDialogTitle">Hints for Best Biomechanical Results</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeHintsDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body">
@@ -8453,7 +8461,7 @@
   <dialog id="sideBySideDialog" aria-labelledby="sbsDialogTitle" style="width:min(1040px, 96vw);">
     <div class="dialog-header">
       <div>
-        <h3 id="sbsDialogTitle">🎞️ Side-by-Side Before vs. After Visual Compare</h3>
+        <h3 id="sbsDialogTitle">Side-by-Side Before vs. After Visual Compare</h3>
         <span class="help-text" id="sbsSubtitle">Mark Impact/Release to Sync-Lock both clips, or toggle Onion-Skin Overlay to blend them directly.</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closeSbsDialogBtn" aria-label="Close">✕</button>
@@ -8557,7 +8565,7 @@
   <dialog id="playerTrendsDialog" aria-labelledby="playerTrendsTitle" style="width:min(860px, 95vw);">
     <div class="dialog-header">
       <div>
-        <h3 id="playerTrendsTitle">📈 Player Progress Trends</h3>
+        <h3 id="playerTrendsTitle">Player Progress Trends</h3>
         <span class="help-text" id="playerTrendsSubtitle">Track biomechanics, ball speed, and AI ratings across saved dates.</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closePlayerTrendsBtn" aria-label="Close">✕</button>
@@ -8595,7 +8603,7 @@
   <dialog id="stagedPreviewDialog" aria-labelledby="stagedPreviewTitle">
     <div class="dialog-header">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
-        <h3 id="stagedPreviewTitle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🔍 Clip Detail Preview</h3>
+        <h3 id="stagedPreviewTitle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Clip Detail Preview</h3>
         <span class="badge badge-pitch" id="stagedPreviewDateBadge" style="display:none;">📅</span>
       </div>
       <div class="btn-group">
@@ -8635,7 +8643,7 @@
   <dialog id="coachingPhilosophyDialog" aria-labelledby="coachingPhilosophyTitle" style="width:min(760px, 96vw);">
     <div class="dialog-header">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <h3 id="coachingPhilosophyTitle">🧠 Coaching Philosophy &amp; AI Directives</h3>
+        <h3 id="coachingPhilosophyTitle">Coaching Philosophy &amp; AI Directives</h3>
         <span class="badge badge-green" id="philPresetBadge">Modern High-Performance</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closeCoachingPhilosophyBtn" aria-label="Close">✕</button>
@@ -8678,7 +8686,7 @@
   <!-- QUICK PER-CLIP TAG & NOTES DIALOG -->
   <dialog id="clipNotesDialog" aria-labelledby="clipNotesDialogTitle" style="width:min(500px, 95vw);">
     <div class="dialog-header">
-      <h3 id="clipNotesDialogTitle">📝 Clip Tag &amp; Coaching Notes</h3>
+      <h3 id="clipNotesDialogTitle">Clip Tag &amp; Coaching Notes</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeClipNotesDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:10px;">
@@ -8701,7 +8709,7 @@
   <!-- CROSS-SESSION PROGRESS REPORT DIALOG -->
   <dialog id="progressReportDialog" aria-labelledby="progressReportDialogTitle" style="width:min(580px, 95vw);">
     <div class="dialog-header">
-      <h3 id="progressReportDialogTitle">📈 Generate Cross-Session Progress Report</h3>
+      <h3 id="progressReportDialogTitle">Generate Cross-Session Progress Report</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeProgressReportDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:10px;">
@@ -8736,7 +8744,7 @@
   <!-- RE-ANALYZE STORED FRAMES INSTRUCTIONS DIALOG -->
   <dialog id="reanalyzeDialog" aria-labelledby="reanalyzeDialogTitle" style="width:min(540px, 95vw);">
     <div class="dialog-header">
-      <h3 id="reanalyzeDialogTitle">🔄 Re-Analyze Stored Frames</h3>
+      <h3 id="reanalyzeDialogTitle">Re-Analyze Stored Frames</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeReanalyzeDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body">
@@ -8759,7 +8767,7 @@
   <!-- BATCH VS NORMAL API MODE CHOICE DIALOG -->
   <dialog id="batchModeDialog" aria-labelledby="batchModeDialogTitle" style="width:min(560px, 95vw);">
     <div class="dialog-header">
-      <h3 id="batchModeDialogTitle">⚡ Choose AI Analysis Mode</h3>
+      <h3 id="batchModeDialogTitle">Choose AI Analysis Mode</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeBatchModeDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:12px;">
@@ -8800,7 +8808,7 @@
   <!-- AGE-TAILORED PLAYER HOMEWORK PDF & EMAIL DIALOG -->
   <dialog id="homeworkPdfDialog" aria-labelledby="homeworkPdfDialogTitle" style="width:min(760px, 96vw); max-height:92vh;">
     <div class="dialog-header">
-      <h3 id="homeworkPdfDialogTitle">📄 Player Session Homework Card (PDF &amp; Email)</h3>
+      <h3 id="homeworkPdfDialogTitle">Player Session Homework Card (PDF &amp; Email)</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeHomeworkPdfDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:10px;">
@@ -8922,7 +8930,7 @@
   <!-- MODEL VAULT DIALOG (CLUB MODEL CLIPS + CURATED PRO REFERENCE VIDEOS) -->
   <dialog id="modelVaultDialog" aria-labelledby="modelVaultDialogTitle" style="width:min(760px, 96vw);">
     <div class="dialog-header">
-      <h3 id="modelVaultDialogTitle">🌟 Visual Model Vault</h3>
+      <h3 id="modelVaultDialogTitle">Visual Model Vault</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeModelVaultDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:14px; max-height:74vh; overflow-y:auto;">
@@ -8993,7 +9001,7 @@
   <!-- LOCAL ARCHIVE & HYBRID CLOUD STORAGE DIALOG -->
   <dialog id="localArchiveDialog" aria-labelledby="localArchiveDialogTitle" style="width:min(740px, 96vw);">
     <div class="dialog-header">
-      <h3 id="localArchiveDialogTitle">📁 Local Mac Folder &amp; Cloud Archive</h3>
+      <h3 id="localArchiveDialogTitle">Local Mac Folder &amp; Cloud Archive</h3>
       <button type="button" class="btn-sm btn-ghost" id="closeLocalArchiveDialogBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:14px; max-height:76vh; overflow-y:auto;">
@@ -28916,7 +28924,7 @@ Return strict JSON with keys:
               teamSeasonSel.setAttribute('aria-label', `Select season for ${pcTeamName}`);
               teamSeasonSel.title = `Switch season for ${pcTeamName} (syncs across Coach Portal, Field Planner & Scorebook)`;
               teamSeasonSel.style.cssText = 'width:auto; padding:4px 8px; font-size:0.74rem; font-weight:600; background:var(--surface-elevated); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; cursor:pointer;';
-              [...teamSeasons.map(s => ({ v: s, t: `📅 ${s}` })), { v: 'all', t: '📅 All Seasons' }].forEach(o => {
+              [...teamSeasons.map(s => ({ v: s, t: s })), { v: 'all', t: 'All Seasons' }].forEach(o => {
                 const opt = document.createElement('option');
                 opt.value = o.v;
                 opt.textContent = o.t;
@@ -28945,7 +28953,7 @@ Return strict JSON with keys:
             scoutTeamBtn.type = 'button';
             scoutTeamBtn.className = 'btn-sm';
             scoutTeamBtn.style.cssText = 'border-color:rgba(79,195,247,0.48); color:#b3e5fc;';
-            scoutTeamBtn.textContent = '🔍 Competitor Scouting';
+            scoutTeamBtn.textContent = 'Competitor Scouting';
             scoutTeamBtn.title = `Open full team scouting report for ${pcTeamName} (key players, scoring rates, strengths & weaknesses)`;
             scoutTeamBtn.addEventListener('click', () => openCoachCompetitorScouting(pcTeamName, activeSeason));
             coachSelectedTeamActions.appendChild(scoutTeamBtn);
@@ -28954,7 +28962,7 @@ Return strict JSON with keys:
           openGdBtn.type = 'button';
           openGdBtn.className = 'btn-sm';
           openGdBtn.style.cssText = 'border-color:rgba(255,213,79,0.55); background:rgba(255,213,79,0.14); color:#ffe082;';
-          openGdBtn.textContent = '🏏 GameDay Tablet';
+          openGdBtn.textContent = 'GameDay';
           openGdBtn.title = 'Open Tablet GameDay Command Center (Playing XI, Batting/Bowling Order, Bowler Fields & Live Match Notes)';
           openGdBtn.addEventListener('click', () => {
             if (typeof openCoachGameDayModal === 'function') {
@@ -28966,7 +28974,7 @@ Return strict JSON with keys:
           const openFpBtn = document.createElement('button');
           openFpBtn.type = 'button';
           openFpBtn.className = 'btn-sm btn-primary';
-          openFpBtn.textContent = '🏟️ Field Planner';
+          openFpBtn.textContent = 'Field Planner';
           openFpBtn.title = 'Open this team & roster directly in Field Planner';
           openFpBtn.addEventListener('click', () => {
             setStep('field');
@@ -28979,14 +28987,14 @@ Return strict JSON with keys:
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'btn-sm';
-            editBtn.textContent = '✏️ Edit Roster';
+            editBtn.textContent = 'Edit Roster';
             editBtn.addEventListener('click', () => openCoachCustomTeamEditor(customRec));
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'btn-sm btn-ghost';
             delBtn.style.color = 'var(--danger)';
-            delBtn.textContent = '🗑️ Delete';
+            delBtn.textContent = 'Delete';
             delBtn.addEventListener('click', async () => {
               if (!confirm(`Delete custom team "${customRec.teamMeta?.name || customRec.playerName}"? (Player profiles & clips are not deleted.)`)) return;
               await deleteSessionById(customRec.id);
