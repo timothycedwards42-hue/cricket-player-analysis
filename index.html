@@ -32753,11 +32753,42 @@ load(0,false);
         });
         const allRows = Array.from(byTeamPlayer.values());
 
-        const teamMatchesName = (rowTeam, targetTeam) => {
+        const GENERIC_TEAM_TOKENS = new Set(['u08', 'u09', 'u10', 'u11', 'u12', 'u13', 'u14', 'u15', 'u16', 'u17', 'u18', 'boys', 'girls', 'mixed', 'div', 'stage', 'shield', 'gee', 'cawsey', 'creak', 'webber', 'boland', 'team', 'club', 'cricket', 'district', 'association', 'junior', 'rep', 'grade', '1st', '2nd', '3rd', '4th', '5th', 't20', 's', '1', '2', '3', '4']);
+        const tokenizeTeamName = (str) => String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+        const scoreTeamMatch = (rowTeam, targetTeam) => {
           const a = String(rowTeam || '').trim().toLowerCase();
           const b = String(targetTeam || '').trim().toLowerCase();
-          if (!a || !b) return false;
-          return a === b || a.includes(b) || b.includes(a);
+          if (!a || !b) return 0;
+          if (a === b) return 100;
+          if (a.includes(b) || b.includes(a)) return 50;
+          const ta = tokenizeTeamName(a);
+          const tb = tokenizeTeamName(b);
+          const sigA = ta.filter(t => t.length > 1 && !GENERIC_TEAM_TOKENS.has(t));
+          const sigB = new Set(tb.filter(t => t.length > 1 && !GENERIC_TEAM_TOKENS.has(t)));
+          let score = 0;
+          sigA.forEach(t => { if (sigB.has(t)) score += 10; });
+          if (score > 0) return score;
+          const setB = new Set(tb);
+          ta.forEach(t => { if (setB.has(t)) score += 2; });
+          return score;
+        };
+
+        const distinctRowTeams = Array.from(new Set(allRows.map(r => String(r.team || '').trim()).filter(Boolean)));
+        const resolveTeamForInningsSide = (targetTeam, otherTargetTeam) => {
+          if (!distinctRowTeams.length) return '';
+          if (distinctRowTeams.length === 1) {
+            return scoreTeamMatch(distinctRowTeams[0], targetTeam) >= scoreTeamMatch(distinctRowTeams[0], otherTargetTeam)
+              ? distinctRowTeams[0]
+              : '';
+          }
+          // Pick the distinct team that best matches targetTeam (and if tied/0, eliminate the one that matches otherTargetTeam)
+          const scored = distinctRowTeams.map(t => ({
+            team: t,
+            forThis: scoreTeamMatch(t, targetTeam),
+            forOther: scoreTeamMatch(t, otherTargetTeam)
+          }));
+          scored.sort((x, y) => (y.forThis - y.forOther) - (x.forThis - x.forOther) || y.forThis - x.forThis);
+          return scored[0].team;
         };
 
         const sortBat = (list) => [...list].sort((a, b) => {
@@ -32776,8 +32807,10 @@ load(0,false);
 
         if (data.innings.length > 0) {
           data.innings.forEach(inn => {
-            const batRows = sortBat(allRows.filter(r => r.batted && teamMatchesName(r.team, inn.batting_team)));
-            const bowlRows = sortBowl(allRows.filter(r => r.bowled && teamMatchesName(r.team, inn.bowling_team)));
+            const batTeamKey = resolveTeamForInningsSide(inn.batting_team, inn.bowling_team);
+            const bowlTeamKey = resolveTeamForInningsSide(inn.bowling_team, inn.batting_team);
+            const batRows = sortBat(allRows.filter(r => r.batted && String(r.team || '').trim() === batTeamKey));
+            const bowlRows = sortBowl(allRows.filter(r => r.bowled && String(r.team || '').trim() === bowlTeamKey));
             coachMatchScorecardBody.appendChild(buildMatchScorecardTables(inn, batRows, bowlRows));
           });
         } else if (allRows.length > 0) {
