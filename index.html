@@ -7406,8 +7406,19 @@
               <div id="coachLiveTimerSub" class="help-text" style="font-size:0.72rem; margin-top:2px;"></div>
             </div>
             <div class="btn-group">
+              <button type="button" class="btn-sm" id="liveTimerShareBtn" style="border-color:rgba(76,175,80,0.5); color:#b9f6ca; background:rgba(76,175,80,0.14);" title="Share a live synced link with assistant coaches &amp; parent helpers">📡 Share Live</button>
               <button type="button" class="btn-sm btn-ghost" id="liveTimerMuteBtn" title="Toggle audio chime when drill finishes">🔔</button>
               <button type="button" class="btn-sm btn-ghost" id="closeCoachLiveTimerBtn" aria-label="Close live timer">✕</button>
+            </div>
+          </div>
+
+          <!-- Live Broadcast / Viewer Sync Banner -->
+          <div id="liveTimerSyncBanner" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 10px; border-radius:7px; background:rgba(76,175,80,0.12); border:1px solid rgba(76,175,80,0.42); font-size:0.74rem; color:#b9f6ca; flex-shrink:0;">
+            <span id="liveTimerSyncText">🟢 Live broadcast active</span>
+            <div class="btn-group" id="liveTimerSyncActions">
+              <button type="button" class="btn-sm" id="liveTimerCopyLinkBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem;">📋 Copy Link</button>
+              <button type="button" class="btn-sm" id="liveTimerNativeShareBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem; display:none;">📤 Share</button>
+              <button type="button" class="btn-sm btn-ghost" id="liveTimerStopShareBtn" style="padding:2px 7px; min-height:24px; font-size:0.7rem; color:#ffcdd2;">⏹ Stop</button>
             </div>
           </div>
 
@@ -7422,20 +7433,22 @@
               <div class="ttp-progress-track" style="height:8px;">
                 <div class="ttp-progress-fill" id="liveTimerProgressFill" style="width:100%;"></div>
               </div>
-              <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:2px;">
-                <button type="button" class="btn-primary" id="liveTimerStartPauseBtn" style="min-width:116px; min-height:38px; justify-content:center; font-size:0.86rem;">▶ Start</button>
-                <button type="button" class="btn-sm" id="liveTimerAdd1Btn" style="min-height:36px;">+1m</button>
-                <button type="button" class="btn-sm" id="liveTimerAdd5Btn" style="min-height:36px;">+5m</button>
-                <button type="button" class="btn-sm btn-ghost" id="liveTimerResetBtn" style="min-height:36px;">↺ Reset</button>
+              <div id="liveTimerHostControls" style="display:flex; flex-direction:column; gap:8px;">
+                <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:2px;">
+                  <button type="button" class="btn-primary" id="liveTimerStartPauseBtn" style="min-width:116px; min-height:38px; justify-content:center; font-size:0.86rem;">▶ Start</button>
+                  <button type="button" class="btn-sm" id="liveTimerAdd1Btn" style="min-height:36px;">+1m</button>
+                  <button type="button" class="btn-sm" id="liveTimerAdd5Btn" style="min-height:36px;">+5m</button>
+                  <button type="button" class="btn-sm btn-ghost" id="liveTimerResetBtn" style="min-height:36px;">↺ Reset</button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px;">
+                  <button type="button" class="btn-sm" id="liveTimerPrevBtn" style="flex:1; min-height:38px; justify-content:center;">← Prev Drill</button>
+                  <button type="button" class="btn-sm btn-primary" id="liveTimerNextBtn" style="flex:1.4; min-height:38px; justify-content:center; background:#0284c7; border-color:#38bdf8;">⏭ Next Drill →</button>
+                </div>
+                <label style="display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:0.72rem; color:var(--text-muted); cursor:pointer;">
+                  <input type="checkbox" id="liveTimerAutoStartNext" checked>
+                  <span>Auto-start timer when moving to Next Drill</span>
+                </label>
               </div>
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px;">
-                <button type="button" class="btn-sm" id="liveTimerPrevBtn" style="flex:1; min-height:38px; justify-content:center;">← Prev Drill</button>
-                <button type="button" class="btn-sm btn-primary" id="liveTimerNextBtn" style="flex:1.4; min-height:38px; justify-content:center; background:#0284c7; border-color:#38bdf8;">⏭ Next Drill →</button>
-              </div>
-              <label style="display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:0.72rem; color:var(--text-muted); cursor:pointer;">
-                <input type="checkbox" id="liveTimerAutoStartNext" checked>
-                <span>Auto-start timer when moving to Next Drill</span>
-              </label>
             </div>
 
             <!-- Current Drill Card -->
@@ -19809,7 +19822,7 @@ create policy "Allow anon read/write for personal lab"
               .range(from, from + INDEX_PAGE_SIZE - 1);
             if (error) throw error;
             const batch = Array.isArray(data) ? data : [];
-            cloudIndex.push(...batch);
+            cloudIndex.push(...batch.filter(r => r.discipline !== 'live_training'));
             if (batch.length < INDEX_PAGE_SIZE) {
               reachedEnd = true;
               break;
@@ -31263,8 +31276,153 @@ Return STRICT JSON matching this exact schema:
         running: false,
         muted: false,
         intervalId: null,
-        wakeLock: null
+        wakeLock: null,
+        shareId: '',
+        shareUrl: '',
+        viewerMode: false,
+        viewerPollId: null,
+        lastViewerZeroChimedIdx: -1
       };
+
+      async function pushLiveTimerBroadcastState() {
+        if (!liveTimerState.shareId || liveTimerState.viewerMode || !supabaseClient) return;
+        const nowIso = new Date().toISOString();
+        const payload = {
+          id: liveTimerState.shareId,
+          player_name: liveTimerState.teamName || 'Team Training',
+          discipline: 'live_training',
+          session_tag: liveTimerState.sessionDate || '',
+          file_stamp: nowIso.slice(0, 10),
+          saved_at: nowIso,
+          report: {
+            _liveTraining: true,
+            teamName: liveTimerState.teamName,
+            sessionDate: liveTimerState.sessionDate,
+            sessionTitle: liveTimerState.sessionTitle,
+            modules: liveTimerState.modules,
+            idx: liveTimerState.idx,
+            totalModSec: liveTimerState.totalModSec,
+            remainingAtSyncSec: liveTimerState.remainingSec,
+            running: liveTimerState.running,
+            syncedAtMs: Date.now()
+          }
+        };
+        try {
+          await supabaseClient.from(SUPABASE_TABLE).upsert(payload, { onConflict: 'id' });
+        } catch (err) {
+          console.warn('Live training broadcast sync failed:', err);
+        }
+      }
+
+      function renderLiveTimerSyncBanner() {
+        const banner = document.getElementById('liveTimerSyncBanner');
+        const txt = document.getElementById('liveTimerSyncText');
+        const actions = document.getElementById('liveTimerSyncActions');
+        const shareBtn = document.getElementById('liveTimerShareBtn');
+        const nativeBtn = document.getElementById('liveTimerNativeShareBtn');
+        const hostControls = document.getElementById('liveTimerHostControls');
+        if (hostControls) hostControls.style.display = liveTimerState.viewerMode ? 'none' : 'flex';
+        if (shareBtn) {
+          shareBtn.style.display = liveTimerState.viewerMode ? 'none' : 'inline-flex';
+          shareBtn.textContent = liveTimerState.shareId ? '🟢 Live' : '📡 Share Live';
+        }
+        if (!banner || !txt) return;
+        if (liveTimerState.viewerMode) {
+          banner.style.display = 'flex';
+          txt.textContent = liveTimerState.running
+            ? '🟢 LIVE — Synced with Head Coach (Timer Running)'
+            : '🟡 LIVE — Synced with Head Coach (Timer Paused)';
+          if (actions) actions.style.display = 'none';
+        } else if (liveTimerState.shareId) {
+          banner.style.display = 'flex';
+          txt.textContent = '🟢 Live link active — helpers see your timer & drills in real time';
+          if (actions) actions.style.display = 'inline-flex';
+          if (nativeBtn) nativeBtn.style.display = typeof navigator.share === 'function' ? 'inline-flex' : 'none';
+        } else {
+          banner.style.display = 'none';
+        }
+      }
+
+      async function pollLiveTrainingViewerSession(shareId) {
+        if (!supabaseClient || !shareId) return;
+        try {
+          const { data, error } = await supabaseClient
+            .from(SUPABASE_TABLE)
+            .select('report')
+            .eq('id', shareId)
+            .maybeSingle();
+          if (error || !data || !data.report || !data.report._liveTraining) {
+            const txt = document.getElementById('liveTimerSyncText');
+            if (txt) txt.textContent = '⚠️ Live session ended or not found.';
+            return;
+          }
+          const r = data.report;
+          const prevIdx = liveTimerState.idx;
+          const prevLen = liveTimerState.modules.length;
+          liveTimerState.teamName = r.teamName || 'Team Training';
+          liveTimerState.sessionDate = r.sessionDate || '';
+          liveTimerState.sessionTitle = r.sessionTitle || '';
+          liveTimerState.modules = Array.isArray(r.modules) ? r.modules : [];
+          liveTimerState.totalModSec = Math.max(60, Number(r.totalModSec) || 900);
+          liveTimerState.running = Boolean(r.running);
+
+          const titleEl = document.getElementById('coachLiveTimerTitle');
+          const subEl = document.getElementById('coachLiveTimerSub');
+          if (titleEl) titleEl.textContent = `📱 ${liveTimerState.teamName} — Live Session`;
+          if (subEl) subEl.textContent = `${liveTimerState.sessionDate}${liveTimerState.sessionTitle ? ` · ${liveTimerState.sessionTitle}` : ''}`;
+
+          const targetIdx = Math.max(0, Math.min(Math.max(0, liveTimerState.modules.length - 1), Number(r.idx) || 0));
+          const elapsedSec = liveTimerState.running ? Math.max(0, Math.floor((Date.now() - (Number(r.syncedAtMs) || Date.now())) / 1000)) : 0;
+          const computedRem = Math.max(0, (Number(r.remainingAtSyncSec) || 0) - elapsedSec);
+
+          if (targetIdx !== prevIdx || prevLen !== liveTimerState.modules.length) {
+            liveTimerState.idx = targetIdx;
+            liveTimerState.remainingSec = computedRem;
+            renderLiveTimerDrillCardAndQueue();
+          } else {
+            liveTimerState.remainingSec = computedRem;
+          }
+
+          if (liveTimerState.running && liveTimerState.remainingSec > 0) {
+            requestLiveTimerWakeLock();
+            if (!liveTimerState.intervalId) {
+              liveTimerState.intervalId = setInterval(() => {
+                if (!liveTimerState.running) return;
+                liveTimerState.remainingSec = Math.max(0, liveTimerState.remainingSec - 1);
+                updateLiveTimerClockUI();
+                if (liveTimerState.remainingSec === 0 && liveTimerState.lastViewerZeroChimedIdx !== liveTimerState.idx) {
+                  liveTimerState.lastViewerZeroChimedIdx = liveTimerState.idx;
+                  playLiveTimerChime();
+                }
+              }, 1000);
+            }
+          } else {
+            if (liveTimerState.intervalId) { clearInterval(liveTimerState.intervalId); liveTimerState.intervalId = null; }
+            releaseLiveTimerWakeLock();
+          }
+          renderLiveTimerSyncBanner();
+          updateLiveTimerClockUI();
+        } catch (err) {
+          console.warn('Live viewer poll error:', err);
+        }
+      }
+
+      async function openLiveTrainingViewerMode(shareId) {
+        if (!shareId) return;
+        liveTimerState.viewerMode = true;
+        liveTimerState.shareId = shareId;
+        const ov = document.getElementById('coachLiveTimerOverlay');
+        if (ov) {
+          ov.style.display = 'flex';
+          ov.style.background = '#0c0e14';
+        }
+        const closeBtn = document.getElementById('closeCoachLiveTimerBtn');
+        if (closeBtn) closeBtn.style.display = 'none';
+        renderLiveTimerSyncBanner();
+        await pollLiveTrainingViewerSession(shareId);
+        if (liveTimerState.viewerPollId) clearInterval(liveTimerState.viewerPollId);
+        liveTimerState.viewerPollId = setInterval(() => pollLiveTrainingViewerSession(shareId), 2000);
+      }
 
       function playLiveTimerChime() {
         if (liveTimerState.muted) return;
@@ -31301,11 +31459,12 @@ Return STRICT JSON matching this exact schema:
         try { if (liveTimerState.wakeLock) { liveTimerState.wakeLock.release(); liveTimerState.wakeLock = null; } } catch {}
       }
 
-      function pauseLiveTimer() {
+      function pauseLiveTimer(skipBroadcast = false) {
         liveTimerState.running = false;
         if (liveTimerState.intervalId) { clearInterval(liveTimerState.intervalId); liveTimerState.intervalId = null; }
         releaseLiveTimerWakeLock();
         updateLiveTimerClockUI();
+        if (!skipBroadcast) pushLiveTimerBroadcastState();
       }
 
       function startLiveTimer() {
@@ -31326,6 +31485,7 @@ Return STRICT JSON matching this exact schema:
           }
         }, 1000);
         updateLiveTimerClockUI();
+        pushLiveTimerBroadcastState();
       }
 
       function formatClockMmSs(sec) {
@@ -31359,14 +31519,9 @@ Return STRICT JSON matching this exact schema:
         }
       }
 
-      function selectLiveTimerDrill(newIdx, autoStart = false) {
+      function renderLiveTimerDrillCardAndQueue() {
         if (!liveTimerState.modules.length) return;
-        pauseLiveTimer();
-        liveTimerState.idx = Math.max(0, Math.min(liveTimerState.modules.length - 1, newIdx));
         const mod = liveTimerState.modules[liveTimerState.idx];
-        liveTimerState.totalModSec = Math.max(60, (Number(mod.durationMin) || 15) * 60);
-        liveTimerState.remainingSec = liveTimerState.totalModSec;
-
         const stepEl = document.getElementById('liveTimerStepCounter');
         if (stepEl) stepEl.textContent = `Drill ${liveTimerState.idx + 1} of ${liveTimerState.modules.length}`;
         const prevBtn = document.getElementById('liveTimerPrevBtn');
@@ -31378,7 +31533,7 @@ Return STRICT JSON matching this exact schema:
         }
 
         const card = document.getElementById('liveTimerCurrentDrillCard');
-        if (card) {
+        if (card && mod) {
           card.textContent = '';
           const catMeta = TTP_CATEGORY_META[mod.category] || { label: mod.category || 'Drill', cls: 'ttp-cat-batting' };
           const tagRow = document.createElement('div');
@@ -31424,11 +31579,12 @@ Return STRICT JSON matching this exact schema:
           liveTimerState.modules.forEach((m, i) => {
             const btn = document.createElement('button');
             btn.type = 'button';
+            btn.disabled = liveTimerState.viewerMode;
             btn.style.cssText = i === liveTimerState.idx
-              ? 'width:100%; justify-content:space-between; text-align:left; padding:8px 10px; background:rgba(79,195,247,0.15); border-color:#4fc3f7; color:#ffffff;'
+              ? 'width:100%; justify-content:space-between; text-align:left; padding:8px 10px; background:rgba(79,195,247,0.15); border-color:#4fc3f7; color:#ffffff; opacity:1;'
               : (i < liveTimerState.idx
                 ? 'width:100%; justify-content:space-between; text-align:left; padding:7px 10px; background:var(--bg); border-color:var(--border); color:var(--text-muted); opacity:0.72;'
-                : 'width:100%; justify-content:space-between; text-align:left; padding:7px 10px; background:var(--bg); border-color:var(--border); color:var(--text);');
+                : 'width:100%; justify-content:space-between; text-align:left; padding:7px 10px; background:var(--bg); border-color:var(--border); color:var(--text); opacity:1;');
             const left = document.createElement('span');
             left.textContent = `${i < liveTimerState.idx ? '✓ ' : (i === liveTimerState.idx ? '▶ ' : `${i + 1}. `)}${m.title}`;
             const right = document.createElement('span');
@@ -31436,13 +31592,25 @@ Return STRICT JSON matching this exact schema:
             right.style.fontSize = '0.7rem';
             right.textContent = `${m.durationMin || 15}m`;
             btn.append(left, right);
-            btn.addEventListener('click', () => selectLiveTimerDrill(i, false));
+            if (!liveTimerState.viewerMode) {
+              btn.addEventListener('click', () => selectLiveTimerDrill(i, false));
+            }
             qList.appendChild(btn);
           });
         }
+      }
 
+      function selectLiveTimerDrill(newIdx, autoStart = false) {
+        if (!liveTimerState.modules.length) return;
+        pauseLiveTimer(true);
+        liveTimerState.idx = Math.max(0, Math.min(liveTimerState.modules.length - 1, newIdx));
+        const mod = liveTimerState.modules[liveTimerState.idx];
+        liveTimerState.totalModSec = Math.max(60, (Number(mod.durationMin) || 15) * 60);
+        liveTimerState.remainingSec = liveTimerState.totalModSec;
+        renderLiveTimerDrillCardAndQueue();
         updateLiveTimerClockUI();
         if (autoStart) startLiveTimer();
+        else pushLiveTimerBroadcastState();
       }
 
       function openCoachLiveTimerModal() {
@@ -31462,20 +31630,71 @@ Return STRICT JSON matching this exact schema:
         if (subEl) subEl.textContent = `${liveTimerState.sessionDate}${liveTimerState.sessionTitle ? ` · ${liveTimerState.sessionTitle}` : ''}`;
 
         selectLiveTimerDrill(0, false);
+        renderLiveTimerSyncBanner();
         const ov = document.getElementById('coachLiveTimerOverlay');
         if (ov) ov.style.display = 'flex';
       }
 
       function closeCoachLiveTimerModal() {
+        if (liveTimerState.viewerMode) return;
         pauseLiveTimer();
         const ov = document.getElementById('coachLiveTimerOverlay');
         if (ov) ov.style.display = 'none';
       }
 
+      document.getElementById('liveTimerShareBtn')?.addEventListener('click', async () => {
+        if (!supabaseClient) {
+          showToast('Connect Supabase Cloud Sync first to share live timers.');
+          return;
+        }
+        if (!liveTimerState.shareId) {
+          liveTimerState.shareId = `live_tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+          const base = `${window.location.origin}${window.location.pathname}`;
+          liveTimerState.shareUrl = `${base}?live_training=${encodeURIComponent(liveTimerState.shareId)}`;
+        }
+        await pushLiveTimerBroadcastState();
+        renderLiveTimerSyncBanner();
+        try {
+          await navigator.clipboard.writeText(liveTimerState.shareUrl);
+          showToast('📡 Live Training link copied! Send it to assistant coaches / parents.');
+        } catch {
+          showToast('📡 Live broadcast started — tap Copy Link or Share.');
+        }
+      });
+      document.getElementById('liveTimerCopyLinkBtn')?.addEventListener('click', async () => {
+        if (!liveTimerState.shareUrl) return;
+        try {
+          await navigator.clipboard.writeText(liveTimerState.shareUrl);
+          showToast('📋 Copied live training link!');
+        } catch {
+          prompt('Copy this live training link:', liveTimerState.shareUrl);
+        }
+      });
+      document.getElementById('liveTimerNativeShareBtn')?.addEventListener('click', async () => {
+        if (!liveTimerState.shareUrl || typeof navigator.share !== 'function') return;
+        try {
+          await navigator.share({
+            title: `${liveTimerState.teamName} — Live Training Session`,
+            text: `Follow our live training drills & timer for ${liveTimerState.teamName} (${liveTimerState.sessionDate}):`,
+            url: liveTimerState.shareUrl
+          });
+        } catch {}
+      });
+      document.getElementById('liveTimerStopShareBtn')?.addEventListener('click', async () => {
+        const oldId = liveTimerState.shareId;
+        liveTimerState.shareId = '';
+        liveTimerState.shareUrl = '';
+        renderLiveTimerSyncBanner();
+        if (oldId && supabaseClient) {
+          try { await supabaseClient.from(SUPABASE_TABLE).delete().eq('id', oldId); } catch {}
+        }
+        showToast('⏹ Stopped live broadcast');
+      });
+
       document.getElementById('coachLiveTimerBtn')?.addEventListener('click', openCoachLiveTimerModal);
       document.getElementById('closeCoachLiveTimerBtn')?.addEventListener('click', closeCoachLiveTimerModal);
       document.getElementById('coachLiveTimerOverlay')?.addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) closeCoachLiveTimerModal();
+        if (e.target === e.currentTarget && !liveTimerState.viewerMode) closeCoachLiveTimerModal();
       });
       document.getElementById('liveTimerStartPauseBtn')?.addEventListener('click', () => {
         if (liveTimerState.running) pauseLiveTimer();
@@ -31485,16 +31704,19 @@ Return STRICT JSON matching this exact schema:
         liveTimerState.remainingSec += 60;
         liveTimerState.totalModSec = Math.max(liveTimerState.totalModSec, liveTimerState.remainingSec);
         updateLiveTimerClockUI();
+        pushLiveTimerBroadcastState();
       });
       document.getElementById('liveTimerAdd5Btn')?.addEventListener('click', () => {
         liveTimerState.remainingSec += 300;
         liveTimerState.totalModSec = Math.max(liveTimerState.totalModSec, liveTimerState.remainingSec);
         updateLiveTimerClockUI();
+        pushLiveTimerBroadcastState();
       });
       document.getElementById('liveTimerResetBtn')?.addEventListener('click', () => {
-        pauseLiveTimer();
+        pauseLiveTimer(true);
         liveTimerState.remainingSec = liveTimerState.totalModSec;
         updateLiveTimerClockUI();
+        pushLiveTimerBroadcastState();
       });
       document.getElementById('liveTimerPrevBtn')?.addEventListener('click', () => {
         if (liveTimerState.idx > 0) selectLiveTimerDrill(liveTimerState.idx - 1, false);
@@ -39737,6 +39959,11 @@ Return ONLY valid JSON matching this exact schema:
 
       init();
       FieldPlanner.loadFromHashIfPresent();
+      // If opened via a shared ?live_training=<id> link, launch clean Live Training Viewer mode automatically
+      const liveTrainingParam = new URLSearchParams(window.location.search).get('live_training');
+      if (liveTrainingParam) {
+        setTimeout(() => openLiveTrainingViewerMode(liveTrainingParam), 150);
+      }
     })();
   </script>
 </body>
