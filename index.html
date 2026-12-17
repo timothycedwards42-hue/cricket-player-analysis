@@ -7103,7 +7103,7 @@
                           <button type="button" class="btn-sm" id="coachLiveTimerBtn" style="border-color:rgba(79,195,247,0.5); color:#b3e5fc; background:rgba(79,195,247,0.12);" title="Open mobile-friendly live session timer with countdown per drill">📱 Live Timer</button>
                           <button type="button" class="btn-sm" id="coachExportPhoneHtmlBtn" title="Download a standalone offline phone run-sheet (.html) with live timer to AirDrop to your iPhone">📲 Phone File</button>
                           <button type="button" class="btn-sm" id="coachPrintTrainingPlanBtn" title="Print a clean 1-page training run-sheet for the oval">🖨️ Print</button>
-                          <button type="button" class="btn-sm btn-ghost" id="coachDeleteTrainingDateBtn" style="color:var(--danger);" title="Delete this training date">🗑️</button>
+                          <button type="button" class="btn-sm btn-ghost" id="coachDeleteTrainingDateBtn" style="color:var(--danger);" title="Delete this training date and its notes">🗑️ Delete Date</button>
                         </div>
 
                       <!-- Inline Manual Training Idea Form -->
@@ -29940,6 +29940,9 @@ Return strict JSON with keys:
           } else {
             sessions.forEach(sess => {
               const totalMin = (sess.modules || []).reduce((acc, m) => acc + (Number(m.durationMin) || 0), 0);
+              const wrap = document.createElement('span');
+              wrap.style.cssText = 'display:inline-flex; align-items:center; gap:2px;';
+
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = `ttp-date-pill${sess.id === ttpState.selectedDateId ? ' active' : ''}`;
@@ -29955,7 +29958,28 @@ Return strict JSON with keys:
                   if (ws) ws.open = true;
                 }
               });
-              datesBar.appendChild(btn);
+
+              const xBtn = document.createElement('button');
+              xBtn.type = 'button';
+              xBtn.className = 'btn-sm btn-ghost';
+              xBtn.style.cssText = 'padding:1px 5px; min-height:22px; font-size:0.7rem; color:var(--danger); border-radius:999px;';
+              xBtn.textContent = '×';
+              xBtn.title = `Delete training session on ${sess.date}`;
+              xBtn.setAttribute('aria-label', `Delete training session on ${sess.date}`);
+              xBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!confirm(`Delete training session on ${sess.date}${sess.title ? ` (${sess.title})` : ''}?`)) return;
+                const next = getTeamTrainingSessions(ttpState.activeTeam).filter(s => s.id !== sess.id);
+                setTeamTrainingSessions(ttpState.activeTeam, next);
+                if (ttpState.selectedDateId === sess.id) {
+                  ttpState.selectedDateId = next.length > 0 ? next[0].id : '';
+                }
+                renderCoachTeamTrainingPlan(ttpState.activeTeam);
+                showToast(`🗑️ Deleted training session (${sess.date})`);
+              });
+
+              wrap.append(btn, xBtn);
+              datesBar.appendChild(wrap);
             });
           }
         }
