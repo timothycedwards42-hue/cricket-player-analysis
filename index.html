@@ -7773,7 +7773,6 @@
           <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:#ffd54f;"><input type="checkbox" id="fpToggleScoringZones" checked> Scoring Gaps</label>
           <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpToggleExclusion" checked> 10m Safety Arc</label>
           <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpToggleUniformColor" checked> Uniform Color</label>
-          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:#80deea;"><input type="checkbox" id="fpToggleStandardShots"> Shot Lines</label>
           <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--text-muted);"><input type="checkbox" id="fpToggleAutoMirror" checked> Auto-Mirror RHB↔LHB</label>
         </div>
 
@@ -7801,13 +7800,6 @@
               <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
             </div>
             <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:30px; font-size:0.74rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch">🪞 Mirror Fielders</button>
-
-            <div class="fp-section-title">Bowler Type</div>
-            <div class="fp-segmented" id="fpBowlerTypeControl">
-              <button type="button" class="fp-seg-btn active" id="fpBtnBowlRaFast">Fast</button>
-              <button type="button" class="fp-seg-btn" id="fpBtnBowlRaLeg">Leg</button>
-              <button type="button" class="fp-seg-btn" id="fpBtnBowlRaOff">Off</button>
-            </div>
 
             <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px;">
               <div class="fp-section-title" style="margin:0;">Saved Fields</div>
@@ -39054,22 +39046,16 @@ Return ONLY valid JSON matching this exact schema:
           if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
           if (!skipSync) scheduleCloudPush();
         }
-        function setBowlerType(type, skipSync = false, autoEnable = true) {
+        function setBowlerType(type, skipSync = false) {
           if (!STANDARD_SHOTS_CONFIG[type]) return;
           bowlerType = type;
-          $('fpBtnBowlRaFast')?.classList.toggle('active', type === 'ra_fast');
-          $('fpBtnBowlRaLeg')?.classList.toggle('active', type === 'ra_leg_spin');
-          $('fpBtnBowlRaOff')?.classList.toggle('active', type === 'ra_off_spin');
-          if (autoEnable && $('fpToggleStandardShots') && !$('fpToggleStandardShots').checked) {
-            $('fpToggleStandardShots').checked = true;
-          }
           drawCanvas();
           if (!skipSync) scheduleCloudPush();
         }
         function setMode(mode) {
           currentMode = mode;
           arrowStart = null;
-          document.querySelectorAll('#stepFieldView .fp-dock-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('#stepFieldView .fp-tool-btn').forEach(b => b.classList.remove('active'));
           const map = { dot: 'fpModeDot', arrow: 'fpModeArrow', label: 'fpModeLabel', delete: 'fpModeDelete' };
           if (map[mode]) $(map[mode])?.classList.add('active');
           if (fpCanvas) fpCanvas.style.cursor = mode === 'dot' ? 'default' : 'crosshair';
@@ -39578,7 +39564,7 @@ Return ONLY valid JSON matching this exact schema:
 
           const striker = getStrikerCoords(), isLHB = batterHand === 'LHB';
           if ($('fpToggleScoringZones')?.checked) drawScoringZones(striker);
-          if ($('fpToggleStandardShots')?.checked) drawStandardShots(striker);
+          // Standard shot lines removed to keep the oval clean
           drawGenericFieldTemplates(striker);
 
           // 5. OFF SIDE / LEG SIDE outfield watermarks (auto-flip for RHB/LHB & North/South)
@@ -40010,7 +39996,7 @@ Return ONLY valid JSON matching this exact schema:
           const payload = {
             title: $('fpDiagTitle')?.value || 'Match Field Plan',
             batterHand, strikerEnd, bowlingAngle, bowlerType,
-            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            showStandardShots: false,
             pitchTarget, roster, elements
           };
           const encoded = btoa(encodeURIComponent(JSON.stringify(payload)));
@@ -40282,7 +40268,7 @@ Return ONLY valid JSON matching this exact schema:
             bowlerName: taggedBowler,
             gamePhase: phase,
             batterHand, strikerEnd, bowlingAngle, bowlerType,
-            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            showStandardShots: false,
             pitchTarget: pitchTarget ? JSON.parse(JSON.stringify(pitchTarget)) : null,
             roster: JSON.parse(JSON.stringify(roster)),
             elements: JSON.parse(JSON.stringify(elements))
@@ -40306,8 +40292,7 @@ Return ONLY valid JSON matching this exact schema:
           setBatterHand(data.batterHand || 'RHB', true);
           setBowlingEnd(data.strikerEnd || 'top', true, true);
           setBowlingAngle(data.bowlingAngle || 'right', true, true);
-          if (data.bowlerType) setBowlerType(data.bowlerType, true, false);
-          if (typeof data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.showStandardShots;
+          if (data.bowlerType) setBowlerType(data.bowlerType, true);
           pitchTarget = data.pitchTarget ? JSON.parse(JSON.stringify(data.pitchTarget)) : null;
           arrowStart = null;
           if (!preserveHistory) historyStack = [];
@@ -40345,7 +40330,7 @@ Return ONLY valid JSON matching this exact schema:
           const cloudPayload = {
             title: $('fpDiagTitle')?.value || 'Match Field Plan',
             batterHand, strikerEnd, bowlingAngle, bowlerType,
-            showStandardShots: Boolean($('fpToggleStandardShots')?.checked),
+            showStandardShots: false,
             scenarios: getSavedScenarios(),
             currentRoster: roster,
             currentElements: elements,
@@ -40396,8 +40381,7 @@ Return ONLY valid JSON matching this exact schema:
               setBatterHand(data.data.batterHand || 'RHB', true);
               setBowlingEnd(data.data.strikerEnd || 'top', true, true);
               setBowlingAngle(data.data.bowlingAngle || 'right', true, true);
-              if (data.data.bowlerType) setBowlerType(data.data.bowlerType, true, false);
-              if (typeof data.data.showStandardShots === 'boolean' && $('fpToggleStandardShots')) $('fpToggleStandardShots').checked = data.data.showStandardShots;
+              if (data.data.bowlerType) setBowlerType(data.data.bowlerType, true);
               pitchTarget = data.data.pitchTarget || null;
               historyStack = [];
               renderRoster(); refreshScenarioRibbon(); drawCanvas();
@@ -40965,11 +40949,6 @@ Return ONLY valid JSON matching this exact schema:
               drawCanvas();
             });
           }
-          $('fpToggleStandardShots')?.addEventListener('change', () => { drawCanvas(); scheduleCloudPush(); });
-          $('fpBtnBowlRaFast')?.addEventListener('click', () => setBowlerType('ra_fast'));
-          $('fpBtnBowlRaLeg')?.addEventListener('click', () => setBowlerType('ra_leg_spin'));
-          $('fpBtnBowlRaOff')?.addEventListener('click', () => setBowlerType('ra_off_spin'));
-
           document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => {
             cb.addEventListener('change', () => {
               if (cb.checked) {
