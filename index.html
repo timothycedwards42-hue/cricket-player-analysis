@@ -7153,6 +7153,18 @@
                       <!-- Post-Training Coach Notes & Review (Text + Voice Transcription) -->
                       <div style="display:flex; flex-direction:column; gap:7px; padding:9px 11px; border-radius:var(--radius-sm); background:var(--surface); border:1px solid var(--border);">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                          <strong style="font-size:0.76rem; color:var(--pitch);">✅ Attendance &amp; Linked Field Plans</strong>
+                          <span class="help-text" id="ttpAttendanceSummary" style="font-size:0.68rem;">Tap players who attended</span>
+                        </div>
+                        <div id="ttpAttendancePills" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+                        <div id="ttpLinkedFieldsRow" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-top:4px; border-top:1px dashed var(--border);">
+                          <span class="help-text" style="font-size:0.7rem;">🏟️ Practice Fields:</span>
+                          <div id="ttpLinkedFieldChips" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+                        </div>
+                      </div>
+
+                      <div style="display:flex; flex-direction:column; gap:7px; padding:9px 11px; border-radius:var(--radius-sm); background:var(--surface); border:1px solid var(--border);">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                           <strong style="font-size:0.76rem; color:var(--pitch);">📝 Training Review &amp; Coach Notes (saved to this session)</strong>
                           <div class="btn-group">
                             <button type="button" class="btn-sm" id="ttpReviewRecordBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem;" title="Record a voice note about how this training went">🎙️ Record Voice</button>
@@ -7162,10 +7174,28 @@
                           </div>
                         </div>
                         <textarea id="ttpReviewNotesInput" rows="3" placeholder="How did this training go? Note what worked well, standout players, drills that ran long/short, or carry-over items for next week..." style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px; padding:7px 9px; font-size:0.76rem; font-family:inherit; line-height:1.45;"></textarea>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                          <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; flex:1;">
+                            <span class="help-text" style="font-size:0.68rem;">🏷️ Tag Players:</span>
+                            <div id="ttpReviewTagPills" style="display:flex; flex-wrap:wrap; gap:4px;"></div>
+                          </div>
+                          <button type="button" class="btn-sm" id="ttpSendNoteToPortalsBtn" style="padding:2px 8px; min-height:24px; font-size:0.7rem; border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Copy this review note into the tagged players' Player Portals">📤 Send to Tagged Portals</button>
+                        </div>
                         <span class="help-text" id="ttpReviewStatusText" style="font-size:0.68rem;">Auto-saves to this training date.</span>
                       </div>
                       </div>
                     </details>
+                  </div>
+                </details>
+
+                <!-- Saved Field Plans (Collapsible, synced from Field Planner) -->
+                <details class="portal-card" id="coachSavedFieldPlansDetails">
+                  <summary>
+                    <span>🏟️ Saved Field Plans</span>
+                    <span class="badge badge-blue" id="coachSavedFieldPlansCount">0 plans</span>
+                  </summary>
+                  <div class="portal-card-body" style="gap:8px;">
+                    <div id="coachSavedFieldPlansGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px;"></div>
                   </div>
                 </details>
 
@@ -7487,6 +7517,114 @@
           </div>
         </div>
       </div>
+
+      <!-- Tablet-First GameDay Command Center Modal -->
+      <div id="coachGameDayOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachGameDayTitle" style="padding:10px;">
+        <div class="coach-scout-modal" style="max-width:1180px; width:98vw; height:92vh; max-height:92vh; display:flex; flex-direction:column; gap:10px; padding:14px 16px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
+              <h3 id="coachGameDayTitle" style="margin:0; font-size:1.08rem; color:var(--pitch);">🏏 GameDay Command Center</h3>
+              <input type="text" id="gdOpponentInput" placeholder="vs Opponent (e.g. Manly U13/1)" style="width:190px; padding:5px 8px; font-size:0.78rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
+              <input type="date" id="gdMatchDateInput" style="padding:5px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
+              <select id="gdMatchOversSelect" style="padding:5px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;">
+                <option value="20">20 Overs (T20)</option>
+                <option value="30">30 Overs</option>
+                <option value="40" selected>40 Overs</option>
+                <option value="50">50 Overs</option>
+              </select>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="gdPrintSheetBtn" title="Print clean Match-Day Team Sheet &amp; Bowling Plan">🖨️ Team Sheet</button>
+              <button type="button" class="btn-sm btn-ghost" id="closeCoachGameDayBtn" aria-label="Close GameDay">✕ Close</button>
+            </div>
+          </div>
+
+          <!-- Big Tablet-Friendly 4-Tab Bar -->
+          <div id="gdTabBar" style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; flex-shrink:0;">
+            <button type="button" class="btn-sm gd-tab-btn active" data-gd-tab="batting" style="min-height:42px; justify-content:center; font-size:0.82rem;">📋 Playing XI &amp; Batting</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="bowling" style="min-height:42px; justify-content:center; font-size:0.82rem;">⚡ Bowling &amp; Overs</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="fields" style="min-height:42px; justify-content:center; font-size:0.82rem;">🏟️ Bowler Fields</button>
+            <button type="button" class="btn-sm gd-tab-btn" data-gd-tab="notes" style="min-height:42px; justify-content:center; font-size:0.82rem;">🎙️ Match Notes &amp; Kids</button>
+          </div>
+
+          <!-- TAB 1: PLAYING XI & BATTING ORDER -->
+          <div id="gdPanelBatting" class="gd-tab-panel" style="display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; overflow-y:auto;">
+            <div style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:7px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:0.8rem; color:var(--pitch);">✅ Select Today's Playing XI (<span id="gdXiCountBadge">0</span> selected)</strong>
+                <button type="button" class="btn-sm btn-primary" id="gdSyncXiToFieldBtn" style="min-height:32px;">🏟️ Load This XI into Field Planner</button>
+              </div>
+              <div id="gdSquadPickerPills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <strong style="font-size:0.82rem; color:#b3e5fc;">🏏 Batting Order (tap ↑ / ↓ to adjust live)</strong>
+              <div id="gdBattingOrderList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: BOWLING ORDER & OVERS PLAN -->
+          <div id="gdPanelBowling" class="gd-tab-panel" style="display:none; flex-direction:column; gap:10px; flex:1; min-height:0; overflow-y:auto;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+              <strong style="font-size:0.84rem; color:#7dd3fc;">⚡ Bowling Plan &amp; Live Overs Tracker</strong>
+              <span class="badge badge-pitch" id="gdOversSummaryBadge" style="font-size:0.78rem;">Planned: 0 / 40 ov · Bowled: 0</span>
+            </div>
+            <div id="gdBowlingOrderList" style="display:flex; flex-direction:column; gap:7px;"></div>
+          </div>
+
+          <!-- TAB 3: BOWLER FIELDS SWITCHER -->
+          <div id="gdPanelFields" class="gd-tab-panel" style="display:none; flex-direction:column; gap:10px; flex:1; min-height:0; overflow-y:auto;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px 12px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:0.82rem; color:var(--pitch);">🏟️ Filter by Bowler:</strong>
+                <div id="gdFieldBowlerFilterPills" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+              </div>
+              <button type="button" class="btn-sm btn-primary" id="gdOpenFieldPlannerDirectBtn" style="min-height:34px;">✏️ Open Full Field Planner</button>
+            </div>
+            <div id="gdSavedFieldsGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;"></div>
+          </div>
+
+          <!-- TAB 4: COACH MATCH NOTES & KID-FRIENDLY PLAYER FEEDBACK BOOTH -->
+          <div id="gdPanelNotes" class="gd-tab-panel" style="display:none; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:12px; flex:1; min-height:0; overflow-y:auto;">
+            <!-- Coach Live Match Notes -->
+            <div style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:0.86rem; color:var(--pitch);">📝 Coach Game Notes</strong>
+                <div class="btn-group">
+                  <button type="button" class="btn-sm" id="gdCoachRecBtn" style="min-height:34px;">🎙️ Record</button>
+                  <button type="button" class="btn-sm" id="gdCoachUploadAudioBtn" style="min-height:34px;">📎 Audio</button>
+                  <input type="file" id="gdCoachAudioInput" accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac" hidden>
+                </div>
+              </div>
+              <textarea id="gdCoachNotesInput" rows="8" placeholder="Jot down or record live observations during the game (bowling plans, fielding energy, batting moments, areas for next week's training)..." style="width:100%; flex:1; min-height:170px; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:8px; padding:9px 11px; font-size:0.82rem; font-family:inherit; line-height:1.45;"></textarea>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="help-text" id="gdCoachNotesStatus" style="font-size:0.7rem;">Auto-saved for this team.</span>
+                <button type="button" class="btn-sm btn-primary" id="gdSendNotesToTrainingBtn" style="min-height:34px;" title="Copy these game notes into Team Training Plan so AI can build next week's training around them">➡️ Send to Next Week's Training</button>
+              </div>
+            </div>
+
+            <!-- Kid-Friendly Player Feedback Booth -->
+            <div style="background:var(--bg); border:1px solid rgba(79,195,247,0.35); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:0.86rem; color:#b3e5fc;">🗣️ Player Feedback Booth (iPad Kid Mode)</strong>
+                <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.72rem; color:var(--text-muted); cursor:pointer;">
+                  <input type="checkbox" id="gdPlayerSyncPortalCb" checked>
+                  <span>Also save to Player Portal</span>
+                </label>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <select id="gdPlayerSelect" style="flex:1; min-width:170px; min-height:40px; padding:6px 10px; font-size:0.86rem; font-weight:600; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:8px;"></select>
+                <button type="button" class="btn-primary" id="gdPlayerRecBtn" style="min-height:42px; padding:0 16px; font-size:0.86rem; background:#0284c7; border-color:#38bdf8;">🎙️ Tap to Record Thoughts</button>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="gdPlayerQuickText" placeholder="Or type a quick player reflection here..." style="flex:1; min-height:38px; padding:6px 10px; font-size:0.8rem; background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:8px;">
+                <button type="button" class="btn-sm" id="gdPlayerAddTextBtn" style="min-height:38px;">➕ Save</button>
+              </div>
+              <span class="help-text" id="gdPlayerStatusText" style="font-size:0.72rem;">Pick a player and tap Record — great for quick 20-second thoughts after batting or bowling!</span>
+              <div id="gdPlayerFeedbackList" style="display:flex; flex-direction:column; gap:6px; overflow-y:auto; max-height:260px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div><!-- /#stepCoachView -->
 
     <!-- ========================================================= -->
@@ -7573,107 +7711,71 @@
             </span>
           </div>
           <div class="fp-top-group">
-            <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout Opponent</button>
+            <button type="button" class="btn-sm" id="fpViewOptionsBtn" title="Toggle field overlays (Names, Positions, Pitch Lines, Scoring Gaps, Shot Lines)">⚙️ View</button>
+            <button type="button" class="btn-sm" id="fpOpenScoutBtn" style="border-color:rgba(79,195,247,0.45); color:#b3e5fc;" title="Scout opposition batters &amp; dismissal patterns from your PlayCricket database">🔍 Scout</button>
+            <button type="button" class="btn-sm" id="fpCaptainsCardBtn" style="border-color:rgba(255,213,79,0.5); color:#ffe082;" title="Download a clean Captain's Field Card packet of your saved scenarios for tablet/phone">📲 Captain's Card</button>
             <button type="button" class="btn-sm" id="fpZenBtn" title="Toggle Zen / Presentation Mode (Press F or Esc)">📺 Zen</button>
             <button type="button" class="btn-sm" id="fpShareBtn" title="Copy shareable link with exact field &amp; pitch target">🔗 Share</button>
-            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG with squad team sheet">⬇ Export PNG</button>
+            <button type="button" class="btn-sm btn-primary" id="fpExportPngBtn" title="Export 2x HD PNG with squad team sheet">⬇ PNG</button>
             <button type="button" class="btn-sm btn-ghost" id="fpHelpBtn" title="Field Planner Guide">📖</button>
           </div>
         </div>
 
+        <!-- Floating View Overlays Popover (declutters left sidebar for iPad/tablet) -->
+        <div id="fpViewPopover" style="display:none; position:relative; z-index:35; background:var(--surface-elevated); border-bottom:1px solid var(--border-strong); padding:8px 14px; flex-wrap:wrap; align-items:center; gap:14px; font-size:0.75rem;">
+          <strong style="color:var(--pitch); font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em;">⚙️ Overlays:</strong>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpTogglePlayerNames" checked> Player Names</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpTogglePosLabels" checked> Position Labels</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpTogglePitchZones" checked> Pitch Lines</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:#ffd54f;"><input type="checkbox" id="fpToggleScoringZones" checked> Scoring Gaps</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpToggleExclusion" checked> 10m Safety Arc</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="fpToggleUniformColor" checked> Uniform Color</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:#80deea;"><input type="checkbox" id="fpToggleStandardShots"> Shot Lines</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--text-muted);"><input type="checkbox" id="fpToggleAutoMirror" checked> Auto-Mirror RHB↔LHB</label>
+        </div>
+
         <!-- 3-Column Tactics Workspace -->
         <div class="fp-workspace">
-          <!-- LEFT SIDEBAR: Match Conditions, Overlays & Generic Templates -->
-          <aside class="fp-sidebar" id="fpSidebar">
+          <!-- LEFT SIDEBAR: Tablet-First Quick Controls & 1-Click Field Presets -->
+          <aside class="fp-sidebar" id="fpSidebar" style="width:205px;">
             <button type="button" class="btn-sm btn-ghost fp-drawer-close" id="fpCloseLeftDrawerBtn">✕ Close</button>
 
-            <div class="fp-section-title">Striker Stance</div>
+            <div class="fp-section-title">Striker &amp; End</div>
             <div class="fp-segmented">
               <button type="button" class="fp-seg-btn active" id="fpBtnRhb">RHB</button>
               <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
             </div>
-            <div style="display:flex; flex-direction:column; gap:4px; margin-top:-4px;">
-              <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:26px; font-size:0.72rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch (RHB ↔ LHB)">🪞 Mirror Fielders</button>
-              <label class="fp-toggle-row" style="font-size:0.72rem; color:var(--text-muted);" title="Automatically mirror placed fielders &amp; bowling target whenever you toggle RHB ↔ LHB">
-                <span>Auto-mirror on RHB↔LHB</span>
-                <input type="checkbox" id="fpToggleAutoMirror">
-              </label>
-            </div>
-
-            <div class="fp-section-title">Bowling End</div>
             <div class="fp-segmented">
               <button type="button" class="fp-seg-btn active" id="fpBtnEndNorth">North End</button>
               <button type="button" class="fp-seg-btn" id="fpBtnEndSouth">South End</button>
             </div>
+            <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:30px; font-size:0.74rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch">🪞 Mirror Fielders</button>
 
-            <div class="fp-section-title">Field Overlays</div>
-            <div style="display:flex; flex-direction:column; gap:3px;">
-              <label class="fp-toggle-row">
-                <span>Player Names</span>
-                <input type="checkbox" id="fpTogglePlayerNames" checked>
-              </label>
-              <label class="fp-toggle-row">
-                <span>Position Labels</span>
-                <input type="checkbox" id="fpTogglePosLabels" checked>
-              </label>
-              <label class="fp-toggle-row">
-                <span>Pitch Lengths &amp; Lines</span>
-                <input type="checkbox" id="fpTogglePitchZones" checked>
-              </label>
-              <label class="fp-toggle-row" title="Highlights open scoring gaps and distance-scaled coverage circles around each fielder">
-                <span style="color:#ffd54f; font-weight:600;">Show Scoring Gaps</span>
-                <input type="checkbox" id="fpToggleScoringZones" checked>
-              </label>
-              <label class="fp-toggle-row">
-                <span>10m Safety Arc</span>
-                <input type="checkbox" id="fpToggleExclusion" checked>
-              </label>
-              <label class="fp-toggle-row" title="Use a clean uniform jersey palette (White fielders, Gold WK, Sky-Blue Bowler) instead of per-player rainbow colors">
-                <span>Uniform Team Color</span>
-                <input type="checkbox" id="fpToggleUniformColor" checked>
-              </label>
+            <div class="fp-section-title">Bowler Type</div>
+            <div class="fp-segmented" id="fpBowlerTypeControl">
+              <button type="button" class="fp-seg-btn active" id="fpBtnBowlRaFast">Fast</button>
+              <button type="button" class="fp-seg-btn" id="fpBtnBowlRaLeg">Leg</button>
+              <button type="button" class="fp-seg-btn" id="fpBtnBowlRaOff">Off</button>
             </div>
 
-            <div class="fp-section-title">Standard Shots</div>
-            <div style="display:flex; flex-direction:column; gap:6px;">
-              <label class="fp-toggle-row" title="Show 6 standard shot trajectories to the boundary for the selected bowler type">
-                <span style="color:#80deea; font-weight:600;">Show Shot Lines</span>
-                <input type="checkbox" id="fpToggleStandardShots">
-              </label>
-              <div class="fp-segmented" id="fpBowlerTypeControl">
-                <button type="button" class="fp-seg-btn active" id="fpBtnBowlRaFast">RA Fast</button>
-                <button type="button" class="fp-seg-btn" id="fpBtnBowlRaLeg">RA Leg</button>
-                <button type="button" class="fp-seg-btn" id="fpBtnBowlRaOff">RA Off</button>
-              </div>
+            <div class="fp-section-title">1-Click Field Presets</div>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_full" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ New Ball / Swing</button>
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_good" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ Stock Pace</button>
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_fast_short" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">⚡ Short / Bouncer</button>
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_leg_spin" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🌀 Leg-Spin Attack</button>
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="ra_off_spin" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🌀 Off-Spin Stock</button>
+              <button type="button" class="btn-sm fp-quick-preset-btn" data-field-key="death_defensive" style="justify-content:flex-start; min-height:32px; font-size:0.74rem;">🛡️ Death (5 Out)</button>
             </div>
-
-            <div class="fp-section-title" title="Show textbook fielding positions in light gray (auto-mirrors for RHB/LHB &amp; North/South)">Generic Fields (Gray)</div>
-            <div style="display:flex; flex-direction:column; gap:3px;">
-              <label class="fp-toggle-row">
-                <span>RA Fast — Full / Swing</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_full">
-              </label>
-              <label class="fp-toggle-row">
-                <span>RA Fast — Good (Stock)</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_good">
-              </label>
-              <label class="fp-toggle-row">
-                <span>RA Fast — Short / Bouncer</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_short">
-              </label>
-              <label class="fp-toggle-row">
-                <span>RA Leg Spin — Attacking</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_leg_spin">
-              </label>
-              <label class="fp-toggle-row">
-                <span>RA Off Spin — Standard</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_off_spin">
-              </label>
-              <label class="fp-toggle-row">
-                <span>Death / Defensive (5 Out)</span>
-                <input type="checkbox" class="fp-generic-toggle" data-field-key="death_defensive">
-              </label>
-              <button type="button" class="btn-sm" id="fpSnapTemplateBtn" style="margin-top:4px; justify-content:center;" title="Auto-place 9 fielders + WK + Bowler from your squad onto the checked template">⚡ Snap Squad to Template</button>
+            <!-- Hidden legacy checkboxes kept for full compatibility with gray guide drawing -->
+            <div style="display:none;">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_full">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_good">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_fast_short">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_leg_spin">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="ra_off_spin">
+              <input type="checkbox" class="fp-generic-toggle" data-field-key="death_defensive">
+              <button type="button" id="fpSnapTemplateBtn"></button>
             </div>
           </aside>
 
@@ -28756,7 +28858,7 @@ Return strict JSON with keys:
         }
         if (coachState.lastRenderedTeamKey !== key) {
           coachState.lastRenderedTeamKey = key;
-          ['coachTeamSeasonStatsDetails', 'coachTeamResultsDetails', 'coachTeamTrainingPlanDetails', 'coachTeamPlayersDetails'].forEach(id => {
+          ['coachTeamSeasonStatsDetails', 'coachTeamResultsDetails', 'coachTeamTrainingPlanDetails', 'coachSavedFieldPlansDetails', 'coachTeamPlayersDetails'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.open = false;
           });
@@ -28907,6 +29009,19 @@ Return strict JSON with keys:
             scoutTeamBtn.addEventListener('click', () => openCoachCompetitorScouting(pcTeamName, activeSeason));
             coachSelectedTeamActions.appendChild(scoutTeamBtn);
           }
+          const openGdBtn = document.createElement('button');
+          openGdBtn.type = 'button';
+          openGdBtn.className = 'btn-sm';
+          openGdBtn.style.cssText = 'border-color:rgba(255,213,79,0.55); background:rgba(255,213,79,0.14); color:#ffe082;';
+          openGdBtn.textContent = '🏏 GameDay Tablet';
+          openGdBtn.title = 'Open Tablet GameDay Command Center (Playing XI, Batting/Bowling Order, Bowler Fields & Live Match Notes)';
+          openGdBtn.addEventListener('click', () => {
+            if (typeof openCoachGameDayModal === 'function') {
+              openCoachGameDayModal(key, teamTitle.replace(/^[🏏📋]\s*/, '').trim(), playersList, statsByPlayer);
+            }
+          });
+          coachSelectedTeamActions.appendChild(openGdBtn);
+
           const openFpBtn = document.createElement('button');
           openFpBtn.type = 'button';
           openFpBtn.className = 'btn-sm btn-primary';
@@ -29011,9 +29126,15 @@ Return strict JSON with keys:
           }
         }
 
-        // Team Training Plan (available for both PlayCricket & Custom Teams)
+        // Team Training Plan & Saved Field Plans (available for both PlayCricket & Custom Teams)
+        const cleanTeamDisplayName = teamTitle.replace(/^[🏏📋]\s*/, '').trim();
+        coachState.activeTeamRoster = playersList;
+        coachState.activeTeamStatsByPlayer = statsByPlayer;
         if (typeof renderCoachTeamTrainingPlan === 'function') {
-          renderCoachTeamTrainingPlan(teamTitle.replace(/^[🏏📋]\s*/, '').trim());
+          renderCoachTeamTrainingPlan(cleanTeamDisplayName);
+        }
+        if (typeof renderCoachSavedFieldPlansCard === 'function') {
+          renderCoachSavedFieldPlansCard(key, cleanTeamDisplayName, playersList);
         }
 
         // Sort bar visibility & active pill state
@@ -29393,6 +29514,9 @@ Return strict JSON with keys:
         }
         if (e.key === 'Escape' && document.getElementById('coachLiveTimerOverlay')?.style.display === 'flex') {
           closeCoachLiveTimerModal();
+        }
+        if (e.key === 'Escape' && document.getElementById('coachGameDayOverlay')?.style.display === 'flex') {
+          document.getElementById('coachGameDayOverlay').style.display = 'none';
         }
       });
 
@@ -30004,6 +30128,105 @@ Return strict JSON with keys:
           reviewSt.style.color = activeSess.reviewNotes ? '#b9f6ca' : '';
         }
 
+        // Render Attendance Pills (who trained tonight)
+        const rosterNames = Array.isArray(coachState.activeTeamRoster) ? coachState.activeTeamRoster : [];
+        const attSet = new Set(Array.isArray(activeSess.attendance) ? activeSess.attendance : []);
+        const attPills = document.getElementById('ttpAttendancePills');
+        const attSum = document.getElementById('ttpAttendanceSummary');
+        if (attSum) {
+          attSum.textContent = rosterNames.length > 0 ? `${attSet.size} / ${rosterNames.length} attended` : 'Select a team with players to track attendance';
+        }
+        if (attPills) {
+          attPills.textContent = '';
+          rosterNames.forEach(pName => {
+            const present = attSet.has(pName);
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `ttp-filter-pill${present ? ' active' : ''}`;
+            b.textContent = `${present ? '✓ ' : ''}${pName}`;
+            b.addEventListener('click', () => {
+              const allSess = getTeamTrainingSessions(ttpState.activeTeam);
+              const t = allSess.find(s => s.id === activeSess.id);
+              if (!t) return;
+              const cur = new Set(Array.isArray(t.attendance) ? t.attendance : []);
+              if (cur.has(pName)) cur.delete(pName);
+              else cur.add(pName);
+              t.attendance = Array.from(cur);
+              setTeamTrainingSessions(ttpState.activeTeam, allSess);
+              renderCoachTeamTrainingPlan(ttpState.activeTeam);
+            });
+            attPills.appendChild(b);
+          });
+        }
+
+        // Render Linked Saved Field Plans for this training session
+        const linkedChips = document.getElementById('ttpLinkedFieldChips');
+        const teamScenarios = (typeof FieldPlanner !== 'undefined' && FieldPlanner.getSavedScenariosForCoachKey && coachState.selectedTeamKey)
+          ? FieldPlanner.getSavedScenariosForCoachKey(coachState.selectedTeamKey)
+          : {};
+        const scenarioNames = Object.keys(teamScenarios);
+        if (linkedChips) {
+          linkedChips.textContent = '';
+          if (scenarioNames.length === 0) {
+            linkedChips.innerHTML = '<span class="help-text" style="font-size:0.68rem;">Save field plans in 🏟️ Field Planner to link them here.</span>';
+          } else {
+            const linkedSet = new Set(Array.isArray(activeSess.linkedFieldPlans) ? activeSess.linkedFieldPlans : []);
+            scenarioNames.forEach(scName => {
+              const isLinked = linkedSet.has(scName);
+              const chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = `ttp-filter-pill${isLinked ? ' active' : ''}`;
+              chip.style.fontSize = '0.68rem';
+              chip.textContent = isLinked ? `🏟️ ${scName} ↗` : `+ ${scName}`;
+              chip.title = isLinked ? `Open "${scName}" in Field Planner (Shift+click to unlink)` : `Attach "${scName}" to this training session`;
+              chip.addEventListener('click', (e) => {
+                if (isLinked && !e.shiftKey) {
+                  FieldPlanner.openSavedScenarioForTeam(coachState.selectedTeamKey, scName, rosterNames, ttpState.activeTeam);
+                  return;
+                }
+                const allSess = getTeamTrainingSessions(ttpState.activeTeam);
+                const t = allSess.find(s => s.id === activeSess.id);
+                if (!t) return;
+                const cur = new Set(Array.isArray(t.linkedFieldPlans) ? t.linkedFieldPlans : []);
+                if (cur.has(scName)) cur.delete(scName);
+                else cur.add(scName);
+                t.linkedFieldPlans = Array.from(cur);
+                setTeamTrainingSessions(ttpState.activeTeam, allSess);
+                renderCoachTeamTrainingPlan(ttpState.activeTeam);
+              });
+              linkedChips.appendChild(chip);
+            });
+          }
+        }
+
+        // Render Player Tag Pills for Training Review Notes -> Player Portal
+        const tagPills = document.getElementById('ttpReviewTagPills');
+        const taggedSet = new Set(Array.isArray(activeSess.taggedPlayers) ? activeSess.taggedPlayers : []);
+        if (tagPills) {
+          tagPills.textContent = '';
+          rosterNames.forEach(pName => {
+            const isTagged = taggedSet.has(pName);
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `ttp-filter-pill${isTagged ? ' active' : ''}`;
+            b.style.fontSize = '0.66rem';
+            b.textContent = isTagged ? `🏷️ ${pName}` : pName.split(' ')[0];
+            b.title = `Tag ${pName} in this training note`;
+            b.addEventListener('click', () => {
+              const allSess = getTeamTrainingSessions(ttpState.activeTeam);
+              const t = allSess.find(s => s.id === activeSess.id);
+              if (!t) return;
+              const cur = new Set(Array.isArray(t.taggedPlayers) ? t.taggedPlayers : []);
+              if (cur.has(pName)) cur.delete(pName);
+              else cur.add(pName);
+              t.taggedPlayers = Array.from(cur);
+              setTeamTrainingSessions(ttpState.activeTeam, allSess);
+              renderCoachTeamTrainingPlan(ttpState.activeTeam);
+            });
+            tagPills.appendChild(b);
+          });
+        }
+
         const modules = Array.isArray(activeSess.modules) ? activeSess.modules : [];
         const totalMin = modules.reduce((acc, m) => acc + (Number(m.durationMin) || 0), 0);
         const targetMin = Number(activeSess.targetMin) || 90;
@@ -30523,6 +30746,89 @@ Return strict JSON with keys:
         saveActiveTrainingReviewNotes(true);
         renderCoachTeamTrainingPlan(ttpState.activeTeam);
       });
+      document.getElementById('ttpSendNoteToPortalsBtn')?.addEventListener('click', async () => {
+        const activeSess = getActiveTrainingSession();
+        if (!activeSess) return;
+        const noteTxt = (document.getElementById('ttpReviewNotesInput')?.value || activeSess.reviewNotes || '').trim();
+        const tagged = Array.isArray(activeSess.taggedPlayers) ? activeSess.taggedPlayers : [];
+        if (!noteTxt) { showToast('Write or record a training review note first.'); return; }
+        if (tagged.length === 0) { showToast('Tap at least one player under "🏷️ Tag Players" first.'); return; }
+        saveActiveTrainingReviewNotes(false);
+        const nowIso = new Date().toISOString();
+        let sent = 0;
+        for (const pName of tagged) {
+          const rec = {
+            id: `csess_ttp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            savedAt: nowIso,
+            fileStamp: activeSess.date || nowIso.slice(0, 10),
+            playerName: pName,
+            sessionTag: `Team Training — ${ttpState.activeTeam || 'Team'}`,
+            role: 'coaching_session',
+            handedness: 'Right-handed',
+            style: '',
+            thumbnail: null,
+            clipsMeta: [],
+            includeVideo: false,
+            videoBlobs: [],
+            hasAnalysis: false,
+            sessionMeta: {
+              dateKey: activeSess.date || nowIso.slice(0, 10),
+              title: activeSess.title ? `Team Training: ${activeSess.title}` : `Team Training (${ttpState.activeTeam || 'Team'})`,
+              notes: noteTxt
+            },
+            report: { _coachingSession: true, notes: noteTxt, team: ttpState.activeTeam || '' },
+            synced: false
+          };
+          await putSession(rec);
+          if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+          sent += 1;
+        }
+        await refreshSavedCount();
+        showToast(`📤 Sent training note to ${sent} player portal${sent === 1 ? '' : 's'}!`);
+      });
+
+      function renderCoachSavedFieldPlansCard(teamKey, teamName, playersList) {
+        const grid = document.getElementById('coachSavedFieldPlansGrid');
+        const countBadge = document.getElementById('coachSavedFieldPlansCount');
+        if (!grid) return;
+        const scenarios = (typeof FieldPlanner !== 'undefined' && FieldPlanner.getSavedScenariosForCoachKey)
+          ? FieldPlanner.getSavedScenariosForCoachKey(teamKey)
+          : {};
+        const names = Object.keys(scenarios);
+        if (countBadge) countBadge.textContent = `${names.length} plan${names.length === 1 ? '' : 's'}`;
+        grid.textContent = '';
+        names.forEach(scName => {
+          const sc = scenarios[scName] || {};
+          const bowler = sc.bowlerName || (Array.isArray(sc.roster) ? (sc.roster.find(p => p.role === 'bowler')?.name || '') : '');
+          const dotCount = Array.isArray(sc.elements) ? sc.elements.filter(e => e.type === 'dot').length : 0;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.style.cssText = 'text-align:left; flex-direction:column; align-items:flex-start; gap:3px; padding:9px 11px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm);';
+          const top = document.createElement('strong');
+          top.style.cssText = 'font-size:0.8rem; color:#b3e5fc;';
+          top.textContent = `🏟️ ${scName}`;
+          const sub = document.createElement('span');
+          sub.className = 'help-text';
+          sub.style.fontSize = '0.68rem';
+          sub.textContent = [sc.batterHand || 'RHB', bowler ? `⚡ ${bowler}` : null, `${dotCount} placed`].filter(Boolean).join(' · ');
+          card.append(top, sub);
+          card.addEventListener('click', () => {
+            FieldPlanner.openSavedScenarioForTeam(teamKey, scName, playersList, teamName);
+          });
+          grid.appendChild(card);
+        });
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.style.cssText = 'justify-content:center; padding:10px 12px; background:rgba(76,175,80,0.1); border:1px dashed rgba(76,175,80,0.45); color:#b9f6ca; border-radius:var(--radius-sm); font-size:0.76rem;';
+        newBtn.textContent = '➕ Open Field Planner';
+        newBtn.addEventListener('click', () => {
+          setStep('field');
+          if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
+            FieldPlanner.loadCoachTeamByKey(teamKey, playersList, teamName);
+          }
+        });
+        grid.appendChild(newBtn);
+      }
       document.getElementById('ttpReviewUploadAudioBtn')?.addEventListener('click', () => {
         const inp = document.getElementById('ttpReviewAudioInput');
         if (inp) { inp.value = ''; inp.click(); }
@@ -32161,6 +32467,703 @@ load(0,false);
         a.click();
         URL.revokeObjectURL(url);
         showToast('📲 Downloaded offline Phone Run-Sheet (.html) — AirDrop to your iPhone!');
+      });
+
+      // =========================================================================
+      // TABLET-FIRST GAMEDAY COMMAND CENTER
+      // (Playing XI, Batting/Bowling Orders, Bowler Fields, Coach Notes & Kid Feedback)
+      // =========================================================================
+      const GAMEDAY_STORAGE_KEY = 'cpa_gameday_plans_v1';
+      const gdState = {
+        teamKey: '',
+        teamName: '',
+        squad: [],
+        statsByPlayer: new Map(),
+        activeTab: 'batting',
+        fieldBowlerFilter: 'all',
+        plan: null,
+        coachRec: { mr: null, stream: null, chunks: [], timer: null, sec: 0 },
+        playerRec: { mr: null, stream: null, chunks: [], timer: null, sec: 0 }
+      };
+
+      function loadAllGameDayPlans() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(GAMEDAY_STORAGE_KEY) || '{}');
+          return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch { return {}; }
+      }
+      function saveCurrentGameDayPlan() {
+        if (!gdState.teamName || !gdState.plan) return;
+        const all = loadAllGameDayPlans();
+        all[gdState.teamName.trim().toLowerCase()] = gdState.plan;
+        try { localStorage.setItem(GAMEDAY_STORAGE_KEY, JSON.stringify(all)); } catch {}
+      }
+
+      function getGdBowlerType(pName) {
+        const ss = gdState.statsByPlayer?.get(String(pName || '').toLowerCase());
+        return String(ss?.bowling_type || '').trim().toLowerCase();
+      }
+
+      function setGameDayTab(tab) {
+        gdState.activeTab = tab || 'batting';
+        document.querySelectorAll('#gdTabBar .gd-tab-btn').forEach(b => {
+          const active = b.dataset.gdTab === gdState.activeTab;
+          b.classList.toggle('active', active);
+          b.style.background = active ? 'var(--accent)' : '';
+          b.style.borderColor = active ? 'var(--accent-bright)' : '';
+          b.style.color = active ? '#fff' : '';
+        });
+        const map = {
+          batting: ['gdPanelBatting', 'flex'],
+          bowling: ['gdPanelBowling', 'flex'],
+          fields: ['gdPanelFields', 'flex'],
+          notes: ['gdPanelNotes', 'grid']
+        };
+        Object.entries(map).forEach(([k, [id, disp]]) => {
+          const el = document.getElementById(id);
+          if (el) el.style.display = k === gdState.activeTab ? disp : 'none';
+        });
+        if (gdState.activeTab === 'fields') renderGameDayFieldsTab();
+      }
+
+      function renderGameDayBattingTab() {
+        const plan = gdState.plan;
+        if (!plan) return;
+        const xiSet = new Set(plan.playingXi || []);
+        const xiBadge = document.getElementById('gdXiCountBadge');
+        if (xiBadge) xiBadge.textContent = String(xiSet.size);
+
+        const picker = document.getElementById('gdSquadPickerPills');
+        if (picker) {
+          picker.textContent = '';
+          gdState.squad.forEach(pName => {
+            const inXi = xiSet.has(pName);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `ttp-filter-pill${inXi ? ' active' : ''}`;
+            btn.style.cssText = 'min-height:34px; padding:4px 11px; font-size:0.78rem;';
+            const bt = getGdBowlerType(pName);
+            btn.textContent = `${inXi ? '✓ ' : ''}${pName}${bt === 'spin' ? ' 🌀' : (bt === 'pace' ? ' ⚡' : '')}`;
+            btn.addEventListener('click', () => {
+              if (xiSet.has(pName)) {
+                plan.playingXi = plan.playingXi.filter(x => x !== pName);
+              } else {
+                plan.playingXi.push(pName);
+              }
+              saveCurrentGameDayPlan();
+              renderAllGameDayTabs();
+            });
+            picker.appendChild(btn);
+          });
+        }
+
+        const batList = document.getElementById('gdBattingOrderList');
+        if (!batList) return;
+        batList.textContent = '';
+        if (plan.playingXi.length === 0) {
+          batList.innerHTML = '<span class="help-text">Tap players above to select today\'s Playing XI.</span>';
+          return;
+        }
+        plan.batMeta = plan.batMeta || {};
+        const ROLES = ['', 'Opener', 'Capt', 'WK', 'Anchor', 'Finisher'];
+        plan.playingXi.forEach((pName, idx) => {
+          const meta = plan.batMeta[pName] || { role: '', note: '' };
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px;';
+
+          const num = document.createElement('span');
+          num.className = 'ttp-time-chip';
+          num.style.cssText = 'min-width:28px; text-align:center; font-size:0.78rem;';
+          num.textContent = `#${idx + 1}`;
+
+          const nm = document.createElement('strong');
+          nm.style.cssText = 'min-width:130px; font-size:0.86rem; color:var(--text);';
+          nm.textContent = pName;
+
+          const roleSel = document.createElement('select');
+          roleSel.style.cssText = 'padding:5px 7px; min-height:34px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;';
+          ROLES.forEach(r => {
+            const o = document.createElement('option');
+            o.value = r;
+            o.textContent = r || 'Role...';
+            if (meta.role === r) o.selected = true;
+            roleSel.appendChild(o);
+          });
+          roleSel.addEventListener('change', () => {
+            plan.batMeta[pName] = { ...(plan.batMeta[pName] || {}), role: roleSel.value };
+            saveCurrentGameDayPlan();
+          });
+
+          const noteInp = document.createElement('input');
+          noteInp.type = 'text';
+          noteInp.value = meta.note || '';
+          noteInp.placeholder = 'Match role / batting cue (e.g. See off new ball, rotate vs spin)';
+          noteInp.style.cssText = 'flex:1; min-width:160px; min-height:34px; padding:5px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px;';
+          noteInp.addEventListener('change', () => {
+            plan.batMeta[pName] = { ...(plan.batMeta[pName] || {}), note: noteInp.value.trim() };
+            saveCurrentGameDayPlan();
+          });
+
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'btn-sm';
+          upBtn.style.cssText = 'min-width:36px; min-height:34px; justify-content:center;';
+          upBtn.textContent = '↑';
+          upBtn.disabled = idx === 0;
+          upBtn.addEventListener('click', () => {
+            if (idx > 0) {
+              const tmp = plan.playingXi[idx - 1];
+              plan.playingXi[idx - 1] = plan.playingXi[idx];
+              plan.playingXi[idx] = tmp;
+              saveCurrentGameDayPlan();
+              renderGameDayBattingTab();
+            }
+          });
+
+          const downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.className = 'btn-sm';
+          downBtn.style.cssText = 'min-width:36px; min-height:34px; justify-content:center;';
+          downBtn.textContent = '↓';
+          downBtn.disabled = idx === plan.playingXi.length - 1;
+          downBtn.addEventListener('click', () => {
+            if (idx < plan.playingXi.length - 1) {
+              const tmp = plan.playingXi[idx + 1];
+              plan.playingXi[idx + 1] = plan.playingXi[idx];
+              plan.playingXi[idx] = tmp;
+              saveCurrentGameDayPlan();
+              renderGameDayBattingTab();
+            }
+          });
+
+          row.append(num, nm, roleSel, noteInp, upBtn, downBtn);
+          batList.appendChild(row);
+        });
+      }
+
+      function renderGameDayBowlingTab() {
+        const plan = gdState.plan;
+        if (!plan) return;
+        plan.bowlPlan = plan.bowlPlan || {};
+        const maxOvers = Number(plan.matchOvers) || 40;
+        let totPlanned = 0, totBowled = 0;
+        (plan.playingXi || []).forEach(pName => {
+          const bp = plan.bowlPlan[pName] || { phase: '', planned: 0, bowled: 0 };
+          totPlanned += Number(bp.planned || 0);
+          totBowled += Number(bp.bowled || 0);
+        });
+        const badge = document.getElementById('gdOversSummaryBadge');
+        if (badge) {
+          badge.textContent = `Planned: ${totPlanned} / ${maxOvers} ov · Bowled: ${totBowled} ov`;
+        }
+
+        const list = document.getElementById('gdBowlingOrderList');
+        if (!list) return;
+        list.textContent = '';
+        if (!plan.playingXi || plan.playingXi.length === 0) {
+          list.innerHTML = '<span class="help-text">Select your Playing XI in Tab 1 first.</span>';
+          return;
+        }
+        const PHASES = ['', 'Opening', '1st Change', 'Middle', 'Death', 'Part-Time'];
+        // Sort bowlers with planned overs or bowling_type first
+        const ordered = [...plan.playingXi].sort((a, b) => {
+          const pa = Number(plan.bowlPlan[a]?.planned || 0);
+          const pb = Number(plan.bowlPlan[b]?.planned || 0);
+          if ((pb > 0) !== (pa > 0)) return pb > 0 ? 1 : -1;
+          const bta = getGdBowlerType(a) ? 1 : 0;
+          const btb = getGdBowlerType(b) ? 1 : 0;
+          if (btb !== bta) return btb - bta;
+          return a.localeCompare(b);
+        });
+
+        ordered.forEach(pName => {
+          const bp = plan.bowlPlan[pName] || { phase: '', planned: 0, bowled: 0 };
+          const bt = getGdBowlerType(pName);
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px;';
+
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:170px;';
+          const nm = document.createElement('strong');
+          nm.style.cssText = 'font-size:0.86rem; color:var(--text);';
+          nm.textContent = pName;
+          left.appendChild(nm);
+          if (bt === 'spin' || bt === 'pace') {
+            const btTag = document.createElement('span');
+            btTag.className = 'ttp-meta-tag';
+            btTag.textContent = bt === 'spin' ? '🌀 Spin' : '⚡ Pace';
+            left.appendChild(btTag);
+          }
+
+          const phaseSel = document.createElement('select');
+          phaseSel.style.cssText = 'min-height:34px; padding:4px 8px; font-size:0.76rem; background:var(--bg); color:var(--text); border:1px solid var(--border-strong); border-radius:6px;';
+          PHASES.forEach(ph => {
+            const o = document.createElement('option');
+            o.value = ph;
+            o.textContent = ph || 'Spell role...';
+            if (bp.phase === ph) o.selected = true;
+            phaseSel.appendChild(o);
+          });
+          phaseSel.addEventListener('change', () => {
+            plan.bowlPlan[pName] = { ...bp, phase: phaseSel.value };
+            saveCurrentGameDayPlan();
+          });
+
+          const makeStepper = (label, field, color) => {
+            const grp = document.createElement('div');
+            grp.style.cssText = 'display:inline-flex; align-items:center; gap:5px; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:2px 6px;';
+            const lb = document.createElement('span');
+            lb.className = 'help-text';
+            lb.style.fontSize = '0.7rem';
+            lb.textContent = label;
+            const minus = document.createElement('button');
+            minus.type = 'button';
+            minus.className = 'btn-sm btn-ghost';
+            minus.style.cssText = 'min-width:28px; min-height:28px; justify-content:center; padding:0;';
+            minus.textContent = '−';
+            const val = document.createElement('strong');
+            val.style.cssText = `min-width:20px; text-align:center; font-size:0.84rem; color:${color};`;
+            val.textContent = String(bp[field] || 0);
+            const plus = document.createElement('button');
+            plus.type = 'button';
+            plus.className = 'btn-sm btn-ghost';
+            plus.style.cssText = 'min-width:28px; min-height:28px; justify-content:center; padding:0;';
+            plus.textContent = '+';
+            minus.addEventListener('click', () => {
+              const cur = plan.bowlPlan[pName] || { phase: '', planned: 0, bowled: 0 };
+              cur[field] = Math.max(0, (Number(cur[field]) || 0) - 1);
+              plan.bowlPlan[pName] = cur;
+              saveCurrentGameDayPlan();
+              renderGameDayBowlingTab();
+            });
+            plus.addEventListener('click', () => {
+              const cur = plan.bowlPlan[pName] || { phase: '', planned: 0, bowled: 0 };
+              cur[field] = Math.min(20, (Number(cur[field]) || 0) + 1);
+              plan.bowlPlan[pName] = cur;
+              saveCurrentGameDayPlan();
+              renderGameDayBowlingTab();
+            });
+            grp.append(lb, minus, val, plus);
+            return grp;
+          };
+
+          const fieldBtn = document.createElement('button');
+          fieldBtn.type = 'button';
+          fieldBtn.className = 'btn-sm';
+          fieldBtn.style.cssText = 'min-height:34px; border-color:rgba(79,195,247,0.45); color:#b3e5fc;';
+          fieldBtn.textContent = '🏟️ Field';
+          fieldBtn.addEventListener('click', () => {
+            gdState.fieldBowlerFilter = pName;
+            setGameDayTab('fields');
+          });
+
+          const right = document.createElement('div');
+          right.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+          right.append(phaseSel, makeStepper('Plan', 'planned', '#b3e5fc'), makeStepper('Bowled', 'bowled', '#b9f6ca'), fieldBtn);
+
+          row.append(left, right);
+          list.appendChild(row);
+        });
+      }
+
+      function renderGameDayFieldsTab() {
+        const scenarios = (typeof FieldPlanner !== 'undefined' && FieldPlanner.getSavedScenariosForCoachKey)
+          ? FieldPlanner.getSavedScenariosForCoachKey(gdState.teamKey)
+          : {};
+        const names = Object.keys(scenarios);
+        const pillsWrap = document.getElementById('gdFieldBowlerFilterPills');
+        if (pillsWrap) {
+          pillsWrap.textContent = '';
+          const bowlers = ['all', ...(gdState.plan?.playingXi || []).filter(p => Number(gdState.plan?.bowlPlan?.[p]?.planned || 0) > 0 || getGdBowlerType(p))];
+          Array.from(new Set(bowlers)).forEach(bName => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `ttp-filter-pill${gdState.fieldBowlerFilter === bName ? ' active' : ''}`;
+            btn.style.minHeight = '32px';
+            btn.textContent = bName === 'all' ? 'All Fields' : bName;
+            btn.addEventListener('click', () => {
+              gdState.fieldBowlerFilter = bName;
+              renderGameDayFieldsTab();
+            });
+            pillsWrap.appendChild(btn);
+          });
+        }
+
+        const grid = document.getElementById('gdSavedFieldsGrid');
+        if (!grid) return;
+        grid.textContent = '';
+        const filtered = gdState.fieldBowlerFilter === 'all'
+          ? names
+          : names.filter(nm => {
+              const sc = scenarios[nm] || {};
+              const bw = (sc.bowlerName || (Array.isArray(sc.roster) ? (sc.roster.find(p => p.role === 'bowler')?.name || '') : '')).toLowerCase();
+              const target = gdState.fieldBowlerFilter.toLowerCase();
+              return bw === target || nm.toLowerCase().includes(target.split(' ')[0]);
+            });
+
+        if (filtered.length === 0) {
+          grid.innerHTML = '<div style="grid-column:1/-1; padding:24px; text-align:center; border:1px dashed var(--border-strong); border-radius:8px; color:var(--text-muted);">No saved field plans match this bowler yet — tap <strong>✏️ Open Full Field Planner</strong> to set and save one!</div>';
+          return;
+        }
+        filtered.forEach(scName => {
+          const sc = scenarios[scName] || {};
+          const bowler = sc.bowlerName || (Array.isArray(sc.roster) ? (sc.roster.find(p => p.role === 'bowler')?.name || '') : '');
+          const dots = Array.isArray(sc.elements) ? sc.elements.filter(e => e.type === 'dot') : [];
+          const card = document.createElement('div');
+          card.style.cssText = 'background:var(--surface); border:1px solid var(--border-strong); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; justify-content:space-between;';
+          const top = document.createElement('div');
+          top.innerHTML = `<strong style="font-size:0.92rem; color:#b3e5fc;">🏟️ ${scName.replace(/</g, '&lt;')}</strong><div class="help-text" style="font-size:0.74rem; margin-top:2px;">${sc.batterHand || 'RHB'}${bowler ? ` · ⚡ ${bowler.replace(/</g, '&lt;')}` : ''} · ${dots.length} players placed</div>`;
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn-sm btn-primary';
+          editBtn.style.cssText = 'min-height:38px; justify-content:center;';
+          editBtn.textContent = '✏️ Open & Edit on Field Board';
+          editBtn.addEventListener('click', () => {
+            document.getElementById('coachGameDayOverlay').style.display = 'none';
+            FieldPlanner.openSavedScenarioForTeam(gdState.teamKey, scName, gdState.plan?.playingXi || gdState.squad, gdState.teamName);
+          });
+          card.append(top, editBtn);
+          grid.appendChild(card);
+        });
+      }
+
+      function renderGameDayNotesTab() {
+        const plan = gdState.plan;
+        if (!plan) return;
+        const coachInp = document.getElementById('gdCoachNotesInput');
+        if (coachInp && document.activeElement !== coachInp) coachInp.value = plan.coachNotes || '';
+
+        const pSel = document.getElementById('gdPlayerSelect');
+        if (pSel) {
+          const prev = pSel.value;
+          pSel.textContent = '';
+          const pool = (plan.playingXi && plan.playingXi.length > 0) ? plan.playingXi : gdState.squad;
+          pool.forEach(pName => {
+            const o = document.createElement('option');
+            o.value = pName;
+            o.textContent = `👤 ${pName}`;
+            pSel.appendChild(o);
+          });
+          if (prev && pool.includes(prev)) pSel.value = prev;
+        }
+
+        const fbList = document.getElementById('gdPlayerFeedbackList');
+        if (fbList) {
+          fbList.textContent = '';
+          const items = Array.isArray(plan.playerFeedback) ? plan.playerFeedback : [];
+          if (items.length === 0) {
+            fbList.innerHTML = '<span class="help-text" style="font-size:0.74rem;">No player match reflections recorded yet.</span>';
+          } else {
+            items.forEach((it, idx) => {
+              const card = document.createElement('div');
+              card.style.cssText = 'padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:8px; display:flex; flex-direction:column; gap:3px;';
+              const hdr = document.createElement('div');
+              hdr.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px;';
+              const who = document.createElement('strong');
+              who.style.cssText = 'font-size:0.78rem; color:#b3e5fc;';
+              who.textContent = `🗣️ ${it.playerName} · ${it.timeStr || ''}`;
+              const del = document.createElement('button');
+              del.type = 'button';
+              del.className = 'btn-sm btn-ghost';
+              del.style.cssText = 'padding:1px 6px; min-height:22px; color:var(--danger); font-size:0.7rem;';
+              del.textContent = '×';
+              del.addEventListener('click', () => {
+                plan.playerFeedback.splice(idx, 1);
+                saveCurrentGameDayPlan();
+                renderGameDayNotesTab();
+              });
+              hdr.append(who, del);
+              const txt = document.createElement('div');
+              txt.style.cssText = 'font-size:0.78rem; color:var(--text); line-height:1.4;';
+              txt.textContent = it.text;
+              card.append(hdr, txt);
+              fbList.appendChild(card);
+            });
+          }
+        }
+      }
+
+      function renderAllGameDayTabs() {
+        renderGameDayBattingTab();
+        renderGameDayBowlingTab();
+        renderGameDayFieldsTab();
+        renderGameDayNotesTab();
+      }
+
+      function openCoachGameDayModal(teamKey, teamName, playersList, statsByPlayer) {
+        const ov = document.getElementById('coachGameDayOverlay');
+        if (!ov) return;
+        gdState.teamKey = teamKey || '';
+        gdState.teamName = teamName || 'Team';
+        gdState.squad = Array.isArray(playersList) ? [...playersList] : [];
+        gdState.statsByPlayer = statsByPlayer || new Map();
+        gdState.fieldBowlerFilter = 'all';
+
+        const all = loadAllGameDayPlans();
+        const saved = all[gdState.teamName.trim().toLowerCase()];
+        gdState.plan = saved ? { ...saved } : {
+          opponent: '',
+          date: new Date().toISOString().slice(0, 10),
+          matchOvers: 40,
+          playingXi: gdState.squad.slice(0, 11),
+          batMeta: {},
+          bowlPlan: {},
+          coachNotes: '',
+          playerFeedback: []
+        };
+        if (!Array.isArray(gdState.plan.playingXi) || gdState.plan.playingXi.length === 0) {
+          gdState.plan.playingXi = gdState.squad.slice(0, 11);
+        }
+
+        const tEl = document.getElementById('coachGameDayTitle');
+        if (tEl) tEl.textContent = `🏏 GameDay — ${gdState.teamName}`;
+        const oppInp = document.getElementById('gdOpponentInput');
+        if (oppInp) oppInp.value = gdState.plan.opponent || '';
+        const dateInp = document.getElementById('gdMatchDateInput');
+        if (dateInp) dateInp.value = gdState.plan.date || new Date().toISOString().slice(0, 10);
+        const ovSel = document.getElementById('gdMatchOversSelect');
+        if (ovSel) ovSel.value = String(gdState.plan.matchOvers || 40);
+
+        renderAllGameDayTabs();
+        setGameDayTab('batting');
+        ov.style.display = 'flex';
+      }
+
+      document.querySelectorAll('#gdTabBar .gd-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => setGameDayTab(btn.dataset.gdTab));
+      });
+      document.getElementById('closeCoachGameDayBtn')?.addEventListener('click', () => {
+        const ov = document.getElementById('coachGameDayOverlay');
+        if (ov) ov.style.display = 'none';
+      });
+      document.getElementById('coachGameDayOverlay')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) e.currentTarget.style.display = 'none';
+      });
+      document.getElementById('gdOpponentInput')?.addEventListener('input', (e) => {
+        if (gdState.plan) { gdState.plan.opponent = e.target.value; saveCurrentGameDayPlan(); }
+      });
+      document.getElementById('gdMatchDateInput')?.addEventListener('change', (e) => {
+        if (gdState.plan) { gdState.plan.date = e.target.value; saveCurrentGameDayPlan(); }
+      });
+      document.getElementById('gdMatchOversSelect')?.addEventListener('change', (e) => {
+        if (gdState.plan) { gdState.plan.matchOvers = Number(e.target.value) || 40; saveCurrentGameDayPlan(); renderGameDayBowlingTab(); }
+      });
+      document.getElementById('gdSyncXiToFieldBtn')?.addEventListener('click', () => {
+        const xi = gdState.plan?.playingXi || [];
+        if (xi.length === 0) { showToast('Select at least 1 player for today\'s XI first.'); return; }
+        document.getElementById('coachGameDayOverlay').style.display = 'none';
+        setStep('field');
+        if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
+          FieldPlanner.loadCoachTeamByKey(gdState.teamKey, xi, `${gdState.teamName} (Playing XI)`);
+        }
+        showToast(`🏟️ Loaded today's ${xi.length}-player XI into Field Planner!`);
+      });
+      document.getElementById('gdOpenFieldPlannerDirectBtn')?.addEventListener('click', () => {
+        document.getElementById('coachGameDayOverlay').style.display = 'none';
+        setStep('field');
+        if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
+          FieldPlanner.loadCoachTeamByKey(gdState.teamKey, gdState.plan?.playingXi || gdState.squad, gdState.teamName);
+        }
+      });
+
+      let gdCoachNoteTimer = null;
+      document.getElementById('gdCoachNotesInput')?.addEventListener('input', (e) => {
+        if (!gdState.plan) return;
+        gdState.plan.coachNotes = e.target.value;
+        if (gdCoachNoteTimer) clearTimeout(gdCoachNoteTimer);
+        gdCoachNoteTimer = setTimeout(() => {
+          saveCurrentGameDayPlan();
+          const st = document.getElementById('gdCoachNotesStatus');
+          if (st) st.textContent = `✓ Saved at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+        }, 400);
+      });
+
+      document.getElementById('gdSendNotesToTrainingBtn')?.addEventListener('click', () => {
+        const notes = (document.getElementById('gdCoachNotesInput')?.value || '').trim();
+        if (!notes) { showToast('Write or record some Coach Game Notes first.'); return; }
+        const allSp = loadAllTtpScratchpads();
+        const key = gdState.teamName.trim().toLowerCase();
+        const prev = allSp[key]?.notes ? `${allSp[key].notes}\n\n` : '';
+        const hdr = `[GameDay ${gdState.plan?.date || ''}${gdState.plan?.opponent ? ` vs ${gdState.plan.opponent}` : ''}]`;
+        allSp[key] = {
+          ...(allSp[key] || {}),
+          notes: `${prev}${hdr}\n${notes}`,
+          updatedAt: new Date().toISOString()
+        };
+        try { localStorage.setItem(TTP_SCRATCHPAD_KEY, JSON.stringify(allSp)); } catch {}
+        updateTtpScratchpadIndicator(gdState.teamName);
+        showToast('➡️ Sent GameDay notes to next week\'s Team Training Plan!');
+      });
+
+      async function savePlayerGameDayFeedback(playerName, text) {
+        const cleanTxt = String(text || '').trim();
+        if (!playerName || !cleanTxt || !gdState.plan) return;
+        gdState.plan.playerFeedback = Array.isArray(gdState.plan.playerFeedback) ? gdState.plan.playerFeedback : [];
+        gdState.plan.playerFeedback.unshift({
+          playerName,
+          text: cleanTxt,
+          timeStr: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+          savedAt: new Date().toISOString()
+        });
+        saveCurrentGameDayPlan();
+        renderGameDayNotesTab();
+
+        if (document.getElementById('gdPlayerSyncPortalCb')?.checked) {
+          const nowIso = new Date().toISOString();
+          const rec = {
+            id: `csess_gd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            savedAt: nowIso,
+            fileStamp: gdState.plan.date || nowIso.slice(0, 10),
+            playerName,
+            sessionTag: `GameDay Reflection${gdState.plan.opponent ? ` vs ${gdState.plan.opponent}` : ''}`,
+            role: 'coaching_session',
+            handedness: 'Right-handed',
+            style: '',
+            thumbnail: null,
+            clipsMeta: [],
+            includeVideo: false,
+            videoBlobs: [],
+            hasAnalysis: false,
+            sessionMeta: {
+              dateKey: gdState.plan.date || nowIso.slice(0, 10),
+              title: `Match Reflection${gdState.plan.opponent ? ` vs ${gdState.plan.opponent}` : ''}`,
+              notes: `Player Voice/Match Feedback: ${cleanTxt}`
+            },
+            report: { _coachingSession: true, notes: cleanTxt, playerFeedback: true },
+            synced: false
+          };
+          await putSession(rec);
+          if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+          await refreshSavedCount();
+        }
+        showToast(`🗣️ Saved ${playerName}'s match thoughts!`);
+      }
+
+      document.getElementById('gdPlayerAddTextBtn')?.addEventListener('click', () => {
+        const pName = document.getElementById('gdPlayerSelect')?.value || '';
+        const inp = document.getElementById('gdPlayerQuickText');
+        const txt = (inp?.value || '').trim();
+        if (!txt) return;
+        savePlayerGameDayFeedback(pName, txt);
+        if (inp) inp.value = '';
+      });
+
+      async function transcribeGameDayAudio(blob, filename, target) {
+        const cleanApiKey = (state.apiKey || '').trim();
+        if (!cleanApiKey) { openApiDialog(); showToast('Add Gemini API key in Settings first.'); return; }
+        const statusEl = document.getElementById(target === 'coach' ? 'gdCoachNotesStatus' : 'gdPlayerStatusText');
+        if (statusEl) statusEl.textContent = '⏳ Transcribing audio...';
+        try {
+          const mimeType = inferAudioMimeType(blob, filename);
+          const b64 = await fileToBase64(blob);
+          const targetModel = 'gemini-2.5-flash';
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(cleanApiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [
+                  { text: target === 'coach' ? 'Transcribe this cricket coach\'s live match note cleanly and accurately. Return plain text only.' : 'Transcribe this young cricketer\'s match reflection cleanly and accurately in their natural voice. Return plain text only.' },
+                  { inlineData: { mimeType, data: b64 } }
+                ]
+              }],
+              generationConfig: buildGenerationConfig({ temperature: 0.1 }, targetModel, 'low')
+            })
+          });
+          if (!res.ok) throw new Error(`Gemini API error (${res.status})`);
+          const data = await res.json();
+          const transcript = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('').trim();
+          if (!transcript) throw new Error('Empty transcript');
+          if (target === 'coach') {
+            const inp = document.getElementById('gdCoachNotesInput');
+            if (inp) {
+              const prev = inp.value.trim();
+              inp.value = prev ? `${prev}\n\n${transcript}` : transcript;
+              gdState.plan.coachNotes = inp.value;
+              saveCurrentGameDayPlan();
+            }
+            if (statusEl) statusEl.textContent = '✓ Voice note transcribed & saved.';
+          } else {
+            const pName = document.getElementById('gdPlayerSelect')?.value || 'Player';
+            await savePlayerGameDayFeedback(pName, transcript);
+            if (statusEl) statusEl.textContent = `✓ Saved ${pName}'s voice reflection!`;
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = `❌ ${err.message || err}`;
+          showToast(`Transcription failed: ${err.message || err}`);
+        }
+      }
+
+      function toggleGameDayVoiceRecorder(recObj, btnEl, defaultLbl, target) {
+        if (recObj.mr && recObj.mr.state === 'recording') {
+          if (recObj.timer) { clearInterval(recObj.timer); recObj.timer = null; }
+          try { recObj.mr.stop(); } catch {}
+          if (recObj.stream) { recObj.stream.getTracks().forEach(t => t.stop()); recObj.stream = null; }
+          if (btnEl) { btnEl.textContent = defaultLbl; btnEl.style.background = ''; btnEl.style.borderColor = ''; }
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Live recording not supported in this browser.');
+          return;
+        }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+          recObj.stream = stream;
+          recObj.chunks = [];
+          recObj.sec = 0;
+          const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+          const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          recObj.mr = mr;
+          mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) recObj.chunks.push(ev.data); };
+          mr.onstop = () => {
+            if (recObj.chunks.length > 0) {
+              const ext = (mr.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+              transcribeGameDayAudio(new Blob(recObj.chunks, { type: mr.mimeType || 'audio/webm' }), `gd-${target}.${ext}`, target);
+            }
+          };
+          mr.start();
+          if (btnEl) { btnEl.textContent = '⏹ Stop (0:00)'; btnEl.style.background = '#b91c1c'; btnEl.style.borderColor = '#ef5350'; }
+          recObj.timer = setInterval(() => {
+            recObj.sec += 1;
+            const m = Math.floor(recObj.sec / 60);
+            const s = recObj.sec % 60;
+            if (btnEl) btnEl.textContent = `⏹ Stop (${m}:${String(s).padStart(2, '0')})`;
+          }, 1000);
+        }).catch(err => showToast(`Microphone access denied: ${err.message || err}`));
+      }
+
+      document.getElementById('gdCoachRecBtn')?.addEventListener('click', (e) => {
+        toggleGameDayVoiceRecorder(gdState.coachRec, e.currentTarget, '🎙️ Record', 'coach');
+      });
+      document.getElementById('gdCoachUploadAudioBtn')?.addEventListener('click', () => {
+        const inp = document.getElementById('gdCoachAudioInput');
+        if (inp) { inp.value = ''; inp.click(); }
+      });
+      document.getElementById('gdCoachAudioInput')?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) transcribeGameDayAudio(f, f.name, 'coach');
+      });
+      document.getElementById('gdPlayerRecBtn')?.addEventListener('click', (e) => {
+        toggleGameDayVoiceRecorder(gdState.playerRec, e.currentTarget, '🎙️ Tap to Record Thoughts', 'player');
+      });
+
+      document.getElementById('gdPrintSheetBtn')?.addEventListener('click', () => {
+        const plan = gdState.plan;
+        if (!plan) return;
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        const batRows = (plan.playingXi || []).map((p, i) => {
+          const m = plan.batMeta?.[p] || {};
+          return `<tr><td>${i + 1}</td><td><strong>${esc(p)}</strong></td><td>${esc(m.role || '')}</td><td>${esc(m.note || '')}</td></tr>`;
+        }).join('');
+        const bowlRows = (plan.playingXi || []).filter(p => Number(plan.bowlPlan?.[p]?.planned || 0) > 0 || plan.bowlPlan?.[p]?.phase).map(p => {
+          const bp = plan.bowlPlan[p] || {};
+          return `<tr><td><strong>${esc(p)}</strong></td><td>${esc(bp.phase || '')}</td><td>${bp.planned || 0} ov</td><td>${bp.bowled || 0} ov</td></tr>`;
+        }).join('');
+        const w = window.open('', '_blank', 'width=860,height=740');
+        if (!w) { showToast('Allow pop-ups to print Team Sheet.'); return; }
+        w.document.write(`<!doctype html><html><head><title>${esc(gdState.teamName)} Team Sheet</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px;color:#0f172a;}h1{margin:0;font-size:20px;}p{margin:4px 0 14px;color:#475569;font-size:13px;}h2{font-size:14px;margin:16px 0 6px;text-transform:uppercase;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #cbd5e1;padding:6px 9px;text-align:left;font-size:12.5px;}th{background:#f1f5f9;}</style></head><body><h1>${esc(gdState.teamName)}${plan.opponent ? ` vs ${esc(plan.opponent)}` : ''} — Match-Day Team Sheet</h1><p><strong>Date:</strong> ${esc(plan.date || '')} · <strong>Format:</strong> ${plan.matchOvers || 40} Overs</p><h2>Batting Order (${(plan.playingXi || []).length})</h2><table><thead><tr><th style="width:40px;">#</th><th>Player</th><th>Role</th><th>Match Cue</th></tr></thead><tbody>${batRows}</tbody></table><h2>Bowling Plan</h2><table><thead><tr><th>Bowler</th><th>Phase</th><th>Planned</th><th>Bowled</th></tr></thead><tbody>${bowlRows || '<tr><td colspan="4">No bowling overs assigned yet.</td></tr>'}</tbody></table>${plan.coachNotes ? `<h2>Coach Notes</h2><p style="white-space:pre-wrap;color:#0f172a;">${esc(plan.coachNotes)}</p>` : ''}<script>window.onload=function(){window.print();};<\/script></body></html>`);
+        w.document.close();
       });
 
       function buildMatchScorecardTables(inningsRow, battingRows, bowlingRows) {
@@ -39981,12 +40984,56 @@ Return ONLY valid JSON matching this exact schema:
           $('fpMirrorFieldersBtn')?.addEventListener('click', () => mirrorFieldersHorizontally());
           const autoMirrorEl = $('fpToggleAutoMirror');
           if (autoMirrorEl) {
-            try { autoMirrorEl.checked = localStorage.getItem('fp_auto_mirror') === '1'; } catch {}
+            try {
+              const savedAM = localStorage.getItem('fp_auto_mirror');
+              autoMirrorEl.checked = savedAM === null ? true : savedAM === '1';
+            } catch { autoMirrorEl.checked = true; }
             autoMirrorEl.addEventListener('change', () => {
               try { localStorage.setItem('fp_auto_mirror', autoMirrorEl.checked ? '1' : '0'); } catch {}
               showToast(autoMirrorEl.checked ? '🪞 Auto-mirror ON for RHB ↔ LHB toggles' : 'Auto-mirror OFF');
             });
           }
+          $('fpViewOptionsBtn')?.addEventListener('click', () => {
+            const pop = $('fpViewPopover');
+            if (!pop) return;
+            pop.style.display = pop.style.display === 'flex' ? 'none' : 'flex';
+            requestAnimationFrame(() => { fitGroundCanvas(); drawCanvas(); });
+          });
+          document.querySelectorAll('#stepFieldView .fp-quick-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const fk = btn.dataset.fieldKey;
+              if (!fk || !GENERIC_FIELD_TEMPLATES[fk]) return;
+              document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => {
+                cb.checked = cb.dataset.fieldKey === fk;
+              });
+              if (fk.includes('leg_spin')) setBowlerType('ra_leg_spin');
+              else if (fk.includes('off_spin')) setBowlerType('ra_off_spin');
+              else if (fk.includes('fast')) setBowlerType('ra_fast');
+              snapSquadToCheckedTemplate();
+              // Clear gray guide after snapping so the canvas stays crisp
+              document.querySelectorAll('#stepFieldView .fp-generic-toggle').forEach(cb => { cb.checked = false; });
+              drawCanvas();
+            });
+          });
+          $('fpCaptainsCardBtn')?.addEventListener('click', () => {
+            const scenarios = getSavedScenarios();
+            const names = Object.keys(scenarios);
+            if (names.length === 0) {
+              showToast('Save at least 1 field scenario first (click 💾 Save in the bottom ribbon) to export a Captain\'s Card.');
+              return;
+            }
+            const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+            const cardsHtml = names.map(nm => {
+              const sc = scenarios[nm] || {};
+              const bowler = getScenarioBowlerName(sc);
+              const dots = (sc.elements || []).filter(e => e.type === 'dot');
+              return `<div class="card"><h3>🏟️ ${esc(nm)}</h3><div class="meta">${sc.batterHand || 'RHB'} · ${bowler ? `Bowler: ${esc(bowler)}` : 'Team Field'} · ${dots.length} players placed</div><div class="list">${dots.map(d => `<span class="pill">${esc(d.playerName || 'Fielder')}</span>`).join('')}</div></div>`;
+            }).join('');
+            const w = window.open('', '_blank', 'width=860,height=740');
+            if (!w) { showToast('Allow pop-ups to open Captain\'s Field Card.'); return; }
+            w.document.write(`<!doctype html><html><head><title>${esc($('fpDiagTitle')?.value || 'Captain\'s Field Card')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#121318;color:#f0f2f8;padding:18px;}h1{color:#c7b088;margin:0 0 12px;font-size:20px;}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}.card{background:#1b1c24;border:1px solid #3e4258;border-radius:10px;padding:12px;}h3{margin:0 0 4px;font-size:15px;color:#b3e5fc;}.meta{font-size:12px;color:#8e92a8;margin-bottom:8px;}.list{display:flex;flex-wrap:wrap;gap:5px;}.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:#242531;border:1px solid #3e4258;}</style></head><body><h1>📋 ${esc($('fpDiagTitle')?.value || 'Match Field Plans')} — Captain's Field Card</h1><div class="grid">${cardsHtml}</div></body></html>`);
+            w.document.close();
+          });
           $('fpBtnEndNorth')?.addEventListener('click', () => setBowlingEnd('top'));
           $('fpBtnEndSouth')?.addEventListener('click', () => setBowlingEnd('bottom'));
           ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
@@ -40287,7 +41334,29 @@ Return ONLY valid JSON matching this exact schema:
           await loadOppositionTeamScout(season || 'all', teamName);
         }
 
-        return { init: initFieldPlanner, onStepEnter, loadCoachTeamByKey, refreshCoachTeamDropdown, loadFromHashIfPresent, openScoutForTeam };
+        function getSavedScenariosForCoachKey(key) {
+          if (!key) return {};
+          const code = key.startsWith('pc|')
+            ? `pc_${key.split('|').slice(2).join('|').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48)}`
+            : (key.startsWith('custom|') ? `custom_${key.slice(7)}` : '');
+          if (!code) return {};
+          try {
+            const raw = JSON.parse(localStorage.getItem(`cricket_field_scenarios_${code}`) || '{}');
+            return (raw && typeof raw === 'object') ? raw : {};
+          } catch { return {}; }
+        }
+
+        async function openSavedScenarioForTeam(key, scenarioName, preloadedPlayers = null, preloadedTitle = '') {
+          setStep('field');
+          initFieldPlanner();
+          if (key) await loadCoachTeamByKey(key, preloadedPlayers, preloadedTitle);
+          const scenarios = getSavedScenarios();
+          if (scenarioName && scenarios[scenarioName]) {
+            loadScenario(scenarioName);
+          }
+        }
+
+        return { init: initFieldPlanner, onStepEnter, loadCoachTeamByKey, refreshCoachTeamDropdown, loadFromHashIfPresent, openScoutForTeam, getSavedScenariosForCoachKey, openSavedScenarioForTeam };
       })();
 
       init();
