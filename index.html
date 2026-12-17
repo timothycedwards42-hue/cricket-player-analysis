@@ -5838,8 +5838,7 @@
       <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">Scorebook</button>
       <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">Sync</button>
       <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">Archive</button>
-      <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">Players</button>
-      <button type="button" id="coachingStyleBtn" title="Configure your Coaching Philosophy &amp; high-level AI directives (Modern vs Traditional approaches)">Style</button>
+      <button type="button" id="coachingStyleBtn" title="Configure your Coaching Style &amp; AI directives for Video Analysis, Training Plans &amp; Match Coaching">Coaching Style</button>
       <button type="button" class="status-pill" id="apiStatusBtn" title="Configure Gemini API key for real video analysis">
         <span class="status-dot"></span>
         <span id="apiStatusText">AI Key Not Set</span>
@@ -8699,47 +8698,47 @@
     </div>
   </dialog>
 
-  <!-- COACHING PHILOSOPHY & AI DIRECTIVES DIALOG -->
+  <!-- COACHING STYLE & AI DIRECTIVES DIALOG -->
   <dialog id="coachingPhilosophyDialog" aria-labelledby="coachingPhilosophyTitle" style="width:min(760px, 96vw);">
     <div class="dialog-header">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <h3 id="coachingPhilosophyTitle">Coaching Philosophy &amp; AI Directives</h3>
+        <h3 id="coachingPhilosophyTitle">Coaching Style &amp; AI Directives</h3>
         <span class="badge badge-green" id="philPresetBadge">Modern High-Performance</span>
       </div>
       <button type="button" class="btn-sm btn-ghost" id="closeCoachingPhilosophyBtn" aria-label="Close">✕</button>
     </div>
     <div class="dialog-body" style="gap:10px; max-height:76vh; overflow-y:auto;">
-      <p class="help-text" style="margin:0;">Choose where you sit on modern vs. traditional cricket coaching approaches and add your own high-level directives. Saved locally &amp; synced to cloud — automatically guides <strong>every</strong> Individual Clip, Session Summary, Drill, and Cross-Session Progress Report.</p>
+      <p class="help-text" style="margin:0;">Configure your coaching philosophy across video analysis, team training plans, and match tactics. Saved locally &amp; synced to cloud — automatically guides <strong>every</strong> Individual Clip, Session Summary, Drill, Team Training Plan, and Progress Report.</p>
 
       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
         <span class="help-text" style="font-weight:700; font-size:0.74rem;">Quick Presets:</span>
-        <button type="button" class="btn-sm" id="philPresetModernBtn">🚀 Modern High-Performance</button>
-        <button type="button" class="btn-sm" id="philPresetBalancedBtn">⚖️ Balanced Club Coach</button>
-        <button type="button" class="btn-sm" id="philPresetTraditionalBtn">🏛️ Traditional / Classical</button>
-        <button type="button" class="btn-sm" id="philPresetJuniorClaBtn">🌱 Junior / Constraints-Led</button>
+        <button type="button" class="btn-sm" id="philPresetModernBtn">Modern High-Performance</button>
+        <button type="button" class="btn-sm" id="philPresetBalancedBtn">Balanced Club Coach</button>
+        <button type="button" class="btn-sm" id="philPresetTraditionalBtn">Traditional / Classical</button>
+        <button type="button" class="btn-sm" id="philPresetJuniorClaBtn">Junior / Constraints-Led</button>
       </div>
 
       <div id="philSpectrumsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
 
       <div class="phil-section">
-        <div class="phil-section-title">⚖️ Coaching Trade-Offs &amp; Custom Directives</div>
+        <div class="phil-section-title">Coaching Trade-Offs &amp; Custom Directives</div>
         <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.76rem; color:#e7eaf4; cursor:pointer;">
           <input type="checkbox" id="philFlagTradeoffsChk" style="width:auto; margin-top:2px; accent-color:var(--accent-bright);">
           <span><strong>Surface Modern vs. Traditional Trade-Offs</strong> — When a clip shows a technique where coaching schools genuinely disagree (e.g. open stance, looping backlift, short stride), briefly note the trade-off instead of assuming one textbook rule.</span>
         </label>
         <div class="field" style="gap:4px;">
           <label for="philCustomDirectivesInput" style="font-size:0.74rem;">My High-Level Coaching Directives &amp; Non-Negotiables (Optional)</label>
-          <textarea id="philCustomDirectivesInput" rows="3" placeholder="e.g. Prioritize eyes/head over the ball and balanced base rather than forcing a huge stride to the pitch; keep cues simple and external; never over-coach natural flair if contact is clean..."></textarea>
+          <textarea id="philCustomDirectivesInput" rows="3" placeholder="e.g. Prioritize eyes/head over the ball and balanced base; keep trainings high-tempo with zero standing lines; always bookend with team reflection &amp; inspiration..."></textarea>
         </div>
         <details style="font-size:0.72rem; color:var(--text-muted);">
-          <summary style="cursor:pointer; color:#93c5fd;">👁️ Preview exact AI directive block sent to Gemini</summary>
+          <summary style="cursor:pointer; color:#93c5fd;">Preview exact AI directive block sent to Gemini</summary>
           <pre id="philPromptPreview" style="margin:6px 0 0; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:6px; white-space:pre-wrap; font-size:0.7rem; color:#d8e4f0; max-height:180px; overflow-y:auto;"></pre>
         </details>
       </div>
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-ghost" id="cancelCoachingPhilosophyBtn">Cancel</button>
-      <button type="button" class="btn-primary" id="saveCoachingPhilosophyBtn">💾 Save Coaching Philosophy</button>
+      <button type="button" class="btn-primary" id="saveCoachingPhilosophyBtn">Save Coaching Style</button>
     </div>
   </dialog>
 
@@ -9800,7 +9799,6 @@
         // Role toggle & Player Profiles button
         roleBattingBtn.addEventListener('click', () => setRole('batting'));
         roleBowlingBtn.addEventListener('click', () => setRole('bowling'));
-        document.getElementById('playersBtn')?.addEventListener('click', () => openPlayerProfilesDialog());
         document.getElementById('closeFramePreviewBtn').addEventListener('click', () => {
           stopSavedFramePlayback();
           savedFramePreviewBox.classList.remove('active');
@@ -26030,7 +26028,40 @@ Return STRICT JSON matching this exact schema:
               label: 'Feedback Depth',
               options: [
                 { value: 'concise', title: '🎯 Minimalist (1–2 Key Fixes)', desc: 'Focus strictly on the 1–2 highest-leverage root causes; avoid over-coaching.', directive: 'FEEDBACK DEPTH (Minimalist): Focus strictly on the 1-2 highest-leverage root drivers and avoid nitpicking secondary quirks or over-coaching.' },
-                { value: 'detailed', title: '🔬 Detailed Biomechanical', desc: 'Full kinetic-chain breakdown across all phases and pillars.', directive: 'FEEDBACK DEPTH (Detailed): Provide thorough kinetic-chain biomechanical detail across all phases.' }
+                { value: 'detailed', title: 'Detailed Biomechanical', desc: 'Full kinetic-chain breakdown across all phases and pillars.', directive: 'FEEDBACK DEPTH (Detailed): Provide thorough kinetic-chain biomechanical detail across all phases.' }
+              ]
+            }
+          ]
+        },
+        {
+          section: 'Team Training Plans & Match Coaching',
+          scope: 'all',
+          items: [
+            {
+              key: 'trainStructure',
+              label: 'Training Session Structure & Pacing',
+              options: [
+                { value: 'game_based', title: 'Game-Sense & Scenarios First', desc: 'Prioritize conditioned nets, match scenarios, and live decision-making over static drills.', directive: 'TRAINING STRUCTURE (Game-Sense First): Prioritize conditioned nets, match scenarios, and live decision-making games over isolated static drills.' },
+                { value: 'balanced', title: 'Technical + Match Transfer', desc: 'Start with crisp technical stations, then convert into match-tempo nets and pressure games.', directive: 'TRAINING STRUCTURE (Balanced Transfer): Pair short, focused technical stations early in the session with immediate match-tempo transfer in conditioned nets or centre-wicket scenarios.' },
+                { value: 'fundamentals', title: 'High-Repetition Fundamentals', desc: 'Prioritize clean technical grooving, high ball-contact volume, and structured rotations.', directive: 'TRAINING STRUCTURE (Fundamentals): Emphasize high-repetition technical grooving, ball-contact volume, and structured skill stations.' }
+              ]
+            },
+            {
+              key: 'trainEngagement',
+              label: 'Group Energy & Engagement Style',
+              options: [
+                { value: 'competitive', title: 'High-Tempo & Competitive', desc: 'Points-based challenges, time pressure, and zero long standing lines.', directive: 'GROUP ENGAGEMENT (High-Tempo Competitive): Keep sessions brisk and competitive with points-based challenges, scoreboards, and zero-queue station rotations.' },
+                { value: 'player_led', title: 'Player-Led & Questioning', desc: 'Build ownership with player-led warmups, guided questions, and reflection/inspiration bookends.', directive: 'GROUP ENGAGEMENT (Player-Led): Encourage player ownership through guided questioning, player-led warm-ups/field-setting, and Reflection/Inspiration bookends.' },
+                { value: 'calm_focused', title: 'Calm & Mastery-Focused', desc: 'Deliberate quality reps with clear individual feedback between blocks.', directive: 'GROUP ENGAGEMENT (Calm & Mastery): Favor calm, deliberate, high-quality repetitions with clear individual feedback and brief reflection pauses.' }
+              ]
+            },
+            {
+              key: 'matchApproach',
+              label: 'Match-Day & Tactical Mindset',
+              options: [
+                { value: 'attacking', title: 'Positive & Proactive', desc: 'Back attacking intent, brave fields, looking to take wickets, and rotating strike early.', directive: 'MATCH MINDSET (Positive & Proactive): Emphasize attacking intent, brave wicket-taking fields, and proactive strike rotation.' },
+                { value: 'balanced', title: 'Smart & Adaptable', desc: 'Read match situations, build partnerships, bowl to fields, and adjust plans by phase.', directive: 'MATCH MINDSET (Smart & Adaptable): Emphasize reading game phases, building partnerships, bowling to set fields, and adapting plans to match situations.' },
+                { value: 'disciplined', title: 'Disciplined & Attrition', desc: 'Win the dot-ball battle, protect wickets, bowl tight channels, and squeeze errors.', directive: 'MATCH MINDSET (Disciplined Attrition): Emphasize dot-ball pressure, tight bowling channels, protecting wickets, and forcing opposition mistakes.' }
               ]
             }
           ]
@@ -26043,6 +26074,7 @@ Return STRICT JSON matching this exact schema:
           batFootwork: 'modern', batBacklift: 'modern', batPower: 'modern',
           bowlAction: 'modern', bowlBrace: 'modern', bowlPriority: 'pace', bowlSpin: 'modern',
           drillMethod: 'cla', cueStyle: 'external', feedbackTone: 'concise',
+          trainStructure: 'game_based', trainEngagement: 'competitive', matchApproach: 'attacking',
           flagTradeoffs: true
         },
         balanced: {
@@ -26050,6 +26082,7 @@ Return STRICT JSON matching this exact schema:
           batFootwork: 'balanced', batBacklift: 'balanced', batPower: 'balanced',
           bowlAction: 'balanced', bowlBrace: 'balanced', bowlPriority: 'balanced', bowlSpin: 'modern',
           drillMethod: 'balanced', cueStyle: 'balanced', feedbackTone: 'concise',
+          trainStructure: 'balanced', trainEngagement: 'player_led', matchApproach: 'balanced',
           flagTradeoffs: true
         },
         traditional: {
@@ -26057,6 +26090,7 @@ Return STRICT JSON matching this exact schema:
           batFootwork: 'traditional', batBacklift: 'traditional', batPower: 'traditional',
           bowlAction: 'traditional', bowlBrace: 'traditional', bowlPriority: 'control', bowlSpin: 'traditional',
           drillMethod: 'traditional', cueStyle: 'internal', feedbackTone: 'detailed',
+          trainStructure: 'fundamentals', trainEngagement: 'calm_focused', matchApproach: 'disciplined',
           flagTradeoffs: false
         },
         junior_cla: {
@@ -26064,6 +26098,7 @@ Return STRICT JSON matching this exact schema:
           batFootwork: 'modern', batBacklift: 'modern', batPower: 'balanced',
           bowlAction: 'modern', bowlBrace: 'modern', bowlPriority: 'balanced', bowlSpin: 'modern',
           drillMethod: 'cla', cueStyle: 'external', feedbackTone: 'concise',
+          trainStructure: 'game_based', trainEngagement: 'player_led', matchApproach: 'attacking',
           flagTradeoffs: true
         }
       };
@@ -31656,6 +31691,8 @@ SESSION CONSTRAINTS:
   2. Every net or drill must have a scoreboard, target, lives, or match constraint.
   3. Bookend in-season sessions with "Reflect on the Weekend's Game" (10m) near the start and "Get Inspired for This Weekend's Game" (10m) at the end when appropriate.
 ${diagPromptBlock}
+
+${typeof formatCoachingPhilosophyForPrompt === 'function' ? formatCoachingPhilosophyForPrompt('both') : ''}
 
 COACH POST-MATCH INPUT:
 ${typedNotes ? `Typed notes: """${typedNotes}"""` : (ttpAiState.audioBlob ? 'See attached audio voice memo from the coach.' : 'Base the session on the Season Phase and Auto-Detected Match Stat Weaknesses above.')}
