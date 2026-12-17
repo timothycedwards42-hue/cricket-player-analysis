@@ -448,8 +448,9 @@
       max-width: 1520px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(2, minmax(0, 260px));
+      justify-content: center;
+      gap: 10px;
       align-items: stretch;
     }
 
@@ -5001,6 +5002,32 @@
       transform: rotate(90deg);
       color: var(--coach-accent, var(--text));
     }
+    button.coach-utility-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--coach-accent, #38bdf8);
+      border-radius: var(--radius-sm);
+      color: #f3f4f8;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button.coach-utility-row:hover {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border-strong);
+      border-left-color: var(--coach-accent, #38bdf8);
+    }
+    #topScorebookBtn.active {
+      background: var(--accent);
+      border-color: var(--accent-bright);
+      color: #fff;
+    }
     .portal-card-body {
       padding: 10px 11px;
       display: flex;
@@ -5755,6 +5782,7 @@
     </div>
 
     <div class="top-actions">
+      <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">📖 Scorebook</button>
       <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">☁️ Sync</button>
       <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">📁 Archive</button>
       <button type="button" id="playersBtn" title="Create and manage Player Profiles (handedness, bowling style, age/level, goals)">👤 Players</button>
@@ -5768,29 +5796,15 @@
     </div>
   </header>
 
-  <!-- 5-STEP WORKFLOW STEPPER (DESKTOP / TABLET) -->
-  <nav class="workflow-stepper" aria-label="Workflow steps">
+  <!-- PRIMARY 2-PORTAL NAVIGATION (DESKTOP / TABLET) -->
+  <nav class="workflow-stepper" aria-label="Primary Portals">
     <div class="workflow-stepper-inner">
-      <button type="button" class="step-tab active" id="stepTabCapture" data-step="capture">
-        <span class="step-tab-num">1</span>
-        <span>🎬 Capture &amp; Cut</span>
+      <button type="button" class="step-tab active" id="stepTabCoach" data-step="coach">
+        <span>Coach Portal</span>
       </button>
       <button type="button" class="step-tab" id="stepTabReport" data-step="report">
-        <span class="step-tab-num">2</span>
-        <span>👤 Player Portal</span>
+        <span>Player Portal</span>
         <span class="mobile-report-dot" id="stepperReportDot"></span>
-      </button>
-      <button type="button" class="step-tab" id="stepTabCoach" data-step="coach">
-        <span class="step-tab-num">3</span>
-        <span>🏆 Coach Portal</span>
-      </button>
-      <button type="button" class="step-tab" id="stepTabScorebook" data-step="scorebook">
-        <span class="step-tab-num">4</span>
-        <span>📖 Scorebook</span>
-      </button>
-      <button type="button" class="step-tab" id="stepTabExplorer" data-step="explorer">
-        <span class="step-tab-num">5</span>
-        <span>🔎 Match Explorer</span>
       </button>
     </div>
   </nav>
@@ -5825,7 +5839,10 @@
     <div class="step-view" id="stepCaptureView">
       <section class="panel left-panel" aria-label="Step 1: Upload or Record Video and Cut Clips">
         <div class="panel-header">
-          <h2>🎬 Step 1: Capture &amp; Cut Clips</h2>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-sm" id="captureBackToPortalBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to Player Portal">← Player Portal</button>
+            <h2 style="margin:0;">🎬 Capture &amp; Cut Clips</h2>
+          </div>
           <div class="btn-group">
             <button type="button" class="btn-sm" id="recordVideoBtn" title="Record a video directly from your phone or webcam">🎥 Record</button>
             <button type="button" class="btn-sm btn-ghost" id="changeVideoBtn" style="display:none;">+ Add Video</button>
@@ -6091,6 +6108,7 @@
             <h2 id="reportTitle">👤 Player Portal</h2>
           </div>
           <div class="btn-group">
+            <button type="button" class="btn-sm btn-primary" id="portalOpenCaptureBtn" title="Upload or record video and cut new clips for a player">🎬 Capture &amp; Cut</button>
             <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">✨ Run AI Analysis</button>
             <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
           </div>
@@ -7258,6 +7276,15 @@
                     <div id="coachRosterList" style="display:flex; flex-direction:column; gap:7px;"></div>
                   </div>
                 </details>
+
+                <!-- Match Explorer Utility Launch Row -->
+                <button type="button" class="coach-utility-row" id="coachOpenMatchExplorerBtn" style="--coach-accent:#38bdf8;" title="Open Match Explorer to search ball-by-ball stats, matchups, and scorecards">
+                  <span style="display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <span class="coach-sec-title" style="font-size:0.88rem; font-weight:700;">Match Explorer</span>
+                    <span class="help-text" style="font-size:0.72rem;">Ball-by-ball &amp; match AI query lab</span>
+                  </span>
+                  <span style="color:var(--text-muted); font-size:0.95rem;" aria-hidden="true">›</span>
+                </button>
               </div>
             </div>
           </div>
@@ -7676,7 +7703,8 @@
       <section class="panel" style="width:100%;" aria-label="Match Explorer">
         <div class="panel-header">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <h2>🔎 Match Explorer — Ball-by-Ball &amp; Match AI Query Lab</h2>
+            <button type="button" class="btn-sm" id="explorerBackToCoachBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to Coach Portal">← Coach Portal</button>
+            <h2 style="margin:0;">Match Explorer — Ball-by-Ball &amp; Match AI Query Lab</h2>
             <span class="badge badge-blue" id="explorerDbCountsBadge">Loading library...</span>
             <button type="button" class="btn-sm btn-ghost" id="explorerRefreshMetaBtn" style="padding:2px 6px; min-height:24px; font-size:0.72rem;" title="Refresh database counts, tags &amp; in-memory catalog cache">🔄</button>
           </div>
@@ -7936,6 +7964,7 @@
       <section class="panel" style="width:100%; display:flex; flex-direction:column;" aria-label="SCA Digital Scorebook">
         <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-sm" id="scorebookBackBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to Portal">← Back</button>
             <h2 style="margin:0;">📖 SCA Digital Scorebook</h2>
           </div>
           <div class="btn-group">
@@ -7950,13 +7979,11 @@
     </div><!-- /#stepScorebookView -->
   </main>
 
-  <!-- MOBILE / TABLET 5-STEP BOTTOM VIEW SWITCHER -->
-  <nav class="mobile-nav" aria-label="Switch between Capture, Player Portal, Coach Portal, Scorebook, and Match Explorer">
-    <button type="button" id="mobileTabCapture" class="active">🎬 Cut</button>
-    <button type="button" id="mobileTabReport">👤 Portal <span class="mobile-report-dot" id="mobileReportDot"></span></button>
-    <button type="button" id="mobileTabCoach">🏆 Coach</button>
-    <button type="button" id="mobileTabScorebook">📖 Book</button>
-    <button type="button" id="mobileTabExplorer">🔎 Explore</button>
+  <!-- MOBILE / TABLET BOTTOM VIEW SWITCHER -->
+  <nav class="mobile-nav" aria-label="Switch between Coach Portal, Player Portal, and Scorebook">
+    <button type="button" id="mobileTabCoach" class="active">🏆 Coach</button>
+    <button type="button" id="mobileTabReport">👤 Players <span class="mobile-report-dot" id="mobileReportDot"></span></button>
+    <button type="button" id="mobileTabScorebook">📖 Scorebook</button>
   </nav>
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
@@ -9068,7 +9095,8 @@
 
       // --- STATE ---
       const state = {
-        step: 'capture', // 'capture' | 'staging' | 'report'
+        step: 'coach', // 'coach' | 'report' | 'capture' | 'field' | 'explorer' | 'scorebook'
+        lastPortalStep: 'coach',
         role: 'batting', // 'batting' | 'bowling' | 'lbw'
         // Step 1: Raw source videos (NOT clips)
         sourceVideos: [], // { id, file, url, name, duration }
@@ -9316,15 +9344,11 @@
       const captureClipNoteInput = document.getElementById('captureClipNoteInput');
 
       // Step navigation elements
-      const stepTabCapture = document.getElementById('stepTabCapture');
       const stepTabReport = document.getElementById('stepTabReport');
       const stepTabCoach = document.getElementById('stepTabCoach');
-      const stepTabExplorer = document.getElementById('stepTabExplorer');
-      const stepTabScorebook = document.getElementById('stepTabScorebook');
+      const topScorebookBtn = document.getElementById('topScorebookBtn');
       const stepperReportDot = document.getElementById('stepperReportDot');
-      const mobileTabCapture = document.getElementById('mobileTabCapture');
       const mobileTabCoach = document.getElementById('mobileTabCoach');
-      const mobileTabExplorer = document.getElementById('mobileTabExplorer');
       const mobileTabScorebook = document.getElementById('mobileTabScorebook');
 
       const roleBattingBtn = document.getElementById('roleBattingBtn');
@@ -9418,7 +9442,7 @@
 
       // --- INITIALIZE ---
       function init() {
-        document.body.classList.add('step-capture', 'mode-batting');
+        document.body.classList.add('step-coach', 'mode-batting');
         populateStyleOptions();
         renderFocusChips();
         updateApiStatusUI();
@@ -9427,6 +9451,7 @@
         bindEvents();
         initSupabaseFromStorage();
         refreshSavedCount();
+        setStep('coach');
       }
 
       function hasSelectedPlayer() {
@@ -9474,7 +9499,7 @@
 
       function setStep(step) {
         const mapped = step === 'staging' ? 'report' : step;
-        const validStep = ['capture', 'report', 'coach', 'explorer', 'field', 'scorebook'].includes(mapped) ? mapped : 'capture';
+        const validStep = ['capture', 'report', 'coach', 'explorer', 'field', 'scorebook'].includes(mapped) ? mapped : 'coach';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -9484,21 +9509,20 @@
         if (validStep !== 'field' && document.body.classList.contains('fp-zen-mode')) {
           document.body.classList.remove('fp-zen-mode');
         }
+        if (validStep === 'coach' || validStep === 'report') {
+          state.lastPortalStep = validStep;
+        }
         const stepChanged = state.step !== validStep;
         state.step = validStep;
         document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field', 'step-scorebook');
         document.body.classList.add(`step-${validStep}`);
 
         [
-          [stepTabCapture, validStep === 'capture'],
-          [stepTabReport, validStep === 'report'],
-          [stepTabCoach, validStep === 'coach' || validStep === 'field'],
-          [stepTabExplorer, validStep === 'explorer'],
-          [stepTabScorebook, validStep === 'scorebook'],
-          [mobileTabCapture, validStep === 'capture'],
-          [mobileTabReport, validStep === 'report'],
-          [mobileTabCoach, validStep === 'coach' || validStep === 'field'],
-          [mobileTabExplorer, validStep === 'explorer'],
+          [stepTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
+          [stepTabReport, validStep === 'report' || validStep === 'capture'],
+          [topScorebookBtn, validStep === 'scorebook'],
+          [mobileTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
+          [mobileTabReport, validStep === 'report' || validStep === 'capture'],
           [mobileTabScorebook, validStep === 'scorebook']
         ].forEach(([el, active]) => {
           if (el) el.classList.toggle('active', active);
@@ -9647,17 +9671,18 @@
 
       // --- EVENTS ---
       function bindEvents() {
-        // 5-Step Workflow Tabs (Desktop + Mobile) & Fullscreen Clip Cutter
-        stepTabCapture?.addEventListener('click', () => setStep('capture'));
-        stepTabReport?.addEventListener('click', () => setStep('report'));
+        // Primary 2-Portal Tabs + Utility Launchers
         stepTabCoach?.addEventListener('click', () => setStep('coach'));
-        stepTabExplorer?.addEventListener('click', () => setStep('explorer'));
-        stepTabScorebook?.addEventListener('click', () => setStep('scorebook'));
-        mobileTabCapture?.addEventListener('click', () => setStep('capture'));
-        mobileTabReport?.addEventListener('click', () => setStep('report'));
+        stepTabReport?.addEventListener('click', () => setStep('report'));
+        topScorebookBtn?.addEventListener('click', () => setStep('scorebook'));
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
-        mobileTabExplorer?.addEventListener('click', () => setStep('explorer'));
+        mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabScorebook?.addEventListener('click', () => setStep('scorebook'));
+        document.getElementById('portalOpenCaptureBtn')?.addEventListener('click', () => setStep('capture'));
+        document.getElementById('captureBackToPortalBtn')?.addEventListener('click', () => setStep('report'));
+        document.getElementById('coachOpenMatchExplorerBtn')?.addEventListener('click', () => setStep('explorer'));
+        document.getElementById('explorerBackToCoachBtn')?.addEventListener('click', () => setStep('coach'));
+        document.getElementById('scorebookBackBtn')?.addEventListener('click', () => setStep(state.lastPortalStep || 'coach'));
         document.getElementById('scorebookReloadBtn')?.addEventListener('click', () => loadScorebookEmbed('book', true));
         document.getElementById('scorebookOpenExternalBtn')?.addEventListener('click', () => {
           window.open(SCOREBOOK_URLS.book, '_blank', 'noopener');
