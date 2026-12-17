@@ -6394,7 +6394,7 @@
               </div>
 
               <!-- Read-Only Session Plan & Outcomes Summary (Collapsible) -->
-              <details class="report-summary-collapse" id="portalSessionNotesDetails" open>
+              <details class="report-summary-collapse" id="portalSessionNotesDetails">
                 <summary>
                   <span>Session Plan &amp; Coach Outcomes</span>
                   <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
@@ -6488,7 +6488,7 @@
               </details>
 
               <!-- Optional AI Session Summary Display (only shown once generated) -->
-              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;" open>
+              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;">
                 <summary>
                   <span>AI Overall Session Summary</span>
                   <span class="help-text" id="portalSessionAiStamp"></span>
@@ -6971,7 +6971,7 @@
               </div>
             </div>
             <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
-            <details class="report-summary-collapse" id="reportSummaryDetails" open>
+            <details class="report-summary-collapse" id="reportSummaryDetails">
               <summary>
                 <span>Clip Report Summary &amp; Ranked Key Findings</span>
                 <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
@@ -6983,7 +6983,7 @@
             </details>
           </div>
 
-          <details class="report-summary-collapse" id="reportFullDetails" open>
+          <details class="report-summary-collapse" id="reportFullDetails">
             <summary>
               <span>Full Written Clip Report (Scorecard, Strengths, Weaknesses, Phases &amp; Adjustments)</span>
               <span class="help-text" style="font-size:0.68rem; font-weight:500;">Click to collapse</span>
@@ -24987,6 +24987,12 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           reportContent.classList.remove('active');
           reportEmpty.style.display = 'flex';
           return;
+        }
+
+        const playerChanged = (portalState.lastRenderedPlayer || '').toLowerCase() !== matched.toLowerCase();
+        portalState.lastRenderedPlayer = matched;
+        if (playerChanged) {
+          document.querySelectorAll('#stepReportView details').forEach(d => { d.open = false; });
         }
 
         if (portalEditProfileBtn) portalEditProfileBtn.disabled = false;
