@@ -5933,8 +5933,13 @@
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span class="help-text" id="ytCaptureStatusText" style="font-size:0.72rem;">Run <code>start_yt_bridge.command</code> on your Mac to enable 1-click YouTube downloads.</span>
                 <div class="btn-group">
+                  <select id="ytCaptureQualitySelect" aria-label="YouTube download quality" title="Pick 1080p HD or Best/4K for sharp short clips, or 720p for faster long match downloads" style="width:auto; padding:4px 8px; font-size:0.74rem; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+                    <option value="1080" selected>1080p HD (Sharp)</option>
+                    <option value="720">720p (Fast · Long)</option>
+                    <option value="best">Best / 4K (Max)</option>
+                  </select>
                   <button type="button" class="btn-sm btn-ghost" id="ytBridgeCheckBtn" title="Re-check local Mac Bridge on localhost:8765">↻ Check Bridge</button>
-                  <button type="button" class="btn-sm btn-primary" id="ytCaptureDownloadBtn">⬇️ Download &amp; Load Video</button>
+                  <button type="button" class="btn-sm btn-primary" id="ytCaptureDownloadBtn">Download &amp; Load Video</button>
                 </div>
               </div>
             </div>
@@ -11394,7 +11399,7 @@
         }
       }
 
-      async function downloadYouTubeViaBridge({ url, ranges = '', name = '', playerName = '', onProgress = null } = {}) {
+      async function downloadYouTubeViaBridge({ url, ranges = '', name = '', playerName = '', quality = '1080', onProgress = null } = {}) {
         const cleanUrl = String(url || '').trim();
         if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(cleanUrl)) {
           throw new Error('Please paste a valid YouTube URL first.');
@@ -11404,14 +11409,14 @@
 
         const reportProg = (msg) => {
           if (typeof onProgress === 'function') onProgress(msg);
-          setStagingAnalysisStatus('running', '📺 Downloading YouTube Clip...', msg, { playerName });
+          setStagingAnalysisStatus('running', 'Downloading YouTube Clip...', msg, { playerName });
         };
 
         reportProg('Sending job to local Mac Bridge...');
         const startRes = await fetch(`${YT_BRIDGE_BASE}/download`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: cleanUrl, ranges: String(ranges || '').trim(), name: String(name || '').trim() })
+          body: JSON.stringify({ url: cleanUrl, ranges: String(ranges || '').trim(), name: String(name || '').trim(), quality: String(quality || '1080') })
         });
         const startData = await startRes.json().catch(() => ({}));
         if (!startRes.ok || !startData.jobId) {
@@ -11457,7 +11462,17 @@
         const urlIn = document.getElementById('ytCaptureUrlInput');
         const rangesIn = document.getElementById('ytCaptureRangesInput');
         const nameIn = document.getElementById('ytCaptureNameInput');
+        const qualitySel = document.getElementById('ytCaptureQualitySelect');
         const statusTxt = document.getElementById('ytCaptureStatusText');
+        if (qualitySel) {
+          try {
+            const savedQ = localStorage.getItem('yt_capture_quality');
+            if (savedQ && ['720', '1080', 'best'].includes(savedQ)) qualitySel.value = savedQ;
+          } catch {}
+          qualitySel.addEventListener('change', () => {
+            try { localStorage.setItem('yt_capture_quality', qualitySel.value); } catch {}
+          });
+        }
 
         details?.addEventListener('toggle', () => {
           if (details.open) checkYtBridgeHealth();
@@ -11466,13 +11481,14 @@
         dlBtn?.addEventListener('click', async () => {
           const orig = dlBtn.textContent;
           dlBtn.disabled = true;
-          dlBtn.textContent = '⏳ Downloading...';
+          dlBtn.textContent = 'Downloading...';
           try {
             await downloadYouTubeViaBridge({
               url: urlIn?.value || '',
               ranges: rangesIn?.value || '',
               name: nameIn?.value || (playerNameInput?.value || '').trim() || 'Match_Clip',
               playerName: (playerNameInput?.value || '').trim(),
+              quality: qualitySel?.value || '1080',
               onProgress: (m) => { if (statusTxt) statusTxt.textContent = m; }
             });
             if (statusTxt) statusTxt.textContent = '✓ Video loaded into Step 1! Run ⚡ Auto-Find Clips or trim deliveries below.';
