@@ -7735,14 +7735,10 @@
           <aside class="fp-sidebar" id="fpSidebar" style="width:205px;">
             <button type="button" class="btn-sm btn-ghost fp-drawer-close" id="fpCloseLeftDrawerBtn">✕ Close</button>
 
-            <div class="fp-section-title">Striker &amp; End</div>
+            <div class="fp-section-title">Striker</div>
             <div class="fp-segmented">
               <button type="button" class="fp-seg-btn active" id="fpBtnRhb">RHB</button>
               <button type="button" class="fp-seg-btn" id="fpBtnLhb">LHB</button>
-            </div>
-            <div class="fp-segmented">
-              <button type="button" class="fp-seg-btn active" id="fpBtnEndNorth">North End</button>
-              <button type="button" class="fp-seg-btn" id="fpBtnEndSouth">South End</button>
             </div>
             <button type="button" class="btn-sm" id="fpMirrorFieldersBtn" style="justify-content:center; min-height:30px; font-size:0.74rem;" title="Horizontally flip all fielders, arrows &amp; pitch target across the pitch">🪞 Mirror Fielders</button>
 
@@ -39007,8 +39003,6 @@ Return ONLY valid JSON matching this exact schema:
         }
         function setBowlingEnd(end, skipSync = false, skipAutoPos = false) {
           strikerEnd = end;
-          $('fpBtnEndNorth')?.classList.toggle('active', end === 'top');
-          $('fpBtnEndSouth')?.classList.toggle('active', end === 'bottom');
           if (!skipAutoPos) updatePitchEnds(); else drawCanvas();
           if (!skipSync) scheduleCloudPush();
         }
@@ -40191,7 +40185,6 @@ Return ONLY valid JSON matching this exact schema:
             pillsWrap.textContent = '';
             const items = [
               `🏏 ${batterHand}`,
-              strikerEnd === 'top' ? 'North End' : 'South End',
               ...(pitchTarget?.label ? [`🎯 ${pitchTarget.label}`] : []),
               ...(activeScoutBatter?.name ? [`🔍 vs ${activeScoutBatter.name}`] : [])
             ];
@@ -40927,8 +40920,6 @@ Return ONLY valid JSON matching this exact schema:
             w.document.write(`<!doctype html><html><head><title>${esc($('fpDiagTitle')?.value || 'Captain\'s Field Card')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#121318;color:#f0f2f8;padding:18px;}h1{color:#c7b088;margin:0 0 12px;font-size:20px;}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}.card{background:#1b1c24;border:1px solid #3e4258;border-radius:10px;padding:12px;}h3{margin:0 0 4px;font-size:15px;color:#b3e5fc;}.meta{font-size:12px;color:#8e92a8;margin-bottom:8px;}.list{display:flex;flex-wrap:wrap;gap:5px;}.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:#242531;border:1px solid #3e4258;}</style></head><body><h1>📋 ${esc($('fpDiagTitle')?.value || 'Match Field Plans')} — Captain's Field Card</h1><div class="grid">${cardsHtml}</div></body></html>`);
             w.document.close();
           });
-          $('fpBtnEndNorth')?.addEventListener('click', () => setBowlingEnd('top'));
-          $('fpBtnEndSouth')?.addEventListener('click', () => setBowlingEnd('bottom'));
           ['fpTogglePlayerNames', 'fpTogglePosLabels', 'fpTogglePitchZones', 'fpToggleScoringZones', 'fpToggleExclusion'].forEach(id => {
             $(id)?.addEventListener('change', drawCanvas);
           });
