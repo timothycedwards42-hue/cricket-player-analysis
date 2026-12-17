@@ -4987,6 +4987,21 @@
       gap: 10px;
       flex-shrink: 0;
     }
+    .coach-sec-meta {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
     details.coach-section-card .coach-sec-chevron {
       display: inline-flex;
       align-items: center;
@@ -7075,15 +7090,12 @@
                   <div class="btn-group" id="coachSelectedTeamActions"></div>
                 </div>
 
-                <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) + Coach's Report button -->
+                <!-- Season Stats (Collapsible dropdown, shown for PlayCricket teams) -->
                 <details class="portal-card coach-section-card" id="coachTeamSeasonStatsDetails" style="display:none; --coach-accent:#d4b679;">
                   <summary>
-                    <span style="display:inline-flex; align-items:center; gap:9px; flex-wrap:wrap;">
-                      <span class="coach-sec-title">Season Stats</span>
-                      <span class="badge badge-pitch" id="coachTeamSeasonStatsBadge" style="font-size:0.66rem;"></span>
-                    </span>
+                    <span class="coach-sec-title">Season Stats</span>
                     <span class="coach-sec-right">
-                      <button type="button" class="btn-sm btn-primary" id="coachOpenSeasonReportBtn" style="padding:3px 10px; font-size:0.72rem;" title="Write, edit, and print/save the Coach's Season Report for this team">Coach's Report</button>
+                      <span class="coach-sec-meta" id="coachTeamSeasonStatsBadge"></span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
@@ -7097,7 +7109,7 @@
                   <summary>
                     <span class="coach-sec-title">Team Match Results</span>
                     <span class="coach-sec-right">
-                      <span class="badge badge-blue" id="coachTeamResultsCount">0 matches</span>
+                      <span class="coach-sec-meta" id="coachTeamResultsCount">0 matches</span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
@@ -7111,7 +7123,7 @@
                   <summary>
                     <span class="coach-sec-title">Team Training Plan</span>
                     <span class="coach-sec-right">
-                      <span class="badge badge-pitch" id="coachTrainingPlanCountBadge">0 sessions</span>
+                      <span class="coach-sec-meta" id="coachTrainingPlanCountBadge">0 sessions</span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
@@ -7247,12 +7259,13 @@
                   </div>
                 </details>
 
-                <!-- Saved Field Plans (Collapsible, synced from Field Planner) -->
+                <!-- Field Planner (Collapsible, opens Field Planner & lists saved Bowler/Phase fields) -->
                 <details class="portal-card coach-section-card" id="coachSavedFieldPlansDetails" style="--coach-accent:#2dd4bf;">
                   <summary>
-                    <span class="coach-sec-title">Saved Field Plans</span>
+                    <span class="coach-sec-title">Field Planner</span>
                     <span class="coach-sec-right">
-                      <span class="badge badge-blue" id="coachSavedFieldPlansCount">0 plans</span>
+                      <button type="button" class="btn-sm" id="coachOpenFieldPlannerInlineBtn" style="padding:2px 9px; min-height:22px; font-size:0.7rem; border-color:rgba(45,212,191,0.45); color:#99f6e4;" title="Open Field Planner for this team">Open</button>
+                      <span class="coach-sec-meta" id="coachSavedFieldPlansCount">0 plans</span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
@@ -7264,22 +7277,19 @@
                 <!-- Team Roster (Collapsible, aligned with Season Stats & Team Match Results) -->
                 <details class="portal-card coach-section-card" id="coachTeamPlayersDetails" style="--coach-accent:#a78bfa;">
                   <summary>
-                    <span style="display:inline-flex; align-items:center; gap:9px; flex-wrap:wrap;">
-                      <span class="coach-sec-title">Players</span>
-                      <span class="badge" style="font-size:0.66rem; background:rgba(167,139,250,0.14); color:#d8c8ff; border:1px solid rgba(167,139,250,0.35);"><span id="coachRosterCount">0</span></span>
-                    </span>
+                    <span class="coach-sec-title">Players</span>
                     <span class="coach-sec-right">
-                      <span class="help-text" style="font-weight:400; font-size:0.7rem;">Click a player to open Player Portal</span>
+                      <span class="coach-sec-meta"><span id="coachRosterCount">0</span>&nbsp;players</span>
                       <span class="coach-sec-chevron" aria-hidden="true">›</span>
                     </span>
                   </summary>
                   <div class="portal-card-body" style="gap:8px;">
                     <div class="coach-sort-bar" id="coachRosterSortBar" role="group" aria-label="Sort team players">
                       <button type="button" class="coach-sort-btn active" data-sort="name" title="Sort alphabetically A–Z">A–Z</button>
-                      <button type="button" class="coach-sort-btn" data-sort="runs" title="Sort by most batting runs">🏏 Most Runs</button>
-                      <button type="button" class="coach-sort-btn" data-sort="wickets" title="Sort by most bowling wickets">⚡ Most Wickets</button>
-                      <button type="button" class="coach-sort-btn" data-sort="sr" title="Sort by highest batting strike rate">🔥 Strike Rate</button>
-                      <button type="button" class="coach-sort-btn" data-sort="econ" title="Sort by lowest bowling economy rate">🎯 Economy</button>
+                      <button type="button" class="coach-sort-btn" data-sort="runs" title="Sort by most batting runs">Most Runs</button>
+                      <button type="button" class="coach-sort-btn" data-sort="wickets" title="Sort by most bowling wickets">Most Wickets</button>
+                      <button type="button" class="coach-sort-btn" data-sort="sr" title="Sort by highest batting strike rate">Strike Rate</button>
+                      <button type="button" class="coach-sort-btn" data-sort="econ" title="Sort by lowest bowling economy rate">Economy</button>
                     </div>
                     <div id="coachRosterList" style="display:flex; flex-direction:column; gap:7px;"></div>
                   </div>
@@ -7287,11 +7297,11 @@
 
                 <!-- Match Explorer Utility Launch Row -->
                 <button type="button" class="coach-utility-row" id="coachOpenMatchExplorerBtn" style="--coach-accent:#38bdf8;" title="Open Match Explorer to search ball-by-ball stats, matchups, and scorecards">
-                  <span style="display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <span class="coach-sec-title" style="font-size:0.88rem; font-weight:700;">Match Explorer</span>
-                    <span class="help-text" style="font-size:0.72rem;">Ball-by-ball &amp; match AI query lab</span>
+                  <span class="coach-sec-title" style="font-size:0.88rem; font-weight:700;">Match Explorer</span>
+                  <span style="display:inline-flex; align-items:center; gap:10px; flex-shrink:0;">
+                    <span class="coach-sec-meta">Query Lab</span>
+                    <span style="color:var(--text-muted); font-size:0.95rem;" aria-hidden="true">›</span>
                   </span>
-                  <span style="color:var(--text-muted); font-size:0.95rem;" aria-hidden="true">›</span>
                 </button>
               </div>
             </div>
@@ -26922,7 +26932,6 @@ Return STRICT JSON matching this exact schema:
           }
         }
       });
-      const coachOpenSeasonReportBtn = document.getElementById('coachOpenSeasonReportBtn');
       const coachSeasonReportOverlay = document.getElementById('coachSeasonReportOverlay');
       const coachSeasonReportTitle = document.getElementById('coachSeasonReportTitle');
       const coachSeasonReportSub = document.getElementById('coachSeasonReportSub');
@@ -28957,6 +28966,14 @@ Return strict JSON with keys:
             scoutTeamBtn.title = `Open full team scouting report for ${pcTeamName} (key players, scoring rates, strengths & weaknesses)`;
             scoutTeamBtn.addEventListener('click', () => openCoachCompetitorScouting(pcTeamName, activeSeason));
             coachSelectedTeamActions.appendChild(scoutTeamBtn);
+
+            const seasonReportBtn = document.createElement('button');
+            seasonReportBtn.type = 'button';
+            seasonReportBtn.className = 'btn-sm btn-primary';
+            seasonReportBtn.textContent = "Coach's Report";
+            seasonReportBtn.title = `Write, edit, and print/save the Coach's Season Report for ${pcTeamName}`;
+            seasonReportBtn.addEventListener('click', () => openCoachSeasonReportModal(pcTeamName, activeSeason || 'all'));
+            coachSelectedTeamActions.appendChild(seasonReportBtn);
           }
           const openGdBtn = document.createElement('button');
           openGdBtn.type = 'button';
@@ -28971,18 +28988,17 @@ Return strict JSON with keys:
           });
           coachSelectedTeamActions.appendChild(openGdBtn);
 
-          const openFpBtn = document.createElement('button');
-          openFpBtn.type = 'button';
-          openFpBtn.className = 'btn-sm btn-primary';
-          openFpBtn.textContent = 'Field Planner';
-          openFpBtn.title = 'Open this team & roster directly in Field Planner';
-          openFpBtn.addEventListener('click', () => {
-            setStep('field');
-            if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
-              FieldPlanner.loadCoachTeamByKey(key, playersList, teamTitle.replace(/^[🏏📋]\s*/, ''));
-            }
-          });
-          coachSelectedTeamActions.appendChild(openFpBtn);
+          const inlineFpBtn = document.getElementById('coachOpenFieldPlannerInlineBtn');
+          if (inlineFpBtn) {
+            inlineFpBtn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setStep('field');
+              if (typeof FieldPlanner !== 'undefined' && FieldPlanner.loadCoachTeamByKey) {
+                FieldPlanner.loadCoachTeamByKey(key, playersList, teamTitle.replace(/^[🏏📋]\s*/, '').trim());
+              }
+            };
+          }
           if (customRec) {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
@@ -29418,14 +29434,6 @@ Return strict JSON with keys:
         coachSeasonReportIframe.src = reportUrl;
         coachSeasonReportOverlay.style.display = 'flex';
       }
-
-      coachOpenSeasonReportBtn?.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const teamName = coachTeamSeasonStatsDetails?.dataset.team || '';
-        const season = coachTeamSeasonStatsDetails?.dataset.season || 'all';
-        if (teamName) openCoachSeasonReportModal(teamName, season);
-      });
 
       closeCoachSeasonReportBtn?.addEventListener('click', () => {
         if (coachSeasonReportOverlay) coachSeasonReportOverlay.style.display = 'none';
