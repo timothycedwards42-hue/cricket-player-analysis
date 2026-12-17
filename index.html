@@ -7073,8 +7073,8 @@
                       <select id="coachNewTrainingTargetMin" aria-label="Target session duration">
                         <option value="60">Target: 60 min</option>
                         <option value="75">Target: 75 min</option>
-                        <option value="90" selected>Target: 90 min</option>
-                        <option value="120">Target: 120 min</option>
+                        <option value="90">Target: 90 min</option>
+                        <option value="120" selected>Target: 120 min (2 hrs)</option>
                       </select>
                       <button type="button" class="btn-sm btn-primary" id="coachCreateTrainingDateBtn">✓ Create Date</button>
                       <button type="button" class="btn-sm btn-ghost" id="coachCancelTrainingDateBtn">Cancel</button>
@@ -7097,6 +7097,8 @@
                           <button type="button" class="btn-sm" id="coachAiDraftForDateBtn" style="border-color:rgba(186,104,200,0.5); color:#e1bee7; background:rgba(186,104,200,0.12);" title="Use a voice memo or match notes to draft drills for this session">✨ AI Draft</button>
                           <button type="button" class="btn-sm btn-primary" id="coachOpenDrillLibraryBtn" title="Browse &amp; filter curated batting, bowling, fielding &amp; fitness drills">📚 Browse Drill Library</button>
                           <button type="button" class="btn-sm" id="coachToggleManualIdeaBtn" title="Add a manual training drill or custom idea to this session">➕ Manual Idea</button>
+                          <button type="button" class="btn-sm" id="coachLiveTimerBtn" style="border-color:rgba(79,195,247,0.5); color:#b3e5fc; background:rgba(79,195,247,0.12);" title="Open mobile-friendly live session timer with countdown per drill">📱 Live Timer</button>
+                          <button type="button" class="btn-sm" id="coachExportPhoneHtmlBtn" title="Download a standalone offline phone run-sheet (.html) with live timer to AirDrop to your iPhone">📲 Phone File</button>
                           <button type="button" class="btn-sm" id="coachPrintTrainingPlanBtn" title="Print a clean 1-page training run-sheet for the oval">🖨️ Print</button>
                           <button type="button" class="btn-sm btn-ghost" id="coachDeleteTrainingDateBtn" style="color:var(--danger);" title="Delete this training date">🗑️</button>
                         </div>
@@ -7319,18 +7321,27 @@
             </div>
 
             <!-- Session Constraints -->
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm);">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:8px; padding:10px 12px; background:var(--bg); border:1px solid var(--border); border-radius:var(--radius-sm);">
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
                 <span>Training Date</span>
                 <input type="date" id="ttpAiDateInput" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
+                <span>Season Phase</span>
+                <select id="ttpAiPhaseSelect" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
+                  <option value="pre_season">🌱 Pre-Season (Base &amp; Technique)</option>
+                  <option value="early_season">🏏 Early Season (Tempo &amp; Roles)</option>
+                  <option value="mid_season" selected>⚡ Mid-Season (Attack Weaknesses)</option>
+                  <option value="finals_carnival">🏆 Finals / Carnival (Peak &amp; Sharp)</option>
+                </select>
               </label>
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
                 <span>Target Duration</span>
                 <select id="ttpAiDurationSelect" style="background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:5px; padding:5px 7px; font-size:0.76rem;">
                   <option value="60">60 minutes</option>
                   <option value="75">75 minutes</option>
-                  <option value="90" selected>90 minutes</option>
-                  <option value="120">120 minutes</option>
+                  <option value="90">90 minutes</option>
+                  <option value="120" selected>120 minutes (2 hrs)</option>
                 </select>
               </label>
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted);">
@@ -7341,14 +7352,23 @@
                   <option value="senior">🏆 Senior / Grade (U16+)</option>
                 </select>
               </label>
-              <div style="display:flex; flex-direction:column; gap:4px; font-size:0.72rem; color:var(--text-muted);">
+              <div style="display:flex; flex-direction:column; gap:4px; font-size:0.72rem; color:var(--text-muted); grid-column:1/-1;">
                 <span>Available Venues</span>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:3px; color:var(--text);">
+                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding-top:2px; color:var(--text);">
                   <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueNets" checked> 🥅 Nets</label>
                   <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueOval" checked> 🌿 Oval</label>
                   <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="ttpAiVenueCw"> 🏟️ Centre Wicket</label>
                 </div>
               </div>
+            </div>
+
+            <!-- Auto-Diagnosed Match Stat Focus Chips -->
+            <div id="ttpAiDiagnosticsBox" style="display:none; flex-direction:column; gap:6px; padding:9px 12px; background:rgba(79,195,247,0.07); border:1px solid rgba(79,195,247,0.3); border-radius:var(--radius-sm);">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:0.74rem; color:#b3e5fc;">📊 Auto-Detected Focus Areas from Match Stats (click to toggle)</strong>
+                <span class="help-text" id="ttpAiDiagnosticsHint" style="font-size:0.68rem;">Included in AI Draft when selected</span>
+              </div>
+              <div id="ttpAiDiagnosticsChips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
             </div>
 
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -7372,6 +7392,59 @@
                 <button type="button" class="btn-sm" id="ttpAiApplyAppendBtn" style="display:none;">➕ Append to Current Date</button>
                 <button type="button" class="btn-sm btn-primary" id="ttpAiApplyNewDateBtn">✓ Save as Training Plan</button>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile-Friendly Live Training Session Timer Modal -->
+      <div id="coachLiveTimerOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachLiveTimerTitle" style="padding:8px;">
+        <div class="coach-scout-modal" style="max-width:520px; width:100%; max-height:94vh; display:flex; flex-direction:column; gap:10px; padding:14px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--border); padding-bottom:8px; flex-shrink:0;">
+            <div style="min-width:0;">
+              <h3 id="coachLiveTimerTitle" style="margin:0; font-size:0.96rem; color:var(--pitch);">📱 Live Training Session</h3>
+              <div id="coachLiveTimerSub" class="help-text" style="font-size:0.72rem; margin-top:2px;"></div>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm btn-ghost" id="liveTimerMuteBtn" title="Toggle audio chime when drill finishes">🔔</button>
+              <button type="button" class="btn-sm btn-ghost" id="closeCoachLiveTimerBtn" aria-label="Close live timer">✕</button>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; flex:1; min-height:0;">
+            <!-- Countdown Clock Hero -->
+            <div style="background:var(--bg); border:1px solid var(--border-strong); border-radius:10px; padding:14px 12px; text-align:center; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.72rem; color:var(--text-muted);">
+                <span id="liveTimerStepCounter">Drill 1 of 1</span>
+                <span id="liveTimerRemainingTotal"></span>
+              </div>
+              <div id="liveTimerClockDisplay" style="font-size:3.1rem; font-weight:800; letter-spacing:0.04em; font-variant-numeric:tabular-nums; line-height:1.05; color:#f0f2f8;">15:00</div>
+              <div class="ttp-progress-track" style="height:8px;">
+                <div class="ttp-progress-fill" id="liveTimerProgressFill" style="width:100%;"></div>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:2px;">
+                <button type="button" class="btn-primary" id="liveTimerStartPauseBtn" style="min-width:116px; min-height:38px; justify-content:center; font-size:0.86rem;">▶ Start</button>
+                <button type="button" class="btn-sm" id="liveTimerAdd1Btn" style="min-height:36px;">+1m</button>
+                <button type="button" class="btn-sm" id="liveTimerAdd5Btn" style="min-height:36px;">+5m</button>
+                <button type="button" class="btn-sm btn-ghost" id="liveTimerResetBtn" style="min-height:36px;">↺ Reset</button>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:2px;">
+                <button type="button" class="btn-sm" id="liveTimerPrevBtn" style="flex:1; min-height:38px; justify-content:center;">← Prev Drill</button>
+                <button type="button" class="btn-sm btn-primary" id="liveTimerNextBtn" style="flex:1.4; min-height:38px; justify-content:center; background:#0284c7; border-color:#38bdf8;">⏭ Next Drill →</button>
+              </div>
+              <label style="display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:0.72rem; color:var(--text-muted); cursor:pointer;">
+                <input type="checkbox" id="liveTimerAutoStartNext" checked>
+                <span>Auto-start timer when moving to Next Drill</span>
+              </label>
+            </div>
+
+            <!-- Current Drill Card -->
+            <div id="liveTimerCurrentDrillCard" style="background:var(--surface); border:1px solid var(--border-strong); border-radius:8px; padding:12px; display:flex; flex-direction:column; gap:6px;"></div>
+
+            <!-- Full Drill Queue -->
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              <strong style="font-size:0.74rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.04em;">Session Queue (tap any drill to jump)</strong>
+              <div id="liveTimerQueueList" style="display:flex; flex-direction:column; gap:5px;"></div>
             </div>
           </div>
         </div>
@@ -29280,6 +29353,9 @@ Return strict JSON with keys:
         if (e.key === 'Escape' && document.getElementById('coachAiTrainingDraftOverlay')?.style.display === 'flex') {
           closeCoachAiTrainingDraftModal();
         }
+        if (e.key === 'Escape' && document.getElementById('coachLiveTimerOverlay')?.style.display === 'flex') {
+          closeCoachLiveTimerModal();
+        }
       });
 
       // =========================================================================
@@ -29707,6 +29783,19 @@ Return strict JSON with keys:
           setup: 'Simulate the opening 6 overs with only 2 fielders allowed outside the 30-yard circle. New-ball bowlers hunt early wickets with attacking slips; openers balance seeing off good balls with punishing width over or through the ring.',
           cues: 'Bowlers pitch full enough to bring slips/bowled into play · Batters leave well & punish anything too full or wide',
           source: 'CA Framework'
+        },
+        {
+          id: 'lib_mat_active_field_setting',
+          title: 'Active Field-Shift & Gap Challenge (Dynamic Captaincy)',
+          category: 'match',
+          venues: ['centre_wicket', 'oval'],
+          levels: ['youth', 'senior'],
+          durationMin: 20,
+          players: '10–14 players',
+          equipment: 'Stumps, boundary/ring cones, incrediball or match ball',
+          setup: 'Fast-paced alternative to static field-setting talks: give the captain & bowler a 15-second shot clock to set a field for a 4-ball mini-scenario (e.g. left-hander strong through cover, or defending 8 off 4 balls). Fielders sprint to new positions between every 4-ball block so nobody stands idle. Batters score 2 pts for piercing the target gap; fielders score 2 pts for stopping boundaries or forcing a dot.',
+          cues: '15-second sprint reset between blocks · Bowler & captain agree on 1 clear plan · Every fielder knows their exact job (save 1 vs save 4)',
+          source: 'CA Game-Sense'
         },
 
         // --- REFLECTION / INSPIRATION (2) ---
@@ -30375,6 +30464,29 @@ Return strict JSON with keys:
       bindTtpFilterGroup('coachDrillLibLevelFilters', 'libFilterLevel');
 
       // --- AI VOICE MEMO -> TEAM TRAINING PLAN DRAFTER ---
+      const TTP_PHASE_GUIDES = {
+        pre_season: {
+          label: 'Pre-Season (Base, Technique & Fundamentals)',
+          mix: '15m Dynamic Warm-Up & Fitness · 35m Technical Skill Stations · 30m Fielding Fundamentals · 30m Game-Sense / Modified Games · 10m Culture & Goals',
+          guidance: 'Focus on building physical movement base, clean batting/bowling technical grooves, high catching/fielding volume, and energetic team culture.'
+        },
+        early_season: {
+          label: 'Early Season (Match Tempo & Team Roles)',
+          mix: '10m Warm-Up · 10m Weekend Reflection · 35m Conditioned Nets · 25m High-Tempo Fielding · 30m Centre-Wicket / Active Field-Setting · 10m Match-Day Inspiration',
+          guidance: 'Convert technical work into match-tempo decisions, clarify team roles, and sharpen running between wickets, calling, and bowling to a field.'
+        },
+        mid_season: {
+          label: 'Mid-Season (Attack Recurring Match Weaknesses)',
+          mix: '10m Warm-Up · 10m Weekend Reflection · 35m Targeted Weakness Block · 35m Centre-Wicket Match Scenarios · 20m Pressure Fielding · 10m Match-Day Inspiration',
+          guidance: 'Directly attack recurring weaknesses from recent games and match stats; keep engagement high with scored nets and zero-queue station rotations.'
+        },
+        finals_carnival: {
+          label: 'Finals / Rep Carnival (Peak Sharpness & Confidence)',
+          mix: '15m Dynamic Activation · 30m Sharp Touch Nets (low volume, high intent) · 35m Pressure Scenarios (Chase / Super Over) · 25m Catching & Direct Hits · 15m Tactics & Inspiration',
+          guidance: 'Keep sessions sharp, upbeat, and confidence-building — avoid heavy technical rebuilds; emphasize clutch scenarios, clean catching, and united energy.'
+        }
+      };
+
       const ttpAiState = {
         audioBlob: null,
         audioFilename: '',
@@ -30384,8 +30496,115 @@ Return strict JSON with keys:
         recTimer: null,
         recSeconds: 0,
         lastDraft: null,
-        targetExistingDateId: ''
+        targetExistingDateId: '',
+        selectedDiagnostics: new Set()
       };
+
+      function computeTeamTrainingDiagnostics(teamName) {
+        const clean = String(teamName || '').trim();
+        if (!clean || typeof coachState === 'undefined') return [];
+        const activeSeason = coachState.selectedSeason === 'latest'
+          ? (Array.from(new Set((coachState.teamCatalog || []).map(c => c.season).filter(Boolean))).sort().reverse()[0] || 'all')
+          : (coachState.selectedSeason || 'all');
+        const detail = coachState.teamDetailCache?.get(`${activeSeason}|${clean}`)
+          || Array.from(coachState.teamDetailCache?.entries() || []).find(([k]) => k.endsWith(`|${clean}`))?.[1]
+          || null;
+        if (!detail) return [];
+
+        const diagnostics = [];
+        const statsRows = Array.isArray(detail.matchStatsRows) && detail.matchStatsRows.length > 0
+          ? detail.matchStatsRows
+          : (Array.isArray(detail.rawRows) ? detail.rawRows : []);
+        const matches = Array.isArray(detail.matches) ? detail.matches : [];
+
+        // 1. Batting dismissal patterns (Bowled/LBW vs Caught)
+        let totalOuts = 0, bowledLbw = 0, caughtOuts = 0;
+        let totRuns = 0, totBatBalls = 0;
+        let totBowlRuns = 0, totBowlBalls = 0, totWides = 0, totNbs = 0;
+        statsRows.forEach(r => {
+          totRuns += Number(r.runs || 0);
+          totBatBalls += Number(r.balls_faced || 0);
+          totBowlRuns += Number(r.runs_conceded || 0);
+          totBowlBalls += Number(r.balls_bowled || 0);
+          totWides += Number(r.wides || 0);
+          totNbs += Number(r.no_balls || 0);
+          const dis = String(r.dismissal_text || r.how_out || r.dismissal || '').toLowerCase();
+          if (dis && !/\b(not out|dnb|did not bat|retired)\b/.test(dis)) {
+            totalOuts += 1;
+            if (/\b(bowled|lbw|^b\s)\b/.test(dis)) bowledLbw += 1;
+            else if (/\b(caught|^c\s|c&b|c\s+and\s+b)\b/.test(dis)) caughtOuts += 1;
+          }
+        });
+
+        if (totalOuts >= 5) {
+          const blPct = Math.round((bowledLbw / totalOuts) * 100);
+          const cPct = Math.round((caughtOuts / totalOuts) * 100);
+          if (blPct >= 38) {
+            diagnostics.push({
+              id: 'diag_bowled_lbw',
+              chip: `🎯 High Bowled/LBW (${blPct}%)`,
+              detail: `${blPct}% of dismissals (${bowledLbw}/${totalOuts}) are Bowled or LBW — prioritize straight-bat alignment, front-foot defence & playing straight through the V.`
+            });
+          }
+          if (cPct >= 52) {
+            diagnostics.push({
+              id: 'diag_caught',
+              chip: `🏏 High Caught-Out (${cPct}%)`,
+              detail: `${cPct}% of dismissals (${caughtOuts}/${totalOuts}) are Caught — prioritize shot selection, playing late under the eyes, and hitting along the ground through gaps.`
+            });
+          }
+        }
+
+        if (totBatBalls >= 60) {
+          const teamSr = (totRuns * 100) / totBatBalls;
+          if (teamSr < 68) {
+            diagnostics.push({
+              id: 'diag_strike_rate',
+              chip: `🏃 Strike Rotation (SR ${teamSr.toFixed(0)})`,
+              detail: `Team batting strike rate is ${teamSr.toFixed(1)} — prioritize gap-hitting, spin footwork, and sharp running between the wickets.`
+            });
+          }
+        }
+
+        const totalExtras = totWides + totNbs;
+        const matchCount = Math.max(1, matches.length);
+        if (totalExtras >= 10 && (totalExtras / matchCount) >= 5) {
+          diagnostics.push({
+            id: 'diag_extras',
+            chip: `⚡ High Wides/NBs (${totWides}w / ${totNbs}nb)`,
+            detail: `Bowlers conceded ${totWides} wides and ${totNbs} no-balls (${(totalExtras / matchCount).toFixed(1)}/match) — prioritize crease alignment, run-up rhythm, and corridor target bowling.`
+          });
+        }
+
+        if (totBowlBalls >= 60) {
+          const teamEcon = (totBowlRuns * 6) / totBowlBalls;
+          if (teamEcon >= 5.4) {
+            diagnostics.push({
+              id: 'diag_economy',
+              chip: `🎯 Bowling Economy (${teamEcon.toFixed(2)} rpo)`,
+              detail: `Team bowling economy is ${teamEcon.toFixed(2)} rpo — prioritize bowling to a set field, corridor discipline, and death-over yorker/variation plans.`
+            });
+          }
+        }
+
+        // Recent match momentum (last 3 decided games)
+        const recent = matches.slice(0, 3);
+        let recentLosses = 0;
+        const tLow = clean.toLowerCase();
+        recent.forEach(m => {
+          const res = String(m.result || '').toLowerCase();
+          if (res.includes(' won ') && !res.startsWith(tLow.split(' ')[0])) recentLosses += 1;
+        });
+        if (recentLosses >= 2) {
+          diagnostics.push({
+            id: 'diag_pressure',
+            chip: `🧠 Match Pressure & Belief (${recentLosses}/${recent.length} recent losses)`,
+            detail: `Team lost ${recentLosses} of its last ${recent.length} games — include pressure match scenarios (Collapse & Rebuild / Chase) plus positive Weekend Reflection & Match-Day Inspiration bookends.`
+          });
+        }
+
+        return diagnostics;
+      }
 
       function inferLevelFromTeamName(teamName) {
         const s = String(teamName || '').toLowerCase();
@@ -30456,7 +30675,8 @@ Return strict JSON with keys:
         if (!teamName) return;
         const notes = (document.getElementById('ttpAiNotesInput')?.value || '').trim();
         const date = (document.getElementById('ttpAiDateInput')?.value || '').trim();
-        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 90;
+        const phase = document.getElementById('ttpAiPhaseSelect')?.value || 'mid_season';
+        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 120;
         const level = document.getElementById('ttpAiLevelSelect')?.value || inferLevelFromTeamName(teamName);
         const venues = [];
         if (document.getElementById('ttpAiVenueNets')?.checked) venues.push('nets');
@@ -30467,7 +30687,7 @@ Return strict JSON with keys:
         if (!notes) {
           delete all[key];
         } else {
-          all[key] = { notes, date, targetMin, level, venues, updatedAt: new Date().toISOString() };
+          all[key] = { notes, date, phase, targetMin, level, venues, updatedAt: new Date().toISOString() };
         }
         try { localStorage.setItem(TTP_SCRATCHPAD_KEY, JSON.stringify(all)); } catch {}
         updateTtpScratchpadIndicator(teamName);
@@ -30526,10 +30746,44 @@ Return strict JSON with keys:
 
         const dateInp = document.getElementById('ttpAiDateInput');
         if (dateInp) dateInp.value = activeSess?.date || savedSp?.date || new Date().toISOString().slice(0, 10);
+        const phaseSel = document.getElementById('ttpAiPhaseSelect');
+        if (phaseSel) phaseSel.value = activeSess?.phase || savedSp?.phase || 'mid_season';
         const durSel = document.getElementById('ttpAiDurationSelect');
-        if (durSel) durSel.value = String(activeSess?.targetMin || savedSp?.targetMin || 90);
+        if (durSel) durSel.value = String(activeSess?.targetMin || savedSp?.targetMin || 120);
         const lvlSel = document.getElementById('ttpAiLevelSelect');
         if (lvlSel) lvlSel.value = savedSp?.level || inferLevelFromTeamName(ttpState.activeTeam);
+
+        // Auto-diagnose focus areas from Coach Portal team stats
+        const diagBox = document.getElementById('ttpAiDiagnosticsBox');
+        const diagChips = document.getElementById('ttpAiDiagnosticsChips');
+        const diags = computeTeamTrainingDiagnostics(ttpState.activeTeam);
+        ttpAiState.selectedDiagnostics = new Set(diags.map(d => d.id));
+        ttpAiState._diagnosticsList = diags;
+        if (diagBox && diagChips) {
+          diagChips.textContent = '';
+          if (diags.length > 0) {
+            diagBox.style.display = 'flex';
+            diags.forEach(d => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ttp-filter-pill active';
+              btn.textContent = d.chip;
+              btn.title = d.detail;
+              btn.addEventListener('click', () => {
+                if (ttpAiState.selectedDiagnostics.has(d.id)) {
+                  ttpAiState.selectedDiagnostics.delete(d.id);
+                  btn.classList.remove('active');
+                } else {
+                  ttpAiState.selectedDiagnostics.add(d.id);
+                  btn.classList.add('active');
+                }
+              });
+              diagChips.appendChild(btn);
+            });
+          } else {
+            diagBox.style.display = 'none';
+          }
+        }
         if (Array.isArray(savedSp?.venues) && savedSp.venues.length > 0) {
           const nCb = document.getElementById('ttpAiVenueNets');
           const oCb = document.getElementById('ttpAiVenueOval');
@@ -30703,8 +30957,9 @@ Return strict JSON with keys:
         }
         stopTtpAiRecording(true);
         const typedNotes = (document.getElementById('ttpAiNotesInput')?.value || '').trim();
-        if (!ttpAiState.audioBlob && !typedNotes) {
-          showToast('Record/upload a voice memo or type your post-match notes first.');
+        const hasChosenDiags = (ttpAiState._diagnosticsList || []).some(d => ttpAiState.selectedDiagnostics.has(d.id));
+        if (!ttpAiState.audioBlob && !typedNotes && !hasChosenDiags) {
+          showToast('Record/upload a voice memo, type notes, or select an auto-detected focus area first.');
           return;
         }
         if (ttpAiState.audioBlob && ttpAiState.audioBlob.size > 18 * 1024 * 1024) {
@@ -30718,10 +30973,16 @@ Return strict JSON with keys:
         if (document.getElementById('ttpAiVenueCw')?.checked) venues.push('centre_wicket');
         if (venues.length === 0) venues.push('nets', 'oval');
 
-        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 90;
+        const targetMin = Number(document.getElementById('ttpAiDurationSelect')?.value) || 120;
+        const phaseKey = document.getElementById('ttpAiPhaseSelect')?.value || 'mid_season';
+        const phaseGuide = TTP_PHASE_GUIDES[phaseKey] || TTP_PHASE_GUIDES.mid_season;
         const level = document.getElementById('ttpAiLevelSelect')?.value || 'youth';
         const levelLabel = TTP_LEVEL_LABELS[level] || level;
         const venueLabels = venues.map(v => TTP_VENUE_LABELS[v] || v).join(', ');
+        const chosenDiags = (ttpAiState._diagnosticsList || []).filter(d => ttpAiState.selectedDiagnostics.has(d.id));
+        const diagPromptBlock = chosenDiags.length > 0
+          ? `\nAUTO-DETECTED MATCH STAT WEAKNESSES TO ADDRESS:\n${chosenDiags.map(d => `- ${d.detail}`).join('\n')}`
+          : '';
 
         const customIdeas = loadCustomTrainingIdeas();
         const allCatalog = [
@@ -30746,16 +31007,23 @@ Return strict JSON with keys:
         if (statusEl) statusEl.textContent = ttpAiState.audioBlob ? 'Transcribing your voice memo & matching drills from your library...' : 'Building a balanced training plan from your notes & drill library...';
 
         try {
-          const promptText = `You are an elite Cricket Australia / ECB accredited head coach designing this week's training session for "${ttpState.activeTeam || 'our team'}".
+          const promptText = `You are an elite Cricket Australia / ECB accredited head coach designing a single-night weekly representative training session for "${ttpState.activeTeam || 'our team'}".
 
 SESSION CONSTRAINTS:
+- Season Phase: ${phaseGuide.label}
+  - Recommended phase structure: ${phaseGuide.mix}
+  - Phase coaching guidance: ${phaseGuide.guidance}
 - Player Level: ${levelLabel} (level key: "${level}")
 - Available Venues: ${venueLabels} (allowed venue keys: ${JSON.stringify(venues)})
-- Target Total Duration: ${targetMin} minutes (total of all module durations should be within ±5 minutes of ${targetMin} minutes)
-- Structure a realistic flow: start with a 10 min warm-up/ignition, spend the core time directly attacking the weaknesses/priorities from the coach's post-match feedback, and finish cleanly (e.g. pressure scenario or cool-down/debrief).
+- Target Total Duration: ${targetMin} minutes (total of all module durations MUST be within ±5 minutes of ${targetMin} minutes)
+- High-Engagement Rep Rules:
+  1. Zero-queue station rotations — keep players moving, never standing in long lines or static lectures.
+  2. Every net or drill must have a scoreboard, target, lives, or match constraint.
+  3. Bookend in-season sessions with "Reflect on the Weekend's Game" (10m) near the start and "Get Inspired for This Weekend's Game" (10m) at the end when appropriate.
+${diagPromptBlock}
 
 COACH POST-MATCH INPUT:
-${typedNotes ? `Typed notes: """${typedNotes}"""` : 'See attached audio voice memo from the coach.'}
+${typedNotes ? `Typed notes: """${typedNotes}"""` : (ttpAiState.audioBlob ? 'See attached audio voice memo from the coach.' : 'Base the session on the Season Phase and Auto-Detected Match Stat Weaknesses above.')}
 ${ttpAiState.audioBlob ? 'An audio voice memo from the coach is attached — transcribe it cleanly (accurate cricket terminology) and base the session directly on what the coach observed.' : ''}
 
 AVAILABLE DRILL LIBRARY (built-in CA/ECB modules + coach's SAVED_CUSTOM ideas — PREFER selecting from this catalog using exact "libraryId" whenever a drill fits, especially SAVED_CUSTOM ideas when relevant; only invent a bespoke drill with libraryId="" if the coach asks for something specific not covered here):
@@ -30979,6 +31247,398 @@ Return STRICT JSON matching this exact schema:
       document.getElementById('ttpAiApplyNewDateBtn')?.addEventListener('click', () => {
         const hasExisting = Boolean(ttpAiState.targetExistingDateId && getTeamTrainingSessions(ttpState.activeTeam).some(s => s.id === ttpAiState.targetExistingDateId));
         applyTtpAiDraft(hasExisting ? 'replace' : 'new');
+      });
+
+      // =========================================================================
+      // MOBILE LIVE TRAINING SESSION TIMER + STANDALONE OFFLINE PHONE EXPORT
+      // =========================================================================
+      const liveTimerState = {
+        modules: [],
+        sessionTitle: '',
+        sessionDate: '',
+        teamName: '',
+        idx: 0,
+        remainingSec: 0,
+        totalModSec: 0,
+        running: false,
+        muted: false,
+        intervalId: null,
+        wakeLock: null
+      };
+
+      function playLiveTimerChime() {
+        if (liveTimerState.muted) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            const ctx = new Ctx();
+            [880, 1174.66, 1318.5].forEach((freq, i) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sine';
+              osc.frequency.value = freq;
+              gain.gain.setValueAtTime(0.22, ctx.currentTime + i * 0.18);
+              gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.32);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(ctx.currentTime + i * 0.18);
+              osc.stop(ctx.currentTime + i * 0.18 + 0.34);
+            });
+          }
+        } catch {}
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]); } catch {}
+      }
+
+      async function requestLiveTimerWakeLock() {
+        try {
+          if ('wakeLock' in navigator && !liveTimerState.wakeLock) {
+            liveTimerState.wakeLock = await navigator.wakeLock.request('screen');
+            liveTimerState.wakeLock.addEventListener('release', () => { liveTimerState.wakeLock = null; });
+          }
+        } catch {}
+      }
+      function releaseLiveTimerWakeLock() {
+        try { if (liveTimerState.wakeLock) { liveTimerState.wakeLock.release(); liveTimerState.wakeLock = null; } } catch {}
+      }
+
+      function pauseLiveTimer() {
+        liveTimerState.running = false;
+        if (liveTimerState.intervalId) { clearInterval(liveTimerState.intervalId); liveTimerState.intervalId = null; }
+        releaseLiveTimerWakeLock();
+        updateLiveTimerClockUI();
+      }
+
+      function startLiveTimer() {
+        if (liveTimerState.modules.length === 0) return;
+        if (liveTimerState.remainingSec <= 0) {
+          liveTimerState.remainingSec = liveTimerState.totalModSec || 900;
+        }
+        liveTimerState.running = true;
+        requestLiveTimerWakeLock();
+        if (liveTimerState.intervalId) clearInterval(liveTimerState.intervalId);
+        liveTimerState.intervalId = setInterval(() => {
+          liveTimerState.remainingSec = Math.max(0, liveTimerState.remainingSec - 1);
+          updateLiveTimerClockUI();
+          if (liveTimerState.remainingSec === 0) {
+            pauseLiveTimer();
+            playLiveTimerChime();
+            showToast(`🔔 Time's up for "${liveTimerState.modules[liveTimerState.idx]?.title || 'Drill'}" — tap Next Drill!`);
+          }
+        }, 1000);
+        updateLiveTimerClockUI();
+      }
+
+      function formatClockMmSs(sec) {
+        const s = Math.max(0, Math.round(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+
+      function updateLiveTimerClockUI() {
+        const clk = document.getElementById('liveTimerClockDisplay');
+        const fill = document.getElementById('liveTimerProgressFill');
+        const spBtn = document.getElementById('liveTimerStartPauseBtn');
+        const remTot = document.getElementById('liveTimerRemainingTotal');
+        if (clk) {
+          clk.textContent = formatClockMmSs(liveTimerState.remainingSec);
+          clk.style.color = liveTimerState.remainingSec === 0 ? '#ef5350' : (liveTimerState.remainingSec <= 60 ? '#ffd54f' : '#f0f2f8');
+        }
+        if (fill) {
+          const pct = liveTimerState.totalModSec > 0 ? Math.min(100, Math.round((liveTimerState.remainingSec / liveTimerState.totalModSec) * 100)) : 0;
+          fill.style.width = `${pct}%`;
+          fill.classList.toggle('over', liveTimerState.remainingSec <= 60);
+        }
+        if (spBtn) {
+          spBtn.textContent = liveTimerState.running ? '⏸ Pause' : (liveTimerState.remainingSec === 0 ? '↺ Restart' : '▶ Start');
+        }
+        if (remTot) {
+          const futureMins = liveTimerState.modules.slice(liveTimerState.idx + 1).reduce((a, m) => a + (Number(m.durationMin) || 15), 0);
+          const totalLeftMin = Math.ceil(liveTimerState.remainingSec / 60) + futureMins;
+          remTot.textContent = `~${totalLeftMin} min left in session`;
+        }
+      }
+
+      function selectLiveTimerDrill(newIdx, autoStart = false) {
+        if (!liveTimerState.modules.length) return;
+        pauseLiveTimer();
+        liveTimerState.idx = Math.max(0, Math.min(liveTimerState.modules.length - 1, newIdx));
+        const mod = liveTimerState.modules[liveTimerState.idx];
+        liveTimerState.totalModSec = Math.max(60, (Number(mod.durationMin) || 15) * 60);
+        liveTimerState.remainingSec = liveTimerState.totalModSec;
+
+        const stepEl = document.getElementById('liveTimerStepCounter');
+        if (stepEl) stepEl.textContent = `Drill ${liveTimerState.idx + 1} of ${liveTimerState.modules.length}`;
+        const prevBtn = document.getElementById('liveTimerPrevBtn');
+        const nextBtn = document.getElementById('liveTimerNextBtn');
+        if (prevBtn) prevBtn.disabled = liveTimerState.idx === 0;
+        if (nextBtn) {
+          nextBtn.disabled = liveTimerState.idx === liveTimerState.modules.length - 1;
+          nextBtn.textContent = liveTimerState.idx === liveTimerState.modules.length - 1 ? '✓ Final Drill' : '⏭ Next Drill →';
+        }
+
+        const card = document.getElementById('liveTimerCurrentDrillCard');
+        if (card) {
+          card.textContent = '';
+          const catMeta = TTP_CATEGORY_META[mod.category] || { label: mod.category || 'Drill', cls: 'ttp-cat-batting' };
+          const tagRow = document.createElement('div');
+          tagRow.style.cssText = 'display:flex; align-items:center; gap:5px; flex-wrap:wrap;';
+          const cb = document.createElement('span');
+          cb.className = `ttp-cat-badge ${catMeta.cls}`;
+          cb.textContent = catMeta.label;
+          tagRow.appendChild(cb);
+          (mod.venues || []).forEach(v => {
+            if (!TTP_VENUE_LABELS[v]) return;
+            const vt = document.createElement('span');
+            vt.className = 'ttp-meta-tag';
+            vt.textContent = TTP_VENUE_LABELS[v];
+            tagRow.appendChild(vt);
+          });
+          const title = document.createElement('h4');
+          title.style.cssText = 'margin:2px 0 0; font-size:1.02rem; color:#f0f2f8;';
+          title.textContent = mod.title;
+          card.append(tagRow, title);
+          if (mod.setup) {
+            const sEl = document.createElement('div');
+            sEl.style.cssText = 'font-size:0.82rem; color:#cbd5e1; line-height:1.45;';
+            sEl.textContent = mod.setup;
+            card.appendChild(sEl);
+          }
+          if (mod.cues) {
+            const cEl = document.createElement('div');
+            cEl.style.cssText = 'font-size:0.82rem; font-weight:600; color:#ffd54f; background:rgba(255,213,79,0.1); border:1px solid rgba(255,213,79,0.3); border-radius:6px; padding:7px 9px; line-height:1.4;';
+            cEl.textContent = `Cues: ${mod.cues}`;
+            card.appendChild(cEl);
+          }
+          if (mod.equipment) {
+            const eEl = document.createElement('div');
+            eEl.style.cssText = 'font-size:0.74rem; color:var(--text-muted);';
+            eEl.textContent = `Equipment: ${mod.equipment}`;
+            card.appendChild(eEl);
+          }
+        }
+
+        const qList = document.getElementById('liveTimerQueueList');
+        if (qList) {
+          qList.textContent = '';
+          liveTimerState.modules.forEach((m, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.style.cssText = i === liveTimerState.idx
+              ? 'width:100%; justify-content:space-between; text-align:left; padding:8px 10px; background:rgba(79,195,247,0.15); border-color:#4fc3f7; color:#ffffff;'
+              : (i < liveTimerState.idx
+                ? 'width:100%; justify-content:space-between; text-align:left; padding:7px 10px; background:var(--bg); border-color:var(--border); color:var(--text-muted); opacity:0.72;'
+                : 'width:100%; justify-content:space-between; text-align:left; padding:7px 10px; background:var(--bg); border-color:var(--border); color:var(--text);');
+            const left = document.createElement('span');
+            left.textContent = `${i < liveTimerState.idx ? '✓ ' : (i === liveTimerState.idx ? '▶ ' : `${i + 1}. `)}${m.title}`;
+            const right = document.createElement('span');
+            right.className = 'help-text';
+            right.style.fontSize = '0.7rem';
+            right.textContent = `${m.durationMin || 15}m`;
+            btn.append(left, right);
+            btn.addEventListener('click', () => selectLiveTimerDrill(i, false));
+            qList.appendChild(btn);
+          });
+        }
+
+        updateLiveTimerClockUI();
+        if (autoStart) startLiveTimer();
+      }
+
+      function openCoachLiveTimerModal() {
+        const activeSess = getActiveTrainingSession();
+        if (!activeSess || !Array.isArray(activeSess.modules) || activeSess.modules.length === 0) {
+          showToast('Add at least one drill to this training session first.');
+          return;
+        }
+        liveTimerState.modules = activeSess.modules;
+        liveTimerState.teamName = ttpState.activeTeam || 'Team';
+        liveTimerState.sessionDate = activeSess.date || '';
+        liveTimerState.sessionTitle = activeSess.title || '';
+
+        const titleEl = document.getElementById('coachLiveTimerTitle');
+        const subEl = document.getElementById('coachLiveTimerSub');
+        if (titleEl) titleEl.textContent = `📱 ${liveTimerState.teamName} — Live Session`;
+        if (subEl) subEl.textContent = `${liveTimerState.sessionDate}${liveTimerState.sessionTitle ? ` · ${liveTimerState.sessionTitle}` : ''}`;
+
+        selectLiveTimerDrill(0, false);
+        const ov = document.getElementById('coachLiveTimerOverlay');
+        if (ov) ov.style.display = 'flex';
+      }
+
+      function closeCoachLiveTimerModal() {
+        pauseLiveTimer();
+        const ov = document.getElementById('coachLiveTimerOverlay');
+        if (ov) ov.style.display = 'none';
+      }
+
+      document.getElementById('coachLiveTimerBtn')?.addEventListener('click', openCoachLiveTimerModal);
+      document.getElementById('closeCoachLiveTimerBtn')?.addEventListener('click', closeCoachLiveTimerModal);
+      document.getElementById('coachLiveTimerOverlay')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeCoachLiveTimerModal();
+      });
+      document.getElementById('liveTimerStartPauseBtn')?.addEventListener('click', () => {
+        if (liveTimerState.running) pauseLiveTimer();
+        else startLiveTimer();
+      });
+      document.getElementById('liveTimerAdd1Btn')?.addEventListener('click', () => {
+        liveTimerState.remainingSec += 60;
+        liveTimerState.totalModSec = Math.max(liveTimerState.totalModSec, liveTimerState.remainingSec);
+        updateLiveTimerClockUI();
+      });
+      document.getElementById('liveTimerAdd5Btn')?.addEventListener('click', () => {
+        liveTimerState.remainingSec += 300;
+        liveTimerState.totalModSec = Math.max(liveTimerState.totalModSec, liveTimerState.remainingSec);
+        updateLiveTimerClockUI();
+      });
+      document.getElementById('liveTimerResetBtn')?.addEventListener('click', () => {
+        pauseLiveTimer();
+        liveTimerState.remainingSec = liveTimerState.totalModSec;
+        updateLiveTimerClockUI();
+      });
+      document.getElementById('liveTimerPrevBtn')?.addEventListener('click', () => {
+        if (liveTimerState.idx > 0) selectLiveTimerDrill(liveTimerState.idx - 1, false);
+      });
+      document.getElementById('liveTimerNextBtn')?.addEventListener('click', () => {
+        if (liveTimerState.idx < liveTimerState.modules.length - 1) {
+          const auto = Boolean(document.getElementById('liveTimerAutoStartNext')?.checked);
+          selectLiveTimerDrill(liveTimerState.idx + 1, auto);
+        }
+      });
+      document.getElementById('liveTimerMuteBtn')?.addEventListener('click', () => {
+        liveTimerState.muted = !liveTimerState.muted;
+        const b = document.getElementById('liveTimerMuteBtn');
+        if (b) b.textContent = liveTimerState.muted ? '🔕' : '🔔';
+      });
+
+      // Export a 100% self-contained standalone offline Phone Run-Sheet (.html) to AirDrop to iPhone
+      document.getElementById('coachExportPhoneHtmlBtn')?.addEventListener('click', () => {
+        const activeSess = getActiveTrainingSession();
+        if (!activeSess || !Array.isArray(activeSess.modules) || activeSess.modules.length === 0) {
+          showToast('Add at least one drill to export a phone run-sheet.');
+          return;
+        }
+        const payload = {
+          team: ttpState.activeTeam || 'Team',
+          date: activeSess.date || '',
+          title: activeSess.title || 'Training Session',
+          modules: activeSess.modules.map(m => ({
+            title: m.title || 'Drill',
+            category: TTP_CATEGORY_META[m.category]?.label || m.category || 'Drill',
+            venues: (m.venues || []).map(v => TTP_VENUE_LABELS[v] || v),
+            durationMin: Number(m.durationMin) || 15,
+            setup: m.setup || '',
+            cues: m.cues || '',
+            equipment: m.equipment || ''
+          }))
+        };
+        const safeJson = JSON.stringify(payload).replace(/<\/script/gi, '<\\/script');
+        const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        const phoneHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>${esc(payload.team)} — ${esc(payload.date)} Live Training</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  body{background:#121318;color:#f0f2f8;padding:14px 12px 32px;max-width:520px;margin:0 auto;}
+  h1{font-size:1.05rem;color:#c7b088;}
+  .sub{font-size:0.78rem;color:#8e92a8;margin-top:2px;margin-bottom:12px;}
+  .card{background:#1b1c24;border:1px solid #3e4258;border-radius:12px;padding:14px;margin-bottom:12px;}
+  .clock{font-size:3.5rem;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0;letter-spacing:0.04em;}
+  .bar{height:8px;border-radius:999px;background:#242531;overflow:hidden;margin-bottom:12px;}
+  .fill{height:100%;background:#4caf50;transition:width 0.25s;}
+  .fill.warn{background:#ffb74d;}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;}
+  button{appearance:none;border:1px solid #3e4258;background:#242531;color:#f0f2f8;font-weight:700;font-size:0.86rem;padding:10px 14px;border-radius:8px;cursor:pointer;min-height:42px;}
+  .primary{background:#2e7d32;border-color:#4caf50;color:#fff;}
+  .next{background:#0284c7;border-color:#38bdf8;color:#fff;flex:1.4;}
+  .tag{display:inline-block;font-size:0.7rem;padding:2px 8px;border-radius:999px;background:#242531;border:1px solid #3e4258;color:#b3e5fc;margin-right:4px;margin-bottom:4px;}
+  .cues{background:rgba(255,213,79,0.12);border:1px solid rgba(255,213,79,0.35);color:#ffd54f;padding:8px 10px;border-radius:8px;font-size:0.85rem;font-weight:600;margin-top:8px;line-height:1.4;}
+  .qbtn{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;margin-bottom:6px;padding:10px 12px;font-size:0.82rem;}
+  .qbtn.cur{background:rgba(79,195,247,0.16);border-color:#4fc3f7;}
+  .qbtn.done{opacity:0.6;}
+</style>
+</head>
+<body>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+    <div><h1>🏏 ${esc(payload.team)}</h1><div class="sub">${esc(payload.date)} · ${esc(payload.title)}</div></div>
+    <button id="muteBtn" style="min-height:34px;padding:4px 10px;">🔔</button>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#8e92a8;"><span id="stepLbl"></span><span id="leftLbl"></span></div>
+    <div id="clock" class="clock">00:00</div>
+    <div class="bar"><div id="fill" class="fill" style="width:100%"></div></div>
+    <div class="row">
+      <button id="spBtn" class="primary" style="min-width:120px;">▶ Start</button>
+      <button id="p1Btn">+1m</button>
+      <button id="p5Btn">+5m</button>
+      <button id="rstBtn">↺</button>
+    </div>
+    <div class="row" style="margin-bottom:6px;">
+      <button id="prevBtn" style="flex:1;">← Prev</button>
+      <button id="nextBtn" class="next">⏭ Next Drill →</button>
+    </div>
+    <label style="display:flex;justify-content:center;align-items:center;gap:6px;font-size:0.75rem;color:#8e92a8;"><input type="checkbox" id="autoCb" checked> Auto-start timer on Next Drill</label>
+  </div>
+  <div id="drillCard" class="card"></div>
+  <div style="font-size:0.74rem;color:#8e92a8;text-transform:uppercase;font-weight:700;margin-bottom:6px;">Session Queue (tap to jump)</div>
+  <div id="qList"></div>
+<script>
+const PLAN = ${safeJson};
+let idx=0, rem=0, tot=0, run=false, muted=false, iv=null, wl=null;
+const $=id=>document.getElementById(id);
+function fmt(s){s=Math.max(0,Math.round(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function chime(){
+  if(muted)return;
+  try{const C=window.AudioContext||window.webkitAudioContext;if(C){const c=new C();[880,1174.66,1318.5].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(0.24,c.currentTime+i*0.18);g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+i*0.18+0.32);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*0.18);o.stop(c.currentTime+i*0.18+0.34);});}}catch{}
+  try{if(navigator.vibrate)navigator.vibrate([200,100,200,100,300]);}catch{}
+}
+async function lock(){try{if('wakeLock'in navigator&&!wl)wl=await navigator.wakeLock.request('screen');}catch{}}
+function unlock(){try{if(wl){wl.release();wl=null;}}catch{}}
+function pause(){run=false;if(iv){clearInterval(iv);iv=null;}unlock();drawClock();}
+function start(){if(rem<=0)rem=tot||900;run=true;lock();if(iv)clearInterval(iv);iv=setInterval(()=>{rem=Math.max(0,rem-1);drawClock();if(rem===0){pause();chime();}},1000);drawClock();}
+function drawClock(){
+  $('clock').textContent=fmt(rem);
+  $('clock').style.color=rem===0?'#ef5350':(rem<=60?'#ffd54f':'#f0f2f8');
+  $('fill').style.width=(tot>0?Math.min(100,Math.round(rem/tot*100)):0)+'%';
+  $('fill').classList.toggle('warn',rem<=60);
+  $('spBtn').textContent=run?'⏸ Pause':(rem===0?'↺ Restart':'▶ Start');
+  const fut=PLAN.modules.slice(idx+1).reduce((a,m)=>a+(m.durationMin||15),0);
+  $('leftLbl').textContent='~'+(Math.ceil(rem/60)+fut)+' min left';
+}
+function load(i,auto){
+  pause();idx=Math.max(0,Math.min(PLAN.modules.length-1,i));
+  const m=PLAN.modules[idx];tot=Math.max(60,(m.durationMin||15)*60);rem=tot;
+  $('stepLbl').textContent='Drill '+(idx+1)+' of '+PLAN.modules.length;
+  $('prevBtn').disabled=idx===0;$('nextBtn').disabled=idx===PLAN.modules.length-1;
+  $('nextBtn').textContent=idx===PLAN.modules.length-1?'✓ Final Drill':'⏭ Next Drill →';
+  $('drillCard').innerHTML='<div><span class="tag">'+m.category+'</span>'+m.venues.map(v=>'<span class="tag">'+v+'</span>').join('')+'</div><h2 style="font-size:1.08rem;margin:4px 0 6px;">'+m.title+'</h2>'+(m.setup?'<div style="font-size:0.86rem;color:#cbd5e1;line-height:1.45;">'+m.setup+'</div>':'')+(m.cues?'<div class="cues">Cues: '+m.cues+'</div>':'')+(m.equipment?'<div style="font-size:0.76rem;color:#8e92a8;margin-top:6px;">Equipment: '+m.equipment+'</div>':'');
+  $('qList').innerHTML='';
+  PLAN.modules.forEach((x,j)=>{const b=document.createElement('button');b.className='qbtn'+(j===idx?' cur':(j<idx?' done':''));b.innerHTML='<span>'+(j<idx?'✓ ':(j===idx?'▶ ':(j+1)+'. '))+x.title+'</span><span style="color:#8e92a8;font-size:0.74rem;">'+x.durationMin+'m</span>';b.onclick=()=>load(j,false);$('qList').appendChild(b);});
+  drawClock();if(auto)start();
+}
+$('spBtn').onclick=()=>run?pause():start();
+$('p1Btn').onclick=()=>{rem+=60;tot=Math.max(tot,rem);drawClock();};
+$('p5Btn').onclick=()=>{rem+=300;tot=Math.max(tot,rem);drawClock();};
+$('rstBtn').onclick=()=>{pause();rem=tot;drawClock();};
+$('prevBtn').onclick=()=>{if(idx>0)load(idx-1,false);};
+$('nextBtn').onclick=()=>{if(idx<PLAN.modules.length-1)load(idx+1,$('autoCb').checked);};
+$('muteBtn').onclick=()=>{muted=!muted;$('muteBtn').textContent=muted?'🔕':'🔔';};
+load(0,false);
+<\/script>
+</body>
+</html>`;
+        const blob = new Blob([phoneHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const slug = `${payload.team}-${payload.date}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        a.href = url;
+        a.download = `training-${slug}.html`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('📲 Downloaded offline Phone Run-Sheet (.html) — AirDrop to your iPhone!');
       });
 
       function buildMatchScorecardTables(inningsRow, battingRows, bowlingRows) {
