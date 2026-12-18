@@ -1866,6 +1866,125 @@
       flex-direction: column;
       gap: 3px;
     }
+    /* Target Posture Studio (Nano Banana 3 image-to-image posture generator) */
+    .tp-stage-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 760px) {
+      .tp-stage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tp-pane {
+      background: #0d1017;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .tp-pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .tp-pane-header.tp-current {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.08);
+    }
+    .tp-pane-header.tp-target {
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.09);
+    }
+    .tp-img-wrap {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      background: #090b10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .tp-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .tp-placeholder {
+      padding: 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      line-height: 1.45;
+      max-width: 300px;
+    }
+    .tp-loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 11, 16, 0.82);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #e2e8f0;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 16px;
+      text-align: center;
+    }
+    .tp-spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(134, 239, 172, 0.22);
+      border-top-color: #22c55e;
+      border-radius: 50%;
+      animation: tpSpin 0.85s linear infinite;
+    }
+    @keyframes tpSpin {
+      to { transform: rotate(360deg); }
+    }
+    .tp-preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tp-preset-chip {
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+    }
+    .tp-preset-chip:hover {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.12);
+      color: #bbf7d0;
+    }
+    .tp-refine-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: rgba(34, 197, 94, 0.07);
+      border: 1px solid rgba(34, 197, 94, 0.28);
+    }
     .coach-scout-kpi-label {
       font-size: 0.68rem;
       text-transform: uppercase;
@@ -6488,6 +6607,7 @@
                     <button type="button" class="btn-sm" id="savedFrameVoiceoverBtn" title="Record a Coach Voiceover video while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">Voiceover</button>
                     <button type="button" class="btn-sm" id="savedFrameSnapBtn" title="Export annotated frame as PNG">PNG</button>
                     <button type="button" class="btn-sm" id="savedFrameStripBtn" title="Export 4-frame key-phase coaching contact sheet PNG">Strip</button>
+                    <button type="button" class="btn-sm" id="savedFrameTargetPostureBtn" style="border-color:rgba(34,197,94,0.55); background:rgba(34,197,94,0.12); color:#86efac; font-weight:600;" title="Generate an AI Target Posture comparison using this exact video frame (Nano Banana 3)">Target Posture</button>
                   </div>
                 </div>
                 <!-- Upgraded Telestrator Palette (shown when Draw is active) -->
@@ -7455,6 +7575,103 @@
           </div>
           <div id="coachMatchScorecardBody" style="display:flex; flex-direction:column; gap:12px;">
             <span class="help-text" style="text-align:center; padding:24px;">Loading batting &amp; bowling cards...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Target Posture Generator Modal (Nano Banana 3 Image-to-Image) -->
+      <div id="targetPostureOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="targetPostureModalTitle">
+        <div class="coach-scout-modal" style="max-width:1100px; width:96vw; max-height:92vh; border-color:rgba(34,197,94,0.45);">
+          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
+            <div style="min-width:0;">
+              <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Generator</h3>
+              <div id="tpModalSub" class="help-text" style="font-size:0.75rem; margin-top:2px;">Uses your exact paused video frame as input to generate an ideal posture edit of the same player.</div>
+            </div>
+            <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Generator">Close</button>
+          </div>
+
+          <!-- Side-by-Side Comparison Stage -->
+          <div class="tp-stage-grid">
+            <div class="tp-pane">
+              <div class="tp-pane-header tp-current">
+                <span>Current — Real Frame</span>
+                <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
+              </div>
+              <div class="tp-img-wrap">
+                <img id="tpCurrentImg" alt="Current real video frame">
+              </div>
+            </div>
+
+            <div class="tp-pane">
+              <div class="tp-pane-header tp-target">
+                <span>Target Posture — AI</span>
+                <span id="tpVersionBadge" style="font-weight:600; opacity:0.85;"></span>
+              </div>
+              <div class="tp-img-wrap">
+                <img id="tpTargetImg" alt="AI Target Posture visual" style="display:none;">
+                <div class="tp-placeholder" id="tpTargetPlaceholder">
+                  Review or tweak the coaching adjustments below, then tap <strong>Generate Target Posture</strong> to create an ideal posture edit of this exact player.
+                </div>
+                <div class="tp-loading-overlay" id="tpTargetLoading">
+                  <div class="tp-spinner"></div>
+                  <div id="tpLoadingText">Generating Target Posture with Nano Banana 3...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Iterative Refine Bar (visible after first generation) -->
+          <div class="tp-refine-bar" id="tpRefineBar">
+            <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#86efac; white-space:nowrap;">Refine Result:</span>
+            <input type="text" id="tpRefineInput" placeholder="e.g. Move the ball and bat contact further back directly under the eyes" autocomplete="off" style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
+            <button type="button" class="btn-sm btn-primary" id="tpRefineBtn" style="background:#16a34a; border-color:#22c55e;">Refine</button>
+            <button type="button" class="btn-sm btn-ghost" id="tpUndoBtn" style="display:none;">Undo</button>
+          </div>
+
+          <!-- Controls -->
+          <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
+            <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; flex-wrap:wrap;">
+              <div style="min-width:180px;">
+                <label for="tpTitleInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Shot / Action Title</label>
+                <input type="text" id="tpTitleInput" placeholder="e.g. Front-Foot Cover Drive" style="width:100%; padding:6px 9px; font-size:0.8rem;">
+              </div>
+              <div style="min-width:210px;">
+                <label for="tpModelSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Image Model</label>
+                <select id="tpModelSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
+                  <option value="gemini-nano-banana-3" selected>Nano Banana 3 (gemini-nano-banana-3)</option>
+                  <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (gemini-nano-banana-2.1)</option>
+                  <option value="gemini-3.1-flash-image">Nano Banana 2 (gemini-3.1-flash-image)</option>
+                  <option value="gemini-3-pro-image">Nano Banana Pro (gemini-3-pro-image)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:5px;">Quick Biomechanical Cues (tap to add)</div>
+              <div class="tp-preset-chips" id="tpPresetChips"></div>
+            </div>
+
+            <div>
+              <label for="tpCuesInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Target Posture Adjustments</label>
+              <textarea id="tpCuesInput" rows="3" placeholder="Describe the exact posture fixes (e.g. Step to the pitch of the ball, stack head over bent front knee, meet the ball directly under the eyes alongside the front pad with a high front elbow and full straight bat face)." style="width:100%; padding:8px 10px; font-size:0.8rem; line-height:1.4; resize:vertical;"></textarea>
+            </div>
+
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
+                <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
+                Include green alignment guide &amp; callout labels on AI image
+              </label>
+              <button type="button" class="btn-primary" id="tpGenerateBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Generate Target Posture</button>
+            </div>
+          </div>
+
+          <!-- Footer Status & Export -->
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
+            <span id="tpStatusText" class="help-text" style="font-size:0.75rem; flex:1; min-width:200px;">Ready — uses your saved Gemini API key.</span>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="tpDownloadAiBtn" disabled>Download AI Image</button>
+              <button type="button" class="btn-sm btn-primary" id="tpDownloadCardBtn" disabled>Download Comparison Card (PNG)</button>
+            </div>
           </div>
         </div>
       </div>
@@ -17998,6 +18215,539 @@ Return ONLY valid JSON matching this exact schema:
         a.click();
         showToast('📸 Exported annotated PNG snapshot');
       });
+
+      // --- TARGET POSTURE GENERATOR (Nano Banana 3 Image-to-Image from Paused Still) ---
+      const savedFrameTargetPostureBtn = document.getElementById('savedFrameTargetPostureBtn');
+      const targetPostureOverlay = document.getElementById('targetPostureOverlay');
+      const tpCloseBtn = document.getElementById('tpCloseBtn');
+      const tpModalSub = document.getElementById('tpModalSub');
+      const tpCurrentImg = document.getElementById('tpCurrentImg');
+      const tpCurrentFrameBadge = document.getElementById('tpCurrentFrameBadge');
+      const tpTargetImg = document.getElementById('tpTargetImg');
+      const tpTargetPlaceholder = document.getElementById('tpTargetPlaceholder');
+      const tpTargetLoading = document.getElementById('tpTargetLoading');
+      const tpLoadingText = document.getElementById('tpLoadingText');
+      const tpVersionBadge = document.getElementById('tpVersionBadge');
+      const tpRefineBar = document.getElementById('tpRefineBar');
+      const tpRefineInput = document.getElementById('tpRefineInput');
+      const tpRefineBtn = document.getElementById('tpRefineBtn');
+      const tpUndoBtn = document.getElementById('tpUndoBtn');
+      const tpTitleInput = document.getElementById('tpTitleInput');
+      const tpModelSelect = document.getElementById('tpModelSelect');
+      const tpPresetChips = document.getElementById('tpPresetChips');
+      const tpCuesInput = document.getElementById('tpCuesInput');
+      const tpOverlayChk = document.getElementById('tpOverlayChk');
+      const tpGenerateBtn = document.getElementById('tpGenerateBtn');
+      const tpStatusText = document.getElementById('tpStatusText');
+      const tpDownloadAiBtn = document.getElementById('tpDownloadAiBtn');
+      const tpDownloadCardBtn = document.getElementById('tpDownloadCardBtn');
+
+      const TP_BATTING_PRESETS = [
+        { label: 'Contact under eyes', text: 'Meet the ball directly under the eyes alongside the front pad rather than reaching out in front of the body' },
+        { label: 'Head over front knee', text: 'Stack head and chin directly over the bent front knee with eyes level' },
+        { label: 'High front elbow', text: 'Lead with a high front elbow pointing toward the target line' },
+        { label: 'Full straight bat', text: 'Present a full, vertical straight bat face through the line of the ball' },
+        { label: 'Balanced stride', text: 'Take a controlled stride toward the pitch of the ball with weight transferred forward and back heel lifting' },
+        { label: 'Compact back-foot', text: 'Stay tall and balanced over the back foot with head still and hands close to the body' }
+      ];
+      const TP_BOWLING_PRESETS = [
+        { label: 'High front arm pull', text: 'High non-bowling front arm pulling cleanly down into the hip toward the target' },
+        { label: 'Braced front leg', text: 'Firm, braced front leg at release with momentum driving straight toward the target' },
+        { label: 'Head upright & still', text: 'Keep head upright, level, and eyes locked on the target without falling away to the side' },
+        { label: 'High bowling arm', text: 'High bowling arm brushing close past the ear at release with an upright wrist behind the seam' },
+        { label: 'Aligned back foot', text: 'Back foot landing aligned down the pitch with hips and shoulders staying compact' }
+      ];
+
+      const tpState = {
+        busy: false,
+        sourceDataUrl: '',
+        sourceMime: 'image/jpeg',
+        sourceBase64: '',
+        playerName: 'Player',
+        role: 'batting',
+        handedness: '',
+        ageLevel: '',
+        frameLabel: '',
+        frameTime: 0,
+        history: [], // [{ dataUrl, mime, base64, model }]
+        lastModel: ''
+      };
+
+      function captureCurrentFrameForTargetPosture() {
+        const f = savedFramePlayer.frames[savedFramePlayer.index];
+        if (!f || !savedFrameLargeImg || !savedFrameLargeImg.naturalWidth) return null;
+        const iw = savedFrameLargeImg.naturalWidth;
+        const ih = savedFrameLargeImg.naturalHeight;
+        const zoom = Math.max(1, savedFramePlayer.zoomLevel || 1);
+        const cropW = iw / zoom;
+        const cropH = ih / zoom;
+        const fx = Math.max(0, Math.min(1, savedFramePlayer.zoomFocusX ?? 0.5));
+        const fy = Math.max(0, Math.min(1, savedFramePlayer.zoomFocusY ?? 0.5));
+        const sx = Math.max(0, Math.min(iw - cropW, fx * iw - cropW / 2));
+        const sy = Math.max(0, Math.min(ih - cropH, fy * ih - cropH / 2));
+
+        const maxW = 1280;
+        const outW = Math.min(maxW, Math.max(640, Math.round(cropW)));
+        const outH = Math.round(outW * (cropH / cropW));
+        const c = document.createElement('canvas');
+        c.width = outW;
+        c.height = outH;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(savedFrameLargeImg, sx, sy, cropW, cropH, 0, 0, outW, outH);
+        const dataUrl = c.toDataURL('image/jpeg', 0.92);
+        const base64 = dataUrl.split(',')[1] || '';
+        return {
+          dataUrl,
+          mime: 'image/jpeg',
+          base64,
+          label: f.label || `F${savedFramePlayer.index + 1}`,
+          time: Number(f.time || 0)
+        };
+      }
+
+      function renderTpPresets(role) {
+        if (!tpPresetChips) return;
+        const list = role === 'bowling' ? TP_BOWLING_PRESETS : TP_BATTING_PRESETS;
+        tpPresetChips.innerHTML = '';
+        list.forEach(item => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tp-preset-chip';
+          btn.textContent = `+ ${item.label}`;
+          btn.addEventListener('click', () => {
+            const cur = (tpCuesInput.value || '').trim();
+            if (cur.toLowerCase().includes(item.text.slice(0, 22).toLowerCase())) return;
+            tpCuesInput.value = cur ? `${cur}\n- ${item.text}` : `- ${item.text}`;
+            tpCuesInput.focus();
+          });
+          tpPresetChips.appendChild(btn);
+        });
+      }
+
+      function renderTpTargetOutput() {
+        const latest = tpState.history[tpState.history.length - 1] || null;
+        if (latest) {
+          tpTargetImg.src = latest.dataUrl;
+          tpTargetImg.style.display = 'block';
+          tpTargetPlaceholder.style.display = 'none';
+          tpRefineBar.style.display = 'flex';
+          tpVersionBadge.textContent = `v${tpState.history.length}`;
+          tpUndoBtn.style.display = tpState.history.length > 1 ? 'inline-flex' : 'none';
+          tpDownloadAiBtn.disabled = false;
+          tpDownloadCardBtn.disabled = false;
+        } else {
+          tpTargetImg.removeAttribute('src');
+          tpTargetImg.style.display = 'none';
+          tpTargetPlaceholder.style.display = 'block';
+          tpRefineBar.style.display = 'none';
+          tpVersionBadge.textContent = '';
+          tpUndoBtn.style.display = 'none';
+          tpDownloadAiBtn.disabled = true;
+          tpDownloadCardBtn.disabled = true;
+        }
+      }
+
+      function setTpBusy(busy, message) {
+        tpState.busy = busy;
+        if (tpTargetLoading) tpTargetLoading.style.display = busy ? 'flex' : 'none';
+        if (tpLoadingText && message) tpLoadingText.textContent = message;
+        if (tpGenerateBtn) tpGenerateBtn.disabled = busy;
+        if (tpRefineBtn) tpRefineBtn.disabled = busy;
+        if (tpUndoBtn) tpUndoBtn.disabled = busy;
+      }
+
+      function extractDefaultCuesFromReport(report, role) {
+        if (!report || report._framesOnlyView) return '';
+        const lines = [];
+        const cues = Array.isArray(report.quickCues) && report.quickCues.length
+          ? report.quickCues
+          : (Array.isArray(report.improvements) ? report.improvements : []);
+        cues.slice(0, 3).forEach(item => {
+          const t = (item.title || item.cue || '').trim();
+          const d = (item.cue && item.title ? item.cue : (item.detail || item.fix || item.why || '')).trim();
+          const line = t && d && t !== d ? `${t}: ${d}` : (t || d);
+          if (line) lines.push(`- ${line}`);
+        });
+        if (!lines.length && role === 'batting') {
+          return '- Meet the ball directly under the eyes alongside the front pad rather than reaching out in front\n- Stack head over bent front knee with high front elbow and full straight bat face';
+        }
+        if (!lines.length && role === 'bowling') {
+          return '- Keep head upright and eyes locked on target with high front arm pulling down cleanly\n- Brace the front leg firmly at release with bowling arm brushing close past the ear';
+        }
+        return lines.join('\n');
+      }
+
+      function openTargetPostureModal() {
+        const snap = captureCurrentFrameForTargetPosture();
+        if (!snap) {
+          showToast('Load a clip frame first to generate a Target Posture visual');
+          return;
+        }
+        const meta = state.currentReport?._meta || {};
+        const pName = meta.playerName || playerNameInput?.value?.trim() || 'Player';
+        const prof = typeof getPlayerProfile === 'function' ? getPlayerProfile(pName) : null;
+        const role = (meta.role || state.role || 'batting').toLowerCase().includes('bowl') ? 'bowling' : 'batting';
+        const handedness = meta.handedness || (role === 'bowling' ? (prof?.bowlingHand || handednessSelect?.value) : (prof?.battingHand || handednessSelect?.value)) || '';
+        const ageLevel = prof?.level || '';
+
+        tpState.sourceDataUrl = snap.dataUrl;
+        tpState.sourceMime = snap.mime;
+        tpState.sourceBase64 = snap.base64;
+        tpState.playerName = pName;
+        tpState.role = role;
+        tpState.handedness = handedness;
+        tpState.ageLevel = ageLevel;
+        tpState.frameLabel = snap.label;
+        tpState.frameTime = snap.time;
+        tpState.history = [];
+        tpState.lastModel = '';
+
+        tpCurrentImg.src = snap.dataUrl;
+        tpCurrentFrameBadge.textContent = `${snap.label} @ ${snap.time.toFixed(2)}s`;
+        const metaBits = [pName, role === 'bowling' ? 'Bowling' : 'Batting', handedness, ageLevel].filter(Boolean);
+        tpModalSub.textContent = `${metaBits.join(' · ')} — edits this exact still into the target posture.`;
+        tpTitleInput.value = meta.sessionTag || (role === 'bowling' ? 'Release & Front-Leg Brace' : 'Front-Foot Cover Drive');
+        tpCuesInput.value = extractDefaultCuesFromReport(state.currentReport, role);
+        tpRefineInput.value = '';
+        renderTpPresets(role);
+        renderTpTargetOutput();
+        setTpBusy(false);
+        tpStatusText.textContent = (state.apiKey || '').trim()
+          ? 'Ready — tap Generate Target Posture to edit this frame with Nano Banana.'
+          : 'Add your Gemini API key in Settings first to generate Target Posture images.';
+        targetPostureOverlay.style.display = 'flex';
+      }
+
+      async function callNanoBananaImageEdit({ apiKey, preferredModel, prompt, images }) {
+        const fallbackChain = [
+          preferredModel,
+          'gemini-nano-banana-3',
+          'gemini-nano-banana-2.1',
+          'gemini-3.1-flash-image',
+          'gemini-3-pro-image'
+        ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+        const parts = [{ text: prompt }];
+        images.forEach(img => {
+          parts.push({ inlineData: { mimeType: img.mime || 'image/jpeg', data: img.base64 } });
+        });
+
+        let lastErr = null;
+        for (const modelId of fallbackChain) {
+          if (tpLoadingText) tpLoadingText.textContent = `Generating with ${modelId}...`;
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: {
+                responseModalities: ['IMAGE', 'TEXT']
+              }
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const msg = data?.error?.message || `HTTP ${res.status}`;
+            lastErr = new Error(`${modelId}: ${msg}`);
+            if (res.status === 404 || /not found|not supported|unknown model/i.test(msg)) {
+              continue;
+            }
+            throw lastErr;
+          }
+          const respParts = data?.candidates?.[0]?.content?.parts || [];
+          const imgPart = respParts.find(p => p.inlineData && p.inlineData.data);
+          if (imgPart) {
+            const mime = imgPart.inlineData.mimeType || 'image/png';
+            const base64 = imgPart.inlineData.data;
+            return {
+              model: modelId,
+              mime,
+              base64,
+              dataUrl: `data:${mime};base64,${base64}`
+            };
+          }
+          const textPart = respParts.map(p => p.text).filter(Boolean).join(' ').trim();
+          lastErr = new Error(textPart || `${modelId} returned no image.`);
+        }
+        throw lastErr || new Error('No image model succeeded.');
+      }
+
+      async function generateTargetPosture() {
+        const apiKey = (state.apiKey || '').trim();
+        if (!apiKey) {
+          tpStatusText.textContent = 'Please add your Gemini API key in Settings first.';
+          showToast('Add your Gemini API key in Settings first');
+          return;
+        }
+        const cues = (tpCuesInput.value || '').trim();
+        if (!cues) {
+          tpStatusText.textContent = 'Add at least one posture adjustment above (or tap a Quick Cue chip).';
+          tpCuesInput.focus();
+          return;
+        }
+        const shotTitle = (tpTitleInput.value || '').trim() || (tpState.role === 'bowling' ? 'Bowling Action' : 'Cricket Shot');
+        const overlayNote = tpOverlayChk?.checked
+          ? 'Add clean, minimal emerald-green (#22c55e) biomechanical alignment guide line(s) and 2-3 short crisp callout labels pointing accurately to the corrected body positions. Keep labels uncluttered and away from the face and ball.'
+          : 'Do NOT add any text, arrows, lines, or graphic overlays — output a clean, realistic photograph only.';
+        const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
+        const contactRule = tpState.role === 'batting'
+          ? 'CRITICAL BATTING BIOMECHANICS: Ensure ball-on-bat contact happens directly UNDER THE EYES alongside the front pad/knee — NOT reaching out far in front of the body.'
+          : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
+
+        const prompt = `Edit this exact cricket coaching still into a SINGLE ideal TARGET POSTURE image for "${shotTitle}" (${playerDesc || 'cricketer'}).
+STRICT IDENTITY & SCENE LOCK:
+- Keep the EXACT SAME player, build, age, helmet/cap, clothing/whites, pads, gloves, bat/ball, indoor/outdoor net background, lighting, and camera angle from the input image.
+- Output ONLY ONE single edited frame (NOT a side-by-side split image — the original frame is already shown beside it in the app).
+- Adjust ONLY the player's body mechanics and ball/bat alignment to demonstrate these exact target coaching fixes:
+${cues}
+
+${contactRule}
+${overlayNote}`;
+
+        setTpBusy(true, `Generating Target Posture with ${tpModelSelect.value}...`);
+        tpStatusText.textContent = 'Sending frame to Nano Banana... (usually takes 8–18 seconds)';
+        const t0 = performance.now();
+        try {
+          const result = await callNanoBananaImageEdit({
+            apiKey,
+            preferredModel: tpModelSelect.value || 'gemini-nano-banana-3',
+            prompt,
+            images: [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }]
+          });
+          tpState.history.push(result);
+          tpState.lastModel = result.model;
+          renderTpTargetOutput();
+          const sec = ((performance.now() - t0) / 1000).toFixed(1);
+          tpStatusText.textContent = `Generated v${tpState.history.length} with ${result.model} in ${sec}s. Use Refine below to tweak any detail.`;
+        } catch (err) {
+          tpStatusText.textContent = `Error: ${err.message || err}`;
+          showToast(`Target Posture failed: ${err.message || err}`);
+        } finally {
+          setTpBusy(false);
+        }
+      }
+
+      async function refineTargetPosture() {
+        const apiKey = (state.apiKey || '').trim();
+        const tweak = (tpRefineInput.value || '').trim();
+        const latest = tpState.history[tpState.history.length - 1];
+        if (!apiKey || !latest) return;
+        if (!tweak) {
+          tpRefineInput.focus();
+          return;
+        }
+        const overlayNote = tpOverlayChk?.checked
+          ? 'Keep the emerald-green biomechanical alignment line and short labels clean and accurate to the updated posture.'
+          : 'Keep it as a clean photograph with no text or graphic overlays.';
+        const prompt = `Refine the second image (the current AI Target Posture edit) using the first image as the strict reference for the real player's identity, kit, helmet, bat, net background, and camera angle.
+Apply ONLY this specific coaching refinement to the second image:
+"${tweak}"
+
+Output ONLY ONE single edited frame (not side-by-side). Preserve everything else that already looks accurate. ${overlayNote}`;
+
+        setTpBusy(true, 'Refining Target Posture...');
+        tpStatusText.textContent = `Applying refinement: "${tweak}"...`;
+        const t0 = performance.now();
+        try {
+          const result = await callNanoBananaImageEdit({
+            apiKey,
+            preferredModel: tpState.lastModel || tpModelSelect.value || 'gemini-nano-banana-3',
+            prompt,
+            images: [
+              { mime: tpState.sourceMime, base64: tpState.sourceBase64 },
+              { mime: latest.mime, base64: latest.base64 }
+            ]
+          });
+          tpState.history.push(result);
+          tpState.lastModel = result.model;
+          tpRefineInput.value = '';
+          renderTpTargetOutput();
+          const sec = ((performance.now() - t0) / 1000).toFixed(1);
+          tpStatusText.textContent = `Refined to v${tpState.history.length} with ${result.model} in ${sec}s.`;
+        } catch (err) {
+          tpStatusText.textContent = `Refine error: ${err.message || err}`;
+          showToast(`Refine failed: ${err.message || err}`);
+        } finally {
+          setTpBusy(false);
+        }
+      }
+
+      function loadImgEl(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      function drawRoundedRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      async function downloadTargetPostureCard() {
+        const latest = tpState.history[tpState.history.length - 1];
+        if (!latest || !tpState.sourceDataUrl) return;
+        const [imgL, imgR] = await Promise.all([
+          loadImgEl(tpState.sourceDataUrl),
+          loadImgEl(latest.dataUrl)
+        ]);
+
+        const W = 1600;
+        const H = 960;
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+
+        // Dark slate background
+        ctx.fillStyle = '#0f1219';
+        ctx.fillRect(0, 0, W, H);
+
+        // Header
+        const title = (`TARGET POSTURE — ${(tpTitleInput.value || 'TECHNIQUE COMPARISON').trim()}`).toUpperCase();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(title, W / 2, 54);
+
+        const dateStr = new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+        const subLine = [tpState.playerName, tpState.ageLevel, `${tpState.frameLabel} @ ${tpState.frameTime.toFixed(2)}s`, dateStr].filter(Boolean).join('  ·  ');
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(subLine, W / 2, 84);
+
+        // Two image cards
+        const padX = 44;
+        const gap = 28;
+        const cardY = 114;
+        const cardW = (W - padX * 2 - gap) / 2;
+        const cardH = 684;
+        const drawPanel = (img, x, badgeText, accentColor, bgTint) => {
+          ctx.save();
+          drawRoundedRectPath(ctx, x, cardY, cardW, cardH, 14);
+          ctx.fillStyle = '#090b10';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = accentColor;
+          ctx.stroke();
+          ctx.clip();
+
+          const barH = 44;
+          ctx.fillStyle = bgTint;
+          ctx.fillRect(x, cardY, cardW, barH);
+          ctx.fillStyle = accentColor;
+          ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(badgeText, x + cardW / 2, cardY + 28);
+
+          const boxX = x + 6;
+          const boxY = cardY + barH + 6;
+          const boxW = cardW - 12;
+          const boxH = cardH - barH - 12;
+          const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+          const dw = img.naturalWidth * scale;
+          const dh = img.naturalHeight * scale;
+          ctx.drawImage(img, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
+          ctx.restore();
+        };
+
+        drawPanel(imgL, padX, 'CURRENT — REAL FRAME', '#f87171', 'rgba(239, 68, 68, 0.14)');
+        drawPanel(imgR, padX + cardW + gap, 'TARGET POSTURE — AI VISUAL', '#4ade80', 'rgba(34, 197, 94, 0.14)');
+
+        // Footer coaching cues strip
+        const footY = cardY + cardH + 22;
+        const footH = H - footY - 24;
+        drawRoundedRectPath(ctx, padX, footY, W - padX * 2, footH, 10);
+        ctx.fillStyle = '#151924';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#86efac';
+        ctx.font = '700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText('KEY COACHING FOCUS', padX + 18, footY + 28);
+
+        const cueSummary = (tpCuesInput.value || '')
+          .split(/\n+/)
+          .map(s => s.replace(/^[-•*]\s*/, '').trim())
+          .filter(Boolean)
+          .join('   •   ');
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const maxLineW = W - padX * 2 - 36;
+        const words = cueSummary.split(/\s+/);
+        let line1 = '';
+        let line2 = '';
+        let onSecond = false;
+        for (const w of words) {
+          const test = (onSecond ? line2 : line1) ? `${onSecond ? line2 : line1} ${w}` : w;
+          if (ctx.measureText(test).width <= maxLineW) {
+            if (onSecond) line2 = test; else line1 = test;
+          } else if (!onSecond) {
+            onSecond = true;
+            line2 = w;
+          } else {
+            line2 = line2.replace(/\s+\S*$/, '') + '...';
+            break;
+          }
+        }
+        ctx.fillText(line1, padX + 18, footY + 56);
+        if (line2) ctx.fillText(line2, padX + 18, footY + 80);
+
+        const a = document.createElement('a');
+        a.href = c.toDataURL('image/png');
+        const safeP = tpState.playerName.replace(/[^a-z0-9_-]+/gi, '_');
+        const safeT = (tpTitleInput.value || 'Target_Posture').trim().replace(/[^a-z0-9_-]+/gi, '_');
+        a.download = `${safeP}-${safeT}-Comparison.png`;
+        a.click();
+        showToast('Downloaded Target Posture Comparison Card (PNG)');
+      }
+
+      savedFrameTargetPostureBtn?.addEventListener('click', openTargetPostureModal);
+      tpCloseBtn?.addEventListener('click', () => { targetPostureOverlay.style.display = 'none'; });
+      targetPostureOverlay?.addEventListener('click', (e) => {
+        if (e.target === targetPostureOverlay) targetPostureOverlay.style.display = 'none';
+      });
+      tpGenerateBtn?.addEventListener('click', generateTargetPosture);
+      tpRefineBtn?.addEventListener('click', refineTargetPosture);
+      tpRefineInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          refineTargetPosture();
+        }
+      });
+      tpUndoBtn?.addEventListener('click', () => {
+        if (tpState.history.length > 1) {
+          tpState.history.pop();
+          renderTpTargetOutput();
+          tpStatusText.textContent = `Reverted to v${tpState.history.length}.`;
+        }
+      });
+      tpDownloadAiBtn?.addEventListener('click', () => {
+        const latest = tpState.history[tpState.history.length - 1];
+        if (!latest) return;
+        const a = document.createElement('a');
+        a.href = latest.dataUrl;
+        const ext = latest.mime === 'image/jpeg' ? 'jpg' : 'png';
+        a.download = `${tpState.playerName.replace(/[^a-z0-9_-]+/gi, '_')}-Target_Posture.${ext}`;
+        a.click();
+        showToast('Downloaded Target Posture AI image');
+      });
+      tpDownloadCardBtn?.addEventListener('click', downloadTargetPostureCard);
 
       // --- COACH VOICEOVER + TELESTRATOR VIDEO EXPORT (OnForm / CoachNow style) ---
       const savedFrameVoiceoverBtn = document.getElementById('savedFrameVoiceoverBtn');
