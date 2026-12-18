@@ -38222,7 +38222,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         loadInlineSbsSide(side, vidSel.value);
       }
 
-      function populateInlineSbsSelectors() {
+      function populateInlineSbsSelectors(opts = {}) {
         const videoSessions = getInlineSbsVideoSessions();
         if (videoSessions.length === 0) return false;
 
@@ -38273,11 +38273,54 @@ Respond in STRICT JSON matching ONE of these two shapes:
           if (prevVal === '__MODELS__' || (prevVal && playerNames.includes(prevVal))) sel.value = prevVal;
         });
 
-        // Prefer the 2 most recently loaded sessions in Report tabs, otherwise first 2 saved sessions
-        const defaultA = state.loadedSessions[0]?.id || videoSessions[Math.min(1, videoSessions.length - 1)]?.id;
-        const defaultB = state.loadedSessions[1]?.id || state.activeLoadedSessionId || videoSessions[0]?.id;
+        const focusSessionId = opts.focusSessionId || '';
+        const focusPlayerName = (opts.focusPlayerName || '').trim();
+
+        if (focusSessionId || focusPlayerName) {
+          const focusSession = focusSessionId ? videoSessions.find(s => s.id === focusSessionId) : null;
+          const resolvedPlayer = focusPlayerName
+            || (focusSession ? (focusSession.playerName || 'Unassigned').trim() : '');
+          const playerClips = resolvedPlayer
+            ? videoSessions.filter(s => (s.playerName || 'Unassigned').trim().toLowerCase() === resolvedPlayer.toLowerCase())
+            : [];
+          const leftTargetId = focusSession?.id || playerClips[0]?.id || videoSessions[0]?.id;
+
+          if (inlineSbsPlayerA) {
+            const exactPlayerOpt = playerNames.find(p => p.toLowerCase() === resolvedPlayer.toLowerCase());
+            inlineSbsPlayerA.value = exactPlayerOpt || '';
+          }
+          populateInlineSbsSideOptions('A', leftTargetId);
+
+          // For Right (B): keep an already-chosen Good Example; otherwise pick another clip of the same player or a Good Example
+          const keepRightModel = inlineSbsPlayerB?.value === '__MODELS__'
+            && inlineSbsSelectB?.value
+            && modelClips.some(s => s.id === inlineSbsSelectB.value);
+          if (keepRightModel) {
+            populateInlineSbsSideOptions('B', inlineSbsSelectB.value);
+          } else {
+            const otherPlayerClip = playerClips.find(s => s.id !== leftTargetId);
+            if (otherPlayerClip) {
+              const exactPlayerOpt = playerNames.find(p => p.toLowerCase() === resolvedPlayer.toLowerCase());
+              if (inlineSbsPlayerB) inlineSbsPlayerB.value = exactPlayerOpt || '';
+              populateInlineSbsSideOptions('B', otherPlayerClip.id);
+            } else if (modelClips.length > 0) {
+              const pickModel = modelClips.find(s => s.id !== leftTargetId) || modelClips[0];
+              if (inlineSbsPlayerB) inlineSbsPlayerB.value = '__MODELS__';
+              populateInlineSbsSideOptions('B', pickModel.id);
+            } else {
+              if (inlineSbsPlayerB) inlineSbsPlayerB.value = '';
+              const fallbackB = videoSessions.find(s => s.id !== leftTargetId)?.id || leftTargetId;
+              populateInlineSbsSideOptions('B', fallbackB);
+            }
+          }
+          return true;
+        }
+
+        // Default refresh (e.g. background list update): preserve current selections or fall back to active/recent
+        const defaultA = state.activeLoadedSessionId || state.loadedSessions[0]?.id || videoSessions[Math.min(1, videoSessions.length - 1)]?.id;
+        const defaultB = state.loadedSessions.find(s => s.id !== defaultA)?.id || videoSessions.find(s => s.id !== defaultA)?.id || videoSessions[0]?.id;
         populateInlineSbsSideOptions('A', inlineSbsSelectA.value || defaultA);
-        populateInlineSbsSideOptions('B', inlineSbsSelectB.value || (defaultB === defaultA && videoSessions.length > 1 ? videoSessions.find(s => s.id !== defaultA)?.id : defaultB));
+        populateInlineSbsSideOptions('B', inlineSbsSelectB.value || defaultB);
         return true;
       }
 
@@ -38300,7 +38343,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
           return;
         }
         await refreshSavedCount();
-        if (!populateInlineSbsSelectors()) {
+        const activeClipId = state.activeLoadedSessionId || state.currentReport?._sessionId || '';
+        const activePlayer = (portalState?.playerName || state.currentReport?._meta?.playerName || '').trim();
+        if (!populateInlineSbsSelectors({ focusSessionId: activeClipId, focusPlayerName: activePlayer })) {
           showToast('Save at least 1 video with frames first to use Split View');
           return;
         }
