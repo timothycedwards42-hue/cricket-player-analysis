@@ -18803,10 +18803,10 @@ Return ONLY valid JSON matching this exact schema:
         const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
         const contactRule = tpState.role === 'batting'
           ? (anchorBackFoot
-              ? 'CRITICAL BATTING BIOMECHANICS & BACK-FOOT ANCHOR (FRONT-FOOT SHOT): Keep the batter\'s BACK FOOT anchored near its original crease position (only allow the back heel to lift/pivot onto the toe as weight transfers forward — DO NOT slide, step, or pull the back leg backward toward leg stump or behind the crease to fake a wider stance). Create the ENTIRE stride by stepping the FRONT FOOT forward toward the pitch of the ball so the front knee, hips, torso, and head all travel forward together, placing the eyes and front pad directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'
+              ? 'CRITICAL BATTING BIOMECHANICS (FRONT-FOOT DRIVE): The batter\'s BACK SHOE stays glued and planted on its exact original spot on the pitch (only the back heel lifts onto the toe as body weight drives forward). Create the entire stride by driving the FRONT FOOT, front pad, bent front knee, hips, torso, and head decisively FORWARD toward the pitch of the ball so the eyes and front pad arrive directly over/alongside the fixed ball at impact.'
               : (anchorFrontFoot
-                  ? 'CRITICAL BATTING BIOMECHANICS & FRONT-FOOT ANCHOR (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light/anchored near its original crease position (DO NOT lunge forward onto the front foot). Move the BACK FOOT back and across into the crease so the batter gets tall, balanced, and weight-transferring onto the back leg, meeting the ball cleanly under the eyes.'
-                  : 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'))
+                  ? 'CRITICAL BATTING BIOMECHANICS (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light near its original spot while stepping the BACK FOOT cleanly across the crease, staying tall, upright, and balanced over the back leg to meet the ball under the eyes.'
+                  : 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the fixed ball at impact.'))
           : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
 
         const strengthRule = strength === 'exaggerated'
@@ -18887,9 +18887,9 @@ ${overlayNote}`;
         const anchorBackFoot = tpState.role === 'batting' && Boolean(tpAnchorBackFootChk?.checked);
         const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
         const backFootRule = anchorBackFoot
-          ? '- BACK-FOOT ANCHOR (FRONT-FOOT SHOT): Keep the batter\'s BACK FOOT anchored near its original crease position (back heel may lift/pivot onto the toe, but DO NOT slide or move the back leg backward toward leg stump). Create the stride strictly by stepping the FRONT FOOT forward toward the pitch of the ball.'
+          ? '- PLANTED BACK FOOT (FRONT-FOOT STRIDE): The batter\'s back shoe stays glued to its exact original spot on the ground (back heel lifting onto the toe). Drive the FRONT FOOT, front knee, hips, torso, and head decisively FORWARD toward the pitch of the ball.'
           : (anchorFrontFoot
-              ? '- FRONT-FOOT ANCHOR (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light/anchored near its original crease position (DO NOT lunge forward onto the front foot). Create the movement by stepping the BACK FOOT back and across into the crease, staying tall and balanced over the back leg.'
+              ? '- BACK-FOOT SHOT FOOTWORK: Keep the batter\'s front foot light near its original spot and step the BACK FOOT cleanly across into the crease, staying tall and balanced over the back leg.'
               : '');
         const prompt = `EDIT THIS IMAGE NOW with a CLEAR, BOLD, UNMISTAKABLE visual change.
 COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
