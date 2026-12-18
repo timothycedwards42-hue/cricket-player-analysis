@@ -12556,43 +12556,66 @@
         autoFindState.lastAudioDriftNote = (audioDur > 0 && dur > 0 && Math.abs(dur - audioDur) >= 0.25)
           ? ` (aligned audio ${fmtMinSec(audioDur)} → video ${fmtMinSec(dur)})`
           : '';
-        const binSec = 0.05; // 50ms bins
+        const binSec = 0.025; // 25ms bins (ideal for crisp 10–30ms bat-on-ball cracks)
         const binSize = Math.max(1, Math.round(sr * binSec));
         const numBins = Math.floor(ch0.length / binSize);
-        if (numBins < 5) return [];
+        if (numBins < 10) return [];
 
+        // Zero-allocation 2nd-order Butterworth high-pass filter at 1800 Hz:
+        // strips low-frequency wind rumble, traffic, and most human chatter while preserving crisp bat/ball cracks.
+        const hpFreq = Math.min(1800, sr * 0.4);
+        const w0 = (2 * Math.PI * hpFreq) / sr;
+        const cosW0 = Math.cos(w0);
+        const alpha = Math.sin(w0) / (2 * 0.70710678);
+        const a0 = 1 + alpha;
+        const b0 = ((1 + cosW0) / 2) / a0;
+        const b1 = -(1 + cosW0) / a0;
+        const b2 = ((1 + cosW0) / 2) / a0;
+        const a1 = (-2 * cosW0) / a0;
+        const a2 = (1 - alpha) / a0;
+
+        let z1 = 0, z2 = 0;
         const rawPeaks = new Float32Array(numBins);
         for (let b = 0; b < numBins; b++) {
           const offset = b * binSize;
           let maxAbs = 0;
-          for (let i = 0; i < binSize; i += 4) {
-            const v0 = Math.abs(ch0[offset + i] || 0);
-            const v1 = ch1 ? Math.abs(ch1[offset + i] || 0) : 0;
-            const v = v0 > v1 ? v0 : v1;
-            if (v > maxAbs) maxAbs = v;
+          for (let i = 0; i < binSize; i++) {
+            const s0 = ch0[offset + i] || 0;
+            const x = ch1 ? 0.5 * (s0 + (ch1[offset + i] || 0)) : s0;
+            const y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            const ay = y < 0 ? -y : y;
+            if (ay > maxAbs) maxAbs = ay;
           }
           rawPeaks[b] = maxAbs;
         }
 
-        // Compute local contrast so steady wind/chatter doesn't false-trigger while sharp bat/ball cracks pop
+        // Sharp-impulse contrast: compare each 25ms bin against its 50–250ms before/after surroundings
+        // (ignoring immediate +/-1 bin so a crack straddling 2 bins isn't penalized, while sustained wind/voices are suppressed).
         const samples = [];
-        const winRadius = 20; // +/- 1.0s local baseline
+        const outerR = 10; // +/- 250ms
+        const innerR = 2;  // exclude +/- 25ms immediate neighbor
         for (let b = 0; b < numBins; b++) {
-          const lo = Math.max(0, b - winRadius);
-          const hi = Math.min(numBins - 1, b + winRadius);
           let sum = 0, cnt = 0;
-          for (let j = lo; j <= hi; j++) { sum += rawPeaks[j]; cnt++; }
-          const localAvg = cnt ? sum / cnt : 0.01;
+          const lo = Math.max(0, b - outerR);
+          const hi = Math.min(numBins - 1, b + outerR);
+          for (let j = lo; j <= hi; j++) {
+            if (Math.abs(j - b) < innerR) continue;
+            sum += rawPeaks[j];
+            cnt++;
+          }
+          const surroundAvg = cnt ? sum / cnt : 0.008;
           const t = (((b + 0.5) * binSize) / sr) * timeScale;
           if (t < 0.3 || t > dur - 0.3) continue;
-          const contrast = rawPeaks[b] * (rawPeaks[b] / (localAvg + 0.015));
+          const contrast = rawPeaks[b] * (rawPeaks[b] / (surroundAvg + 0.008));
           samples.push({ time: t, score: contrast });
         }
 
         const scores = samples.map(s => s.score);
         const { median: globalMed, mad: globalMad } = computeMedianAndMad(scores);
         const mult = sens === 'low' ? 7.0 : sens === 'high' ? 3.2 : 4.8;
-        const globalFloor = Math.max(0.02, globalMed + Math.max(globalMad, 0.005) * (mult * 0.55));
+        const globalFloor = Math.max(0.008, globalMed + Math.max(globalMad, 0.002) * (mult * 0.55));
 
         // For long videos (> 3 min), adapt threshold in 2-minute chunks so shifting wind/mic distance doesn't starve late shots
         if (dur > 180 && samples.length > 0) {
@@ -12609,7 +12632,7 @@
             }
             if (cScores.length >= 20) {
               const { median: cMed, mad: cMad } = computeMedianAndMad(cScores);
-              const localTh = Math.max(0.02, cMed + Math.max(cMad, 0.005) * mult);
+              const localTh = Math.max(0.008, cMed + Math.max(cMad, 0.002) * mult);
               chunkThresholds[ci] = Math.max(globalFloor * 0.75, localTh);
             }
           }
@@ -12622,7 +12645,7 @@
           return pickNonMaxPeaks(normalized, 1.0, minGapSec, 100);
         }
 
-        const threshold = Math.max(0.02, globalMed + Math.max(globalMad, 0.005) * mult);
+        const threshold = Math.max(0.008, globalMed + Math.max(globalMad, 0.002) * mult);
         return pickNonMaxPeaks(samples, threshold, minGapSec, 100);
       }
 
