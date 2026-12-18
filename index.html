@@ -27369,7 +27369,7 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
         const dk = portalState.dateKey && portalState.dateKey !== 'all'
           ? portalState.dateKey
           : (() => {
-              const dates = Array.from(new Set(targets.map(s => getSessionDateKey(s)).filter(Boolean)));
+              const dates = Array.from(new Set(targets.map(s => getPortalSessionDateKey(s)).filter(Boolean)));
               return dates.length === 1 ? dates[0] : '';
             })();
         return dk ? { autoSummarizePlayer: pName, autoSummarizeDate: dk } : { autoSummarizePlayer: '', autoSummarizeDate: '' };
