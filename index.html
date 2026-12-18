@@ -7026,6 +7026,7 @@
               </div>
               <div class="btn-group">
                 <button type="button" class="btn-sm" id="portalBulkAnalyzeBtn" style="display:none;" title="Bulk analyze all unanalyzed clips in this view individually in the background">Bulk Analyze</button>
+                <button type="button" class="btn-sm btn-ghost" id="portalSwitchRoleSelectedBtn" style="display:none;" title="Switch selected clips between Batting and Bowling">Change to Batting (0)</button>
                 <button type="button" class="btn-sm btn-primary" id="portalSendSelectedBtn" style="display:none;" title="Run AI biomechanical analysis on checked clips (joins 2+ clips together)">Analyze Selected (0)</button>
                 <button type="button" class="btn-sm" id="portalAnalyzeIndividuallyBtn" style="display:none;" title="Analyze each checked clip individually in the background">Analyze Each (0)</button>
               </div>
@@ -22594,6 +22595,7 @@ create policy "Allow anon read/write for personal lab"
       const portalEditDateBtn = document.getElementById('portalEditDateBtn');
       const portalSendSelectedBtn = document.getElementById('portalSendSelectedBtn');
       const portalAnalyzeIndividuallyBtn = document.getElementById('portalAnalyzeIndividuallyBtn');
+      const portalSwitchRoleSelectedBtn = document.getElementById('portalSwitchRoleSelectedBtn');
       const portalSelectAllBtn = document.getElementById('portalSelectAllBtn');
       const portalBulkAnalyzeBtn = document.getElementById('portalBulkAnalyzeBtn');
       const portalAnalyzeSessionBtn = document.getElementById('portalAnalyzeSessionBtn');
@@ -26720,6 +26722,7 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           if (portalEditDateBtn) portalEditDateBtn.style.display = 'none';
           if (portalSendSelectedBtn) portalSendSelectedBtn.style.display = 'none';
           if (portalAnalyzeIndividuallyBtn) portalAnalyzeIndividuallyBtn.style.display = 'none';
+          if (portalSwitchRoleSelectedBtn) portalSwitchRoleSelectedBtn.style.display = 'none';
           if (portalBulkAnalyzeBtn) portalBulkAnalyzeBtn.style.display = 'none';
           if (portalSelectAllBtn) portalSelectAllBtn.style.display = 'none';
           if (portalAnalyzeSessionBtn) portalAnalyzeSessionBtn.style.display = 'none';
@@ -26909,6 +26912,20 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
                 : `Re-analyze all ${visibleClips.length} clip(s) individually in the background`;
             } else {
               portalBulkAnalyzeBtn.style.display = 'none';
+            }
+          }
+          if (portalSwitchRoleSelectedBtn) {
+            if (cnt > 0) {
+              const selClips = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
+              const bowlingCnt = selClips.filter(s => String(s.role || '').toLowerCase() === 'bowling').length;
+              const targetRole = bowlingCnt >= selClips.length / 2 ? 'batting' : 'bowling';
+              portalSwitchRoleSelectedBtn.dataset.targetRole = targetRole;
+              portalSwitchRoleSelectedBtn.textContent = targetRole === 'batting'
+                ? `Change to Batting (${cnt})`
+                : `Change to Bowling (${cnt})`;
+              portalSwitchRoleSelectedBtn.style.display = 'inline-flex';
+            } else {
+              portalSwitchRoleSelectedBtn.style.display = 'none';
             }
           }
           if (portalSendSelectedBtn) {
@@ -27359,6 +27376,28 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
             : `Analyze ${targets.length} unanalyzed clip(s) in this view individually.`,
           sessions: targets
         });
+      });
+      portalSwitchRoleSelectedBtn?.addEventListener('click', async () => {
+        const ids = Array.from(portalState.selectedIds);
+        if (!ids.length) return;
+        const targetRole = portalSwitchRoleSelectedBtn.dataset.targetRole === 'bowling' ? 'bowling' : 'batting';
+        const label = targetRole === 'batting' ? 'Batting' : 'Bowling';
+        let updated = 0;
+        for (const id of ids) {
+          try {
+            const full = await getSessionById(id);
+            if (!full) continue;
+            full.role = targetRole;
+            if (full.report && full.report._meta) full.report._meta.role = targetRole;
+            await putSession(full);
+            if (supabaseClient) pushSessionToSupabase(full).catch(() => {});
+            updated++;
+          } catch {}
+        }
+        portalState.selectedIds.clear();
+        await refreshSavedCount();
+        if (portalState.playerName) renderPortalSessions(portalState.playerName);
+        showToast(`Changed ${updated} clip${updated === 1 ? '' : 's'} to ${label}`);
       });
       portalSendSelectedBtn?.addEventListener('click', () => {
         const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
