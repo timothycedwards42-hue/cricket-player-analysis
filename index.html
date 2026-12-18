@@ -18418,7 +18418,7 @@ Return ONLY valid JSON matching this exact schema:
         targetPostureOverlay.style.display = 'flex';
       }
 
-      async function callNanoBananaImageEdit({ apiKey, preferredModel, prompt, images }) {
+      async function callNanoBananaImageEdit({ apiKey, preferredModel, prompt, images, temperature = 0.85 }) {
         const fallbackChain = [
           preferredModel,
           'gemini-nano-banana-3',
@@ -18427,10 +18427,13 @@ Return ONLY valid JSON matching this exact schema:
           'gemini-3-pro-image'
         ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
-        const parts = [{ text: prompt }];
+        // Place the image(s) before the edit instruction so image-editing models
+        // cleanly attend to the input image and then execute the new edit directive.
+        const parts = [];
         images.forEach(img => {
           parts.push({ inlineData: { mimeType: img.mime || 'image/jpeg', data: img.base64 } });
         });
+        parts.push({ text: prompt });
 
         let lastErr = null;
         for (const modelId of fallbackChain) {
@@ -18442,7 +18445,8 @@ Return ONLY valid JSON matching this exact schema:
             body: JSON.stringify({
               contents: [{ role: 'user', parts }],
               generationConfig: {
-                responseModalities: ['IMAGE', 'TEXT']
+                responseModalities: ['IMAGE', 'TEXT'],
+                temperature
               }
             })
           });
@@ -18488,18 +18492,18 @@ Return ONLY valid JSON matching this exact schema:
         }
         const shotTitle = (tpTitleInput.value || '').trim() || (tpState.role === 'bowling' ? 'Bowling Action' : 'Cricket Shot');
         const overlayNote = tpOverlayChk?.checked
-          ? 'Add clean, minimal emerald-green (#22c55e) biomechanical alignment guide line(s) and 2-3 short crisp callout labels pointing accurately to the corrected body positions. Keep labels uncluttered and away from the face and ball.'
+          ? 'After re-posing the player, add clean, minimal emerald-green (#22c55e) biomechanical alignment guide line(s) and 2-3 short crisp callout labels pointing accurately to the NEW body positions. Keep labels uncluttered and away from the face and ball.'
           : 'Do NOT add any text, arrows, lines, or graphic overlays — output a clean, realistic photograph only.';
         const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
         const contactRule = tpState.role === 'batting'
           ? 'CRITICAL BATTING BIOMECHANICS: Ensure ball-on-bat contact happens directly UNDER THE EYES alongside the front pad/knee — NOT reaching out far in front of the body.'
           : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
 
-        const prompt = `Edit this exact cricket coaching still into a SINGLE ideal TARGET POSTURE image for "${shotTitle}" (${playerDesc || 'cricketer'}).
-STRICT IDENTITY & SCENE LOCK:
-- Keep the EXACT SAME player, build, age, helmet/cap, clothing/whites, pads, gloves, bat/ball, indoor/outdoor net background, lighting, and camera angle from the input image.
-- Output ONLY ONE single edited frame (NOT a side-by-side split image — the original frame is already shown beside it in the app).
-- Adjust ONLY the player's body mechanics and ball/bat alignment to demonstrate these exact target coaching fixes:
+        const prompt = `Re-pose the cricketer in this image to create a SINGLE ideal TARGET POSTURE coaching image for "${shotTitle}" (${playerDesc || 'cricketer'}).
+REQUIREMENTS:
+- Keep the same player, age, build, helmet/cap, kit/whites, pads, gloves, net background, lighting, and camera angle.
+- Output ONLY ONE single edited frame (NOT a side-by-side split image).
+- DO NOT return an unchanged copy of the input photo — actively and visibly reposition the player's body, feet, head, arms, bat, and/or ball to clearly demonstrate these target coaching fixes:
 ${cues}
 
 ${contactRule}
@@ -18513,7 +18517,8 @@ ${overlayNote}`;
             apiKey,
             preferredModel: tpModelSelect.value || 'gemini-nano-banana-3',
             prompt,
-            images: [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }]
+            images: [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }],
+            temperature: 0.9
           });
           tpState.history.push(result);
           tpState.lastModel = result.model;
@@ -18538,33 +18543,36 @@ ${overlayNote}`;
           return;
         }
         const overlayNote = tpOverlayChk?.checked
-          ? 'Keep the emerald-green biomechanical alignment line and short labels clean and accurate to the updated posture.'
-          : 'Keep it as a clean photograph with no text or graphic overlays.';
-        const prompt = `Refine the second image (the current AI Target Posture edit) using the first image as the strict reference for the real player's identity, kit, helmet, bat, net background, and camera angle.
-Apply ONLY this specific coaching refinement to the second image:
+          ? 'Redraw the player in the NEW pose FIRST, then remove any old green lines/labels that no longer match and draw updated emerald-green alignment lines and short labels accurately on the NEW posture.'
+          : 'Remove all text, arrows, lines, and graphic overlays so the output is a clean, realistic photograph only.';
+        const prompt = `EDIT THIS IMAGE NOW with a CLEAR, BOLD, UNMISTAKABLE visual change.
+COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
 "${tweak}"
 
-Output ONLY ONE single edited frame (not side-by-side). Preserve everything else that already looks accurate. ${overlayNote}`;
+IMPORTANT RULES:
+- Do NOT return the same or nearly identical image — you MUST visibly redraw and reposition the player's body, limbs, bat, ball, or posture to carry out the exact instruction above.
+- Keep the same person, age, kit, helmet, net background, and camera angle, while boldly changing whatever the instruction asks for.
+- Output ONLY ONE single edited frame (not side-by-side).
+- ${overlayNote}`;
 
-        setTpBusy(true, 'Refining Target Posture...');
+        setTpBusy(true, `Refining Target Posture ("${tweak.slice(0, 36)}${tweak.length > 36 ? '...' : ''}")...`);
         tpStatusText.textContent = `Applying refinement: "${tweak}"...`;
         const t0 = performance.now();
         try {
+          // Send ONLY the current image to edit (sending both source + latest causes image models to over-anchor and copy unchanged pixels)
           const result = await callNanoBananaImageEdit({
             apiKey,
             preferredModel: tpState.lastModel || tpModelSelect.value || 'gemini-nano-banana-3',
             prompt,
-            images: [
-              { mime: tpState.sourceMime, base64: tpState.sourceBase64 },
-              { mime: latest.mime, base64: latest.base64 }
-            ]
+            images: [{ mime: latest.mime, base64: latest.base64 }],
+            temperature: 1.0
           });
           tpState.history.push(result);
           tpState.lastModel = result.model;
           tpRefineInput.value = '';
           renderTpTargetOutput();
           const sec = ((performance.now() - t0) / 1000).toFixed(1);
-          tpStatusText.textContent = `Refined to v${tpState.history.length} with ${result.model} in ${sec}s.`;
+          tpStatusText.textContent = `Refined to v${tpState.history.length} (${result.model}, ${sec}s) — applied: "${tweak}".`;
         } catch (err) {
           tpStatusText.textContent = `Refine error: ${err.message || err}`;
           showToast(`Refine failed: ${err.message || err}`);
