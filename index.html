@@ -18892,8 +18892,8 @@ Return ONLY valid JSON matching this exact schema:
               : 'CLEAR POSTURE ADJUSTMENT: Visibly adjust the player\'s posture, limbs, head, and bat to demonstrate the target cues.');
 
         const bgRule = cleanBg
-          ? 'CLEAN COACHING BACKDROP (ISOLATE SUBJECT): Remove the busy cricket net, fencing, trees, spectators, and background clutter from Image 1 completely. Show ONLY the re-posed cricketer, the cricket ball, and the wooden stumps/crease markings (if visible) on a clean, minimal, uncluttered pale-neutral coaching studio backdrop with flat green artificial cricket turf underfoot and crisp daylight.'
-          : 'SCENE: Place the re-posed cricketer in the same net/pitch setting and camera angle as Image 1.';
+          ? 'CLEAN COACHING BACKDROP & EXACT CAMERA ANGLE LOCK: Remove the busy cricket net, fencing, trees, spectators, and background clutter from Image 1 completely. Show ONLY the re-posed cricketer, the cricket ball, and the wooden stumps/crease markings (if visible) on a clean, minimal pale-neutral studio backdrop with flat green artificial cricket turf underfoot and crisp daylight. CRITICAL CAMERA LOCK: Preserve the EXACT SAME camera position, camera angle, lens perspective, horizon height, and player facing direction as Image 1 (e.g., if Image 1 is shot straight side-on, keep the output strictly straight side-on from the exact same viewpoint).'
+          : 'SCENE & CAMERA ANGLE LOCK: Place the re-posed cricketer in the same net/pitch setting, preserving the EXACT SAME camera position, camera angle, lens perspective, horizon height, and player facing direction as Image 1.';
 
         const refRule = hasRefPose
           ? `\nPOSE TEMPLATE (IMAGE 2): Copy the exact target body geometry, stride depth, bent front knee, weight transfer, head-over-knee alignment, torso angle, and bat/arm path from Image 2 ("${tpState.refLabel}") onto the cricketer from Image 1. Keep ONLY Image 1's cricketer identity and kit.`
@@ -18984,7 +18984,7 @@ IMPORTANT RULES:
 - Do NOT return the same or nearly identical image and do NOT trace the previous body silhouette — you MUST visibly redraw and boldly reposition the player's body, stride, hips, torso, head, arms, and bat to carry out the exact instruction above.
 ${ballRule}
 ${backFootRule}
-- Keep the same person, age, kit, helmet, net background, and camera angle, while boldly changing the player's posture as requested.
+- Keep the same person, age, kit, helmet, background style, and the EXACT SAME camera angle, lens perspective, and viewing direction as the input image, while boldly changing the player's posture as requested.
 - Output ONLY ONE single edited frame (not side-by-side).
 - ${overlayNote}`;
 
