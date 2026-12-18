@@ -18780,8 +18780,11 @@ Return ONLY valid JSON matching this exact schema:
               : 'NON-NEGOTIABLE BALL ANCHOR: The cricket ball is COMPLETELY FIXED at its exact original pixel location in Image 1. DO NOT move, shift, or relocate the ball to cheat the posture fix. Instead, move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) forward/across TO meet the ball at its exact original position.')
           : 'Keep the ball trajectory realistic relative to the bat/hand.';
 
+        const isBackFootShot = /\b(back[\s-]?foot|pull|hook|cut)\b/i.test(`${shotTitle} ${cues}`);
         const contactRule = tpState.role === 'batting'
-          ? 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head forward/across so the batter\'s eyes and front pad are directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'
+          ? (isBackFootShot
+              ? 'CRITICAL BATTING BIOMECHANICS: Stay tall and balanced with head still over the crease, meeting the ball cleanly under the eyes.'
+              : 'CRITICAL BATTING BIOMECHANICS & BACK-FOOT ANCHOR: Keep the batter\'s BACK FOOT anchored near its original crease position (only allow the back heel to lift/pivot onto the toe as weight transfers forward — DO NOT slide, step, or pull the back leg backward toward leg stump or behind the crease to fake a wider stance). Create the ENTIRE stride by stepping the FRONT FOOT forward toward the pitch of the ball so the front knee, hips, torso, and head all travel forward together, placing the eyes and front pad directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.')
           : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
 
         const strengthRule = strength === 'exaggerated'
@@ -18859,6 +18862,10 @@ ${overlayNote}`;
         const overlayNote = tpOverlayChk?.checked
           ? 'Redraw the player in the NEW pose FIRST, then remove any old green lines/labels that no longer match and draw updated emerald-green alignment lines and short labels accurately on the NEW posture.'
           : 'Remove all text, arrows, lines, and graphic overlays so the output is a clean, realistic photograph only.';
+        const isBackFootRefine = /\b(back[\s-]?foot|back leg|pull|hook|cut)\b/i.test(tweak);
+        const backFootRule = (tpState.role === 'batting' && !isBackFootRefine)
+          ? '- BACK-FOOT ANCHOR (FRONT-FOOT STRIDE): Keep the batter\'s BACK FOOT anchored near its original crease position (back heel may lift/pivot onto the toe, but DO NOT slide or move the back leg backward toward leg stump). Create the stride strictly by stepping the FRONT FOOT forward toward the pitch of the ball.'
+          : '';
         const prompt = `EDIT THIS IMAGE NOW with a CLEAR, BOLD, UNMISTAKABLE visual change.
 COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
 "${tweak}"
@@ -18866,6 +18873,7 @@ COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
 IMPORTANT RULES:
 - Do NOT return the same or nearly identical image and do NOT trace the previous body silhouette — you MUST visibly redraw and boldly reposition the player's body, stride, hips, torso, head, arms, and bat to carry out the exact instruction above.
 ${ballRule}
+${backFootRule}
 - Keep the same person, age, kit, helmet, net background, and camera angle, while boldly changing the player's posture as requested.
 - Output ONLY ONE single edited frame (not side-by-side).
 - ${overlayNote}`;
