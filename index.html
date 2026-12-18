@@ -7579,103 +7579,6 @@
         </div>
       </div>
 
-      <!-- Target Posture Generator Modal (Nano Banana 3 Image-to-Image) -->
-      <div id="targetPostureOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="targetPostureModalTitle">
-        <div class="coach-scout-modal" style="max-width:1100px; width:96vw; max-height:92vh; border-color:rgba(34,197,94,0.45);">
-          <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
-            <div style="min-width:0;">
-              <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Generator</h3>
-              <div id="tpModalSub" class="help-text" style="font-size:0.75rem; margin-top:2px;">Uses your exact paused video frame as input to generate an ideal posture edit of the same player.</div>
-            </div>
-            <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Generator">Close</button>
-          </div>
-
-          <!-- Side-by-Side Comparison Stage -->
-          <div class="tp-stage-grid">
-            <div class="tp-pane">
-              <div class="tp-pane-header tp-current">
-                <span>Current — Real Frame</span>
-                <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
-              </div>
-              <div class="tp-img-wrap">
-                <img id="tpCurrentImg" alt="Current real video frame">
-              </div>
-            </div>
-
-            <div class="tp-pane">
-              <div class="tp-pane-header tp-target">
-                <span>Target Posture — AI</span>
-                <span id="tpVersionBadge" style="font-weight:600; opacity:0.85;"></span>
-              </div>
-              <div class="tp-img-wrap">
-                <img id="tpTargetImg" alt="AI Target Posture visual" style="display:none;">
-                <div class="tp-placeholder" id="tpTargetPlaceholder">
-                  Review or tweak the coaching adjustments below, then tap <strong>Generate Target Posture</strong> to create an ideal posture edit of this exact player.
-                </div>
-                <div class="tp-loading-overlay" id="tpTargetLoading">
-                  <div class="tp-spinner"></div>
-                  <div id="tpLoadingText">Generating Target Posture with Nano Banana 3...</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Iterative Refine Bar (visible after first generation) -->
-          <div class="tp-refine-bar" id="tpRefineBar">
-            <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#86efac; white-space:nowrap;">Refine Result:</span>
-            <input type="text" id="tpRefineInput" placeholder="e.g. Move the ball and bat contact further back directly under the eyes" autocomplete="off" style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
-            <button type="button" class="btn-sm btn-primary" id="tpRefineBtn" style="background:#16a34a; border-color:#22c55e;">Refine</button>
-            <button type="button" class="btn-sm btn-ghost" id="tpUndoBtn" style="display:none;">Undo</button>
-          </div>
-
-          <!-- Controls -->
-          <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
-            <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; flex-wrap:wrap;">
-              <div style="min-width:180px;">
-                <label for="tpTitleInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Shot / Action Title</label>
-                <input type="text" id="tpTitleInput" placeholder="e.g. Front-Foot Cover Drive" style="width:100%; padding:6px 9px; font-size:0.8rem;">
-              </div>
-              <div style="min-width:210px;">
-                <label for="tpModelSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Image Model</label>
-                <select id="tpModelSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
-                  <option value="gemini-nano-banana-3" selected>Nano Banana 3 (gemini-nano-banana-3)</option>
-                  <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (gemini-nano-banana-2.1)</option>
-                  <option value="gemini-3.1-flash-image">Nano Banana 2 (gemini-3.1-flash-image)</option>
-                  <option value="gemini-3-pro-image">Nano Banana Pro (gemini-3-pro-image)</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <div style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:5px;">Quick Biomechanical Cues (tap to add)</div>
-              <div class="tp-preset-chips" id="tpPresetChips"></div>
-            </div>
-
-            <div>
-              <label for="tpCuesInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Target Posture Adjustments</label>
-              <textarea id="tpCuesInput" rows="3" placeholder="Describe the exact posture fixes (e.g. Step to the pitch of the ball, stack head over bent front knee, meet the ball directly under the eyes alongside the front pad with a high front elbow and full straight bat face)." style="width:100%; padding:8px 10px; font-size:0.8rem; line-height:1.4; resize:vertical;"></textarea>
-            </div>
-
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-              <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
-                <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
-                Include green alignment guide &amp; callout labels on AI image
-              </label>
-              <button type="button" class="btn-primary" id="tpGenerateBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Generate Target Posture</button>
-            </div>
-          </div>
-
-          <!-- Footer Status & Export -->
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
-            <span id="tpStatusText" class="help-text" style="font-size:0.75rem; flex:1; min-width:200px;">Ready — uses your saved Gemini API key.</span>
-            <div class="btn-group">
-              <button type="button" class="btn-sm" id="tpDownloadAiBtn" disabled>Download AI Image</button>
-              <button type="button" class="btn-sm btn-primary" id="tpDownloadCardBtn" disabled>Download Comparison Card (PNG)</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Coach's Season Report Modal -->
       <div id="coachSeasonReportOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="coachSeasonReportTitle">
         <div class="coach-scout-modal" style="max-width:1120px; width:96vw; height:90vh; max-height:90vh; display:flex; flex-direction:column;">
@@ -8335,6 +8238,103 @@
 
   <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
   <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
+
+  <!-- TARGET POSTURE GENERATOR MODAL (Top-level so it opens from Player Portal) -->
+  <div id="targetPostureOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="targetPostureModalTitle">
+    <div class="coach-scout-modal" style="max-width:1100px; width:96vw; max-height:92vh; border-color:rgba(34,197,94,0.45);">
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
+        <div style="min-width:0;">
+          <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Generator</h3>
+          <div id="tpModalSub" class="help-text" style="font-size:0.75rem; margin-top:2px;">Uses your exact paused video frame as input to generate an ideal posture edit of the same player.</div>
+        </div>
+        <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Generator">Close</button>
+      </div>
+
+      <!-- Side-by-Side Comparison Stage -->
+      <div class="tp-stage-grid">
+        <div class="tp-pane">
+          <div class="tp-pane-header tp-current">
+            <span>Current — Real Frame</span>
+            <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
+          </div>
+          <div class="tp-img-wrap">
+            <img id="tpCurrentImg" alt="Current real video frame">
+          </div>
+        </div>
+
+        <div class="tp-pane">
+          <div class="tp-pane-header tp-target">
+            <span>Target Posture — AI</span>
+            <span id="tpVersionBadge" style="font-weight:600; opacity:0.85;"></span>
+          </div>
+          <div class="tp-img-wrap">
+            <img id="tpTargetImg" alt="AI Target Posture visual" style="display:none;">
+            <div class="tp-placeholder" id="tpTargetPlaceholder">
+              Review or tweak the coaching adjustments below, then tap <strong>Generate Target Posture</strong> to create an ideal posture edit of this exact player.
+            </div>
+            <div class="tp-loading-overlay" id="tpTargetLoading">
+              <div class="tp-spinner"></div>
+              <div id="tpLoadingText">Generating Target Posture with Nano Banana 3...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Iterative Refine Bar (visible after first generation) -->
+      <div class="tp-refine-bar" id="tpRefineBar">
+        <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#86efac; white-space:nowrap;">Refine Result:</span>
+        <input type="text" id="tpRefineInput" placeholder="e.g. Move the ball and bat contact further back directly under the eyes" autocomplete="off" style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
+        <button type="button" class="btn-sm btn-primary" id="tpRefineBtn" style="background:#16a34a; border-color:#22c55e;">Refine</button>
+        <button type="button" class="btn-sm btn-ghost" id="tpUndoBtn" style="display:none;">Undo</button>
+      </div>
+
+      <!-- Controls -->
+      <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
+        <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; flex-wrap:wrap;">
+          <div style="min-width:180px;">
+            <label for="tpTitleInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Shot / Action Title</label>
+            <input type="text" id="tpTitleInput" placeholder="e.g. Front-Foot Cover Drive" style="width:100%; padding:6px 9px; font-size:0.8rem;">
+          </div>
+          <div style="min-width:210px;">
+            <label for="tpModelSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Image Model</label>
+            <select id="tpModelSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
+              <option value="gemini-nano-banana-3" selected>Nano Banana 3 (gemini-nano-banana-3)</option>
+              <option value="gemini-nano-banana-2.1">Nano Banana 2.1 (gemini-nano-banana-2.1)</option>
+              <option value="gemini-3.1-flash-image">Nano Banana 2 (gemini-3.1-flash-image)</option>
+              <option value="gemini-3-pro-image">Nano Banana Pro (gemini-3-pro-image)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:5px;">Quick Biomechanical Cues (tap to add)</div>
+          <div class="tp-preset-chips" id="tpPresetChips"></div>
+        </div>
+
+        <div>
+          <label for="tpCuesInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Target Posture Adjustments</label>
+          <textarea id="tpCuesInput" rows="3" placeholder="Describe the exact posture fixes (e.g. Step to the pitch of the ball, stack head over bent front knee, meet the ball directly under the eyes alongside the front pad with a high front elbow and full straight bat face)." style="width:100%; padding:8px 10px; font-size:0.8rem; line-height:1.4; resize:vertical;"></textarea>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
+            <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
+            Include green alignment guide &amp; callout labels on AI image
+          </label>
+          <button type="button" class="btn-primary" id="tpGenerateBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Generate Target Posture</button>
+        </div>
+      </div>
+
+      <!-- Footer Status & Export -->
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
+        <span id="tpStatusText" class="help-text" style="font-size:0.75rem; flex:1; min-width:200px;">Ready — uses your saved Gemini API key.</span>
+        <div class="btn-group">
+          <button type="button" class="btn-sm" id="tpDownloadAiBtn" disabled>Download AI Image</button>
+          <button type="button" class="btn-sm btn-primary" id="tpDownloadCardBtn" disabled>Download Comparison Card (PNG)</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- PLAYER PROFILES DIALOG (Create & Edit Player Profiles) -->
   <dialog id="playerProfilesDialog" aria-labelledby="playerProfilesTitle" style="width:min(760px, 95vw);">
