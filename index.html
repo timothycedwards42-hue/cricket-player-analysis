@@ -27361,20 +27361,34 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
         }
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
       });
+      function resolveAutoSummarizeTarget(targets) {
+        const pName = (portalState.playerName || '').trim();
+        if (!pName || !Array.isArray(targets) || targets.length === 0) return { autoSummarizePlayer: '', autoSummarizeDate: '' };
+        const dk = portalState.dateKey && portalState.dateKey !== 'all'
+          ? portalState.dateKey
+          : (() => {
+              const dates = Array.from(new Set(targets.map(s => getSessionDateKey(s)).filter(Boolean)));
+              return dates.length === 1 ? dates[0] : '';
+            })();
+        return dk ? { autoSummarizePlayer: pName, autoSummarizeDate: dk } : { autoSummarizePlayer: '', autoSummarizeDate: '' };
+      }
       portalBulkAnalyzeBtn?.addEventListener('click', () => {
         const vis = portalState.visibleClips || [];
         if (vis.length === 0) return;
         const unanalyzed = vis.filter(s => !(s.hasAnalysis !== false && Boolean(s.report) && !s.report._framesOnly));
         const targets = unanalyzed.length > 0 ? unanalyzed : vis;
         const isReanalyze = unanalyzed.length === 0;
+        const sumTarget = resolveAutoSummarizeTarget(targets);
         openBatchModeChoiceDialog({
           title: isReanalyze
-            ? `Re-Analyze All (${targets.length} Clip${targets.length === 1 ? '' : 's'})`
-            : `Bulk Analyze (${targets.length} Unanalyzed Clip${targets.length === 1 ? '' : 's'})`,
+            ? `Re-Analyze All (${targets.length} Clip${targets.length === 1 ? '' : 's'}${sumTarget.autoSummarizeDate ? ' + AI Summary' : ''})`
+            : `Bulk Analyze (${targets.length} Unanalyzed Clip${targets.length === 1 ? '' : 's'}${sumTarget.autoSummarizeDate ? ' + AI Summary' : ''})`,
           subtitle: isReanalyze
-            ? `Re-analyze all ${targets.length} clip(s) in this view with your selected model & thinking depth.`
-            : `Analyze ${targets.length} unanalyzed clip(s) in this view individually.`,
-          sessions: targets
+            ? `Re-analyze all ${targets.length} clip(s) in this view with your selected model & thinking depth${sumTarget.autoSummarizeDate ? ', then automatically regenerate the Session AI Summary' : ''}.`
+            : `Analyze ${targets.length} unanalyzed clip(s) in this view individually${sumTarget.autoSummarizeDate ? ', then automatically generate the Session AI Summary' : ''}.`,
+          sessions: targets,
+          autoSummarizePlayer: sumTarget.autoSummarizePlayer,
+          autoSummarizeDate: sumTarget.autoSummarizeDate
         });
       });
       portalSwitchRoleSelectedBtn?.addEventListener('click', async () => {
@@ -27409,12 +27423,15 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
       portalAnalyzeIndividuallyBtn?.addEventListener('click', () => {
         const selected = cachedSessions.filter(s => portalState.selectedIds.has(s.id));
         if (selected.length === 0) return;
+        const sumTarget = resolveAutoSummarizeTarget(selected);
         portalState.selectedIds.clear();
         if (portalState.playerName) renderPortalSessions(portalState.playerName);
         openBatchModeChoiceDialog({
-          title: `Analyze Each (${selected.length} Selected Clip${selected.length === 1 ? '' : 's'})`,
-          subtitle: `Choose whether to run these ${selected.length} selected clip(s) immediately or via the 50% off Gemini Batch API.`,
-          sessions: selected
+          title: `Analyze Each (${selected.length} Selected Clip${selected.length === 1 ? '' : 's'}${sumTarget.autoSummarizeDate ? ' + AI Summary' : ''})`,
+          subtitle: `Choose whether to run these ${selected.length} selected clip(s) immediately or via the 50% off Gemini Batch API${sumTarget.autoSummarizeDate ? ' (Session AI Summary will auto-update once imported)' : ''}.`,
+          sessions: selected,
+          autoSummarizePlayer: sumTarget.autoSummarizePlayer,
+          autoSummarizeDate: sumTarget.autoSummarizeDate
         });
       });
 
