@@ -18884,13 +18884,16 @@ Return ONLY valid JSON matching this exact schema:
               : 'BALL ANCHOR: Keep the cricket ball at its original location in Image 1 and move the player\'s feet, stride, hips, torso, head, and bat TO meet the ball there.')
           : 'Keep the ball placement realistic for the corrected shot.';
 
+        const ballSideDir = tpState.ballPin
+          ? (tpState.ballPin.xPct < 45 ? 'to the LEFT side of the image' : (tpState.ballPin.xPct > 55 ? 'to the RIGHT side of the image' : 'toward the center of the image'))
+          : '';
         const anchorBackFoot = tpState.role === 'batting' && Boolean(tpAnchorBackFootChk?.checked);
         const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
         const contactRule = tpState.role === 'batting'
           ? (anchorBackFoot
-              ? 'FOOTWORK & STRIDE (FRONT-FOOT DRIVE): The batter\'s BACK SHOE stays glued and planted on its exact original spot on the pitch (only the back heel lifts onto the toe as body weight drives forward). Create the entire stride by driving the FRONT FOOT, front pad, deeply bent front knee, hips, torso, and head decisively FORWARD toward the pitch of the ball so the eyes and front pad arrive directly over/alongside the ball at impact.'
+              ? `FOOTWORK & STRIDE (FRONT-FOOT DRIVE): The batter's BACK SHOE stays glued and planted on its exact original spot on the pitch (only the back heel lifts onto the toe as body weight drives forward). Create the entire stride by driving the FRONT FOOT, front pad, deeply bent front knee, hips, torso, and head decisively FORWARD${ballSideDir ? ` and ${ballSideDir}` : ''} toward the ball so the eyes and front pad arrive directly over/alongside the ball at impact.`
               : (anchorFrontFoot
-                  ? 'FOOTWORK (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light near its original spot while stepping the BACK FOOT cleanly across the crease, staying tall, upright, and balanced over the back leg to meet the ball under the eyes.'
+                  ? `FOOTWORK (BACK-FOOT SHOT): Keep the batter's FRONT FOOT light near its original spot while stepping the BACK FOOT cleanly across${ballSideDir ? ` ${ballSideDir}` : ''} directly toward the line of the ball, bringing hips, torso, and head across${ballSideDir ? ` ${ballSideDir}` : ''} so the batter is tall, upright, and balanced directly over the back leg behind the ball.`
                   : 'BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the ball at impact.'))
           : 'BOWLING BIOMECHANICS: Keep the head upright and eyes level toward the target with realistic joint angles and ground contact.';
 
@@ -19309,10 +19312,20 @@ ${backFootRule}
         renderTpBallPin();
       });
       tpAnchorBackFootChk?.addEventListener('change', () => {
-        if (tpAnchorBackFootChk.checked && tpAnchorFrontFootChk) tpAnchorFrontFootChk.checked = false;
+        if (tpAnchorBackFootChk.checked) {
+          if (tpAnchorFrontFootChk) tpAnchorFrontFootChk.checked = false;
+          if (tpTitleInput && /^Back-Foot/i.test(tpTitleInput.value.trim())) {
+            tpTitleInput.value = 'Front-Foot Cover Drive';
+          }
+        }
       });
       tpAnchorFrontFootChk?.addEventListener('change', () => {
-        if (tpAnchorFrontFootChk.checked && tpAnchorBackFootChk) tpAnchorBackFootChk.checked = false;
+        if (tpAnchorFrontFootChk.checked) {
+          if (tpAnchorBackFootChk) tpAnchorBackFootChk.checked = false;
+          if (tpTitleInput && /^Front-Foot/i.test(tpTitleInput.value.trim())) {
+            tpTitleInput.value = 'Back-Foot Drive / Punch';
+          }
+        }
       });
       tpRefClipSelect?.addEventListener('change', async () => {
         const id = tpRefClipSelect.value;
