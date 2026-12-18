@@ -2037,23 +2037,31 @@
     }
     .tp-ref-box {
       display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 8px;
       background: rgba(255, 255, 255, 0.025);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 10px;
     }
-    .tp-ref-thumb {
-      width: 64px;
-      height: 42px;
-      object-fit: cover;
-      border-radius: 5px;
-      border: 1px solid rgba(34, 197, 94, 0.45);
-      background: #090b10;
+    .tp-ref-preview-wrap {
       display: none;
-      flex-shrink: 0;
+      flex-direction: column;
+      gap: 6px;
+      background: #090b10;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 8px;
+      padding: 8px;
+      max-width: 420px;
+      width: 100%;
+    }
+    .tp-ref-thumb {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: contain;
+      border-radius: 5px;
+      background: #05070b;
+      display: block;
     }
     .coach-scout-kpi-label {
       font-size: 0.68rem;
@@ -8391,21 +8399,22 @@
 
         <!-- Optional Pose Reference (Good Example clip frame or uploaded photo) -->
         <div class="tp-ref-box">
-          <img id="tpRefThumb" class="tp-ref-thumb" alt="Pose reference thumbnail">
-          <div style="flex:1; min-width:200px; display:flex; flex-direction:column; gap:5px;">
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <label for="tpRefClipSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); white-space:nowrap;">Pose Reference (optional)</label>
-              <select id="tpRefClipSelect" style="flex:1; min-width:170px; padding:4px 8px; font-size:0.76rem;">
-                <option value="">None (use text cues only)</option>
-              </select>
-              <button type="button" class="btn-sm btn-ghost" id="tpRefUploadBtn" style="font-size:0.74rem;">Upload Photo</button>
-              <input type="file" id="tpRefFileInput" accept="image/*" style="display:none;">
-              <button type="button" class="btn-sm btn-ghost" id="tpRefClearBtn" style="display:none; font-size:0.74rem; color:#fca5a5;">Clear</button>
-            </div>
-            <div id="tpRefScrubWrap" style="display:none; align-items:center; gap:8px;">
-              <span style="font-size:0.7rem; color:var(--text-muted); white-space:nowrap;">Ref Frame:</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <label for="tpRefClipSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); white-space:nowrap;">Pose Reference (optional)</label>
+            <select id="tpRefClipSelect" style="flex:1; min-width:170px; padding:4px 8px; font-size:0.76rem;">
+              <option value="">None (use text cues only)</option>
+            </select>
+            <button type="button" class="btn-sm btn-ghost" id="tpRefUploadBtn" style="font-size:0.74rem;">Upload Photo</button>
+            <input type="file" id="tpRefFileInput" accept="image/*" style="display:none;">
+            <button type="button" class="btn-sm btn-ghost" id="tpRefClearBtn" style="display:none; font-size:0.74rem; color:#fca5a5;">Clear</button>
+          </div>
+          <div id="tpRefPreviewWrap" class="tp-ref-preview-wrap">
+            <img id="tpRefThumb" class="tp-ref-thumb" alt="Pose reference frame preview">
+            <div id="tpRefScrubWrap" style="display:none; align-items:center; gap:6px;">
+              <button type="button" class="btn-sm btn-ghost" id="tpRefPrevBtn" style="padding:3px 7px; font-size:0.72rem;" title="Previous frame">Prev</button>
               <input type="range" id="tpRefFrameRange" min="0" max="0" value="0" style="flex:1; accent-color:#22c55e;">
-              <span id="tpRefFrameLabel" style="font-size:0.7rem; color:#86efac; font-weight:600; min-width:78px; text-align:right;"></span>
+              <button type="button" class="btn-sm btn-ghost" id="tpRefNextBtn" style="padding:3px 7px; font-size:0.72rem;" title="Next frame">Next</button>
+              <span id="tpRefFrameLabel" style="font-size:0.7rem; color:#86efac; font-weight:600; min-width:74px; text-align:right;"></span>
             </div>
           </div>
         </div>
@@ -18354,8 +18363,11 @@ Return ONLY valid JSON matching this exact schema:
       const tpRefUploadBtn = document.getElementById('tpRefUploadBtn');
       const tpRefFileInput = document.getElementById('tpRefFileInput');
       const tpRefClearBtn = document.getElementById('tpRefClearBtn');
+      const tpRefPreviewWrap = document.getElementById('tpRefPreviewWrap');
       const tpRefThumb = document.getElementById('tpRefThumb');
       const tpRefScrubWrap = document.getElementById('tpRefScrubWrap');
+      const tpRefPrevBtn = document.getElementById('tpRefPrevBtn');
+      const tpRefNextBtn = document.getElementById('tpRefNextBtn');
       const tpRefFrameRange = document.getElementById('tpRefFrameRange');
       const tpRefFrameLabel = document.getElementById('tpRefFrameLabel');
       const tpPresetChips = document.getElementById('tpPresetChips');
@@ -18426,7 +18438,8 @@ Return ONLY valid JSON matching this exact schema:
         tpState.refBase64 = '';
         tpState.refLabel = '';
         if (tpRefClipSelect) tpRefClipSelect.value = '';
-        if (tpRefThumb) { tpRefThumb.removeAttribute('src'); tpRefThumb.style.display = 'none'; }
+        if (tpRefThumb) tpRefThumb.removeAttribute('src');
+        if (tpRefPreviewWrap) tpRefPreviewWrap.style.display = 'none';
         if (tpRefScrubWrap) tpRefScrubWrap.style.display = 'none';
         if (tpRefClearBtn) tpRefClearBtn.style.display = 'none';
       }
@@ -18442,11 +18455,70 @@ Return ONLY valid JSON matching this exact schema:
         tpState.refMime = m[1] || 'image/jpeg';
         tpState.refBase64 = m[2];
         tpState.refLabel = label || 'Reference Pose';
-        if (tpRefThumb) {
-          tpRefThumb.src = dataUrl;
-          tpRefThumb.style.display = 'block';
-        }
+        if (tpRefThumb) tpRefThumb.src = dataUrl;
+        if (tpRefPreviewWrap) tpRefPreviewWrap.style.display = 'flex';
         if (tpRefClearBtn) tpRefClearBtn.style.display = 'inline-flex';
+      }
+
+      async function buildVisualPromptedBallImage(dataUrl, ballPin) {
+        const img = await loadImgEl(dataUrl);
+        const w = img.naturalWidth || 1280;
+        const h = img.naturalHeight || 720;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const cx = Math.round((ballPin.xNorm ?? (ballPin.xPct / 100)) * w);
+        const cy = Math.round((ballPin.yNorm ?? (ballPin.yPct / 100)) * h);
+        const r = Math.max(18, Math.round(Math.min(w, h) * 0.036));
+
+        // High-contrast cyan target ring around the pinned ball (leaves ball center uncovered)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.lineWidth = Math.max(6, Math.round(r * 0.28));
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#00f5ff';
+        ctx.lineWidth = Math.max(3, Math.round(r * 0.14));
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Outer crosshair ticks
+        const tickLen = Math.round(r * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(cx - r - tickLen, cy); ctx.lineTo(cx - r - 2, cy);
+        ctx.moveTo(cx + r + 2, cy); ctx.lineTo(cx + r + tickLen, cy);
+        ctx.moveTo(cx, cy - r - tickLen); ctx.lineTo(cx, cy - r - 2);
+        ctx.moveTo(cx, cy + r + 2); ctx.lineTo(cx, cy + r + tickLen);
+        ctx.stroke();
+
+        // Crisp "BALL FIXED HERE" visual anchor badge
+        const fontSize = Math.max(13, Math.round(Math.min(w, h) * 0.022));
+        ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        const label = 'BALL FIXED HERE';
+        const tw = ctx.measureText(label).width;
+        const padX = 8, padY = 4;
+        const boxW = tw + padX * 2;
+        const boxH = fontSize + padY * 2;
+        const boxX = Math.max(6, Math.min(w - boxW - 6, cx - boxW / 2));
+        const boxY = cy + r + tickLen + 8 + boxH < h ? cy + r + tickLen + 8 : Math.max(6, cy - r - tickLen - boxH - 8);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.88)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = '#00f5ff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX, boxY, boxW, boxH);
+        ctx.fillStyle = '#00f5ff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, boxX + padX, boxY + boxH / 2 + 1);
+        ctx.restore();
+
+        const outUrl = c.toDataURL('image/jpeg', 0.92);
+        return { mime: 'image/jpeg', base64: outUrl.split(',')[1] || '' };
       }
 
       function populateTpRefClipSelect() {
@@ -18701,9 +18773,10 @@ Return ONLY valid JSON matching this exact schema:
           : 'Do NOT add any text, arrows, lines, or graphic overlays — output a clean, realistic photograph only.';
         const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
 
+        const hasBallPin = Boolean(lockBall && tpState.ballPin);
         const ballLockRule = lockBall
-          ? (tpState.ballPin
-              ? `NON-NEGOTIABLE BALL ANCHOR: The cricket ball is FIXED at EXACTLY ${tpState.ballPin.xPct}% from the left edge and ${tpState.ballPin.yPct}% from the top edge of Image 1. DO NOT move, shift, erase, or relocate the ball. Leave the ball at that exact coordinate and move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) TO the ball so contact/alignment happens right where the ball already is.`
+          ? (hasBallPin
+              ? `NON-NEGOTIABLE VISUAL BALL ANCHOR (CYAN RING): In Image 1, a bright CYAN target ring labeled "BALL FIXED HERE" marks the EXACT pixel location of the cricket ball (${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top). The cricket ball MUST stay at the EXACT center of that cyan ring — DO NOT move, shift, erase, or relocate the ball out of the cyan ring. Instead, move the ENTIRE PLAYER (feet, stride, front knee, hips, torso, head, eyes, arms, and bat face) directly TO that cyan ring so contact/alignment happens right at the cyan ring. Completely REMOVE the cyan ring, crosshair ticks, and "BALL FIXED HERE" label in the final output image.`
               : 'NON-NEGOTIABLE BALL ANCHOR: The cricket ball is COMPLETELY FIXED at its exact original pixel location in Image 1. DO NOT move, shift, or relocate the ball to cheat the posture fix. Instead, move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) forward/across TO meet the ball at its exact original position.')
           : 'Keep the ball trajectory realistic relative to the bat/hand.';
 
@@ -18735,15 +18808,17 @@ ${contactRule}
 ${overlayNote}`;
 
         const temp = strength === 'exaggerated' ? 1.0 : (strength === 'bold' ? 0.95 : 0.8);
-        const imagesToSend = [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }];
-        if (hasRefPose) {
-          imagesToSend.push({ mime: tpState.refMime, base64: tpState.refBase64 });
-        }
-
-        setTpBusy(true, `Generating Target Posture (${strength}${hasRefPose ? ' + Ref Pose' : ''}) with ${tpModelSelect.value}...`);
+        setTpBusy(true, `Generating Target Posture (${strength}${hasBallPin ? ' + Pinned Ball' : ''}${hasRefPose ? ' + Ref Pose' : ''}) with ${tpModelSelect.value}...`);
         tpStatusText.textContent = `Sending ${hasRefPose ? 'frame + pose reference' : 'frame'} to Nano Banana... (usually takes 8–18 seconds)`;
         const t0 = performance.now();
         try {
+          const primaryImg = hasBallPin
+            ? await buildVisualPromptedBallImage(tpState.sourceDataUrl, tpState.ballPin)
+            : { mime: tpState.sourceMime, base64: tpState.sourceBase64 };
+          const imagesToSend = [primaryImg];
+          if (hasRefPose) {
+            imagesToSend.push({ mime: tpState.refMime, base64: tpState.refBase64 });
+          }
           const result = await callNanoBananaImageEdit({
             apiKey,
             preferredModel: tpModelSelect.value || 'gemini-nano-banana-3',
@@ -18775,9 +18850,10 @@ ${overlayNote}`;
         }
         const lockBall = tpLockBallChk ? tpLockBallChk.checked : true;
         const wantsBallMove = /\bball\b/i.test(tweak) && /\b(move|shift|put|place|higher|lower|back|forward|closer|further)\b/i.test(tweak);
+        const usePinnedBallVisual = Boolean(lockBall && !wantsBallMove && tpState.ballPin);
         const ballRule = (lockBall && !wantsBallMove)
-          ? (tpState.ballPin
-              ? `- NON-NEGOTIABLE BALL ANCHOR: Keep the cricket ball FIXED at ${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top. DO NOT move the ball — move the player's body, feet, stride, head, and bat instead.`
+          ? (usePinnedBallVisual
+              ? `- NON-NEGOTIABLE VISUAL BALL ANCHOR (CYAN RING): A bright CYAN target ring labeled "BALL FIXED HERE" marks the EXACT pixel location where the cricket ball MUST stay (${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top). DO NOT move the ball out of that cyan ring — move the player's body, feet, stride, head, and bat TO the cyan ring instead. Completely erase the cyan ring, crosshair ticks, and "BALL FIXED HERE" label in the final output.`
               : '- NON-NEGOTIABLE BALL ANCHOR: Keep the cricket ball FIXED at its exact current pixel position. DO NOT move the ball — move the player\'s body, feet, stride, head, and bat instead.')
           : '- Keep ball placement natural for the requested change.';
         const overlayNote = tpOverlayChk?.checked
@@ -18798,12 +18874,15 @@ ${ballRule}
         tpStatusText.textContent = `Applying refinement: "${tweak}"...`;
         const t0 = performance.now();
         try {
-          // Send ONLY the current image to edit (sending both source + latest causes image models to over-anchor and copy unchanged pixels)
+          // Send ONLY the current image to edit (with cyan ball anchor burned in if pinned)
+          const refineImg = usePinnedBallVisual
+            ? await buildVisualPromptedBallImage(latest.dataUrl, tpState.ballPin)
+            : { mime: latest.mime, base64: latest.base64 };
           const result = await callNanoBananaImageEdit({
             apiKey,
             preferredModel: tpState.lastModel || tpModelSelect.value || 'gemini-nano-banana-3',
             prompt,
-            images: [{ mime: latest.mime, base64: latest.base64 }],
+            images: [refineImg],
             temperature: 1.0
           });
           tpState.history.push(result);
@@ -18987,6 +19066,8 @@ ${ballRule}
         const xNorm = Math.max(0, Math.min(1, (clickX - ox) / rw));
         const yNorm = Math.max(0, Math.min(1, (clickY - oy) / rh));
         tpState.ballPin = {
+          xNorm,
+          yNorm,
           xPct: Math.round(xNorm * 100),
           yPct: Math.round(yNorm * 100),
           wrapLeftPct: ((ox + xNorm * rw) / wrapRect.width) * 100,
@@ -19032,14 +19113,19 @@ ${ballRule}
           clearTpReference();
         }
       });
-      tpRefFrameRange?.addEventListener('input', () => {
-        const idx = Number(tpRefFrameRange.value) || 0;
+      function stepTpRefFrame(nextIdx) {
+        if (!tpState.refFrames.length) return;
+        const idx = Math.max(0, Math.min(tpState.refFrames.length - 1, nextIdx));
         const f = tpState.refFrames[idx];
         if (!f) return;
         tpState.refFrameIndex = idx;
+        if (tpRefFrameRange) tpRefFrameRange.value = String(idx);
         if (tpRefFrameLabel) tpRefFrameLabel.textContent = `Frame ${idx + 1}/${tpState.refFrames.length}`;
         setTpReferenceImage(f.dataUrl, tpState.refLabel || 'Good Example');
-      });
+      }
+      tpRefFrameRange?.addEventListener('input', () => stepTpRefFrame(Number(tpRefFrameRange.value) || 0));
+      tpRefPrevBtn?.addEventListener('click', () => stepTpRefFrame((tpState.refFrameIndex || 0) - 1));
+      tpRefNextBtn?.addEventListener('click', () => stepTpRefFrame((tpState.refFrameIndex || 0) + 1));
       tpRefUploadBtn?.addEventListener('click', () => tpRefFileInput?.click());
       tpRefFileInput?.addEventListener('change', () => {
         const file = tpRefFileInput.files?.[0];
