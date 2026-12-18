@@ -8422,11 +8422,11 @@
             </div>
           </div>
           <div class="tp-skel-bar" id="tpSkelBar">
-            <span style="color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Drag joints or torso:</span>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_drive">Front Drive</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="back_punch">Back Punch</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="pull_cut">Pull / Cut</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="bowling">Bowling</button>
+            <span style="color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Presets:</span>
+            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_drive">Front-On Drive</button>
+            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_back">Front-On Back Punch</button>
+            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="side_drive">Side-On Drive</button>
+            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="bowling">Side-On Bowling</button>
             <button type="button" class="tp-pane-mini-btn" id="tpSkelFlipBtn">Flip L/R</button>
             <span class="tp-skel-legend">
               <span><i class="tp-skel-dot" style="background:#facc15;"></i>Head</span>
@@ -18556,38 +18556,38 @@ Return ONLY valid JSON matching this exact schema:
       };
 
       const TP_SKEL_PRESETS = {
-        front_drive: {
-          head:      { x: 0.38, y: 0.23 },
-          shoulders: { x: 0.42, y: 0.34 },
-          hips:      { x: 0.50, y: 0.53 },
-          fKnee:     { x: 0.39, y: 0.70 },
-          fFoot:     { x: 0.37, y: 0.88 },
-          bKnee:     { x: 0.62, y: 0.71 },
-          bFoot:     { x: 0.69, y: 0.87 },
-          hands:     { x: 0.36, y: 0.45 },
-          batTip:    { x: 0.25, y: 0.68 }
+        front_on_drive: {
+          head:      { x: 0.40, y: 0.21 },
+          shoulders: { x: 0.44, y: 0.33 },
+          hips:      { x: 0.48, y: 0.53 },
+          fKnee:     { x: 0.42, y: 0.70 },
+          fFoot:     { x: 0.41, y: 0.89 },
+          bKnee:     { x: 0.55, y: 0.69 },
+          bFoot:     { x: 0.57, y: 0.85 },
+          hands:     { x: 0.37, y: 0.44 },
+          batTip:    { x: 0.33, y: 0.72 }
         },
-        back_punch: {
-          head:      { x: 0.34, y: 0.20 },
-          shoulders: { x: 0.36, y: 0.32 },
-          hips:      { x: 0.38, y: 0.53 },
+        front_on_back: {
+          head:      { x: 0.34, y: 0.19 },
+          shoulders: { x: 0.37, y: 0.31 },
+          hips:      { x: 0.40, y: 0.52 },
           fKnee:     { x: 0.47, y: 0.70 },
-          fFoot:     { x: 0.49, y: 0.88 },
-          bKnee:     { x: 0.33, y: 0.70 },
-          bFoot:     { x: 0.32, y: 0.88 },
-          hands:     { x: 0.31, y: 0.43 },
-          batTip:    { x: 0.20, y: 0.60 }
+          fFoot:     { x: 0.48, y: 0.88 },
+          bKnee:     { x: 0.34, y: 0.69 },
+          bFoot:     { x: 0.33, y: 0.88 },
+          hands:     { x: 0.30, y: 0.41 },
+          batTip:    { x: 0.24, y: 0.65 }
         },
-        pull_cut: {
-          head:      { x: 0.42, y: 0.20 },
-          shoulders: { x: 0.44, y: 0.32 },
-          hips:      { x: 0.46, y: 0.52 },
-          fKnee:     { x: 0.56, y: 0.70 },
-          fFoot:     { x: 0.59, y: 0.88 },
-          bKnee:     { x: 0.39, y: 0.70 },
-          bFoot:     { x: 0.37, y: 0.88 },
-          hands:     { x: 0.36, y: 0.36 },
-          batTip:    { x: 0.16, y: 0.36 }
+        side_drive: {
+          head:      { x: 0.36, y: 0.23 },
+          shoulders: { x: 0.41, y: 0.34 },
+          hips:      { x: 0.51, y: 0.53 },
+          fKnee:     { x: 0.37, y: 0.70 },
+          fFoot:     { x: 0.35, y: 0.88 },
+          bKnee:     { x: 0.64, y: 0.71 },
+          bFoot:     { x: 0.72, y: 0.87 },
+          hands:     { x: 0.34, y: 0.45 },
+          batTip:    { x: 0.24, y: 0.70 }
         },
         bowling: {
           head:      { x: 0.46, y: 0.18 },
@@ -18780,8 +18780,8 @@ Return ONLY valid JSON matching this exact schema:
         if (tpState.skelActive) {
           if (tpState.cropMode) setTpCropMode(false);
           if (!tpState.skelJoints || presetKey) {
-            const defaultKey = presetKey || (tpState.role === 'bowling' ? 'bowling' : 'front_drive');
-            tpState.skelJoints = cloneTpJoints(TP_SKEL_PRESETS[defaultKey] || TP_SKEL_PRESETS.front_drive);
+            const defaultKey = presetKey || (tpState.role === 'bowling' ? 'bowling' : 'front_on_drive');
+            tpState.skelJoints = cloneTpJoints(TP_SKEL_PRESETS[defaultKey] || TP_SKEL_PRESETS.front_on_drive);
           }
         }
         if (tpSkelToggleBtn) {
@@ -18829,7 +18829,10 @@ Return ONLY valid JSON matching this exact schema:
 
       function setTpCropMode(enabled) {
         tpState.cropMode = Boolean(enabled);
-        if (tpState.cropMode && tpState.skelActive) setTpSkelActive(false);
+        if (tpState.cropMode && tpState.skelActive) {
+          tpState.resumeSkelAfterCrop = true;
+          setTpSkelActive(false);
+        }
         tpState.cropDrag = null;
         if (tpCropRectEl) tpCropRectEl.style.display = 'none';
         if (tpCropToggleBtn) {
@@ -19731,6 +19734,13 @@ ${backFootRule}
           tpState.ballPin = null;
           tpCurrentImg.src = dataUrl;
           setTpCropMode(false);
+          if (tpState.resumeSkelAfterCrop) {
+            tpState.resumeSkelAfterCrop = false;
+            tpCurrentImg.onload = () => {
+              setTpSkelActive(true);
+              tpCurrentImg.onload = null;
+            };
+          }
           showToast('Cropped to player — tap the ball to pin or tap Generate');
         } catch {
           setTpCropMode(false);
