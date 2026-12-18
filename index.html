@@ -8412,10 +8412,18 @@
 
       <!-- Controls -->
       <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
-        <div style="display:grid; grid-template-columns:1fr minmax(185px, 220px) minmax(195px, 230px); gap:8px; align-items:end;">
-          <div style="min-width:160px;">
+        <div style="display:grid; grid-template-columns:1fr minmax(150px, 185px) minmax(155px, 195px) minmax(175px, 210px); gap:8px; align-items:end;">
+          <div style="min-width:140px;">
             <label for="tpTitleInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Shot / Action Title</label>
             <input type="text" id="tpTitleInput" placeholder="e.g. Front-Foot Cover Drive" style="width:100%; padding:6px 9px; font-size:0.8rem;">
+          </div>
+          <div>
+            <label for="tpCameraSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Camera View</label>
+            <select id="tpCameraSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
+              <option value="match" selected>Match Input Frame</option>
+              <option value="front">Front-On (Bowler's End)</option>
+              <option value="side">Side-On</option>
+            </select>
           </div>
           <div>
             <label for="tpStrengthSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Pose Change Strength</label>
@@ -18405,6 +18413,7 @@ Return ONLY valid JSON matching this exact schema:
       const tpRefineBtn = document.getElementById('tpRefineBtn');
       const tpUndoBtn = document.getElementById('tpUndoBtn');
       const tpTitleInput = document.getElementById('tpTitleInput');
+      const tpCameraSelect = document.getElementById('tpCameraSelect');
       const tpStrengthSelect = document.getElementById('tpStrengthSelect');
       const tpModelSelect = document.getElementById('tpModelSelect');
       const tpCurrentWrap = document.getElementById('tpCurrentWrap');
@@ -18891,9 +18900,16 @@ Return ONLY valid JSON matching this exact schema:
               ? 'BOLD RE-POSE: Do NOT copy the original body silhouette from Image 1. Clearly and unmistakably shift the player\'s legs, stride depth, knee bend, weight transfer, torso/head position, and bat/arm angles.'
               : 'CLEAR POSTURE ADJUSTMENT: Visibly adjust the player\'s posture, limbs, head, and bat to demonstrate the target cues.');
 
+        const camView = tpCameraSelect?.value || 'match';
+        const cameraLockRule = camView === 'front'
+          ? 'CRITICAL CAMERA LOCK — FRONT-ON (BOWLER\'S END VIEW): Shot straight down the pitch from the bowler\'s end looking directly at the player. The player remains facing toward the camera with the stumps standing directly behind them. Stepping forward onto the front foot means lunging TOWARD THE CAMERA and across toward the ball\'s line — keep the camera locked straight down the pitch.'
+          : (camView === 'side'
+              ? 'CRITICAL CAMERA LOCK — SIDE-ON VIEW: Shot strictly from the side perpendicular to the pitch. Preserve the exact same side-on camera position, horizon height, and player facing direction as Image 1.'
+              : 'CRITICAL CAMERA LOCK: Preserve the EXACT SAME 3D camera position, viewing angle, horizon height, and player facing direction as Image 1. Keep the player facing in the exact same direction relative to the camera as in Image 1.');
+
         const bgRule = cleanBg
-          ? 'CLEAN COACHING BACKDROP & EXACT CAMERA ANGLE LOCK: Remove the busy cricket net, fencing, trees, spectators, and background clutter from Image 1 completely. Show ONLY the re-posed cricketer, the cricket ball, and the wooden stumps/crease markings (if visible) on a clean, minimal pale-neutral studio backdrop with flat green artificial cricket turf underfoot and crisp daylight. CRITICAL CAMERA LOCK: Preserve the EXACT SAME camera position, camera angle, lens perspective, horizon height, and player facing direction as Image 1 (e.g., if Image 1 is shot straight side-on, keep the output strictly straight side-on from the exact same viewpoint).'
-          : 'SCENE & CAMERA ANGLE LOCK: Place the re-posed cricketer in the same net/pitch setting, preserving the EXACT SAME camera position, camera angle, lens perspective, horizon height, and player facing direction as Image 1.';
+          ? `CLEAN COACHING BACKDROP: Remove the busy cricket net, fencing, trees, spectators, and background clutter from Image 1 completely. Show ONLY the re-posed cricketer, the cricket ball, and the stumps/crease markings (if visible) on a clean, minimal pale-neutral studio backdrop with flat green artificial cricket turf underfoot and crisp daylight. ${cameraLockRule}`
+          : `SCENE: Place the re-posed cricketer in the same net/pitch setting as Image 1. ${cameraLockRule}`;
 
         const refRule = hasRefPose
           ? `\nPOSE TEMPLATE (IMAGE 2): Copy the exact target body geometry, stride depth, bent front knee, weight transfer, head-over-knee alignment, torso angle, and bat/arm path from Image 2 ("${tpState.refLabel}") onto the cricketer from Image 1. Keep ONLY Image 1's cricketer identity and kit.`
