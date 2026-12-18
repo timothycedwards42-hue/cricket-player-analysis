@@ -6203,6 +6203,18 @@
           </div>
         </div>
 
+        <!-- Optional AI Session Summary Display (top of Player Portal, right above video) -->
+        <details class="session-ai-box coach-section-card" id="portalSessionAiBox" style="display:none; --coach-accent:#d4b679;">
+          <summary>
+            <span class="coach-sec-title">Session Summary</span>
+            <span class="coach-sec-right">
+              <span class="help-text" id="portalSessionAiStamp" style="font-size:0.72rem;"></span>
+              <span class="coach-sec-chevron" aria-hidden="true">›</span>
+            </span>
+          </summary>
+          <div class="session-ai-body" id="portalSessionAiBody"></div>
+        </details>
+
         <!-- ZONE 2: MAIN VIDEO VIEWER & SESSION CLIPS (FRONT AND CENTER) -->
         <!-- Loaded Multi-Report Switcher Bar (hidden/minimal since Portal clip grid handles switching) -->
         <div class="loaded-reports-bar" id="loadedReportsBar" role="tablist" aria-label="Loaded analysis reports" style="display:none;"></div>
@@ -6909,15 +6921,6 @@
                   </div>
                   <div id="portalVoiceReflectionList" style="display:flex; flex-direction:column; gap:6px;"></div>
                 </div>
-              </details>
-
-              <!-- Optional AI Session Summary Display (only shown once generated) -->
-              <details class="session-ai-box" id="portalSessionAiBox" style="display:none;">
-                <summary>
-                  <span>AI Overall Session Summary</span>
-                  <span class="help-text" id="portalSessionAiStamp"></span>
-                </summary>
-                <div class="session-ai-body" id="portalSessionAiBody"></div>
               </details>
             </div>
             </div>
