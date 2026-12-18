@@ -2035,6 +2035,40 @@
       cursor: pointer;
       text-decoration: underline;
     }
+    .tp-crop-rect {
+      position: absolute;
+      border: 2px dashed #38bdf8;
+      background: rgba(56, 189, 248, 0.16);
+      pointer-events: none;
+      display: none;
+      z-index: 5;
+    }
+    .tp-pane-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tp-pane-mini-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #e2e8f0;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: none;
+      letter-spacing: 0;
+      cursor: pointer;
+    }
+    .tp-pane-mini-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    .tp-pane-mini-btn.active {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      color: #bae6fd;
+    }
     .tp-ref-box {
       display: flex;
       flex-direction: column;
@@ -8333,11 +8367,16 @@
         <div class="tp-pane">
           <div class="tp-pane-header tp-current">
             <span>Current — Real Frame</span>
-            <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
+            <span class="tp-pane-header-actions">
+              <button type="button" class="tp-pane-mini-btn" id="tpCropToggleBtn" title="Drag a box around just the player, ball and stumps to focus Nano Banana on a tighter space">Crop Player</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpCropResetBtn" style="display:none; color:#fca5a5;" title="Restore full frame">Reset Crop</button>
+              <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
+            </span>
           </div>
-          <div class="tp-img-wrap" id="tpCurrentWrap" style="cursor:crosshair;" title="Tap on the cricket ball to pin its exact position">
-            <img id="tpCurrentImg" alt="Current real video frame">
+          <div class="tp-img-wrap" id="tpCurrentWrap" style="cursor:crosshair; touch-action:none;" title="Tap on the cricket ball to pin its exact position">
+            <img id="tpCurrentImg" alt="Current real video frame" draggable="false">
             <div class="tp-ball-pin" id="tpBallPinMarker" aria-hidden="true"></div>
+            <div class="tp-crop-rect" id="tpCropRectEl" aria-hidden="true"></div>
             <div class="tp-pin-hint" id="tpPinHintBar">
               <span id="tpPinHintText">Tap the ball to pin its exact spot</span>
               <button type="button" id="tpClearPinBtn" style="display:none;">Clear pin</button>
@@ -8445,8 +8484,12 @@
                 Anchor front foot (back-foot shot)
               </label>
             </span>
-            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
-              <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;" title="Remove distracting nets/trees and isolate just the player, ball and stumps on a clean coaching pitch backdrop">
+              <input type="checkbox" id="tpCleanBgChk" checked style="width:auto; accent-color:#22c55e;">
+              Clean background (player + ball + stumps only)
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;" title="Optional — off by default so the AI focuses 100% on moving the player rather than drawing labels">
+              <input type="checkbox" id="tpOverlayChk" style="width:auto; accent-color:#22c55e;">
               Include green alignment guide &amp; callouts
             </label>
           </div>
@@ -18365,10 +18408,14 @@ Return ONLY valid JSON matching this exact schema:
       const tpStrengthSelect = document.getElementById('tpStrengthSelect');
       const tpModelSelect = document.getElementById('tpModelSelect');
       const tpCurrentWrap = document.getElementById('tpCurrentWrap');
+      const tpCropToggleBtn = document.getElementById('tpCropToggleBtn');
+      const tpCropResetBtn = document.getElementById('tpCropResetBtn');
+      const tpCropRectEl = document.getElementById('tpCropRectEl');
       const tpBallPinMarker = document.getElementById('tpBallPinMarker');
       const tpPinHintText = document.getElementById('tpPinHintText');
       const tpClearPinBtn = document.getElementById('tpClearPinBtn');
       const tpLockBallChk = document.getElementById('tpLockBallChk');
+      const tpCleanBgChk = document.getElementById('tpCleanBgChk');
       const tpFootAnchorWrap = document.getElementById('tpFootAnchorWrap');
       const tpAnchorBackFootChk = document.getElementById('tpAnchorBackFootChk');
       const tpAnchorFrontFootChk = document.getElementById('tpAnchorFrontFootChk');
@@ -18412,6 +18459,11 @@ Return ONLY valid JSON matching this exact schema:
         sourceDataUrl: '',
         sourceMime: 'image/jpeg',
         sourceBase64: '',
+        fullSourceDataUrl: '',
+        fullSourceBase64: '',
+        isCropped: false,
+        cropMode: false,
+        cropDrag: null,
         playerName: 'Player',
         role: 'batting',
         handedness: '',
@@ -18431,6 +18483,12 @@ Return ONLY valid JSON matching this exact schema:
 
       function renderTpBallPin() {
         if (!tpBallPinMarker || !tpPinHintText || !tpClearPinBtn) return;
+        if (tpState.cropMode) {
+          tpBallPinMarker.style.display = 'none';
+          tpPinHintText.textContent = 'Drag a box around the player, ball & stumps';
+          tpClearPinBtn.style.display = 'none';
+          return;
+        }
         if (tpState.ballPin) {
           tpBallPinMarker.style.left = `${tpState.ballPin.wrapLeftPct}%`;
           tpBallPinMarker.style.top = `${tpState.ballPin.wrapTopPct}%`;
@@ -18442,6 +18500,18 @@ Return ONLY valid JSON matching this exact schema:
           tpPinHintText.textContent = 'Tap the ball to pin its exact spot';
           tpClearPinBtn.style.display = 'none';
         }
+      }
+
+      function setTpCropMode(enabled) {
+        tpState.cropMode = Boolean(enabled);
+        tpState.cropDrag = null;
+        if (tpCropRectEl) tpCropRectEl.style.display = 'none';
+        if (tpCropToggleBtn) {
+          tpCropToggleBtn.classList.toggle('active', tpState.cropMode);
+          tpCropToggleBtn.textContent = tpState.cropMode ? 'Cancel Crop' : 'Crop Player';
+        }
+        if (tpCropResetBtn) tpCropResetBtn.style.display = tpState.isCropped ? 'inline-block' : 'none';
+        renderTpBallPin();
       }
 
       function clearTpReference() {
@@ -18676,6 +18746,11 @@ Return ONLY valid JSON matching this exact schema:
         tpState.sourceDataUrl = snap.dataUrl;
         tpState.sourceMime = snap.mime;
         tpState.sourceBase64 = snap.base64;
+        tpState.fullSourceDataUrl = snap.dataUrl;
+        tpState.fullSourceBase64 = snap.base64;
+        tpState.isCropped = false;
+        tpState.cropMode = false;
+        tpState.cropDrag = null;
         tpState.playerName = pName;
         tpState.role = role;
         tpState.handedness = handedness;
@@ -18685,7 +18760,7 @@ Return ONLY valid JSON matching this exact schema:
         tpState.history = [];
         tpState.lastModel = '';
         tpState.ballPin = null;
-        renderTpBallPin();
+        setTpCropMode(false);
         populateTpRefClipSelect();
         clearTpReference();
 
@@ -18786,50 +18861,60 @@ Return ONLY valid JSON matching this exact schema:
         const shotTitle = (tpTitleInput.value || '').trim() || (tpState.role === 'bowling' ? 'Bowling Action' : 'Cricket Shot');
         const strength = tpStrengthSelect?.value || 'bold';
         const lockBall = tpLockBallChk ? tpLockBallChk.checked : true;
+        const cleanBg = tpCleanBgChk ? tpCleanBgChk.checked : true;
         const hasRefPose = Boolean(tpState.refBase64);
         const overlayNote = tpOverlayChk?.checked
-          ? 'After re-posing the player, add clean, minimal emerald-green (#22c55e) biomechanical alignment guide line(s) and 2-3 short crisp callout labels pointing accurately to the NEW body positions. Keep labels uncluttered and away from the face and ball.'
+          ? 'ONLY AFTER completely re-posing the player into the new posture, add 1-2 minimal emerald-green (#22c55e) alignment lines and short labels on the NEW body positions.'
           : 'Do NOT add any text, arrows, lines, or graphic overlays — output a clean, realistic photograph only.';
         const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
 
         const hasBallPin = Boolean(lockBall && tpState.ballPin);
         const ballLockRule = lockBall
           ? (hasBallPin
-              ? `NON-NEGOTIABLE VISUAL BALL ANCHOR (CYAN RING): In Image 1, a bright CYAN target ring labeled "BALL FIXED HERE" marks the EXACT pixel location of the cricket ball (${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top). The cricket ball MUST stay at the EXACT center of that cyan ring — DO NOT move, shift, erase, or relocate the ball out of the cyan ring. Instead, move the ENTIRE PLAYER (feet, stride, front knee, hips, torso, head, eyes, arms, and bat face) directly TO that cyan ring so contact/alignment happens right at the cyan ring. Completely REMOVE the cyan ring, crosshair ticks, and "BALL FIXED HERE" label in the final output image.`
-              : 'NON-NEGOTIABLE BALL ANCHOR: The cricket ball is COMPLETELY FIXED at its exact original pixel location in Image 1. DO NOT move, shift, or relocate the ball to cheat the posture fix. Instead, move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) forward/across TO meet the ball at its exact original position.')
-          : 'Keep the ball trajectory realistic relative to the bat/hand.';
+              ? `VISUAL BALL ANCHOR (CYAN RING): A bright CYAN target ring labeled "BALL FIXED HERE" marks the exact location of the cricket ball (${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top). Keep the cricket ball at the center of that cyan ring, move the player's body/stride/head/bat directly TO the cyan ring, and completely erase the cyan ring and label in the final image.`
+              : 'BALL ANCHOR: Keep the cricket ball at its original location in Image 1 and move the player\'s feet, stride, hips, torso, head, and bat TO meet the ball there.')
+          : 'Keep the ball placement realistic for the corrected shot.';
 
         const anchorBackFoot = tpState.role === 'batting' && Boolean(tpAnchorBackFootChk?.checked);
         const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
         const contactRule = tpState.role === 'batting'
           ? (anchorBackFoot
-              ? 'CRITICAL BATTING BIOMECHANICS (FRONT-FOOT DRIVE): The batter\'s BACK SHOE stays glued and planted on its exact original spot on the pitch (only the back heel lifts onto the toe as body weight drives forward). Create the entire stride by driving the FRONT FOOT, front pad, bent front knee, hips, torso, and head decisively FORWARD toward the pitch of the ball so the eyes and front pad arrive directly over/alongside the fixed ball at impact.'
+              ? 'FOOTWORK & STRIDE (FRONT-FOOT DRIVE): The batter\'s BACK SHOE stays glued and planted on its exact original spot on the pitch (only the back heel lifts onto the toe as body weight drives forward). Create the entire stride by driving the FRONT FOOT, front pad, deeply bent front knee, hips, torso, and head decisively FORWARD toward the pitch of the ball so the eyes and front pad arrive directly over/alongside the ball at impact.'
               : (anchorFrontFoot
-                  ? 'CRITICAL BATTING BIOMECHANICS (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light near its original spot while stepping the BACK FOOT cleanly across the crease, staying tall, upright, and balanced over the back leg to meet the ball under the eyes.'
-                  : 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the fixed ball at impact.'))
-          : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
+                  ? 'FOOTWORK (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light near its original spot while stepping the BACK FOOT cleanly across the crease, staying tall, upright, and balanced over the back leg to meet the ball under the eyes.'
+                  : 'BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the ball at impact.'))
+          : 'BOWLING BIOMECHANICS: Keep the head upright and eyes level toward the target with realistic joint angles and ground contact.';
 
         const strengthRule = strength === 'exaggerated'
-          ? 'POSE CHANGE INTENSITY — EXAGGERATED FULL RE-POSE: Do NOT trace or lock onto the player\'s original body silhouette from Image 1. Treat Image 1 strictly as a character/kit/background/ball reference and COMPLETELY REDRAW the player\'s entire stance, stride length, knee bend, hip/shoulder rotation, head position, and bat/arm path from scratch so the biomechanical correction is DRAMATIC, EXAGGERATED, and UNMISTAKABLE for a junior cricketer to see immediately.'
+          ? 'DRAMATIC FULL RE-POSE: Ignore and discard the player\'s original upright/static body silhouette from Image 1. Completely redraw the player\'s entire stance, stride width, deep knee bend, torso lean, head position, and bat/arm path from scratch so the posture transformation is bold, exaggerated, and unmistakable.'
           : (strength === 'bold'
-              ? 'POSE CHANGE INTENSITY — BOLD RE-POSE: Break free from the original body silhouette in Image 1. Visibly and boldly shift the player\'s feet, stride depth, weight transfer, torso/head position, and bat/arm angles — do NOT make a subtle or timid edit.'
-              : 'POSE CHANGE INTENSITY — STANDARD EDIT: Clearly adjust the player\'s posture, limbs, head, and bat to demonstrate the target cues while keeping the rest of the stance natural.');
+              ? 'BOLD RE-POSE: Do NOT copy the original body silhouette from Image 1. Clearly and unmistakably shift the player\'s legs, stride depth, knee bend, weight transfer, torso/head position, and bat/arm angles.'
+              : 'CLEAR POSTURE ADJUSTMENT: Visibly adjust the player\'s posture, limbs, head, and bat to demonstrate the target cues.');
+
+        const bgRule = cleanBg
+          ? 'CLEAN COACHING BACKDROP (ISOLATE SUBJECT): Remove the busy cricket net, fencing, trees, spectators, and background clutter from Image 1 completely. Show ONLY the re-posed cricketer, the cricket ball, and the wooden stumps/crease markings (if visible) on a clean, minimal, uncluttered pale-neutral coaching studio backdrop with flat green artificial cricket turf underfoot and crisp daylight.'
+          : 'SCENE: Place the re-posed cricketer in the same net/pitch setting and camera angle as Image 1.';
 
         const refRule = hasRefPose
-          ? `\nPOSE REFERENCE IMAGE (IMAGE 2): Image 2 shows the exact target biomechanical pose ("${tpState.refLabel}"). Copy the target body geometry, stride depth, weight transfer, head-over-knee alignment, torso angle, elbow height, and bat/arm path from Image 2 onto the cricketer from Image 1. Do NOT copy Image 2's person, kit, or background — keep ONLY Image 1's cricketer, kit, net/pitch background, camera angle, and locked ball position.`
+          ? `\nPOSE TEMPLATE (IMAGE 2): Copy the exact target body geometry, stride depth, bent front knee, weight transfer, head-over-knee alignment, torso angle, and bat/arm path from Image 2 ("${tpState.refLabel}") onto the cricketer from Image 1. Keep ONLY Image 1's cricketer identity and kit.`
           : '';
 
-        const prompt = `Create a SINGLE ideal TARGET POSTURE coaching photograph for "${shotTitle}" (${playerDesc || 'cricketer'}) based on Image 1.${refRule}
+        const prompt = `GENERATE A BRAND-NEW RE-POSED COACHING PHOTOGRAPH (single frame, NOT side-by-side) of this ${playerDesc || 'cricketer'} performing an ideal "${shotTitle}".${refRule}
 
-RULES:
-- Keep the same cricketer (face, age, build, helmet/cap, kit/whites, pads, gloves), net/pitch background, lighting, and camera angle from Image 1.
-- Output ONLY ONE single edited frame (NOT a side-by-side split image).
-- ${ballLockRule}
-- ${strengthRule}
-- Apply these target coaching fixes clearly:
-${cues}
-
+1. PRIMARY ACTION — RE-POSE THE BODY FIRST:
+${strengthRule}
 ${contactRule}
+Apply these exact coaching fixes visibly:
+${cues}
+${ballLockRule}
+
+2. BACKGROUND & VISUAL SPACE:
+${bgRule}
+
+3. SUBJECT IDENTITY:
+Match the same player's face, age, build, helmet/cap, shirt, trousers, pads, gloves, and bat from Image 1.
+
+4. OUTPUT STYLE:
 ${overlayNote}`;
 
         const temp = strength === 'exaggerated' ? 1.0 : (strength === 'bold' ? 0.95 : 0.8);
@@ -19077,13 +19162,10 @@ ${backFootRule}
       }
 
       savedFrameTargetPostureBtn?.addEventListener('click', openTargetPostureModal);
-      tpCurrentWrap?.addEventListener('click', (e) => {
-        if (e.target === tpClearPinBtn) return;
-        if (!tpCurrentImg || !tpCurrentImg.naturalWidth) return;
+      function getTpImageDisplayBox() {
         const wrapRect = tpCurrentWrap.getBoundingClientRect();
-        if (!wrapRect.width || !wrapRect.height) return;
-        const iw = tpCurrentImg.naturalWidth;
-        const ih = tpCurrentImg.naturalHeight;
+        const iw = tpCurrentImg?.naturalWidth || 16;
+        const ih = tpCurrentImg?.naturalHeight || 9;
         const ia = iw / ih;
         const ba = wrapRect.width / wrapRect.height;
         let rw = wrapRect.width, rh = wrapRect.height, ox = 0, oy = 0;
@@ -19094,6 +19176,102 @@ ${backFootRule}
           rw = wrapRect.height * ia;
           ox = (wrapRect.width - rw) / 2;
         }
+        return { wrapRect, iw, ih, rw, rh, ox, oy };
+      }
+
+      tpCropToggleBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTpCropMode(!tpState.cropMode);
+      });
+      tpCropResetBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!tpState.fullSourceDataUrl) return;
+        tpState.sourceDataUrl = tpState.fullSourceDataUrl;
+        tpState.sourceBase64 = tpState.fullSourceBase64;
+        tpState.isCropped = false;
+        tpState.ballPin = null;
+        tpCurrentImg.src = tpState.sourceDataUrl;
+        setTpCropMode(false);
+        showToast('Restored full frame');
+      });
+
+      tpCurrentWrap?.addEventListener('pointerdown', (e) => {
+        if (!tpState.cropMode || e.target === tpClearPinBtn) return;
+        if (!tpCurrentImg || !tpCurrentImg.naturalWidth) return;
+        e.preventDefault();
+        const wrapRect = tpCurrentWrap.getBoundingClientRect();
+        const sx = Math.max(0, Math.min(wrapRect.width, e.clientX - wrapRect.left));
+        const sy = Math.max(0, Math.min(wrapRect.height, e.clientY - wrapRect.top));
+        tpState.cropDrag = { sx, sy, cx: sx, cy: sy };
+        if (tpCropRectEl) {
+          tpCropRectEl.style.left = `${sx}px`;
+          tpCropRectEl.style.top = `${sy}px`;
+          tpCropRectEl.style.width = '0px';
+          tpCropRectEl.style.height = '0px';
+          tpCropRectEl.style.display = 'block';
+        }
+        tpCurrentWrap.setPointerCapture?.(e.pointerId);
+      });
+      tpCurrentWrap?.addEventListener('pointermove', (e) => {
+        if (!tpState.cropMode || !tpState.cropDrag) return;
+        const wrapRect = tpCurrentWrap.getBoundingClientRect();
+        const cx = Math.max(0, Math.min(wrapRect.width, e.clientX - wrapRect.left));
+        const cy = Math.max(0, Math.min(wrapRect.height, e.clientY - wrapRect.top));
+        tpState.cropDrag.cx = cx;
+        tpState.cropDrag.cy = cy;
+        if (tpCropRectEl) {
+          tpCropRectEl.style.left = `${Math.min(tpState.cropDrag.sx, cx)}px`;
+          tpCropRectEl.style.top = `${Math.min(tpState.cropDrag.sy, cy)}px`;
+          tpCropRectEl.style.width = `${Math.abs(cx - tpState.cropDrag.sx)}px`;
+          tpCropRectEl.style.height = `${Math.abs(cy - tpState.cropDrag.sy)}px`;
+        }
+      });
+      tpCurrentWrap?.addEventListener('pointerup', async () => {
+        if (!tpState.cropMode || !tpState.cropDrag) return;
+        const { sx, sy, cx, cy } = tpState.cropDrag;
+        tpState.cropDrag = null;
+        if (tpCropRectEl) tpCropRectEl.style.display = 'none';
+        const rx1 = Math.min(sx, cx), ry1 = Math.min(sy, cy);
+        const rx2 = Math.max(sx, cx), ry2 = Math.max(sy, cy);
+        if (rx2 - rx1 < 24 || ry2 - ry1 < 24) {
+          showToast('Drag a larger box around the player, ball & stumps');
+          return;
+        }
+        const { iw, ih, rw, rh, ox, oy } = getTpImageDisplayBox();
+        const nx1 = Math.max(0, Math.min(1, (rx1 - ox) / rw));
+        const ny1 = Math.max(0, Math.min(1, (ry1 - oy) / rh));
+        const nx2 = Math.max(0, Math.min(1, (rx2 - ox) / rw));
+        const ny2 = Math.max(0, Math.min(1, (ry2 - oy) / rh));
+        const cropW = Math.max(60, Math.round((nx2 - nx1) * iw));
+        const cropH = Math.max(60, Math.round((ny2 - ny1) * ih));
+        const srcX = Math.round(nx1 * iw);
+        const srcY = Math.round(ny1 * ih);
+        try {
+          const img = await loadImgEl(tpState.sourceDataUrl);
+          const outW = Math.min(1280, Math.max(640, cropW));
+          const outH = Math.max(1, Math.round(outW * (cropH / cropW)));
+          const c = document.createElement('canvas');
+          c.width = outW;
+          c.height = outH;
+          c.getContext('2d').drawImage(img, srcX, srcY, cropW, cropH, 0, 0, outW, outH);
+          const dataUrl = c.toDataURL('image/jpeg', 0.92);
+          tpState.sourceDataUrl = dataUrl;
+          tpState.sourceBase64 = dataUrl.split(',')[1] || '';
+          tpState.isCropped = true;
+          tpState.ballPin = null;
+          tpCurrentImg.src = dataUrl;
+          setTpCropMode(false);
+          showToast('Cropped to player — tap the ball to pin or tap Generate');
+        } catch {
+          setTpCropMode(false);
+        }
+      });
+
+      tpCurrentWrap?.addEventListener('click', (e) => {
+        if (tpState.cropMode || e.target === tpClearPinBtn) return;
+        if (!tpCurrentImg || !tpCurrentImg.naturalWidth) return;
+        const { wrapRect, rw, rh, ox, oy } = getTpImageDisplayBox();
+        if (!wrapRect.width || !wrapRect.height) return;
         const clickX = e.clientX - wrapRect.left;
         const clickY = e.clientY - wrapRect.top;
         const xNorm = Math.max(0, Math.min(1, (clickX - ox) / rw));
