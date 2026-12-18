@@ -13307,6 +13307,7 @@
           name: firstMeta.name || s.sessionTag || s.fileStamp || 'Stored Clip',
           playerName: s.playerName || '',
           role: (s.role === 'batting' || s.role === 'bowling') ? s.role : (state.role || 'batting'),
+          storedRole: (s.role === 'batting' || s.role === 'bowling') ? s.role : '',
           tag: s.sessionTag || '',
           note: s.note || s.report?._meta?.coachNotes || firstMeta.notes || '',
           angle: firstMeta.angle || 'Auto-detect',
@@ -13667,8 +13668,9 @@
       })();
 
       async function buildSingleClipBatchRequest(hydratedClip, thinkingLevel = '') {
-        const effectiveRole = (hydratedClip.storedRole === 'batting' || hydratedClip.storedRole === 'bowling')
-          ? hydratedClip.storedRole
+        const clipRole = hydratedClip.role || hydratedClip.storedRole;
+        const effectiveRole = (clipRole === 'batting' || clipRole === 'bowling')
+          ? clipRole
           : state.role;
         const parts = [{ text: buildPrompt([hydratedClip], null, effectiveRole) }];
         const budget = budgetFramesForClips([hydratedClip], getJoinedFrameBudget());
