@@ -8435,6 +8435,16 @@
               <input type="checkbox" id="tpLockBallChk" checked style="width:auto; accent-color:#f59e0b;">
               Lock ball position (move player to ball)
             </label>
+            <span id="tpFootAnchorWrap" style="display:inline-flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;" title="Keep the back foot anchored at the crease and create the stride with the front foot">
+                <input type="checkbox" id="tpAnchorBackFootChk" checked style="width:auto; accent-color:#38bdf8;">
+                Anchor back foot (front-foot shot)
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;" title="Keep the front foot light at the crease and step back and across with the back foot">
+                <input type="checkbox" id="tpAnchorFrontFootChk" style="width:auto; accent-color:#38bdf8;">
+                Anchor front foot (back-foot shot)
+              </label>
+            </span>
             <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
               <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
               Include green alignment guide &amp; callouts
@@ -18359,6 +18369,9 @@ Return ONLY valid JSON matching this exact schema:
       const tpPinHintText = document.getElementById('tpPinHintText');
       const tpClearPinBtn = document.getElementById('tpClearPinBtn');
       const tpLockBallChk = document.getElementById('tpLockBallChk');
+      const tpFootAnchorWrap = document.getElementById('tpFootAnchorWrap');
+      const tpAnchorBackFootChk = document.getElementById('tpAnchorBackFootChk');
+      const tpAnchorFrontFootChk = document.getElementById('tpAnchorFrontFootChk');
       const tpRefClipSelect = document.getElementById('tpRefClipSelect');
       const tpRefUploadBtn = document.getElementById('tpRefUploadBtn');
       const tpRefFileInput = document.getElementById('tpRefFileInput');
@@ -18683,6 +18696,12 @@ Return ONLY valid JSON matching this exact schema:
         tpTitleInput.value = meta.sessionTag || (role === 'bowling' ? 'Release & Front-Leg Brace' : 'Front-Foot Cover Drive');
         tpCuesInput.value = extractDefaultCuesFromReport(state.currentReport, role);
         tpRefineInput.value = '';
+        if (tpFootAnchorWrap) tpFootAnchorWrap.style.display = role === 'batting' ? 'inline-flex' : 'none';
+        if (role === 'batting') {
+          const looksBackFoot = /\b(back[\s-]?foot|pull|hook|cut)\b/i.test(`${tpTitleInput.value} ${tpCuesInput.value}`);
+          if (tpAnchorBackFootChk) tpAnchorBackFootChk.checked = !looksBackFoot;
+          if (tpAnchorFrontFootChk) tpAnchorFrontFootChk.checked = looksBackFoot;
+        }
         renderTpPresets(role);
         renderTpTargetOutput();
         setTpBusy(false);
@@ -18780,11 +18799,14 @@ Return ONLY valid JSON matching this exact schema:
               : 'NON-NEGOTIABLE BALL ANCHOR: The cricket ball is COMPLETELY FIXED at its exact original pixel location in Image 1. DO NOT move, shift, or relocate the ball to cheat the posture fix. Instead, move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) forward/across TO meet the ball at its exact original position.')
           : 'Keep the ball trajectory realistic relative to the bat/hand.';
 
-        const isBackFootShot = /\b(back[\s-]?foot|pull|hook|cut)\b/i.test(`${shotTitle} ${cues}`);
+        const anchorBackFoot = tpState.role === 'batting' && Boolean(tpAnchorBackFootChk?.checked);
+        const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
         const contactRule = tpState.role === 'batting'
-          ? (isBackFootShot
-              ? 'CRITICAL BATTING BIOMECHANICS: Stay tall and balanced with head still over the crease, meeting the ball cleanly under the eyes.'
-              : 'CRITICAL BATTING BIOMECHANICS & BACK-FOOT ANCHOR: Keep the batter\'s BACK FOOT anchored near its original crease position (only allow the back heel to lift/pivot onto the toe as weight transfers forward — DO NOT slide, step, or pull the back leg backward toward leg stump or behind the crease to fake a wider stance). Create the ENTIRE stride by stepping the FRONT FOOT forward toward the pitch of the ball so the front knee, hips, torso, and head all travel forward together, placing the eyes and front pad directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.')
+          ? (anchorBackFoot
+              ? 'CRITICAL BATTING BIOMECHANICS & BACK-FOOT ANCHOR (FRONT-FOOT SHOT): Keep the batter\'s BACK FOOT anchored near its original crease position (only allow the back heel to lift/pivot onto the toe as weight transfers forward — DO NOT slide, step, or pull the back leg backward toward leg stump or behind the crease to fake a wider stance). Create the ENTIRE stride by stepping the FRONT FOOT forward toward the pitch of the ball so the front knee, hips, torso, and head all travel forward together, placing the eyes and front pad directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'
+              : (anchorFrontFoot
+                  ? 'CRITICAL BATTING BIOMECHANICS & FRONT-FOOT ANCHOR (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light/anchored near its original crease position (DO NOT lunge forward onto the front foot). Move the BACK FOOT back and across into the crease so the batter gets tall, balanced, and weight-transferring onto the back leg, meeting the ball cleanly under the eyes.'
+                  : 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'))
           : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
 
         const strengthRule = strength === 'exaggerated'
@@ -18862,10 +18884,13 @@ ${overlayNote}`;
         const overlayNote = tpOverlayChk?.checked
           ? 'Redraw the player in the NEW pose FIRST, then remove any old green lines/labels that no longer match and draw updated emerald-green alignment lines and short labels accurately on the NEW posture.'
           : 'Remove all text, arrows, lines, and graphic overlays so the output is a clean, realistic photograph only.';
-        const isBackFootRefine = /\b(back[\s-]?foot|back leg|pull|hook|cut)\b/i.test(tweak);
-        const backFootRule = (tpState.role === 'batting' && !isBackFootRefine)
-          ? '- BACK-FOOT ANCHOR (FRONT-FOOT STRIDE): Keep the batter\'s BACK FOOT anchored near its original crease position (back heel may lift/pivot onto the toe, but DO NOT slide or move the back leg backward toward leg stump). Create the stride strictly by stepping the FRONT FOOT forward toward the pitch of the ball.'
-          : '';
+        const anchorBackFoot = tpState.role === 'batting' && Boolean(tpAnchorBackFootChk?.checked);
+        const anchorFrontFoot = tpState.role === 'batting' && Boolean(tpAnchorFrontFootChk?.checked);
+        const backFootRule = anchorBackFoot
+          ? '- BACK-FOOT ANCHOR (FRONT-FOOT SHOT): Keep the batter\'s BACK FOOT anchored near its original crease position (back heel may lift/pivot onto the toe, but DO NOT slide or move the back leg backward toward leg stump). Create the stride strictly by stepping the FRONT FOOT forward toward the pitch of the ball.'
+          : (anchorFrontFoot
+              ? '- FRONT-FOOT ANCHOR (BACK-FOOT SHOT): Keep the batter\'s FRONT FOOT light/anchored near its original crease position (DO NOT lunge forward onto the front foot). Create the movement by stepping the BACK FOOT back and across into the crease, staying tall and balanced over the back leg.'
+              : '');
         const prompt = `EDIT THIS IMAGE NOW with a CLEAR, BOLD, UNMISTAKABLE visual change.
 COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
 "${tweak}"
@@ -19088,6 +19113,12 @@ ${backFootRule}
         e.stopPropagation();
         tpState.ballPin = null;
         renderTpBallPin();
+      });
+      tpAnchorBackFootChk?.addEventListener('change', () => {
+        if (tpAnchorBackFootChk.checked && tpAnchorFrontFootChk) tpAnchorFrontFootChk.checked = false;
+      });
+      tpAnchorFrontFootChk?.addEventListener('change', () => {
+        if (tpAnchorFrontFootChk.checked && tpAnchorBackFootChk) tpAnchorBackFootChk.checked = false;
       });
       tpRefClipSelect?.addEventListener('change', async () => {
         const id = tpRefClipSelect.value;
