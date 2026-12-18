@@ -1985,6 +1985,76 @@
       background: rgba(34, 197, 94, 0.07);
       border: 1px solid rgba(34, 197, 94, 0.28);
     }
+    .tp-ball-pin {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      border: 2px solid #f59e0b;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7), 0 0 10px rgba(245, 158, 11, 0.7);
+      pointer-events: none;
+      display: none;
+      z-index: 4;
+    }
+    .tp-ball-pin::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin-left: -3px;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+    .tp-pin-hint {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      z-index: 3;
+      background: rgba(9, 11, 16, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.68rem;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tp-pin-hint button {
+      background: none;
+      border: none;
+      color: #fbbf24;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .tp-ref-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .tp-ref-thumb {
+      width: 64px;
+      height: 42px;
+      object-fit: cover;
+      border-radius: 5px;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      background: #090b10;
+      display: none;
+      flex-shrink: 0;
+    }
     .coach-scout-kpi-label {
       font-size: 0.68rem;
       text-transform: uppercase;
@@ -8257,8 +8327,13 @@
             <span>Current — Real Frame</span>
             <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
           </div>
-          <div class="tp-img-wrap">
+          <div class="tp-img-wrap" id="tpCurrentWrap" style="cursor:crosshair;" title="Tap on the cricket ball to pin its exact position">
             <img id="tpCurrentImg" alt="Current real video frame">
+            <div class="tp-ball-pin" id="tpBallPinMarker" aria-hidden="true"></div>
+            <div class="tp-pin-hint" id="tpPinHintBar">
+              <span id="tpPinHintText">Tap the ball to pin its exact spot</span>
+              <button type="button" id="tpClearPinBtn" style="display:none;">Clear pin</button>
+            </div>
           </div>
         </div>
 
@@ -8290,12 +8365,20 @@
 
       <!-- Controls -->
       <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
-        <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; flex-wrap:wrap;">
-          <div style="min-width:180px;">
+        <div style="display:grid; grid-template-columns:1fr minmax(185px, 220px) minmax(195px, 230px); gap:8px; align-items:end;">
+          <div style="min-width:160px;">
             <label for="tpTitleInput" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Shot / Action Title</label>
             <input type="text" id="tpTitleInput" placeholder="e.g. Front-Foot Cover Drive" style="width:100%; padding:6px 9px; font-size:0.8rem;">
           </div>
-          <div style="min-width:210px;">
+          <div>
+            <label for="tpStrengthSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Pose Change Strength</label>
+            <select id="tpStrengthSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
+              <option value="standard">Standard Edit (subtle)</option>
+              <option value="bold" selected>Bold Re-Pose (clear shift)</option>
+              <option value="exaggerated">Exaggerated — Full Re-Pose</option>
+            </select>
+          </div>
+          <div>
             <label for="tpModelSelect" style="display:block; font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:4px;">Image Model</label>
             <select id="tpModelSelect" style="width:100%; padding:6px 8px; font-size:0.78rem;">
               <option value="gemini-nano-banana-3" selected>Nano Banana 3 (gemini-nano-banana-3)</option>
@@ -8303,6 +8386,27 @@
               <option value="gemini-3.1-flash-image">Nano Banana 2 (gemini-3.1-flash-image)</option>
               <option value="gemini-3-pro-image">Nano Banana Pro (gemini-3-pro-image)</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Optional Pose Reference (Good Example clip frame or uploaded photo) -->
+        <div class="tp-ref-box">
+          <img id="tpRefThumb" class="tp-ref-thumb" alt="Pose reference thumbnail">
+          <div style="flex:1; min-width:200px; display:flex; flex-direction:column; gap:5px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label for="tpRefClipSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted); white-space:nowrap;">Pose Reference (optional)</label>
+              <select id="tpRefClipSelect" style="flex:1; min-width:170px; padding:4px 8px; font-size:0.76rem;">
+                <option value="">None (use text cues only)</option>
+              </select>
+              <button type="button" class="btn-sm btn-ghost" id="tpRefUploadBtn" style="font-size:0.74rem;">Upload Photo</button>
+              <input type="file" id="tpRefFileInput" accept="image/*" style="display:none;">
+              <button type="button" class="btn-sm btn-ghost" id="tpRefClearBtn" style="display:none; font-size:0.74rem; color:#fca5a5;">Clear</button>
+            </div>
+            <div id="tpRefScrubWrap" style="display:none; align-items:center; gap:8px;">
+              <span style="font-size:0.7rem; color:var(--text-muted); white-space:nowrap;">Ref Frame:</span>
+              <input type="range" id="tpRefFrameRange" min="0" max="0" value="0" style="flex:1; accent-color:#22c55e;">
+              <span id="tpRefFrameLabel" style="font-size:0.7rem; color:#86efac; font-weight:600; min-width:78px; text-align:right;"></span>
+            </div>
           </div>
         </div>
 
@@ -8317,10 +8421,16 @@
         </div>
 
         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
-            <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
-            Include green alignment guide &amp; callout labels on AI image
-          </label>
+          <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;" title="Keep the cricket ball locked at its exact position and move the player's body to meet it">
+              <input type="checkbox" id="tpLockBallChk" checked style="width:auto; accent-color:#f59e0b;">
+              Lock ball position (move player to ball)
+            </label>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.77rem; color:var(--text); cursor:pointer;">
+              <input type="checkbox" id="tpOverlayChk" checked style="width:auto; accent-color:#22c55e;">
+              Include green alignment guide &amp; callouts
+            </label>
+          </div>
           <button type="button" class="btn-primary" id="tpGenerateBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Generate Target Posture</button>
         </div>
       </div>
@@ -18233,7 +18343,21 @@ Return ONLY valid JSON matching this exact schema:
       const tpRefineBtn = document.getElementById('tpRefineBtn');
       const tpUndoBtn = document.getElementById('tpUndoBtn');
       const tpTitleInput = document.getElementById('tpTitleInput');
+      const tpStrengthSelect = document.getElementById('tpStrengthSelect');
       const tpModelSelect = document.getElementById('tpModelSelect');
+      const tpCurrentWrap = document.getElementById('tpCurrentWrap');
+      const tpBallPinMarker = document.getElementById('tpBallPinMarker');
+      const tpPinHintText = document.getElementById('tpPinHintText');
+      const tpClearPinBtn = document.getElementById('tpClearPinBtn');
+      const tpLockBallChk = document.getElementById('tpLockBallChk');
+      const tpRefClipSelect = document.getElementById('tpRefClipSelect');
+      const tpRefUploadBtn = document.getElementById('tpRefUploadBtn');
+      const tpRefFileInput = document.getElementById('tpRefFileInput');
+      const tpRefClearBtn = document.getElementById('tpRefClearBtn');
+      const tpRefThumb = document.getElementById('tpRefThumb');
+      const tpRefScrubWrap = document.getElementById('tpRefScrubWrap');
+      const tpRefFrameRange = document.getElementById('tpRefFrameRange');
+      const tpRefFrameLabel = document.getElementById('tpRefFrameLabel');
       const tpPresetChips = document.getElementById('tpPresetChips');
       const tpCuesInput = document.getElementById('tpCuesInput');
       const tpOverlayChk = document.getElementById('tpOverlayChk');
@@ -18270,8 +18394,82 @@ Return ONLY valid JSON matching this exact schema:
         frameLabel: '',
         frameTime: 0,
         history: [], // [{ dataUrl, mime, base64, model }]
-        lastModel: ''
+        lastModel: '',
+        ballPin: null, // { xPct, yPct, wrapLeftPct, wrapTopPct }
+        refFrames: [], // frames from selected Good Example clip
+        refFrameIndex: 0,
+        refDataUrl: '',
+        refMime: 'image/jpeg',
+        refBase64: '',
+        refLabel: ''
       };
+
+      function renderTpBallPin() {
+        if (!tpBallPinMarker || !tpPinHintText || !tpClearPinBtn) return;
+        if (tpState.ballPin) {
+          tpBallPinMarker.style.left = `${tpState.ballPin.wrapLeftPct}%`;
+          tpBallPinMarker.style.top = `${tpState.ballPin.wrapTopPct}%`;
+          tpBallPinMarker.style.display = 'block';
+          tpPinHintText.textContent = `Ball pinned (${tpState.ballPin.xPct}%, ${tpState.ballPin.yPct}%)`;
+          tpClearPinBtn.style.display = 'inline';
+        } else {
+          tpBallPinMarker.style.display = 'none';
+          tpPinHintText.textContent = 'Tap the ball to pin its exact spot';
+          tpClearPinBtn.style.display = 'none';
+        }
+      }
+
+      function clearTpReference() {
+        tpState.refFrames = [];
+        tpState.refFrameIndex = 0;
+        tpState.refDataUrl = '';
+        tpState.refBase64 = '';
+        tpState.refLabel = '';
+        if (tpRefClipSelect) tpRefClipSelect.value = '';
+        if (tpRefThumb) { tpRefThumb.removeAttribute('src'); tpRefThumb.style.display = 'none'; }
+        if (tpRefScrubWrap) tpRefScrubWrap.style.display = 'none';
+        if (tpRefClearBtn) tpRefClearBtn.style.display = 'none';
+      }
+
+      function setTpReferenceImage(dataUrl, label) {
+        if (!dataUrl || !dataUrl.includes(',')) {
+          clearTpReference();
+          return;
+        }
+        const m = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if (!m) { clearTpReference(); return; }
+        tpState.refDataUrl = dataUrl;
+        tpState.refMime = m[1] || 'image/jpeg';
+        tpState.refBase64 = m[2];
+        tpState.refLabel = label || 'Reference Pose';
+        if (tpRefThumb) {
+          tpRefThumb.src = dataUrl;
+          tpRefThumb.style.display = 'block';
+        }
+        if (tpRefClearBtn) tpRefClearBtn.style.display = 'inline-flex';
+      }
+
+      function populateTpRefClipSelect() {
+        if (!tpRefClipSelect) return;
+        const goodClips = (cachedSessions || [])
+          .filter(s => s.isModelClip && getSessionFrameCount(s) > 0)
+          .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+        tpRefClipSelect.innerHTML = '';
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = goodClips.length
+          ? `None — or pick a Good Example (${goodClips.length})`
+          : 'None (upload a photo or star a Good Example)';
+        tpRefClipSelect.appendChild(noneOpt);
+        goodClips.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          const title = s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
+          const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
+          opt.textContent = `${title}${who}`;
+          tpRefClipSelect.appendChild(opt);
+        });
+      }
 
       function captureCurrentFrameForTargetPosture() {
         const f = savedFramePlayer.frames[savedFramePlayer.index];
@@ -18401,6 +18599,10 @@ Return ONLY valid JSON matching this exact schema:
         tpState.frameTime = snap.time;
         tpState.history = [];
         tpState.lastModel = '';
+        tpState.ballPin = null;
+        renderTpBallPin();
+        populateTpRefClipSelect();
+        clearTpReference();
 
         tpCurrentImg.src = snap.dataUrl;
         tpCurrentFrameBadge.textContent = `${snap.label} @ ${snap.time.toFixed(2)}s`;
@@ -18491,34 +18693,63 @@ Return ONLY valid JSON matching this exact schema:
           return;
         }
         const shotTitle = (tpTitleInput.value || '').trim() || (tpState.role === 'bowling' ? 'Bowling Action' : 'Cricket Shot');
+        const strength = tpStrengthSelect?.value || 'bold';
+        const lockBall = tpLockBallChk ? tpLockBallChk.checked : true;
+        const hasRefPose = Boolean(tpState.refBase64);
         const overlayNote = tpOverlayChk?.checked
           ? 'After re-posing the player, add clean, minimal emerald-green (#22c55e) biomechanical alignment guide line(s) and 2-3 short crisp callout labels pointing accurately to the NEW body positions. Keep labels uncluttered and away from the face and ball.'
           : 'Do NOT add any text, arrows, lines, or graphic overlays — output a clean, realistic photograph only.';
         const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
+
+        const ballLockRule = lockBall
+          ? (tpState.ballPin
+              ? `NON-NEGOTIABLE BALL ANCHOR: The cricket ball is FIXED at EXACTLY ${tpState.ballPin.xPct}% from the left edge and ${tpState.ballPin.yPct}% from the top edge of Image 1. DO NOT move, shift, erase, or relocate the ball. Leave the ball at that exact coordinate and move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) TO the ball so contact/alignment happens right where the ball already is.`
+              : 'NON-NEGOTIABLE BALL ANCHOR: The cricket ball is COMPLETELY FIXED at its exact original pixel location in Image 1. DO NOT move, shift, or relocate the ball to cheat the posture fix. Instead, move the ENTIRE PLAYER (feet, stride, hips, torso, head, eyes, arms, and bat) forward/across TO meet the ball at its exact original position.')
+          : 'Keep the ball trajectory realistic relative to the bat/hand.';
+
         const contactRule = tpState.role === 'batting'
-          ? 'CRITICAL BATTING BIOMECHANICS: Ensure ball-on-bat contact happens directly UNDER THE EYES alongside the front pad/knee — NOT reaching out far in front of the body.'
+          ? 'CRITICAL BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head forward/across so the batter\'s eyes and front pad are directly over/alongside the fixed ball at impact — NOT reaching out far in front of the body, and NOT pulling the ball backward.'
           : 'CRITICAL BOWLING BIOMECHANICS: Ensure the head stays upright and eyes level toward the target with realistic joint angles and ground contact.';
 
-        const prompt = `Re-pose the cricketer in this image to create a SINGLE ideal TARGET POSTURE coaching image for "${shotTitle}" (${playerDesc || 'cricketer'}).
-REQUIREMENTS:
-- Keep the same player, age, build, helmet/cap, kit/whites, pads, gloves, net background, lighting, and camera angle.
+        const strengthRule = strength === 'exaggerated'
+          ? 'POSE CHANGE INTENSITY — EXAGGERATED FULL RE-POSE: Do NOT trace or lock onto the player\'s original body silhouette from Image 1. Treat Image 1 strictly as a character/kit/background/ball reference and COMPLETELY REDRAW the player\'s entire stance, stride length, knee bend, hip/shoulder rotation, head position, and bat/arm path from scratch so the biomechanical correction is DRAMATIC, EXAGGERATED, and UNMISTAKABLE for a junior cricketer to see immediately.'
+          : (strength === 'bold'
+              ? 'POSE CHANGE INTENSITY — BOLD RE-POSE: Break free from the original body silhouette in Image 1. Visibly and boldly shift the player\'s feet, stride depth, weight transfer, torso/head position, and bat/arm angles — do NOT make a subtle or timid edit.'
+              : 'POSE CHANGE INTENSITY — STANDARD EDIT: Clearly adjust the player\'s posture, limbs, head, and bat to demonstrate the target cues while keeping the rest of the stance natural.');
+
+        const refRule = hasRefPose
+          ? `\nPOSE REFERENCE IMAGE (IMAGE 2): Image 2 shows the exact target biomechanical pose ("${tpState.refLabel}"). Copy the target body geometry, stride depth, weight transfer, head-over-knee alignment, torso angle, elbow height, and bat/arm path from Image 2 onto the cricketer from Image 1. Do NOT copy Image 2's person, kit, or background — keep ONLY Image 1's cricketer, kit, net/pitch background, camera angle, and locked ball position.`
+          : '';
+
+        const prompt = `Create a SINGLE ideal TARGET POSTURE coaching photograph for "${shotTitle}" (${playerDesc || 'cricketer'}) based on Image 1.${refRule}
+
+RULES:
+- Keep the same cricketer (face, age, build, helmet/cap, kit/whites, pads, gloves), net/pitch background, lighting, and camera angle from Image 1.
 - Output ONLY ONE single edited frame (NOT a side-by-side split image).
-- DO NOT return an unchanged copy of the input photo — actively and visibly reposition the player's body, feet, head, arms, bat, and/or ball to clearly demonstrate these target coaching fixes:
+- ${ballLockRule}
+- ${strengthRule}
+- Apply these target coaching fixes clearly:
 ${cues}
 
 ${contactRule}
 ${overlayNote}`;
 
-        setTpBusy(true, `Generating Target Posture with ${tpModelSelect.value}...`);
-        tpStatusText.textContent = 'Sending frame to Nano Banana... (usually takes 8–18 seconds)';
+        const temp = strength === 'exaggerated' ? 1.0 : (strength === 'bold' ? 0.95 : 0.8);
+        const imagesToSend = [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }];
+        if (hasRefPose) {
+          imagesToSend.push({ mime: tpState.refMime, base64: tpState.refBase64 });
+        }
+
+        setTpBusy(true, `Generating Target Posture (${strength}${hasRefPose ? ' + Ref Pose' : ''}) with ${tpModelSelect.value}...`);
+        tpStatusText.textContent = `Sending ${hasRefPose ? 'frame + pose reference' : 'frame'} to Nano Banana... (usually takes 8–18 seconds)`;
         const t0 = performance.now();
         try {
           const result = await callNanoBananaImageEdit({
             apiKey,
             preferredModel: tpModelSelect.value || 'gemini-nano-banana-3',
             prompt,
-            images: [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }],
-            temperature: 0.9
+            images: imagesToSend,
+            temperature: temp
           });
           tpState.history.push(result);
           tpState.lastModel = result.model;
@@ -18542,6 +18773,13 @@ ${overlayNote}`;
           tpRefineInput.focus();
           return;
         }
+        const lockBall = tpLockBallChk ? tpLockBallChk.checked : true;
+        const wantsBallMove = /\bball\b/i.test(tweak) && /\b(move|shift|put|place|higher|lower|back|forward|closer|further)\b/i.test(tweak);
+        const ballRule = (lockBall && !wantsBallMove)
+          ? (tpState.ballPin
+              ? `- NON-NEGOTIABLE BALL ANCHOR: Keep the cricket ball FIXED at ${tpState.ballPin.xPct}% from left, ${tpState.ballPin.yPct}% from top. DO NOT move the ball — move the player's body, feet, stride, head, and bat instead.`
+              : '- NON-NEGOTIABLE BALL ANCHOR: Keep the cricket ball FIXED at its exact current pixel position. DO NOT move the ball — move the player\'s body, feet, stride, head, and bat instead.')
+          : '- Keep ball placement natural for the requested change.';
         const overlayNote = tpOverlayChk?.checked
           ? 'Redraw the player in the NEW pose FIRST, then remove any old green lines/labels that no longer match and draw updated emerald-green alignment lines and short labels accurately on the NEW posture.'
           : 'Remove all text, arrows, lines, and graphic overlays so the output is a clean, realistic photograph only.';
@@ -18550,8 +18788,9 @@ COACH REFINEMENT INSTRUCTION (MUST BE VISIBLY APPLIED):
 "${tweak}"
 
 IMPORTANT RULES:
-- Do NOT return the same or nearly identical image — you MUST visibly redraw and reposition the player's body, limbs, bat, ball, or posture to carry out the exact instruction above.
-- Keep the same person, age, kit, helmet, net background, and camera angle, while boldly changing whatever the instruction asks for.
+- Do NOT return the same or nearly identical image and do NOT trace the previous body silhouette — you MUST visibly redraw and boldly reposition the player's body, stride, hips, torso, head, arms, and bat to carry out the exact instruction above.
+${ballRule}
+- Keep the same person, age, kit, helmet, net background, and camera angle, while boldly changing the player's posture as requested.
 - Output ONLY ONE single edited frame (not side-by-side).
 - ${overlayNote}`;
 
@@ -18726,6 +18965,107 @@ IMPORTANT RULES:
       }
 
       savedFrameTargetPostureBtn?.addEventListener('click', openTargetPostureModal);
+      tpCurrentWrap?.addEventListener('click', (e) => {
+        if (e.target === tpClearPinBtn) return;
+        if (!tpCurrentImg || !tpCurrentImg.naturalWidth) return;
+        const wrapRect = tpCurrentWrap.getBoundingClientRect();
+        if (!wrapRect.width || !wrapRect.height) return;
+        const iw = tpCurrentImg.naturalWidth;
+        const ih = tpCurrentImg.naturalHeight;
+        const ia = iw / ih;
+        const ba = wrapRect.width / wrapRect.height;
+        let rw = wrapRect.width, rh = wrapRect.height, ox = 0, oy = 0;
+        if (ia > ba) {
+          rh = wrapRect.width / ia;
+          oy = (wrapRect.height - rh) / 2;
+        } else {
+          rw = wrapRect.height * ia;
+          ox = (wrapRect.width - rw) / 2;
+        }
+        const clickX = e.clientX - wrapRect.left;
+        const clickY = e.clientY - wrapRect.top;
+        const xNorm = Math.max(0, Math.min(1, (clickX - ox) / rw));
+        const yNorm = Math.max(0, Math.min(1, (clickY - oy) / rh));
+        tpState.ballPin = {
+          xPct: Math.round(xNorm * 100),
+          yPct: Math.round(yNorm * 100),
+          wrapLeftPct: ((ox + xNorm * rw) / wrapRect.width) * 100,
+          wrapTopPct: ((oy + yNorm * rh) / wrapRect.height) * 100
+        };
+        if (tpLockBallChk) tpLockBallChk.checked = true;
+        renderTpBallPin();
+      });
+      tpClearPinBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tpState.ballPin = null;
+        renderTpBallPin();
+      });
+      tpRefClipSelect?.addEventListener('change', async () => {
+        const id = tpRefClipSelect.value;
+        if (!id) {
+          clearTpReference();
+          return;
+        }
+        try {
+          const full = await getSessionById(id);
+          const frames = getSessionFramesList(full || {});
+          if (!frames.length) {
+            showToast('No frames found in that Good Example clip');
+            clearTpReference();
+            return;
+          }
+          tpState.refFrames = frames;
+          const midIdx = Math.floor(frames.length / 2);
+          tpState.refFrameIndex = midIdx;
+          if (tpRefFrameRange) {
+            tpRefFrameRange.min = '0';
+            tpRefFrameRange.max = String(frames.length - 1);
+            tpRefFrameRange.value = String(midIdx);
+          }
+          if (tpRefScrubWrap) tpRefScrubWrap.style.display = frames.length > 1 ? 'flex' : 'none';
+          const f = frames[midIdx];
+          if (tpRefFrameLabel) tpRefFrameLabel.textContent = `Frame ${midIdx + 1}/${frames.length}`;
+          const label = full?.modelShotType || full?.sessionTag || full?.playerName || 'Good Example';
+          setTpReferenceImage(f.dataUrl, label);
+        } catch (err) {
+          showToast('Could not load Good Example frames');
+          clearTpReference();
+        }
+      });
+      tpRefFrameRange?.addEventListener('input', () => {
+        const idx = Number(tpRefFrameRange.value) || 0;
+        const f = tpState.refFrames[idx];
+        if (!f) return;
+        tpState.refFrameIndex = idx;
+        if (tpRefFrameLabel) tpRefFrameLabel.textContent = `Frame ${idx + 1}/${tpState.refFrames.length}`;
+        setTpReferenceImage(f.dataUrl, tpState.refLabel || 'Good Example');
+      });
+      tpRefUploadBtn?.addEventListener('click', () => tpRefFileInput?.click());
+      tpRefFileInput?.addEventListener('change', () => {
+        const file = tpRefFileInput.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 1024;
+            const scale = Math.min(1, maxW / (img.naturalWidth || maxW));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const dataUrl = c.toDataURL('image/jpeg', 0.9);
+            tpState.refFrames = [];
+            if (tpRefClipSelect) tpRefClipSelect.value = '';
+            if (tpRefScrubWrap) tpRefScrubWrap.style.display = 'none';
+            setTpReferenceImage(dataUrl, file.name.replace(/\.[^.]+$/, ''));
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+        tpRefFileInput.value = '';
+      });
+      tpRefClearBtn?.addEventListener('click', clearTpReference);
       tpCloseBtn?.addEventListener('click', () => { targetPostureOverlay.style.display = 'none'; });
       targetPostureOverlay?.addEventListener('click', (e) => {
         if (e.target === targetPostureOverlay) targetPostureOverlay.style.display = 'none';
