@@ -8722,6 +8722,7 @@
               <select id="idealFilterShot" aria-label="Filter by Shot">
                 <option value="all">All Shots</option>
                 <option value="cover_drive">Cover Drive</option>
+                <option value="square_drive">Square Drive</option>
                 <option value="straight_drive">Straight / On Drive</option>
                 <option value="back_punch">Back-Foot Punch</option>
                 <option value="pull_shot">Pull Shot</option>
@@ -8739,8 +8740,11 @@
               <select id="idealFilterPhase" aria-label="Filter by Checkpoint">
                 <option value="all">All Checkpoints</option>
                 <option value="setup">1. Setup / Stance</option>
-                <option value="impact">2. Impact / Contact</option>
-                <option value="finish">3. Final Pose</option>
+                <option value="trigger">2. Trigger / Backlift</option>
+                <option value="stride">3. Stride / Plant</option>
+                <option value="impact">4. Impact / Contact</option>
+                <option value="extension">5. Extension / Follow</option>
+                <option value="finish">6. Final Pose</option>
               </select>
               <select id="idealFilterHand" aria-label="Filter by Handedness">
                 <option value="all">RHB &amp; LHB</option>
@@ -8786,6 +8790,7 @@
                 Shot / Skill
                 <select id="idealExtractShot" style="padding:5px 8px; font-size:0.78rem;">
                   <option value="cover_drive">Front-Foot Cover Drive</option>
+                  <option value="square_drive">Square Drive</option>
                   <option value="straight_drive">Straight / On Drive</option>
                   <option value="back_punch">Back-Foot Punch</option>
                   <option value="pull_shot">Pull Shot</option>
@@ -8807,8 +8812,11 @@
                 Checkpoint
                 <select id="idealExtractPhase" style="padding:5px 8px; font-size:0.78rem;">
                   <option value="setup">1. Setup / Stance</option>
-                  <option value="impact" selected>2. Impact / Contact</option>
-                  <option value="finish">3. Final Pose</option>
+                  <option value="trigger">2. Trigger / Backlift</option>
+                  <option value="stride">3. Stride / Plant</option>
+                  <option value="impact" selected>4. Impact / Contact</option>
+                  <option value="extension">5. Extension / Follow</option>
+                  <option value="finish">6. Final Pose</option>
                 </select>
               </label>
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
@@ -8840,6 +8848,7 @@
                 <label for="idealBpShotSelect" style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Shot Blueprint</label>
                 <select id="idealBpShotSelect" style="width:auto; min-width:190px; padding:5px 9px; font-size:0.8rem; font-weight:600;">
                   <option value="cover_drive">Front-Foot Cover Drive</option>
+                  <option value="square_drive">Square Drive</option>
                   <option value="straight_drive">Straight / On Drive</option>
                   <option value="back_punch">Back-Foot Punch (Off Side)</option>
                   <option value="pull_shot">Pull Shot</option>
@@ -8986,6 +8995,7 @@
               <label for="tpModAShotSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Shot</label>
               <select id="tpModAShotSelect" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.78rem;">
                 <option value="cover_drive">Front-Foot Cover Drive</option>
+                <option value="square_drive">Square Drive</option>
                 <option value="forward_defence">Forward Defence</option>
                 <option value="straight_drive">Straight / On Drive</option>
                 <option value="back_punch">Back-Foot Punch (Off Side)</option>
@@ -16785,7 +16795,41 @@ Return ONLY valid JSON matching this exact schema:
           badgeList.push({ text: `⚡ ${meta.measuredSpeed}`, cls: 'badge-green' });
         }
         if (report.clipType) {
-          badgeList.push({ text: `🎬 ${report.clipType}`, cls: 'badge-pitch' });
+          badgeList.push({
+            text: `🎬 ${report.clipType} ✎`,
+            cls: 'badge-pitch',
+            title: 'Click to rename AI-assigned shot / clip type',
+            onClick: async () => {
+              const nextName = prompt('Rename AI-assigned shot / clip type:', report.clipType || '');
+              if (nextName === null) return;
+              const clean = nextName.trim();
+              if (!clean) return;
+              report.clipType = clean;
+              if (state.currentReport) state.currentReport.clipType = clean;
+              const activeId = state.activeLoadedSessionId || report._sessionId || '';
+              if (activeId) {
+                try {
+                  const rec = await getSessionById(activeId);
+                  if (rec) {
+                    if (!rec.report) rec.report = {};
+                    rec.report.clipType = clean;
+                    if (!rec.sessionTag) rec.sessionTag = clean;
+                    await putSession(rec);
+                    const cached = cachedSessions.find(s => s.id === activeId);
+                    if (cached) {
+                      if (!cached.report) cached.report = {};
+                      cached.report.clipType = clean;
+                      if (!cached.sessionTag) cached.sessionTag = clean;
+                    }
+                    if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+                    if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
+                  }
+                } catch {}
+              }
+              renderReport(state.currentReport);
+              showToast(`Renamed shot to "${clean}"`);
+            }
+          });
         }
         if (typeof report.overallRating === 'number' && !isNaN(report.overallRating)) {
           const rVal = Math.max(0, Math.min(10, report.overallRating));
@@ -16806,6 +16850,10 @@ Return ONLY valid JSON matching this exact schema:
           span.className = `badge ${b.cls}`;
           span.textContent = b.text;
           if (b.title) span.title = b.title;
+          if (typeof b.onClick === 'function') {
+            span.style.cursor = 'pointer';
+            span.addEventListener('click', b.onClick);
+          }
           badgesEl.appendChild(span);
         });
 
@@ -21315,6 +21363,7 @@ ${backFootRule}
       const IDEAL_STILLS_META_KEY = 'ideal_library_stills_v1';
       const TP_MODA_SHOT_LABELS = {
         cover_drive: 'Front-Foot Cover Drive',
+        square_drive: 'Square Drive',
         forward_defence: 'Forward Defence',
         straight_drive: 'Straight / On Drive',
         back_punch: 'Back-Foot Punch (Off Side)',
@@ -21397,10 +21446,25 @@ ${backFootRule}
           batting: 'balanced batting setup/stance just before the ball arrives: feet shoulder-width apart, knees softly flexed, eyes level looking down the pitch, hands relaxed by the back hip with bat lifted cleanly',
           bowling: 'fast bowling gather/back-foot contact: back foot aligned down the pitch, high non-bowling front arm pointing at target, bowling hand close to chin, head upright and level'
         },
+        trigger: {
+          label: 'Trigger / Backlift',
+          batting: 'initial trigger movement and backlift as the ball is released: hands loading cleanly behind the back hip, eyes level, athletic balance',
+          bowling: 'fast bowling run-up transition into the bound and gather before back-foot contact'
+        },
+        stride: {
+          label: 'Stride / Plant',
+          batting: 'foot planted toward the line of the ball just before the downswing: head leading forward, front shoulder aligned, bat held high ready to swing down',
+          bowling: 'front-foot contact planting with braced knee and hip-shoulder separation just before release'
+        },
         impact: {
           label: 'Impact / Contact',
           batting: 'exact moment of bat-on-ball impact: head stacked directly over bent front knee (or tall over back leg for back-foot shots), high front elbow, full straight bat face meeting the red cricket ball directly under the eyes',
           bowling: 'exact moment of ball release at front-foot contact: firm braced front leg, high bowling arm brushing close past the ear with upright wrist releasing the red ball, front arm pulled cleanly into the hip, head upright'
+        },
+        extension: {
+          label: 'Extension / Follow',
+          batting: 'arms extending cleanly through the line of the ball right after contact: hands driving toward the target, wrists balanced, eyes watching contact area',
+          bowling: 'arm extending smoothly down through the release zone directly after the ball leaves the hand'
         },
         finish: {
           label: 'Final Pose',
@@ -21903,6 +21967,7 @@ REQUIREMENTS:
 
         const libState = {
           activeTab: 'stills', // 'stills' | 'clips'
+          activeClipId: '',
           frames: [],
           frameIdx: 0,
           photoDataUrl: null,
@@ -21912,6 +21977,21 @@ REQUIREMENTS:
           playTimer: null,
           fps: 10
         };
+
+        const extractSub = document.getElementById('idealExtractSub');
+        function formatPhaseShort(ph) {
+          const map = { setup: 'Setup', trigger: 'Trigger', stride: 'Stride', impact: 'Impact', extension: 'Extension', finish: 'Final' };
+          return map[ph] || ph;
+        }
+        function updateExtractorSavedSub() {
+          if (!extractSub) return;
+          const base = 'Play the cut clip in slow motion, pause on any checkpoint, optionally drag a crop box around the batter & stumps, then save.';
+          if (!libState.activeClipId) { extractSub.textContent = base; return; }
+          const saved = cachedUserIdealStills.filter(x => x.sourceClipId === libState.activeClipId);
+          if (!saved.length) { extractSub.textContent = `${base} (No stills saved from this clip yet.)`; return; }
+          const phases = [...new Set(saved.map(x => formatPhaseShort(x.phase)))].join(', ');
+          extractSub.textContent = `Saved from this clip (${saved.length}): ${phases}. ${base}`;
+        }
 
         function stopIdealPlayback() {
           if (libState.playTimer) {
@@ -22025,6 +22105,7 @@ REQUIREMENTS:
           if (!full) { showToast('Could not load clip'); return; }
           const frames = getSessionFramesList(full);
           if (!frames.length) { showToast('No frames found in this clip'); return; }
+          libState.activeClipId = sessionId || '';
           libState.frames = frames;
           libState.photoDataUrl = null;
           libState.crop = null;
@@ -22034,6 +22115,8 @@ REQUIREMENTS:
             : 10;
           updateCropRectUI();
           if (extractTitle) extractTitle.textContent = `Clip Viewer & Extractor — ${full.modelShotType || full.playerName || 'Model Clip'}`;
+          await loadUserIdealStills();
+          updateExtractorSavedSub();
           if (extractScrubRow) extractScrubRow.style.display = 'flex';
           if (extractRange) { extractRange.max = String(frames.length - 1); }
           if (extractShot && full.idealShotKey) extractShot.value = full.idealShotKey;
@@ -22048,10 +22131,12 @@ REQUIREMENTS:
 
         function openIdealExtractorForPhoto(dataUrl, label = 'Custom Photo') {
           stopIdealPlayback();
+          libState.activeClipId = '';
           libState.frames = [];
           libState.photoDataUrl = dataUrl;
           libState.crop = null;
           updateCropRectUI();
+          updateExtractorSavedSub();
           if (extractTitle) extractTitle.textContent = `Crop & Tag Still — ${label}`;
           if (extractScrubRow) extractScrubRow.style.display = 'none';
           if (extractImg) extractImg.src = dataUrl;
@@ -22125,6 +22210,7 @@ REQUIREMENTS:
           const list = await loadUserIdealStills();
           list.unshift({
             id: `ideal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            sourceClipId: libState.activeClipId || '',
             shot: extractShot?.value || 'cover_drive',
             angle: extractAngle?.value || 'front',
             phase: extractPhase?.value || 'impact',
@@ -22137,11 +22223,12 @@ REQUIREMENTS:
           const savedPhase = extractPhase?.value || 'impact';
           const savedPhaseLabel = TP_MODA_PHASE_DESCS[savedPhase]?.label || savedPhase;
           if (libState.frames.length > 0) {
-            const order = ['setup', 'impact', 'finish'];
+            const order = ['setup', 'trigger', 'stride', 'impact', 'extension', 'finish'];
             const nextIdx = (order.indexOf(savedPhase) + 1) % order.length;
             if (extractPhase) extractPhase.value = order[nextIdx];
             libState.crop = null;
             updateCropRectUI();
+            updateExtractorSavedSub();
             await renderIdealLibrary();
             showToast(`Saved ${savedPhaseLabel} still — scrub to next checkpoint or Close`);
           } else {
@@ -22256,6 +22343,10 @@ REQUIREMENTS:
             const card = document.createElement('div');
             card.className = 'ideal-card';
             const title = s.modelShotType || s.sessionTag || s.playerName || 'Model Clip';
+            const savedForClip = cachedUserIdealStills.filter(x => x.sourceClipId === s.id);
+            const savedPhasesShort = savedForClip.length
+              ? [...new Set(savedForClip.map(x => formatPhaseShort(x.phase)))].join(' · ')
+              : '';
             const shotOptions = Object.entries(TP_MODA_SHOT_LABELS)
               .map(([k, v]) => `<option value="${k}" ${(s.idealShotKey || 'cover_drive') === k ? 'selected' : ''}>${v}</option>`).join('');
             const angOptions = Object.entries(IDEAL_ANGLE_LABELS)
@@ -22264,6 +22355,7 @@ REQUIREMENTS:
               <div class="ideal-card-media ideal-clip-play-thumb" style="cursor:pointer;" title="Click to play clip in slow-motion viewer">
                 ${s.thumbnail ? `<img src="${s.thumbnail}" alt="${title}" loading="lazy">` : '<span class="help-text">No Thumbnail</span>'}
                 <span class="ideal-card-badge">${s.playerName || 'Model'}</span>
+                ${savedForClip.length ? `<span class="ideal-card-badge" style="top:auto; bottom:7px; left:7px; background:rgba(22,163,74,0.88); color:#fff; border-color:rgba(134,239,172,0.55);">${savedForClip.length} still${savedForClip.length === 1 ? '' : 's'}: ${savedPhasesShort}</span>` : ''}
               </div>
               <div class="ideal-card-body">
                 <input type="text" class="ideal-clip-title-in" aria-label="Rename model clip" value="${title.replace(/"/g, '&quot;')}" style="width:100%; padding:4px 6px; font-size:0.78rem; font-weight:700;">
