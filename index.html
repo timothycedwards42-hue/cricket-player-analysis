@@ -8690,8 +8690,8 @@
           <div class="ideal-extractor-box" id="idealExtractorBox">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
               <div>
-                <strong id="idealExtractTitle" style="font-size:0.9rem; color:#e0f2fe;">Extract &amp; Tag Still from Cut Clip</strong>
-                <div class="help-text" id="idealExtractSub" style="font-size:0.74rem;">Step to Setup, Impact, or Final Pose, drag a crop box around the batter &amp; stumps if needed, then tag &amp; save.</div>
+                <strong id="idealExtractTitle" style="font-size:0.9rem; color:#e0f2fe;">Clip Viewer &amp; Still Extractor</strong>
+                <div class="help-text" id="idealExtractSub" style="font-size:0.74rem;">Play the cut clip in slow motion, pause on Setup, Impact, or Final Pose, optionally drag a crop box around the batter &amp; stumps, then save that frame as a tagged still.</div>
               </div>
               <div class="btn-group">
                 <button type="button" class="btn-sm btn-ghost" id="idealExtractResetCropBtn">Reset Crop</button>
@@ -8704,9 +8704,15 @@
               <div class="ideal-extract-crop-rect" id="idealExtractCropRect"></div>
             </div>
 
-            <div id="idealExtractScrubRow" style="display:flex; align-items:center; gap:8px; max-width:680px; width:100%; margin:0 auto;">
+            <div id="idealExtractScrubRow" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:680px; width:100%; margin:0 auto;">
+              <button type="button" class="btn-sm btn-primary" id="idealExtractPlayBtn" style="min-width:68px; background:#0284c7; border-color:#38bdf8;">Play</button>
+              <select id="idealExtractSpeedSel" aria-label="Playback speed" style="width:auto; padding:4px 6px; font-size:0.74rem;">
+                <option value="0.25">0.25x</option>
+                <option value="0.5" selected>0.5x</option>
+                <option value="1">1x</option>
+              </select>
               <button type="button" class="btn-sm" id="idealExtractPrevBtn">◀ Prev</button>
-              <input type="range" id="idealExtractRange" min="0" max="0" value="0" style="flex:1; accent-color:#38bdf8;">
+              <input type="range" id="idealExtractRange" min="0" max="0" value="0" style="flex:1; min-width:140px; accent-color:#38bdf8;">
               <button type="button" class="btn-sm" id="idealExtractNextBtn">Next ▶</button>
               <span id="idealExtractFrameLbl" style="font-size:0.74rem; font-weight:700; color:#7dd3fc; min-width:68px; text-align:right;">0 / 0</span>
             </div>
@@ -10648,6 +10654,9 @@
         }
         if (validStep !== 'field' && document.body.classList.contains('fp-zen-mode')) {
           document.body.classList.remove('fp-zen-mode');
+        }
+        if (validStep !== 'ideal' && typeof window.stopIdealLibraryPlayback === 'function') {
+          window.stopIdealLibraryPlayback();
         }
         if (validStep === 'coach' || validStep === 'report') {
           state.lastPortalStep = validStep;
@@ -12723,9 +12732,12 @@
 
         videoStage.classList.add('clip-zoomed');
         if (zoomedClipControls) zoomedClipControls.style.display = 'flex';
+        const isIdealTarget = state.captureTarget === 'ideal';
         if (saveClipToStagingBtn) {
-          saveClipToStagingBtn.textContent = '💾 Save Clip to Storage';
+          saveClipToStagingBtn.textContent = isIdealTarget ? 'Save Clip to Ideal Library' : '💾 Save Clip to Storage';
         }
+        const saveAsModelBtnEl = document.getElementById('saveClipAsModelBtn');
+        if (saveAsModelBtnEl) saveAsModelBtnEl.style.display = isIdealTarget ? 'none' : '';
 
         // Switch jump buttons to fine ±0.5s in zoomed mode
         const jb = document.getElementById('jumpBack5Btn');
@@ -12827,6 +12839,7 @@
           const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
+          const defaultModelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
           const clipObj = {
             id: state.nextClipId++,
             sourceId: src.id,
@@ -12837,6 +12850,9 @@
             role: state.role || 'batting',
             tag: clipTagVal,
             note: clipNoteVal,
+            isModelClip: saveAsIdeal,
+            modelShotType: saveAsIdeal ? defaultModelShotType : '',
+            modelNote: saveAsIdeal ? clipNoteVal : '',
             angle: 'Auto-detect',
             recordedAt: tsOverride.recordedAt,
             recordedStamp: tsOverride.recordedStamp,
@@ -12870,21 +12886,8 @@
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
 
-          let savedModelRec = null;
-          if (saveAsIdeal && clipObj.storedSessionId) {
-            try {
-              const savedRec = await getSessionById(clipObj.storedSessionId);
-              if (savedRec) {
-                savedRec.isModelClip = true;
-                savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
-                if (clipNoteVal) savedRec.modelNote = clipNoteVal;
-                await putSession(savedRec);
-                if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
-                await refreshSavedCount();
-                savedModelRec = savedRec;
-                if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
-              }
-            } catch {}
+          if (saveAsIdeal && typeof populateInlineSbsSelectors === 'function') {
+            populateInlineSbsSelectors();
           }
 
           state.sessionSavedClips.push({
@@ -12910,14 +12913,11 @@
           syncCutterScrubberBounds();
           updateTimeReadout();
           renderMiniStagingBar();
-          if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+          if (typeof renderPlayerPortal === 'function' && !saveAsIdeal && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
             renderPlayerPortal(playerName);
           }
-          if (asModelClip && savedModelRec) {
-            showToast(`★ Saved "${clipTagVal || playerName}" as a Good Example clip (available in Split View)!`);
-            if (typeof openModelClipDialog === 'function') {
-              openModelClipDialog(savedModelRec);
-            }
+          if (saveAsIdeal) {
+            showToast(`Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to Ideal Library!`);
           } else {
             showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
           }
@@ -12959,6 +12959,7 @@
           const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
+          const defaultModelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
           const clipObj = {
             id: state.nextClipId++,
             sourceId: src.id,
@@ -12969,6 +12970,9 @@
             role: state.role || 'batting',
             tag: clipTagVal,
             note: clipNoteVal,
+            isModelClip: saveAsIdeal,
+            modelShotType: saveAsIdeal ? defaultModelShotType : '',
+            modelNote: saveAsIdeal ? clipNoteVal : '',
             angle: 'Auto-detect',
             recordedAt: tsOverride.recordedAt,
             recordedStamp: tsOverride.recordedStamp,
@@ -13001,21 +13005,8 @@
           const ok = await storeClipToStorage(clipObj, { silent: true });
           if (!ok) return;
 
-          let savedModelRec = null;
-          if (saveAsIdeal && clipObj.storedSessionId) {
-            try {
-              const savedRec = await getSessionById(clipObj.storedSessionId);
-              if (savedRec) {
-                savedRec.isModelClip = true;
-                savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
-                if (clipNoteVal) savedRec.modelNote = clipNoteVal;
-                await putSession(savedRec);
-                if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
-                await refreshSavedCount();
-                savedModelRec = savedRec;
-                if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
-              }
-            } catch {}
+          if (saveAsIdeal && typeof populateInlineSbsSelectors === 'function') {
+            populateInlineSbsSelectors();
           }
 
           state.sessionSavedClips.push({
@@ -13031,10 +13022,12 @@
           });
           clearDraftClip(false);
           renderMiniStagingBar();
-          if (typeof renderPlayerPortal === 'function' && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
+          if (typeof renderPlayerPortal === 'function' && !saveAsIdeal && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
             renderPlayerPortal(playerName);
           }
-          showToast(`✓ Saved Full Video (0.0s–${dur.toFixed(1)}s) to ${playerName} in Storage!`);
+          showToast(saveAsIdeal
+            ? `Saved Full Video (0.0s–${dur.toFixed(1)}s) to Ideal Library!`
+            : `✓ Saved Full Video (0.0s–${dur.toFixed(1)}s) to ${playerName} in Storage!`);
         } catch (err) {
           console.error(err);
           showToast(`Could not save full video: ${err.message}`);
@@ -13473,6 +13466,8 @@
             const candPins = Array.isArray(cand.pins) ? cand.pins.map(p => ({ ...p })) : [];
             const relPin = candPins.find(p => p.label === 'EXACT RELEASE');
             const tsOverride = await getCaptureTimestampOverride(src);
+            const afTagVal = (captureClipTagInput?.value || '').trim();
+            const afModelShotType = afTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
             const clipObj = {
               id: state.nextClipId++,
               sourceId: src.id,
@@ -13481,8 +13476,10 @@
               name: src.name,
               playerName,
               role: state.role || 'batting',
-              tag: '',
+              tag: afTagVal,
               note: '',
+              isModelClip: saveAsIdeal,
+              modelShotType: saveAsIdeal ? afModelShotType : '',
               angle: 'Auto-detect',
               recordedAt: tsOverride.recordedAt,
               recordedStamp: tsOverride.recordedStamp,
@@ -13514,17 +13511,8 @@
 
             const ok = await storeClipToStorage(clipObj, { silent: true });
             if (ok) {
-              if (saveAsIdeal && clipObj.storedSessionId) {
-                try {
-                  const savedRec = await getSessionById(clipObj.storedSessionId);
-                  if (savedRec) {
-                    const clipTagVal = (captureClipTagInput?.value || '').trim();
-                    savedRec.isModelClip = true;
-                    savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
-                    await putSession(savedRec);
-                    if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
-                  }
-                } catch {}
+              if (saveAsIdeal && typeof populateInlineSbsSelectors === 'function') {
+                populateInlineSbsSelectors();
               }
               state.sessionSavedClips.push({
                 sessionId: clipObj.storedSessionId,
@@ -14906,10 +14894,15 @@
               }
             }
           };
+          if (clip.isModelClip) {
+            record.isModelClip = true;
+            record.modelShotType = clip.modelShotType || clipTag || '';
+            if (clip.modelNote) record.modelNote = clip.modelNote;
+          }
           await putSession(record);
           await refreshSavedCount();
           if (supabaseClient) {
-            await pushSessionToSupabase(record);
+            pushSessionToSupabase(record).catch(() => {});
           }
           clip.storedSessionId = record.id;
           clip.storedSavedAt = clipDateIso;
@@ -21684,6 +21677,8 @@ REQUIREMENTS:
         const extractImg = document.getElementById('idealExtractImg');
         const extractCropRect = document.getElementById('idealExtractCropRect');
         const extractScrubRow = document.getElementById('idealExtractScrubRow');
+        const extractPlayBtn = document.getElementById('idealExtractPlayBtn');
+        const extractSpeedSel = document.getElementById('idealExtractSpeedSel');
         const extractPrevBtn = document.getElementById('idealExtractPrevBtn');
         const extractNextBtn = document.getElementById('idealExtractNextBtn');
         const extractRange = document.getElementById('idealExtractRange');
@@ -21703,13 +21698,55 @@ REQUIREMENTS:
           frameIdx: 0,
           photoDataUrl: null,
           crop: null, // { x, y, w, h } normalized 0..1
-          dragStart: null
+          dragStart: null,
+          playing: false,
+          playTimer: null,
+          fps: 10
         };
+
+        function stopIdealPlayback() {
+          if (libState.playTimer) {
+            clearInterval(libState.playTimer);
+            libState.playTimer = null;
+          }
+          libState.playing = false;
+          if (extractPlayBtn) extractPlayBtn.textContent = 'Play';
+        }
+        window.stopIdealLibraryPlayback = stopIdealPlayback;
+
+        function startIdealPlayback() {
+          stopIdealPlayback();
+          if (!libState.frames.length) return;
+          const speed = Math.max(0.1, Number(extractSpeedSel?.value || 0.5));
+          const intervalMs = Math.max(30, Math.round(1000 / Math.max(1, libState.fps * speed)));
+          libState.playing = true;
+          if (extractPlayBtn) extractPlayBtn.textContent = 'Pause';
+          libState.playTimer = setInterval(() => {
+            if (!libState.frames.length) { stopIdealPlayback(); return; }
+            const next = libState.frameIdx + 1 >= libState.frames.length ? 0 : libState.frameIdx + 1;
+            setExtractorFrame(next);
+          }, intervalMs);
+        }
+
+        extractPlayBtn?.addEventListener('click', () => {
+          if (libState.playing) stopIdealPlayback();
+          else startIdealPlayback();
+        });
+        extractSpeedSel?.addEventListener('change', () => {
+          if (libState.playing) startIdealPlayback();
+        });
 
         function setCaptureTarget(target) {
           state.captureTarget = target === 'ideal' ? 'ideal' : 'player';
           captureTargetPlayerBtn?.classList.toggle('active', state.captureTarget === 'player');
           captureTargetIdealBtn?.classList.toggle('active', state.captureTarget === 'ideal');
+          if (saveClipToStagingBtn) {
+            saveClipToStagingBtn.textContent = state.captureTarget === 'ideal'
+              ? 'Save Clip to Ideal Library'
+              : '💾 Save Clip to Storage';
+          }
+          const saveAsModelBtnEl = document.getElementById('saveClipAsModelBtn');
+          if (saveAsModelBtnEl) saveAsModelBtnEl.style.display = state.captureTarget === 'ideal' ? 'none' : '';
           if (captureTargetHelpText) {
             captureTargetHelpText.innerHTML = state.captureTarget === 'ideal'
               ? '<strong>Ideal Library Mode:</strong> Both single cuts and Auto-Find clips save straight to the <strong>Ideal Library</strong> (player name optional).'
@@ -21767,6 +21804,7 @@ REQUIREMENTS:
         }
 
         async function openIdealExtractorForClip(sessionId) {
+          stopIdealPlayback();
           const full = await getSessionById(sessionId);
           if (!full) { showToast('Could not load clip'); return; }
           const frames = getSessionFramesList(full);
@@ -21774,20 +21812,26 @@ REQUIREMENTS:
           libState.frames = frames;
           libState.photoDataUrl = null;
           libState.crop = null;
+          const dur = Number(full.clipsMeta?.[0]?.duration || 0);
+          libState.fps = (dur > 0 && frames.length > 1)
+            ? Math.max(4, Math.min(30, frames.length / dur))
+            : 10;
           updateCropRectUI();
-          if (extractTitle) extractTitle.textContent = `Extract Still — ${full.modelShotType || full.playerName || 'Model Clip'}`;
+          if (extractTitle) extractTitle.textContent = `Clip Viewer & Extractor — ${full.modelShotType || full.playerName || 'Model Clip'}`;
           if (extractScrubRow) extractScrubRow.style.display = 'flex';
           if (extractRange) { extractRange.max = String(frames.length - 1); }
           if (extractShot && full.idealShotKey) extractShot.value = full.idealShotKey;
           if (extractAngle && full.idealAngleKey) extractAngle.value = full.idealAngleKey;
           if (extractHand && full.idealHandKey) extractHand.value = full.idealHandKey;
           if (extractSource) extractSource.value = full.idealSource || full.playerName || '';
-          setExtractorFrame(Math.floor(frames.length / 2));
+          setExtractorFrame(0);
           extractorBox?.classList.add('open');
           extractorBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          startIdealPlayback();
         }
 
         function openIdealExtractorForPhoto(dataUrl, label = 'Custom Photo') {
+          stopIdealPlayback();
           libState.frames = [];
           libState.photoDataUrl = dataUrl;
           libState.crop = null;
@@ -21799,14 +21843,15 @@ REQUIREMENTS:
           extractorBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
-        extractPrevBtn?.addEventListener('click', () => setExtractorFrame(libState.frameIdx - 1));
-        extractNextBtn?.addEventListener('click', () => setExtractorFrame(libState.frameIdx + 1));
-        extractRange?.addEventListener('input', () => setExtractorFrame(Number(extractRange.value || 0)));
+        extractPrevBtn?.addEventListener('click', () => { stopIdealPlayback(); setExtractorFrame(libState.frameIdx - 1); });
+        extractNextBtn?.addEventListener('click', () => { stopIdealPlayback(); setExtractorFrame(libState.frameIdx + 1); });
+        extractRange?.addEventListener('input', () => { stopIdealPlayback(); setExtractorFrame(Number(extractRange.value || 0)); });
         extractResetCropBtn?.addEventListener('click', () => { libState.crop = null; updateCropRectUI(); });
-        extractCloseBtn?.addEventListener('click', () => extractorBox?.classList.remove('open'));
+        extractCloseBtn?.addEventListener('click', () => { stopIdealPlayback(); extractorBox?.classList.remove('open'); });
 
         // Drag-to-crop on extractStage
         extractStage?.addEventListener('pointerdown', (e) => {
+          stopIdealPlayback();
           const rect = extractStage.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -21873,10 +21918,22 @@ REQUIREMENTS:
             savedAt: new Date().toISOString()
           });
           await saveUserIdealStills(list);
-          extractorBox?.classList.remove('open');
-          setLibTab('stills');
-          await renderIdealLibrary();
-          showToast('Saved tagged still to Ideal Library');
+          const savedPhase = extractPhase?.value || 'impact';
+          const savedPhaseLabel = TP_MODA_PHASE_DESCS[savedPhase]?.label || savedPhase;
+          if (libState.frames.length > 0) {
+            const order = ['setup', 'impact', 'finish'];
+            const nextIdx = (order.indexOf(savedPhase) + 1) % order.length;
+            if (extractPhase) extractPhase.value = order[nextIdx];
+            libState.crop = null;
+            updateCropRectUI();
+            await renderIdealLibrary();
+            showToast(`Saved ${savedPhaseLabel} still — scrub to next checkpoint or Close`);
+          } else {
+            extractorBox?.classList.remove('open');
+            setLibTab('stills');
+            await renderIdealLibrary();
+            showToast('Saved tagged still to Ideal Library');
+          }
         });
 
         function renderIdealStillsGrid() {
@@ -21965,7 +22022,7 @@ REQUIREMENTS:
             const angOptions = Object.entries(IDEAL_ANGLE_LABELS)
               .map(([k, v]) => `<option value="${k}" ${(s.idealAngleKey || 'front') === k ? 'selected' : ''}>${v}</option>`).join('');
             card.innerHTML = `
-              <div class="ideal-card-media">
+              <div class="ideal-card-media ideal-clip-play-thumb" style="cursor:pointer;" title="Click to play clip in slow-motion viewer">
                 ${s.thumbnail ? `<img src="${s.thumbnail}" alt="${title}" loading="lazy">` : '<span class="help-text">No Thumbnail</span>'}
                 <span class="ideal-card-badge">${s.playerName || 'Model'}</span>
               </div>
@@ -21976,7 +22033,7 @@ REQUIREMENTS:
                   <select class="ideal-clip-angle" aria-label="Tag angle" style="padding:3px 5px; font-size:0.7rem;">${angOptions}</select>
                 </div>
                 <div class="ideal-card-actions">
-                  <button type="button" class="btn-sm btn-primary ideal-extract-btn" style="flex:1; font-size:0.72rem; background:#0284c7; border-color:#38bdf8;">Extract Stills</button>
+                  <button type="button" class="btn-sm btn-primary ideal-extract-btn" style="flex:1; font-size:0.72rem; background:#0284c7; border-color:#38bdf8;">Play / Extract Stills</button>
                   <button type="button" class="btn-sm btn-ghost ideal-unmark-btn" style="color:#fca5a5; font-size:0.72rem;" title="Remove from Ideal Library">Remove</button>
                 </div>
               </div>
@@ -21998,6 +22055,7 @@ REQUIREMENTS:
             };
             shotSel?.addEventListener('change', saveClipTags);
             angSel?.addEventListener('change', saveClipTags);
+            card.querySelector('.ideal-clip-play-thumb')?.addEventListener('click', () => openIdealExtractorForClip(s.id));
             card.querySelector('.ideal-extract-btn')?.addEventListener('click', () => openIdealExtractorForClip(s.id));
             card.querySelector('.ideal-unmark-btn')?.addEventListener('click', async () => {
               const rec = await getSessionById(s.id);
@@ -24304,14 +24362,15 @@ create policy "Allow anon read/write for personal lab"
         const namesByLower = new Map();
         const addName = (raw) => {
           const clean = (raw || '').trim();
-          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean === '__MODEL_VAULT__' || clean.toLowerCase() === 'test - not saved') return;
-          const key = clean.toLowerCase();
-          if (!namesByLower.has(key)) namesByLower.set(key, clean);
+          const lower = clean.toLowerCase();
+          if (!clean || clean === '__custom_drills__' || clean === '__coach_philosophy__' || clean === '__MODEL_VAULT__' || lower === 'test - not saved' || lower === 'model / reference' || lower === 'pro reference' || lower === 'ideal reference') return;
+          if (!namesByLower.has(lower)) namesByLower.set(lower, clean);
         };
         cachedSessions.forEach(s => {
           if (s.role === 'player_profile') addName(s.playerName);
         });
         cachedSessions.forEach(s => {
+          if (s.isModelClip) return;
           if (s.role === 'custom_drills' || s.role === 'coach_team' || s.role === 'coach_philosophy' || s.role === 'model_vault') return;
           if (s.role === 'training_plan' && (!Array.isArray(s.planDrills) || s.planDrills.length === 0)) return;
           addName(s.playerName);
