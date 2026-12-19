@@ -10866,11 +10866,19 @@
         });
         const openSelectedPlayerInPortal = () => {
           const typedName = (playerNameInput?.value || '').trim();
-          const lastSavedForTyped = typedName
-            ? [...state.sessionSavedClips].reverse().find(c => (c.playerName || '').trim().toLowerCase() === typedName.toLowerCase())
-            : null;
           const lastSavedAny = state.sessionSavedClips.length > 0
             ? state.sessionSavedClips[state.sessionSavedClips.length - 1]
+            : null;
+          if (state.captureTarget === 'ideal' || (!typedName && lastSavedAny?.isModelClip)) {
+            if (typeof window.openIdealLibraryClipsTab === 'function') {
+              window.openIdealLibraryClipsTab(lastSavedAny?.isModelClip ? (lastSavedAny.sessionId || '') : '');
+            } else {
+              setStep('ideal');
+            }
+            return;
+          }
+          const lastSavedForTyped = typedName
+            ? [...state.sessionSavedClips].reverse().find(c => (c.playerName || '').trim().toLowerCase() === typedName.toLowerCase())
             : null;
           const pn = typedName || lastSavedAny?.playerName || '';
           const matchedSaved = lastSavedForTyped || (!typedName ? lastSavedAny : null);
@@ -12903,7 +12911,8 @@
             trimStart: start,
             trimEnd: end,
             duration: Math.max(0.1, end - start),
-            thumbnail: clipObj.thumbnail
+            thumbnail: clipObj.thumbnail,
+            isModelClip: saveAsIdeal
           });
           if (captureClipTagInput) captureClipTagInput.value = '';
           if (captureClipNoteInput) captureClipNoteInput.value = '';
@@ -13022,7 +13031,8 @@
             trimStart: 0,
             trimEnd: dur,
             duration: dur,
-            thumbnail: clipObj.thumbnail
+            thumbnail: clipObj.thumbnail,
+            isModelClip: saveAsIdeal
           });
           clearDraftClip(false);
           renderMiniStagingBar();
@@ -13527,7 +13537,8 @@
                 trimStart: cand.start,
                 trimEnd: cand.end,
                 duration: Math.max(0.1, cand.end - cand.start),
-                thumbnail: clipObj.thumbnail
+                thumbnail: clipObj.thumbnail,
+                isModelClip: saveAsIdeal
               });
               savedIds.push(cand.id);
             }
@@ -13807,12 +13818,24 @@
 
       function updateStagedCounts() {
         const n = state.sessionSavedClips.length;
+        const inIdealMode = state.captureTarget === 'ideal';
         if (cutterStagedCount) cutterStagedCount.textContent = String(n);
+        if (goToStagingQuickBtn) {
+          goToStagingQuickBtn.title = inIdealMode
+            ? 'Open Ideal Library (Cut Model Clips)'
+            : 'Open Player Portal to view saved clips';
+        }
         if (nextToStagingBtn) {
           nextToStagingBtn.disabled = false;
-          nextToStagingBtn.textContent = n > 0
-            ? `👤 Open Player Portal (${n} saved) →`
-            : '👤 Open Player Portal →';
+          if (inIdealMode) {
+            nextToStagingBtn.textContent = n > 0
+              ? `Open Ideal Library (${n} saved) →`
+              : 'Open Ideal Library →';
+          } else {
+            nextToStagingBtn.textContent = n > 0
+              ? `👤 Open Player Portal (${n} saved) →`
+              : '👤 Open Player Portal →';
+          }
         }
       }
 
@@ -13820,14 +13843,19 @@
         updateStagedCounts();
         if (!miniStagingThumbs) return;
         miniStagingThumbs.textContent = '';
+        const inIdealMode = state.captureTarget === 'ideal';
         if (state.sessionSavedClips.length === 0) {
-          miniStagingThumbs.innerHTML = '<span class="help-text">No clips saved yet — select a Player above, scrub to a ball and tap <strong>✂️ Start Clip Here</strong>.</span>';
+          miniStagingThumbs.innerHTML = inIdealMode
+            ? '<span class="help-text">No clips saved yet — cut a shot and tap <strong>Save Clip to Ideal Library</strong>.</span>'
+            : '<span class="help-text">No clips saved yet — select a Player above, scrub to a ball and tap <strong>✂️ Start Clip Here</strong>.</span>';
           return;
         }
         state.sessionSavedClips.forEach((item, idx) => {
           const chip = document.createElement('div');
           chip.className = 'mini-staging-chip';
-          chip.title = `Open ${item.playerName} in Player Portal`;
+          chip.title = item.isModelClip
+            ? 'Open in Ideal Library (Cut Model Clips)'
+            : `Open ${item.playerName} in Player Portal`;
           if (item.thumbnail) {
             const img = document.createElement('img');
             img.src = item.thumbnail;
@@ -13835,10 +13863,18 @@
             chip.appendChild(img);
           }
           const txt = document.createElement('span');
-          txt.textContent = `${item.playerName} · ${item.label || `Clip ${idx + 1}`} (${Number(item.duration || 0).toFixed(1)}s)`;
+          txt.textContent = item.isModelClip
+            ? `Ideal · ${item.label || `Clip ${idx + 1}`} (${Number(item.duration || 0).toFixed(1)}s)`
+            : `${item.playerName} · ${item.label || `Clip ${idx + 1}`} (${Number(item.duration || 0).toFixed(1)}s)`;
           chip.appendChild(txt);
           chip.addEventListener('click', () => {
-            if (item.playerName && typeof openPlayerInPortal === 'function') {
+            if (item.isModelClip) {
+              if (typeof window.openIdealLibraryClipsTab === 'function') {
+                window.openIdealLibraryClipsTab(item.sessionId || '');
+              } else {
+                setStep('ideal');
+              }
+            } else if (item.playerName && typeof openPlayerInPortal === 'function') {
               openPlayerInPortal(item.playerName, { dateKey: item.dateKey || '', sessionId: item.sessionId || '' });
             } else {
               setStep('report');
@@ -21756,6 +21792,7 @@ REQUIREMENTS:
               ? '<strong>Ideal Library Mode:</strong> Both single cuts and Auto-Find clips save straight to the <strong>Ideal Library</strong> (player name optional).'
               : 'Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.';
           }
+          if (typeof renderMiniStagingBar === 'function') renderMiniStagingBar();
         }
         captureTargetPlayerBtn?.addEventListener('click', () => setCaptureTarget('player'));
         captureTargetIdealBtn?.addEventListener('click', () => setCaptureTarget('ideal'));
@@ -22083,6 +22120,14 @@ REQUIREMENTS:
           if (countBadge) {
             const clipCount = (cachedSessions || []).filter(s => s.isModelClip).length;
             countBadge.textContent = `${getAllIdealStills().length} Stills · ${clipCount} Cut Clips`;
+          }
+        };
+        window.openIdealLibraryClipsTab = async function openIdealLibraryClipsTab(sessionId = '') {
+          setStep('ideal');
+          setLibTab('clips');
+          await window.renderIdealLibrary();
+          if (sessionId) {
+            await openIdealExtractorForClip(sessionId);
           }
         };
       })();
