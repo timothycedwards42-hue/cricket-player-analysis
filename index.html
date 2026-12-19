@@ -2111,7 +2111,7 @@
     }
     .tp-skel-sliders {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 8px;
       padding-top: 5px;
       border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -8497,6 +8497,10 @@
               <label class="tp-skel-slider">
                 <span>Head Lean <strong id="tpSkelHeadVal" style="color:#fde047;">0</strong></span>
                 <input type="range" id="tpSkelHeadSlider" min="-18" max="18" value="0" step="1">
+              </label>
+              <label class="tp-skel-slider">
+                <span>Hands Reach <strong id="tpSkelHandsVal" style="color:#e2e8f0;">0</strong></span>
+                <input type="range" id="tpSkelHandsSlider" min="-18" max="18" value="0" step="1">
               </label>
               <label class="tp-skel-slider">
                 <span>Bat Angle <strong id="tpSkelBatVal" style="color:#fcd34d;">0°</strong></span>
@@ -18593,10 +18597,12 @@ Return ONLY valid JSON matching this exact schema:
       const tpSkelShiftSlider = document.getElementById('tpSkelShiftSlider');
       const tpSkelStrideSlider = document.getElementById('tpSkelStrideSlider');
       const tpSkelHeadSlider = document.getElementById('tpSkelHeadSlider');
+      const tpSkelHandsSlider = document.getElementById('tpSkelHandsSlider');
       const tpSkelBatSlider = document.getElementById('tpSkelBatSlider');
       const tpSkelShiftVal = document.getElementById('tpSkelShiftVal');
       const tpSkelStrideVal = document.getElementById('tpSkelStrideVal');
       const tpSkelHeadVal = document.getElementById('tpSkelHeadVal');
+      const tpSkelHandsVal = document.getElementById('tpSkelHandsVal');
       const tpSkelBatVal = document.getElementById('tpSkelBatVal');
       const tpCropToggleBtn = document.getElementById('tpCropToggleBtn');
       const tpCropResetBtn = document.getElementById('tpCropResetBtn');
@@ -18844,12 +18850,13 @@ Return ONLY valid JSON matching this exact schema:
       }
 
       function resetTpSkelSliders() {
-        [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelBatSlider].forEach(el => {
+        [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelHandsSlider, tpSkelBatSlider].forEach(el => {
           if (el) el.value = '0';
         });
         if (tpSkelShiftVal) tpSkelShiftVal.textContent = '0';
         if (tpSkelStrideVal) tpSkelStrideVal.textContent = '0';
         if (tpSkelHeadVal) tpSkelHeadVal.textContent = '0';
+        if (tpSkelHandsVal) tpSkelHandsVal.textContent = '0';
         if (tpSkelBatVal) tpSkelBatVal.textContent = '0°';
       }
 
@@ -18867,11 +18874,13 @@ Return ONLY valid JSON matching this exact schema:
         const shift = (Number(tpSkelShiftSlider?.value) || 0) / 100;   // -0.25 .. +0.25
         const stride = (Number(tpSkelStrideSlider?.value) || 0) / 100; // -0.20 .. +0.20
         const headLean = (Number(tpSkelHeadSlider?.value) || 0) / 100; // -0.18 .. +0.18
+        const handsReach = (Number(tpSkelHandsSlider?.value) || 0) / 100; // -0.18 closer .. +0.18 further
         const batDeg = Number(tpSkelBatSlider?.value) || 0;            // -45 .. +45
 
         if (tpSkelShiftVal) tpSkelShiftVal.textContent = `${shift >= 0 ? '+' : ''}${Math.round(shift * 100)}`;
         if (tpSkelStrideVal) tpSkelStrideVal.textContent = `${stride >= 0 ? '+' : ''}${Math.round(stride * 100)}`;
         if (tpSkelHeadVal) tpSkelHeadVal.textContent = `${headLean >= 0 ? '+' : ''}${Math.round(headLean * 100)}`;
+        if (tpSkelHandsVal) tpSkelHandsVal.textContent = `${handsReach >= 0 ? '+' : ''}${Math.round(handsReach * 100)}`;
         if (tpSkelBatVal) tpSkelBatVal.textContent = `${batDeg >= 0 ? '+' : ''}${batDeg}°`;
 
         const base = tpState.skelBaseJoints;
@@ -18912,6 +18921,13 @@ Return ONLY valid JSON matching this exact schema:
         const solvedB = solveTwoBoneIK(j.hips, j.bFoot, bones.thighB, bones.shinB, bendDirB);
         j.bKnee = solvedB.knee;
         j.bFoot = solvedB.foot;
+
+        // 3b. Hands Reach (closer to or further from body along facing direction; moves bat with hands)
+        if (handsReach !== 0) {
+          const hxShift = handsReach * dirSign;
+          j.hands.x = clamp(j.hands.x + hxShift);
+          j.batTip.x = clamp(j.batTip.x + hxShift);
+        }
 
         // 4. Bat Angle rotation around hands
         if (batDeg !== 0 && tpState.role !== 'bowling') {
@@ -20143,7 +20159,7 @@ ${backFootRule}
         resetTpSkelSliders();
         renderTpSkelOverlay();
       });
-      [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelBatSlider].forEach(sl => {
+      [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelHandsSlider, tpSkelBatSlider].forEach(sl => {
         sl?.addEventListener('input', applyTpSkelSliders);
       });
       tpSkelBar?.querySelectorAll('[data-tp-skel-preset]').forEach(btn => {
