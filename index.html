@@ -583,6 +583,66 @@
     body.step-explorer #stepExplorerView { display: flex; max-width: 1480px; margin: 0 auto; }
     body.step-field #stepFieldView { display: flex; max-width: 1520px; margin: 0 auto; }
     body.step-scorebook #stepScorebookView { display: flex; max-width: 1560px; margin: 0 auto; }
+    body.step-ideal #stepIdealView { display: flex; max-width: 1480px; margin: 0 auto; }
+
+    /* Ideal Library Styles */
+    .ideal-lib-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 12px; border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    }
+    .ideal-lib-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .ideal-lib-filters select { width: auto; padding: 5px 9px; font-size: 0.76rem; }
+    .ideal-lib-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;
+    }
+    .ideal-card {
+      display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+      background: rgba(15,23,42,0.72); border: 1px solid var(--border);
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .ideal-card:hover { border-color: rgba(56,189,248,0.55); }
+    .ideal-card-media {
+      position: relative; width: 100%; aspect-ratio: 4 / 3; background: #090d16;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .ideal-card-media img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .ideal-card-badge {
+      position: absolute; top: 7px; left: 7px; padding: 2px 7px; border-radius: 999px;
+      font-size: 0.65rem; font-weight: 700; letter-spacing: 0.03em;
+      background: rgba(15,23,42,0.86); color: #bae6fd; border: 1px solid rgba(56,189,248,0.4);
+    }
+    .ideal-card-body { padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .ideal-card-title { font-size: 0.82rem; font-weight: 700; color: var(--text); line-height: 1.25; }
+    .ideal-card-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+    .ideal-tag-pill {
+      font-size: 0.66rem; font-weight: 600; padding: 2px 6px; border-radius: 5px;
+      background: rgba(255,255,255,0.06); color: var(--text-muted); border: 1px solid var(--border);
+    }
+    .ideal-card-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+    .ideal-extractor-box {
+      border: 1px solid rgba(56,189,248,0.45); border-radius: 12px;
+      background: rgba(14,116,144,0.1); padding: 14px; display: none; flex-direction: column; gap: 12px;
+    }
+    .ideal-extractor-box.open { display: flex; }
+    .ideal-extract-stage {
+      position: relative; width: 100%; max-width: 680px; margin: 0 auto;
+      background: #05080f; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-strong);
+      user-select: none; touch-action: none; cursor: crosshair;
+    }
+    .ideal-extract-stage img { width: 100%; height: auto; display: block; pointer-events: none; }
+    .ideal-extract-crop-rect {
+      position: absolute; border: 2px solid #38bdf8; background: rgba(56,189,248,0.14);
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.48); pointer-events: none; display: none;
+    }
+    .tp-angle-pills { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .tp-angle-pill {
+      padding: 3px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 700;
+      border: 1px solid var(--border-strong); background: rgba(255,255,255,0.04); color: var(--text-muted);
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .tp-angle-pill.has-data { border-color: rgba(34,197,94,0.45); color: #86efac; background: rgba(22,163,74,0.12); }
+    .tp-angle-pill.active { border-color: #38bdf8; color: #e0f2fe; background: rgba(2,132,199,0.32); }
 
     .global-ai-bar {
       display: none;
@@ -6292,6 +6352,7 @@
     </div>
 
     <div class="top-actions">
+      <button type="button" id="topIdealLibBtn" title="Open Ideal Shot &amp; Reference Library (tag model clips &amp; extract stills)">Ideal Library</button>
       <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">Scorebook</button>
       <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">Sync</button>
       <button type="button" id="localArchiveBtn" title="Connect a local folder on your Mac to back up clips, archive old sessions, and free Supabase cloud space">Archive</button>
@@ -6359,9 +6420,13 @@
         </div>
 
         <div class="panel-body">
-          <!-- Player & Discipline Selector (Clips save straight to Storage) -->
+          <!-- Player & Discipline Selector (Clips save straight to Storage or Ideal Library) -->
           <div class="active-player-bar" id="activePlayerBar" style="padding:8px 10px;">
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; width:100%;">
+              <div class="segmented" role="group" aria-label="Save destination" style="width:auto;" title="Save cut clips to a Player Session or directly to the Ideal Reference Library">
+                <button type="button" id="captureTargetPlayerBtn" class="active">Player Session</button>
+                <button type="button" id="captureTargetIdealBtn">Ideal Library</button>
+              </div>
               <input type="text" id="playerNameInput" list="playerNameList" placeholder="👤 Select or type Player Name (Required to Save)..." autocomplete="off" aria-label="Player Name for saved clips" style="flex:1; min-width:190px; padding:6px 10px; font-size:0.82rem; font-weight:600;">
               <datalist id="playerNameList"></datalist>
               <button type="button" class="btn-sm" id="captureNewPlayerBtn" title="Create a new player profile">➕ Player</button>
@@ -6370,9 +6435,10 @@
                 <button type="button" id="roleBowlingBtn">⚡ Bowling</button>
               </div>
               <input type="date" id="captureDateOverrideInput" aria-label="Optional session date override" title="Optional: override filmed date for saved clips (leave blank to use video file date / today)" style="width:auto; padding:5px 7px; font-size:0.75rem;">
+              <button type="button" class="btn-sm btn-ghost" id="captureOpenIdealLibBtn" style="border-color:rgba(56,189,248,0.4); color:#7dd3fc;" title="Open Ideal Library to tag cut clips &amp; extract stills">Ideal Library ↗</button>
               <span class="badge badge-green" id="activePlayerBadge" style="display:none;">🏏 Batting</span>
             </div>
-            <span class="help-text" style="font-size:0.74rem;">Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.</span>
+            <span class="help-text" id="captureTargetHelpText" style="font-size:0.74rem;">Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.</span>
           </div>
 
           <!-- Import from YouTube via Local Mac Bridge -->
@@ -8562,6 +8628,148 @@
         </div>
       </section>
     </div><!-- /#stepScorebookView -->
+
+    <!-- ========================================================= -->
+    <!-- IDEAL SHOT & MODEL LIBRARY (TAG CLIPS + EXTRACT STILLS)   -->
+    <!-- ========================================================= -->
+    <div class="step-view" id="stepIdealView">
+      <section class="panel" style="width:100%; display:flex; flex-direction:column;" aria-label="Ideal Shot and Model Reference Library">
+        <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-sm" id="idealLibBackBtn" style="border-color:rgba(199,176,136,0.45); color:#f3e5c3;" title="Return to previous view">← Back</button>
+            <h2 style="margin:0;">Ideal Shot &amp; Reference Library</h2>
+            <span class="badge" id="idealLibCountBadge" style="background:rgba(56,189,248,0.16); color:#7dd3fc; border:1px solid rgba(56,189,248,0.35);">0 Stills · 0 Clips</span>
+          </div>
+          <div class="btn-group" style="flex-wrap:wrap;">
+            <button type="button" class="btn-sm" id="idealLibGoCaptureBtn" title="Open Capture &amp; Cut in Ideal Library mode to cut YouTube or Senior player clips">+ Cut New Clip</button>
+            <button type="button" class="btn-sm btn-primary" id="idealLibUploadStillBtn" style="background:#0284c7; border-color:#38bdf8;" title="Upload a still photo directly and tag it">+ Upload Tagged Still</button>
+            <input type="file" id="idealLibUploadStillInput" accept="image/*" style="display:none;">
+          </div>
+        </div>
+
+        <div class="panel-body" style="gap:14px;">
+          <!-- Sub-Tabs: Tagged Stills (All-Around) | Cut Model Clips & Still Extractor -->
+          <div class="ideal-lib-toolbar">
+            <div class="segmented" role="tablist" aria-label="Ideal Library sections" style="width:auto;">
+              <button type="button" id="idealLibTabStills" class="active">Tagged Stills (All-Around)</button>
+              <button type="button" id="idealLibTabClips">Cut Model Clips &amp; Extractor</button>
+            </div>
+            <div class="ideal-lib-filters" id="idealLibFiltersWrap">
+              <select id="idealFilterShot" aria-label="Filter by Shot">
+                <option value="all">All Shots</option>
+                <option value="cover_drive">Cover Drive</option>
+                <option value="straight_drive">Straight / On Drive</option>
+                <option value="back_punch">Back-Foot Punch</option>
+                <option value="pull_shot">Pull Shot</option>
+                <option value="forward_defence">Forward Defence</option>
+                <option value="cut_shot">Square Cut</option>
+                <option value="fast_bowling">Fast Bowling</option>
+              </select>
+              <select id="idealFilterAngle" aria-label="Filter by Camera Angle">
+                <option value="all">All Angles</option>
+                <option value="front">Front-On (Bowler's End)</option>
+                <option value="side_off">Side-On (Off-Side)</option>
+                <option value="side_leg">Side-On (Leg-Side)</option>
+                <option value="behind">Behind (Keeper's Line)</option>
+              </select>
+              <select id="idealFilterPhase" aria-label="Filter by Checkpoint">
+                <option value="all">All Checkpoints</option>
+                <option value="setup">1. Setup / Stance</option>
+                <option value="impact">2. Impact / Contact</option>
+                <option value="finish">3. Final Pose</option>
+              </select>
+              <select id="idealFilterHand" aria-label="Filter by Handedness">
+                <option value="all">RHB &amp; LHB</option>
+                <option value="rhb">RHB</option>
+                <option value="lhb">LHB</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Inline Still Extractor & Drag-Cropper (opened from any cut model clip or uploaded photo) -->
+          <div class="ideal-extractor-box" id="idealExtractorBox">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong id="idealExtractTitle" style="font-size:0.9rem; color:#e0f2fe;">Extract &amp; Tag Still from Cut Clip</strong>
+                <div class="help-text" id="idealExtractSub" style="font-size:0.74rem;">Step to Setup, Impact, or Final Pose, drag a crop box around the batter &amp; stumps if needed, then tag &amp; save.</div>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn-sm btn-ghost" id="idealExtractResetCropBtn">Reset Crop</button>
+                <button type="button" class="btn-sm btn-ghost" id="idealExtractCloseBtn">Close ✕</button>
+              </div>
+            </div>
+
+            <div class="ideal-extract-stage" id="idealExtractStage">
+              <img id="idealExtractImg" alt="Frame for still extraction">
+              <div class="ideal-extract-crop-rect" id="idealExtractCropRect"></div>
+            </div>
+
+            <div id="idealExtractScrubRow" style="display:flex; align-items:center; gap:8px; max-width:680px; width:100%; margin:0 auto;">
+              <button type="button" class="btn-sm" id="idealExtractPrevBtn">◀ Prev</button>
+              <input type="range" id="idealExtractRange" min="0" max="0" value="0" style="flex:1; accent-color:#38bdf8;">
+              <button type="button" class="btn-sm" id="idealExtractNextBtn">Next ▶</button>
+              <span id="idealExtractFrameLbl" style="font-size:0.74rem; font-weight:700; color:#7dd3fc; min-width:68px; text-align:right;">0 / 0</span>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; max-width:860px; width:100%; margin:0 auto;">
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+                Shot / Skill
+                <select id="idealExtractShot" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="cover_drive">Front-Foot Cover Drive</option>
+                  <option value="straight_drive">Straight / On Drive</option>
+                  <option value="back_punch">Back-Foot Punch</option>
+                  <option value="pull_shot">Pull Shot</option>
+                  <option value="forward_defence">Forward Defence</option>
+                  <option value="cut_shot">Square Cut</option>
+                  <option value="fast_bowling">Fast Bowling Action</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+                Angle (All-Around)
+                <select id="idealExtractAngle" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="front">Front-On (Bowler's End)</option>
+                  <option value="side_off">Side-On (Off-Side)</option>
+                  <option value="side_leg">Side-On (Leg-Side)</option>
+                  <option value="behind">Behind (Keeper's Line)</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+                Checkpoint
+                <select id="idealExtractPhase" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="setup">1. Setup / Stance</option>
+                  <option value="impact" selected>2. Impact / Contact</option>
+                  <option value="finish">3. Final Pose</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+                Handedness
+                <select id="idealExtractHand" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="rhb">RHB (Right-Hand)</option>
+                  <option value="lhb">LHB (Left-Hand)</option>
+                </select>
+              </label>
+              <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+                Source / Model Name
+                <input type="text" id="idealExtractSource" placeholder="e.g. CoachCricXI / Senior 1st XI" style="padding:5px 8px; font-size:0.78rem;">
+              </label>
+            </div>
+            <div style="display:flex; justify-content:center; gap:8px;">
+              <button type="button" class="btn-primary" id="idealExtractSaveBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 18px; font-size:0.82rem; font-weight:700;">Save Tagged Still to Library</button>
+            </div>
+          </div>
+
+          <!-- Grid: Tagged Stills -->
+          <div id="idealLibStillsPane">
+            <div class="ideal-lib-grid" id="idealLibStillsGrid"></div>
+          </div>
+
+          <!-- Grid: Cut Model Clips -->
+          <div id="idealLibClipsPane" style="display:none;">
+            <div class="ideal-lib-grid" id="idealLibClipsGrid"></div>
+          </div>
+        </div>
+      </section>
+    </div><!-- /#stepIdealView -->
   </main>
 
   <!-- MOBILE / TABLET BOTTOM VIEW SWITCHER -->
@@ -8697,8 +8905,11 @@
               <label for="tpModAAngleSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Angle</label>
               <select id="tpModAAngleSelect" style="width:auto; padding:5px 8px; font-size:0.78rem;">
                 <option value="front" selected>Front-On (Bowler's End)</option>
-                <option value="side">Side-On</option>
+                <option value="side_off">Side-On (Off-Side)</option>
+                <option value="side_leg">Side-On (Leg-Side)</option>
+                <option value="behind">Behind (Keeper's Line)</option>
               </select>
+              <div class="tp-angle-pills" id="tpModAAnglePills" title="All-Around View: tap any available camera angle for this shot"></div>
             </div>
             <div class="btn-group">
               <button type="button" class="btn-sm btn-ghost" id="tpModAUploadBtn" title="Upload a real pro photo or coach freeze-frame for the active checkpoint">Upload Ideal Photo</button>
@@ -10428,7 +10639,7 @@
 
       function setStep(step) {
         const mapped = step === 'staging' ? 'report' : step;
-        const validStep = ['capture', 'report', 'coach', 'explorer', 'field', 'scorebook'].includes(mapped) ? mapped : 'coach';
+        const validStep = ['capture', 'report', 'coach', 'explorer', 'field', 'scorebook', 'ideal'].includes(mapped) ? mapped : 'coach';
         if (validStep !== 'capture' && state.cutterFullscreen) {
           setCutterFullscreen(false);
         }
@@ -10443,13 +10654,15 @@
         }
         const stepChanged = state.step !== validStep;
         state.step = validStep;
-        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field', 'step-scorebook');
+        document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field', 'step-scorebook', 'step-ideal');
         document.body.classList.add(`step-${validStep}`);
 
+        const topIdealLibBtn = document.getElementById('topIdealLibBtn');
         [
           [stepTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
           [stepTabReport, validStep === 'report' || validStep === 'capture'],
           [topScorebookBtn, validStep === 'scorebook'],
+          [topIdealLibBtn, validStep === 'ideal'],
           [mobileTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
           [mobileTabReport, validStep === 'report' || validStep === 'capture'],
           [mobileTabScorebook, validStep === 'scorebook']
@@ -10459,6 +10672,9 @@
 
         if (validStep === 'scorebook') {
           loadScorebookEmbed(scorebookCurrentMode, false);
+        }
+        if (validStep === 'ideal' && typeof renderIdealLibrary === 'function') {
+          renderIdealLibrary();
         }
 
         if (validStep === 'report') {
@@ -12579,10 +12795,11 @@
         const draft = state.draftClip;
         if (!src || !draft || !videoPlayer.duration) return;
 
+        const saveAsIdeal = Boolean(asModelClip || state.captureTarget === 'ideal');
         let playerName = (playerNameInput?.value || '').trim();
         if (!playerName) {
-          if (asModelClip) {
-            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Pro Reference';
+          if (saveAsIdeal) {
+            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
           } else {
             showToast('Select or type a Player Name at the top before saving');
             playerNameInput?.focus();
@@ -12597,7 +12814,7 @@
         saveClipToStagingBtn.disabled = true;
         if (modelBtn) modelBtn.disabled = true;
         if (asModelClip && modelBtn) modelBtn.textContent = 'Saving Example...';
-        else saveClipToStagingBtn.textContent = 'Saving Clip...';
+        else saveClipToStagingBtn.textContent = saveAsIdeal ? 'Saving to Ideal Library...' : 'Saving Clip...';
 
         try {
           const start = draft.start;
@@ -12654,7 +12871,7 @@
           if (!ok) return;
 
           let savedModelRec = null;
-          if (asModelClip && clipObj.storedSessionId) {
+          if (saveAsIdeal && clipObj.storedSessionId) {
             try {
               const savedRec = await getSessionById(clipObj.storedSessionId);
               if (savedRec) {
@@ -12719,11 +12936,16 @@
         const dur = videoPlayer.duration || src?.duration || 0;
         if (!src || !dur) return;
 
-        const playerName = (playerNameInput?.value || '').trim();
+        const saveAsIdeal = state.captureTarget === 'ideal';
+        let playerName = (playerNameInput?.value || '').trim();
         if (!playerName) {
-          showToast('⚠️ Select or type a Player Name at the top before saving');
-          playerNameInput?.focus();
-          return;
+          if (saveAsIdeal) {
+            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
+          } else {
+            showToast('⚠️ Select or type a Player Name at the top before saving');
+            playerNameInput?.focus();
+            return;
+          }
         }
 
         videoPlayer.pause();
@@ -12780,7 +13002,7 @@
           if (!ok) return;
 
           let savedModelRec = null;
-          if (asModelClip && clipObj.storedSessionId) {
+          if (saveAsIdeal && clipObj.storedSessionId) {
             try {
               const savedRec = await getSessionById(clipObj.storedSessionId);
               if (savedRec) {
@@ -13218,11 +13440,16 @@
         const selected = (Array.isArray(list) ? list : []).filter(Boolean);
         if (!src || !dur || selected.length === 0) return;
 
-        const playerName = (playerNameInput?.value || '').trim();
+        const saveAsIdeal = state.captureTarget === 'ideal';
+        let playerName = (playerNameInput?.value || '').trim();
         if (!playerName) {
-          showToast('⚠️ Select or type a Player Name at the top before saving');
-          playerNameInput?.focus();
-          return;
+          if (saveAsIdeal) {
+            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
+          } else {
+            showToast('⚠️ Select or type a Player Name at the top before saving');
+            playerNameInput?.focus();
+            return;
+          }
         }
 
         videoPlayer.pause();
@@ -13287,6 +13514,18 @@
 
             const ok = await storeClipToStorage(clipObj, { silent: true });
             if (ok) {
+              if (saveAsIdeal && clipObj.storedSessionId) {
+                try {
+                  const savedRec = await getSessionById(clipObj.storedSessionId);
+                  if (savedRec) {
+                    const clipTagVal = (captureClipTagInput?.value || '').trim();
+                    savedRec.isModelClip = true;
+                    savedRec.modelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+                    await putSession(savedRec);
+                    if (supabaseClient) pushSessionToSupabase(savedRec).catch(() => {});
+                  }
+                } catch {}
+              }
               state.sessionSavedClips.push({
                 sessionId: clipObj.storedSessionId,
                 sourceId: src.id,
@@ -20945,6 +21184,7 @@ ${backFootRule}
       // (Self-contained: delete this block + #tpModePanelSwap to remove Method A)
       // =========================================================================
       const TP_MODA_VAULT_KEY = 'tp_ideal_vault_v1';
+      const IDEAL_STILLS_META_KEY = 'ideal_library_stills_v1';
       const TP_MODA_SHOT_LABELS = {
         cover_drive: 'Front-Foot Cover Drive',
         forward_defence: 'Forward Defence',
@@ -20954,6 +21194,57 @@ ${backFootRule}
         cut_shot: 'Square Cut',
         fast_bowling: 'Fast Bowling Action'
       };
+      const IDEAL_ANGLE_LABELS = {
+        front: 'Front-On',
+        side_off: 'Side-On (Off)',
+        side_leg: 'Side-On (Leg)',
+        behind: 'Behind'
+      };
+      const BUILTIN_IDEAL_STILLS = [
+        // Cover Drive (Front-On, Side-On Off, Side-On Leg)
+        { id: 'bi_cd_f_setup', shot: 'cover_drive', angle: 'front', phase: 'setup', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/front_setup.jpg', builtin: true },
+        { id: 'bi_cd_f_impact', shot: 'cover_drive', angle: 'front', phase: 'impact', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/front_impact.jpg', builtin: true },
+        { id: 'bi_cd_f_finish', shot: 'cover_drive', angle: 'front', phase: 'finish', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/front_final.jpg', builtin: true },
+        { id: 'bi_cd_so_setup', shot: 'cover_drive', angle: 'side_off', phase: 'setup', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_off_setup.jpg', builtin: true },
+        { id: 'bi_cd_so_impact', shot: 'cover_drive', angle: 'side_off', phase: 'impact', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_off_impact.jpg', builtin: true },
+        { id: 'bi_cd_so_finish', shot: 'cover_drive', angle: 'side_off', phase: 'finish', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_off_final.jpg', builtin: true },
+        { id: 'bi_cd_sl_setup', shot: 'cover_drive', angle: 'side_leg', phase: 'setup', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_leg_setup.jpg', builtin: true },
+        { id: 'bi_cd_sl_impact', shot: 'cover_drive', angle: 'side_leg', phase: 'impact', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_leg_impact.jpg', builtin: true },
+        { id: 'bi_cd_sl_finish', shot: 'cover_drive', angle: 'side_leg', phase: 'finish', hand: 'rhb', source: 'CoachCricXI', url: './assets/ideal-shots/cover_drive/side_leg_final.jpg', builtin: true },
+        // Pull Shot (Side-On Leg)
+        { id: 'bi_ps_sl_setup', shot: 'pull_shot', angle: 'side_leg', phase: 'setup', hand: 'rhb', source: 'YouTube Pro', url: './assets/ideal-shots/pull_shot/side_setup.jpg', builtin: true },
+        { id: 'bi_ps_sl_impact', shot: 'pull_shot', angle: 'side_leg', phase: 'impact', hand: 'rhb', source: 'YouTube Pro', url: './assets/ideal-shots/pull_shot/side_impact.jpg', builtin: true },
+        { id: 'bi_ps_sl_finish', shot: 'pull_shot', angle: 'side_leg', phase: 'finish', hand: 'rhb', source: 'YouTube Pro', url: './assets/ideal-shots/pull_shot/side_final.jpg', builtin: true },
+        // Back-Foot Punch (Side-On Off + Front-On)
+        { id: 'bi_bp_so_setup', shot: 'back_punch', angle: 'side_off', phase: 'setup', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/side_setup.jpg', builtin: true },
+        { id: 'bi_bp_so_impact', shot: 'back_punch', angle: 'side_off', phase: 'impact', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/side_impact.jpg', builtin: true },
+        { id: 'bi_bp_so_finish', shot: 'back_punch', angle: 'side_off', phase: 'finish', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/side_final.jpg', builtin: true },
+        { id: 'bi_bp_f_setup', shot: 'back_punch', angle: 'front', phase: 'setup', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/front_setup.jpg', builtin: true },
+        { id: 'bi_bp_f_impact', shot: 'back_punch', angle: 'front', phase: 'impact', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/front_impact.jpg', builtin: true },
+        { id: 'bi_bp_f_finish', shot: 'back_punch', angle: 'front', phase: 'finish', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/backfoot_punch/front_final.jpg', builtin: true },
+        // Straight Drive (Side-On Off + Behind)
+        { id: 'bi_sd_so_setup', shot: 'straight_drive', angle: 'side_off', phase: 'setup', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/side_setup.jpg', builtin: true },
+        { id: 'bi_sd_so_impact', shot: 'straight_drive', angle: 'side_off', phase: 'impact', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/side_impact.jpg', builtin: true },
+        { id: 'bi_sd_so_finish', shot: 'straight_drive', angle: 'side_off', phase: 'finish', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/side_final.jpg', builtin: true },
+        { id: 'bi_sd_bh_setup', shot: 'straight_drive', angle: 'behind', phase: 'setup', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/behind_setup.jpg', builtin: true },
+        { id: 'bi_sd_bh_impact', shot: 'straight_drive', angle: 'behind', phase: 'impact', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/behind_impact.jpg', builtin: true },
+        { id: 'bi_sd_bh_finish', shot: 'straight_drive', angle: 'behind', phase: 'finish', hand: 'rhb', source: 'Steve Smith', url: './assets/ideal-shots/straight_drive/behind_final.jpg', builtin: true }
+      ];
+      let cachedUserIdealStills = [];
+      async function loadUserIdealStills(force = false) {
+        if (!force && cachedUserIdealStills.length > 0) return cachedUserIdealStills;
+        const list = await getLocalMeta(IDEAL_STILLS_META_KEY);
+        cachedUserIdealStills = Array.isArray(list) ? list : [];
+        return cachedUserIdealStills;
+      }
+      async function saveUserIdealStills(list) {
+        cachedUserIdealStills = Array.isArray(list) ? list : [];
+        await setLocalMeta(IDEAL_STILLS_META_KEY, cachedUserIdealStills);
+        return cachedUserIdealStills;
+      }
+      function getAllIdealStills() {
+        return [...cachedUserIdealStills, ...BUILTIN_IDEAL_STILLS];
+      }
       const TP_MODA_PHASE_DESCS = {
         setup: {
           label: 'Setup / Stance',
@@ -21035,16 +21326,59 @@ ${backFootRule}
         return c.toDataURL('image/jpeg', 0.87);
       }
 
-      function tpModARenderCheckpoints() {
+      async function tpModAUrlToDataUrl(srcUrl) {
+        if (!srcUrl) return '';
+        if (srcUrl.startsWith('data:')) return srcUrl;
+        const img = await loadImgEl(srcUrl);
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 760;
+        c.height = img.naturalHeight || 760;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.9);
+      }
+      function tpModAResolveSlot(shot, angle, phase) {
         const vault = tpModALoadVault();
+        const key = `${shot}_${angle}_${phase}`;
+        if (vault[key]?.dataUrl) return { dataUrl: vault[key].dataUrl, sourceTag: vault[key].sourceTag || 'Custom' };
+        const userMatch = cachedUserIdealStills.find(s => s.shot === shot && s.angle === angle && s.phase === phase);
+        if (userMatch?.dataUrl) return { dataUrl: userMatch.dataUrl, sourceTag: userMatch.source || 'Library' };
+        const biMatch = BUILTIN_IDEAL_STILLS.find(s => s.shot === shot && s.angle === angle && s.phase === phase);
+        if (biMatch?.url) return { dataUrl: biMatch.url, sourceTag: biMatch.source || 'Built-in' };
+        return null;
+      }
+      function tpModARenderAnglePills() {
+        const wrap = document.getElementById('tpModAAnglePills');
+        if (!wrap) return;
+        const shot = tpModAShotSelect?.value || 'cover_drive';
+        const curAngle = tpModAAngleSelect?.value || 'front';
+        const angles = ['front', 'side_off', 'side_leg', 'behind'];
+        wrap.innerHTML = '';
+        angles.forEach(ang => {
+          const hasAny = ['setup', 'impact', 'finish'].some(ph => Boolean(tpModAResolveSlot(shot, ang, ph)));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `tp-angle-pill${hasAny ? ' has-data' : ''}${ang === curAngle ? ' active' : ''}`;
+          btn.textContent = IDEAL_ANGLE_LABELS[ang] || ang;
+          btn.title = hasAny ? `Switch to ${IDEAL_ANGLE_LABELS[ang]} view` : `${IDEAL_ANGLE_LABELS[ang]} (no stills saved yet)`;
+          btn.addEventListener('click', () => {
+            if (tpModAAngleSelect) tpModAAngleSelect.value = ang;
+            tpModARenderCheckpoints();
+          });
+          wrap.appendChild(btn);
+        });
+      }
+
+      function tpModARenderCheckpoints() {
+        const shot = tpModAShotSelect?.value || 'cover_drive';
+        const angle = tpModAAngleSelect?.value || 'front';
         ['setup', 'impact', 'finish'].forEach(ph => {
           const cap = ph.charAt(0).toUpperCase() + ph.slice(1);
           const card = document.getElementById(`tpModACard${cap}`);
           const stEl = document.getElementById(`tpModAStatus${cap}`);
           const thEl = document.getElementById(`tpModAThumb${cap}`);
-          const entry = vault[tpModAGetSlotKey(ph)] || null;
+          const entry = tpModAResolveSlot(shot, angle, ph);
           if (card) card.classList.toggle('active', tpModAState.phase === ph);
-          if (stEl) stEl.textContent = entry ? (entry.sourceTag || 'Saved') : 'Empty';
+          if (stEl) stEl.textContent = entry ? (entry.sourceTag || 'Ready') : 'Empty';
           if (thEl) {
             if (entry && entry.dataUrl) {
               thEl.innerHTML = '';
@@ -21053,10 +21387,11 @@ ${backFootRule}
               im.alt = `${cap} ideal reference`;
               thEl.appendChild(im);
             } else {
-              thEl.innerHTML = '<span class="tp-chk-empty">Select, then Upload Photo or pull from Good Examples</span>';
+              thEl.innerHTML = '<span class="tp-chk-empty">Select, then Upload Photo or pull from Ideal Library</span>';
             }
           }
         });
+        tpModARenderAnglePills();
       }
 
       function tpModAPopulateGoodSelect() {
@@ -21081,7 +21416,8 @@ ${backFootRule}
         });
       }
 
-      function tpModAInitOnOpen() {
+      async function tpModAInitOnOpen() {
+        await loadUserIdealStills();
         if (tpModAShotSelect) {
           tpModAShotSelect.value = tpState.role === 'bowling' ? 'fast_bowling' : 'cover_drive';
         }
@@ -21177,9 +21513,10 @@ ${backFootRule}
 
       tpModAFlipBtn?.addEventListener('click', async () => {
         const key = tpModAGetSlotKey();
-        const entry = tpModALoadVault()[key];
-        if (!entry?.dataUrl) { showToast('Add an ideal photo to this checkpoint first'); return; }
-        const img = await loadImgEl(entry.dataUrl);
+        const resolved = tpModAResolveSlot(tpModAShotSelect?.value || 'cover_drive', tpModAAngleSelect?.value || 'front', tpModAState.phase);
+        if (!resolved?.dataUrl) { showToast('Add an ideal photo to this checkpoint first'); return; }
+        const dataUrl = await tpModAUrlToDataUrl(resolved.dataUrl);
+        const img = await loadImgEl(dataUrl);
         const c = document.createElement('canvas');
         c.width = img.naturalWidth || 640;
         c.height = img.naturalHeight || 480;
@@ -21187,7 +21524,7 @@ ${backFootRule}
         ctx.translate(c.width, 0);
         ctx.scale(-1, 1);
         ctx.drawImage(img, 0, 0, c.width, c.height);
-        tpModASaveVaultEntry(key, c.toDataURL('image/jpeg', 0.88), entry.sourceTag || 'Flipped');
+        tpModASaveVaultEntry(key, c.toDataURL('image/jpeg', 0.88), `${resolved.sourceTag || 'Ideal'} (L/R)`);
         tpModARenderCheckpoints();
         showToast('Flipped checkpoint reference L/R');
       });
@@ -21205,9 +21542,12 @@ ${backFootRule}
         const shotName = TP_MODA_SHOT_LABELS[shotKey] || 'Cricket Shot';
         const isBowl = shotKey === 'fast_bowling';
         const phaseInfo = TP_MODA_PHASE_DESCS[tpModAState.phase] || TP_MODA_PHASE_DESCS.impact;
-        const angleDesc = (tpModAAngleSelect?.value === 'side')
-          ? 'Shot strictly SIDE-ON perpendicular to the pitch with wooden stumps visible at the crease.'
-          : 'Shot straight FRONT-ON from the bowler\'s end looking down the pitch with wooden stumps directly behind the player.';
+        const angleVal = tpModAAngleSelect?.value || 'front';
+        const angleDesc = angleVal === 'front'
+          ? 'Shot straight FRONT-ON from the bowler\'s end looking down the pitch with wooden stumps directly behind the player.'
+          : angleVal === 'behind'
+            ? 'Shot from BEHIND the batter along the wicketkeeper\'s line looking down the pitch.'
+            : 'Shot strictly SIDE-ON perpendicular to the pitch with wooden stumps visible at the crease.';
         const prompt = `Textbook cricket coaching photography reference of a right-handed junior cricketer demonstrating "${shotName}" at the ${phaseInfo.label} checkpoint: ${isBowl ? phaseInfo.bowling : phaseInfo.batting}. ${angleDesc} Clean pale-neutral studio wall, flat green artificial cricket turf underfoot, crisp bright daylight, full body visible from head to shoes, realistic coaching photograph with NO text, lines, or arrows.`;
         const orig = tpModAAiDraftBtn.textContent;
         tpModAAiDraftBtn.disabled = true;
@@ -21290,18 +21630,402 @@ REQUIREMENTS:
         }
       }
 
-      tpModASwapBtn?.addEventListener('click', () => {
-        const entry = tpModALoadVault()[tpModAGetSlotKey()];
-        if (!entry?.dataUrl) {
-          showToast('Upload a photo, pull from Good Examples, or click AI Draft for this checkpoint first');
+      tpModASwapBtn?.addEventListener('click', async () => {
+        const shotKey = tpModAShotSelect?.value || 'cover_drive';
+        const angleKey = tpModAAngleSelect?.value || 'front';
+        const resolved = tpModAResolveSlot(shotKey, angleKey, tpModAState.phase);
+        if (!resolved?.dataUrl) {
+          showToast('Upload a photo, pull from Good Examples, or pick an angle with stills first');
           return;
         }
-        const shotName = TP_MODA_SHOT_LABELS[tpModAShotSelect?.value || 'cover_drive'] || 'Ideal Shot';
+        const shotName = TP_MODA_SHOT_LABELS[shotKey] || 'Ideal Shot';
+        const angName = IDEAL_ANGLE_LABELS[angleKey] || angleKey;
         const phaseLbl = TP_MODA_PHASE_DESCS[tpModAState.phase]?.label || 'Impact';
-        runTpIdentitySwap(entry.dataUrl, `${shotName} — ${phaseLbl}`, (tpModANoteInput?.value || '').trim());
+        const poseDataUrl = await tpModAUrlToDataUrl(resolved.dataUrl);
+        runTpIdentitySwap(poseDataUrl, `${shotName} (${angName}) — ${phaseLbl}`, (tpModANoteInput?.value || '').trim());
       });
       // =========================================================================
       // === TP MODULE A: IDEAL SHOT IDENTITY SWAP (END) ===
+      // =========================================================================
+
+      // =========================================================================
+      // === IDEAL LIBRARY, TAGGING & STILL EXTRACTOR (START) ===
+      // =========================================================================
+      (function initIdealLibraryModule() {
+        const topIdealLibBtn = document.getElementById('topIdealLibBtn');
+        const idealLibBackBtn = document.getElementById('idealLibBackBtn');
+        const idealLibGoCaptureBtn = document.getElementById('idealLibGoCaptureBtn');
+        const captureOpenIdealLibBtn = document.getElementById('captureOpenIdealLibBtn');
+        const captureTargetPlayerBtn = document.getElementById('captureTargetPlayerBtn');
+        const captureTargetIdealBtn = document.getElementById('captureTargetIdealBtn');
+        const captureTargetHelpText = document.getElementById('captureTargetHelpText');
+
+        const tabStills = document.getElementById('idealLibTabStills');
+        const tabClips = document.getElementById('idealLibTabClips');
+        const stillsPane = document.getElementById('idealLibStillsPane');
+        const clipsPane = document.getElementById('idealLibClipsPane');
+        const stillsGrid = document.getElementById('idealLibStillsGrid');
+        const clipsGrid = document.getElementById('idealLibClipsGrid');
+        const countBadge = document.getElementById('idealLibCountBadge');
+
+        const filterShot = document.getElementById('idealFilterShot');
+        const filterAngle = document.getElementById('idealFilterAngle');
+        const filterPhase = document.getElementById('idealFilterPhase');
+        const filterHand = document.getElementById('idealFilterHand');
+        const filtersWrap = document.getElementById('idealLibFiltersWrap');
+
+        const uploadStillBtn = document.getElementById('idealLibUploadStillBtn');
+        const uploadStillInput = document.getElementById('idealLibUploadStillInput');
+
+        // Extractor elements
+        const extractorBox = document.getElementById('idealExtractorBox');
+        const extractTitle = document.getElementById('idealExtractTitle');
+        const extractStage = document.getElementById('idealExtractStage');
+        const extractImg = document.getElementById('idealExtractImg');
+        const extractCropRect = document.getElementById('idealExtractCropRect');
+        const extractScrubRow = document.getElementById('idealExtractScrubRow');
+        const extractPrevBtn = document.getElementById('idealExtractPrevBtn');
+        const extractNextBtn = document.getElementById('idealExtractNextBtn');
+        const extractRange = document.getElementById('idealExtractRange');
+        const extractFrameLbl = document.getElementById('idealExtractFrameLbl');
+        const extractShot = document.getElementById('idealExtractShot');
+        const extractAngle = document.getElementById('idealExtractAngle');
+        const extractPhase = document.getElementById('idealExtractPhase');
+        const extractHand = document.getElementById('idealExtractHand');
+        const extractSource = document.getElementById('idealExtractSource');
+        const extractSaveBtn = document.getElementById('idealExtractSaveBtn');
+        const extractResetCropBtn = document.getElementById('idealExtractResetCropBtn');
+        const extractCloseBtn = document.getElementById('idealExtractCloseBtn');
+
+        const libState = {
+          activeTab: 'stills', // 'stills' | 'clips'
+          frames: [],
+          frameIdx: 0,
+          photoDataUrl: null,
+          crop: null, // { x, y, w, h } normalized 0..1
+          dragStart: null
+        };
+
+        function setCaptureTarget(target) {
+          state.captureTarget = target === 'ideal' ? 'ideal' : 'player';
+          captureTargetPlayerBtn?.classList.toggle('active', state.captureTarget === 'player');
+          captureTargetIdealBtn?.classList.toggle('active', state.captureTarget === 'ideal');
+          if (captureTargetHelpText) {
+            captureTargetHelpText.innerHTML = state.captureTarget === 'ideal'
+              ? '<strong>Ideal Library Mode:</strong> Both single cuts and Auto-Find clips save straight to the <strong>Ideal Library</strong> (player name optional).'
+              : 'Cut clips save straight into <strong>Storage</strong> — run AI analysis anytime from the <strong>Player Portal</strong>.';
+          }
+        }
+        captureTargetPlayerBtn?.addEventListener('click', () => setCaptureTarget('player'));
+        captureTargetIdealBtn?.addEventListener('click', () => setCaptureTarget('ideal'));
+
+        topIdealLibBtn?.addEventListener('click', () => setStep('ideal'));
+        captureOpenIdealLibBtn?.addEventListener('click', () => setStep('ideal'));
+        idealLibBackBtn?.addEventListener('click', () => setStep(state.lastPortalStep || 'report'));
+        idealLibGoCaptureBtn?.addEventListener('click', () => {
+          setCaptureTarget('ideal');
+          setStep('capture');
+          const ytDet = document.getElementById('ytBridgeCaptureDetails');
+          if (ytDet) ytDet.open = true;
+        });
+
+        function setLibTab(tab) {
+          libState.activeTab = tab === 'clips' ? 'clips' : 'stills';
+          tabStills?.classList.toggle('active', libState.activeTab === 'stills');
+          tabClips?.classList.toggle('active', libState.activeTab === 'clips');
+          if (stillsPane) stillsPane.style.display = libState.activeTab === 'stills' ? 'block' : 'none';
+          if (clipsPane) clipsPane.style.display = libState.activeTab === 'clips' ? 'block' : 'none';
+          if (filtersWrap) filtersWrap.style.display = libState.activeTab === 'stills' ? 'flex' : 'none';
+        }
+        tabStills?.addEventListener('click', () => setLibTab('stills'));
+        tabClips?.addEventListener('click', () => setLibTab('clips'));
+
+        [filterShot, filterAngle, filterPhase, filterHand].forEach(el => {
+          el?.addEventListener('change', () => renderIdealStillsGrid());
+        });
+
+        function updateCropRectUI() {
+          if (!extractCropRect) return;
+          if (!libState.crop || libState.crop.w < 0.03 || libState.crop.h < 0.03) {
+            extractCropRect.style.display = 'none';
+            return;
+          }
+          extractCropRect.style.display = 'block';
+          extractCropRect.style.left = `${(libState.crop.x * 100).toFixed(2)}%`;
+          extractCropRect.style.top = `${(libState.crop.y * 100).toFixed(2)}%`;
+          extractCropRect.style.width = `${(libState.crop.w * 100).toFixed(2)}%`;
+          extractCropRect.style.height = `${(libState.crop.h * 100).toFixed(2)}%`;
+        }
+
+        function setExtractorFrame(idx) {
+          if (!libState.frames.length) return;
+          const clamped = Math.max(0, Math.min(libState.frames.length - 1, idx));
+          libState.frameIdx = clamped;
+          if (extractRange) extractRange.value = String(clamped);
+          if (extractFrameLbl) extractFrameLbl.textContent = `${clamped + 1} / ${libState.frames.length}`;
+          if (extractImg) extractImg.src = libState.frames[clamped].dataUrl;
+        }
+
+        async function openIdealExtractorForClip(sessionId) {
+          const full = await getSessionById(sessionId);
+          if (!full) { showToast('Could not load clip'); return; }
+          const frames = getSessionFramesList(full);
+          if (!frames.length) { showToast('No frames found in this clip'); return; }
+          libState.frames = frames;
+          libState.photoDataUrl = null;
+          libState.crop = null;
+          updateCropRectUI();
+          if (extractTitle) extractTitle.textContent = `Extract Still — ${full.modelShotType || full.playerName || 'Model Clip'}`;
+          if (extractScrubRow) extractScrubRow.style.display = 'flex';
+          if (extractRange) { extractRange.max = String(frames.length - 1); }
+          if (extractShot && full.idealShotKey) extractShot.value = full.idealShotKey;
+          if (extractAngle && full.idealAngleKey) extractAngle.value = full.idealAngleKey;
+          if (extractHand && full.idealHandKey) extractHand.value = full.idealHandKey;
+          if (extractSource) extractSource.value = full.idealSource || full.playerName || '';
+          setExtractorFrame(Math.floor(frames.length / 2));
+          extractorBox?.classList.add('open');
+          extractorBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function openIdealExtractorForPhoto(dataUrl, label = 'Custom Photo') {
+          libState.frames = [];
+          libState.photoDataUrl = dataUrl;
+          libState.crop = null;
+          updateCropRectUI();
+          if (extractTitle) extractTitle.textContent = `Crop & Tag Still — ${label}`;
+          if (extractScrubRow) extractScrubRow.style.display = 'none';
+          if (extractImg) extractImg.src = dataUrl;
+          extractorBox?.classList.add('open');
+          extractorBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        extractPrevBtn?.addEventListener('click', () => setExtractorFrame(libState.frameIdx - 1));
+        extractNextBtn?.addEventListener('click', () => setExtractorFrame(libState.frameIdx + 1));
+        extractRange?.addEventListener('input', () => setExtractorFrame(Number(extractRange.value || 0)));
+        extractResetCropBtn?.addEventListener('click', () => { libState.crop = null; updateCropRectUI(); });
+        extractCloseBtn?.addEventListener('click', () => extractorBox?.classList.remove('open'));
+
+        // Drag-to-crop on extractStage
+        extractStage?.addEventListener('pointerdown', (e) => {
+          const rect = extractStage.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+          libState.dragStart = { x, y };
+          libState.crop = { x, y, w: 0, h: 0 };
+          extractStage.setPointerCapture?.(e.pointerId);
+          updateCropRectUI();
+        });
+        extractStage?.addEventListener('pointermove', (e) => {
+          if (!libState.dragStart) return;
+          const rect = extractStage.getBoundingClientRect();
+          const x2 = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const y2 = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+          const x = Math.min(libState.dragStart.x, x2);
+          const y = Math.min(libState.dragStart.y, y2);
+          const w = Math.abs(x2 - libState.dragStart.x);
+          const h = Math.abs(y2 - libState.dragStart.y);
+          libState.crop = { x, y, w, h };
+          updateCropRectUI();
+        });
+        extractStage?.addEventListener('pointerup', () => { libState.dragStart = null; });
+
+        uploadStillBtn?.addEventListener('click', () => uploadStillInput?.click());
+        uploadStillInput?.addEventListener('change', () => {
+          const file = uploadStillInput.files?.[0];
+          if (!file) return;
+          const r = new FileReader();
+          r.onload = () => openIdealExtractorForPhoto(String(r.result || ''), file.name);
+          r.readAsDataURL(file);
+          uploadStillInput.value = '';
+        });
+
+        extractSaveBtn?.addEventListener('click', async () => {
+          const rawUrl = libState.photoDataUrl || libState.frames[libState.frameIdx]?.dataUrl;
+          if (!rawUrl) { showToast('No frame selected'); return; }
+          const img = await loadImgEl(rawUrl);
+          const iw = img.naturalWidth || 640;
+          const ih = img.naturalHeight || 480;
+          const cNorm = (libState.crop && libState.crop.w >= 0.04 && libState.crop.h >= 0.04)
+            ? libState.crop
+            : { x: 0, y: 0, w: 1, h: 1 };
+          const sx = Math.round(cNorm.x * iw);
+          const sy = Math.round(cNorm.y * ih);
+          const sw = Math.max(16, Math.round(cNorm.w * iw));
+          const sh = Math.max(16, Math.round(cNorm.h * ih));
+          const maxOut = 900;
+          const scale = Math.min(1, maxOut / Math.max(sw, sh));
+          const cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(sw * scale));
+          cv.height = Math.max(1, Math.round(sh * scale));
+          cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+          const dataUrl = cv.toDataURL('image/jpeg', 0.88);
+
+          const list = await loadUserIdealStills();
+          list.unshift({
+            id: `ideal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            shot: extractShot?.value || 'cover_drive',
+            angle: extractAngle?.value || 'front',
+            phase: extractPhase?.value || 'impact',
+            hand: extractHand?.value || 'rhb',
+            source: (extractSource?.value || '').trim() || 'Custom Reference',
+            dataUrl,
+            savedAt: new Date().toISOString()
+          });
+          await saveUserIdealStills(list);
+          extractorBox?.classList.remove('open');
+          setLibTab('stills');
+          await renderIdealLibrary();
+          showToast('Saved tagged still to Ideal Library');
+        });
+
+        function renderIdealStillsGrid() {
+          if (!stillsGrid) return;
+          const sShot = filterShot?.value || 'all';
+          const sAngle = filterAngle?.value || 'all';
+          const sPhase = filterPhase?.value || 'all';
+          const sHand = filterHand?.value || 'all';
+
+          const items = getAllIdealStills().filter(it => {
+            if (sShot !== 'all' && it.shot !== sShot) return false;
+            if (sAngle !== 'all' && it.angle !== sAngle) return false;
+            if (sPhase !== 'all' && it.phase !== sPhase) return false;
+            if (sHand !== 'all' && (it.hand || 'rhb') !== sHand) return false;
+            return true;
+          });
+
+          stillsGrid.innerHTML = '';
+          if (!items.length) {
+            stillsGrid.innerHTML = '<div class="help-text" style="grid-column:1/-1; padding:24px; text-align:center;">No stills match these filters yet — upload a photo or extract frames from a cut model clip.</div>';
+            return;
+          }
+          items.forEach(it => {
+            const card = document.createElement('div');
+            card.className = 'ideal-card';
+            const shotLbl = TP_MODA_SHOT_LABELS[it.shot] || it.shot;
+            const angLbl = IDEAL_ANGLE_LABELS[it.angle] || it.angle;
+            const phLbl = TP_MODA_PHASE_DESCS[it.phase]?.label || it.phase;
+            card.innerHTML = `
+              <div class="ideal-card-media">
+                <img src="${it.dataUrl || it.url}" alt="${shotLbl} ${angLbl} ${phLbl}" loading="lazy">
+                <span class="ideal-card-badge">${it.builtin ? 'Starter' : 'Saved'} · ${angLbl}</span>
+              </div>
+              <div class="ideal-card-body">
+                <div class="ideal-card-title">${shotLbl}</div>
+                <div class="ideal-card-meta">
+                  <span class="ideal-tag-pill">${phLbl}</span>
+                  <span class="ideal-tag-pill">${(it.hand || 'rhb').toUpperCase()}</span>
+                  <span class="ideal-tag-pill">${it.source || 'Model'}</span>
+                </div>
+                <div class="ideal-card-actions">
+                  <button type="button" class="btn-sm btn-primary ideal-use-tp-btn" style="flex:1; font-size:0.71rem;">Use in Target Posture</button>
+                  ${it.builtin ? '' : '<button type="button" class="btn-sm btn-ghost ideal-del-still-btn" style="color:#fca5a5; font-size:0.71rem;" title="Delete still">✕</button>'}
+                </div>
+              </div>
+            `;
+            card.querySelector('.ideal-use-tp-btn')?.addEventListener('click', async () => {
+              setStep(state.lastPortalStep || 'report');
+              if (typeof openTargetPostureModal === 'function') {
+                await openTargetPostureModal();
+                if (tpModAShotSelect) tpModAShotSelect.value = it.shot;
+                if (tpModAAngleSelect) tpModAAngleSelect.value = it.angle;
+                tpModAState.phase = it.phase || 'impact';
+                if (typeof setTpActiveMode === 'function') setTpActiveMode('swap');
+                tpModARenderCheckpoints();
+              } else {
+                showToast('Open any clip in Player Portal first, then open Target Posture');
+              }
+            });
+            card.querySelector('.ideal-del-still-btn')?.addEventListener('click', async () => {
+              const next = (await loadUserIdealStills()).filter(x => x.id !== it.id);
+              await saveUserIdealStills(next);
+              await renderIdealLibrary();
+              showToast('Deleted still from Ideal Library');
+            });
+            stillsGrid.appendChild(card);
+          });
+        }
+
+        function renderIdealClipsGrid() {
+          if (!clipsGrid) return;
+          const modelClips = (cachedSessions || [])
+            .filter(s => s.isModelClip)
+            .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+          clipsGrid.innerHTML = '';
+          if (!modelClips.length) {
+            clipsGrid.innerHTML = '<div class="help-text" style="grid-column:1/-1; padding:24px; text-align:center;">No cut model clips yet — click <strong>+ Cut New Clip</strong> to cut YouTube or Senior player footage into the Ideal Library.</div>';
+            return;
+          }
+          modelClips.forEach(s => {
+            const card = document.createElement('div');
+            card.className = 'ideal-card';
+            const title = s.modelShotType || s.sessionTag || s.playerName || 'Model Clip';
+            const shotOptions = Object.entries(TP_MODA_SHOT_LABELS)
+              .map(([k, v]) => `<option value="${k}" ${(s.idealShotKey || 'cover_drive') === k ? 'selected' : ''}>${v}</option>`).join('');
+            const angOptions = Object.entries(IDEAL_ANGLE_LABELS)
+              .map(([k, v]) => `<option value="${k}" ${(s.idealAngleKey || 'front') === k ? 'selected' : ''}>${v}</option>`).join('');
+            card.innerHTML = `
+              <div class="ideal-card-media">
+                ${s.thumbnail ? `<img src="${s.thumbnail}" alt="${title}" loading="lazy">` : '<span class="help-text">No Thumbnail</span>'}
+                <span class="ideal-card-badge">${s.playerName || 'Model'}</span>
+              </div>
+              <div class="ideal-card-body">
+                <div class="ideal-card-title">${title}</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
+                  <select class="ideal-clip-shot" aria-label="Tag shot" style="padding:3px 5px; font-size:0.7rem;">${shotOptions}</select>
+                  <select class="ideal-clip-angle" aria-label="Tag angle" style="padding:3px 5px; font-size:0.7rem;">${angOptions}</select>
+                </div>
+                <div class="ideal-card-actions">
+                  <button type="button" class="btn-sm btn-primary ideal-extract-btn" style="flex:1; font-size:0.72rem; background:#0284c7; border-color:#38bdf8;">Extract Stills</button>
+                  <button type="button" class="btn-sm btn-ghost ideal-unmark-btn" style="color:#fca5a5; font-size:0.72rem;" title="Remove from Ideal Library">Remove</button>
+                </div>
+              </div>
+            `;
+            const shotSel = card.querySelector('.ideal-clip-shot');
+            const angSel = card.querySelector('.ideal-clip-angle');
+            const saveClipTags = async () => {
+              const rec = await getSessionById(s.id);
+              if (!rec) return;
+              rec.idealShotKey = shotSel.value;
+              rec.idealAngleKey = angSel.value;
+              rec.modelShotType = `${TP_MODA_SHOT_LABELS[shotSel.value] || shotSel.value} · ${IDEAL_ANGLE_LABELS[angSel.value] || angSel.value}`;
+              await putSession(rec);
+              s.idealShotKey = rec.idealShotKey;
+              s.idealAngleKey = rec.idealAngleKey;
+              s.modelShotType = rec.modelShotType;
+              if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
+              showToast('Updated clip tags');
+            };
+            shotSel?.addEventListener('change', saveClipTags);
+            angSel?.addEventListener('change', saveClipTags);
+            card.querySelector('.ideal-extract-btn')?.addEventListener('click', () => openIdealExtractorForClip(s.id));
+            card.querySelector('.ideal-unmark-btn')?.addEventListener('click', async () => {
+              const rec = await getSessionById(s.id);
+              if (rec) {
+                rec.isModelClip = false;
+                await putSession(rec);
+                s.isModelClip = false;
+              }
+              await renderIdealLibrary();
+              if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
+              showToast('Removed clip from Ideal Library');
+            });
+            clipsGrid.appendChild(card);
+          });
+        }
+
+        window.renderIdealLibrary = async function renderIdealLibrary() {
+          await loadUserIdealStills();
+          renderIdealStillsGrid();
+          renderIdealClipsGrid();
+          if (countBadge) {
+            const clipCount = (cachedSessions || []).filter(s => s.isModelClip).length;
+            countBadge.textContent = `${getAllIdealStills().length} Stills · ${clipCount} Cut Clips`;
+          }
+        };
+      })();
+      // =========================================================================
+      // === IDEAL LIBRARY, TAGGING & STILL EXTRACTOR (END) ===
       // =========================================================================
 
       // --- COACH VOICEOVER + TELESTRATOR VIDEO EXPORT (OnForm / CoachNow style) ---
