@@ -8486,6 +8486,7 @@
               <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="side_drive">Side-On Drive</button>
               <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="bowling">Bowling</button>
               <button type="button" class="tp-pane-mini-btn" id="tpSkelFlipBtn">Flip L/R</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpSkelStraightBatBtn" title="Snap the bat blade vertically straight down from the hands">Straight Bat</button>
               <button type="button" class="tp-pane-mini-btn" id="tpSkelResetBtn" title="Reset sliders and mannequin back to starting pose">Reset</button>
               <span class="tp-skel-legend">
                 <span><i class="tp-skel-dot" style="background:#facc15;"></i>Head</span>
@@ -8503,7 +8504,7 @@
               <label class="tp-skel-slider">
                 <span>Front Stride <strong id="tpSkelStrideVal" style="color:#86efac;">0</strong></span>
                 <input type="range" id="tpSkelStrideSlider" min="-20" max="20" value="0" step="1">
-                <span class="tp-skel-ends"><span>Closer</span><span>Wider &rarr;</span></span>
+                <span class="tp-skel-ends"><span>&larr; Shorter</span><span>Longer &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
                 <span>Head Lean <strong id="tpSkelHeadVal" style="color:#fde047;">0</strong></span>
@@ -8513,12 +8514,12 @@
               <label class="tp-skel-slider">
                 <span>Hands Reach <strong id="tpSkelHandsVal" style="color:#e2e8f0;">0</strong></span>
                 <input type="range" id="tpSkelHandsSlider" min="-18" max="18" value="0" step="1">
-                <span class="tp-skel-ends"><span>Closer</span><span>Further &rarr;</span></span>
+                <span class="tp-skel-ends"><span>&larr; Closer</span><span>Further &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
-                <span>Bat Angle <strong id="tpSkelBatVal" style="color:#fcd34d;">0°</strong></span>
+                <span>Bat Tilt (2D) <strong id="tpSkelBatVal" style="color:#fcd34d;">0°</strong></span>
                 <input type="range" id="tpSkelBatSlider" min="-45" max="45" value="0" step="1">
-                <span class="tp-skel-ends"><span>&larr; Back</span><span>Fwd &rarr;</span></span>
+                <span class="tp-skel-ends"><span>&#8634; Left</span><span>Right &#8635;</span></span>
               </label>
             </div>
           </div>
@@ -18607,6 +18608,7 @@ Return ONLY valid JSON matching this exact schema:
       const tpSkelBar = document.getElementById('tpSkelBar');
       const tpSkelAutoSnapBtn = document.getElementById('tpSkelAutoSnapBtn');
       const tpSkelFlipBtn = document.getElementById('tpSkelFlipBtn');
+      const tpSkelStraightBatBtn = document.getElementById('tpSkelStraightBatBtn');
       const tpSkelResetBtn = document.getElementById('tpSkelResetBtn');
       const tpSkelShiftSlider = document.getElementById('tpSkelShiftSlider');
       const tpSkelStrideSlider = document.getElementById('tpSkelStrideSlider');
@@ -20167,6 +20169,26 @@ ${backFootRule}
         setTpSkelActive(!tpState.skelActive);
       });
       tpSkelAutoSnapBtn?.addEventListener('click', () => detectAndSnapTpMannequin(false));
+      tpSkelStraightBatBtn?.addEventListener('click', () => {
+        if (!tpState.skelJoints || tpState.role === 'bowling') return;
+        const bones = tpState.skelBones || computeTpBones(tpState.skelJoints);
+        const h = tpState.skelJoints.hands;
+        tpState.skelJoints.batTip = {
+          x: h.x,
+          y: Math.min(0.98, h.y + Math.max(0.18, bones.bat || 0.24))
+        };
+        if (tpState.skelBaseJoints) {
+          const bh = tpState.skelBaseJoints.hands;
+          tpState.skelBaseJoints.batTip = {
+            x: bh.x,
+            y: Math.min(0.98, bh.y + Math.max(0.18, bones.bat || 0.24))
+          };
+        }
+        if (tpSkelBatSlider) tpSkelBatSlider.value = '0';
+        if (tpSkelBatVal) tpSkelBatVal.textContent = '0° (Vert)';
+        renderTpSkelOverlay();
+        showToast('Bat snapped straight vertical from the hands');
+      });
       tpSkelResetBtn?.addEventListener('click', () => {
         if (!tpState.skelBaseJoints) return;
         tpState.skelJoints = cloneTpJoints(tpState.skelBaseJoints);
