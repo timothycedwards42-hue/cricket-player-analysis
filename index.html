@@ -2135,6 +2135,15 @@
       accent-color: #38bdf8;
       cursor: pointer;
     }
+    .tp-skel-ends {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: #94a3b8;
+      line-height: 1;
+      margin-top: 1px;
+    }
     .tp-skel-legend {
       display: inline-flex;
       align-items: center;
@@ -8489,22 +8498,27 @@
               <label class="tp-skel-slider">
                 <span>Shift Body L/R <strong id="tpSkelShiftVal" style="color:#7dd3fc;">0</strong></span>
                 <input type="range" id="tpSkelShiftSlider" min="-25" max="25" value="0" step="1">
+                <span class="tp-skel-ends"><span>&larr; Left</span><span>Right &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
                 <span>Front Stride <strong id="tpSkelStrideVal" style="color:#86efac;">0</strong></span>
                 <input type="range" id="tpSkelStrideSlider" min="-20" max="20" value="0" step="1">
+                <span class="tp-skel-ends"><span>Closer</span><span>Wider &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
                 <span>Head Lean <strong id="tpSkelHeadVal" style="color:#fde047;">0</strong></span>
                 <input type="range" id="tpSkelHeadSlider" min="-18" max="18" value="0" step="1">
+                <span class="tp-skel-ends"><span>&larr; Left</span><span>Right &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
                 <span>Hands Reach <strong id="tpSkelHandsVal" style="color:#e2e8f0;">0</strong></span>
                 <input type="range" id="tpSkelHandsSlider" min="-18" max="18" value="0" step="1">
+                <span class="tp-skel-ends"><span>Closer</span><span>Further &rarr;</span></span>
               </label>
               <label class="tp-skel-slider">
                 <span>Bat Angle <strong id="tpSkelBatVal" style="color:#fcd34d;">0°</strong></span>
                 <input type="range" id="tpSkelBatSlider" min="-45" max="45" value="0" step="1">
+                <span class="tp-skel-ends"><span>&larr; Back</span><span>Fwd &rarr;</span></span>
               </label>
             </div>
           </div>
