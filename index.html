@@ -5593,6 +5593,8 @@
       border-color: var(--border-strong);
       border-left-color: var(--coach-accent, #38bdf8);
     }
+    #topCaptureBtn.active,
+    #topIdealLibBtn.active,
     #topScorebookBtn.active {
       background: var(--accent);
       border-color: var(--accent-bright);
@@ -6352,6 +6354,7 @@
     </div>
 
     <div class="top-actions">
+      <button type="button" id="topCaptureBtn" title="Upload, record, or download video and cut clips">Capture &amp; Cut</button>
       <button type="button" id="topIdealLibBtn" title="Open Ideal Shot &amp; Reference Library (tag model clips &amp; extract stills)">Ideal Library</button>
       <button type="button" id="topScorebookBtn" title="Open SCA Digital Scorebook">Scorebook</button>
       <button type="button" id="cloudSyncQuickBtn" title="Sync all players, clips, plans &amp; reports with Supabase Cloud">Sync</button>
@@ -6689,7 +6692,6 @@
             <h2 id="reportTitle">Player Portal</h2>
           </div>
           <div class="btn-group" style="position:relative;">
-            <button type="button" class="btn-sm btn-primary" id="portalOpenCaptureBtn" title="Upload or record video and cut new clips for a player">Capture &amp; Cut</button>
             <button type="button" class="btn-sm" id="portalMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="Player actions, Model Vault &amp; Progress Reports">More ▾</button>
             <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">Run AI Analysis</button>
             <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
@@ -10666,10 +10668,12 @@
         document.body.classList.remove('step-capture', 'step-staging', 'step-report', 'step-coach', 'step-explorer', 'step-field', 'step-scorebook', 'step-ideal');
         document.body.classList.add(`step-${validStep}`);
 
+        const topCaptureBtn = document.getElementById('topCaptureBtn');
         const topIdealLibBtn = document.getElementById('topIdealLibBtn');
         [
           [stepTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
-          [stepTabReport, validStep === 'report' || validStep === 'capture'],
+          [stepTabReport, validStep === 'report'],
+          [topCaptureBtn, validStep === 'capture'],
           [topScorebookBtn, validStep === 'scorebook'],
           [topIdealLibBtn, validStep === 'ideal'],
           [mobileTabCoach, validStep === 'coach' || validStep === 'field' || validStep === 'explorer'],
@@ -10832,7 +10836,7 @@
         mobileTabCoach?.addEventListener('click', () => setStep('coach'));
         mobileTabReport?.addEventListener('click', () => setStep('report'));
         mobileTabScorebook?.addEventListener('click', () => setStep('scorebook'));
-        document.getElementById('portalOpenCaptureBtn')?.addEventListener('click', () => setStep('capture'));
+        document.getElementById('topCaptureBtn')?.addEventListener('click', () => setStep('capture'));
         const portalMoreMenuBtn = document.getElementById('portalMoreMenuBtn');
         const portalMoreMenuPopover = document.getElementById('portalMoreMenuPopover');
         portalMoreMenuBtn?.addEventListener('click', (e) => {
