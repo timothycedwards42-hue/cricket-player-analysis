@@ -1869,10 +1869,10 @@
     /* Target Posture Studio (Nano Banana 3 image-to-image posture generator) */
     .tp-stage-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
     }
-    @media (max-width: 760px) {
+    @media (max-width: 960px) {
       .tp-stage-grid {
         grid-template-columns: 1fr;
       }
@@ -1900,6 +1900,10 @@
     .tp-pane-header.tp-current {
       color: #fca5a5;
       background: rgba(239, 68, 68, 0.08);
+    }
+    .tp-pane-header.tp-clean {
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.09);
     }
     .tp-pane-header.tp-target {
       color: #86efac;
@@ -8422,7 +8426,7 @@
 
   <!-- TARGET POSTURE GENERATOR MODAL (Top-level so it opens from Player Portal) -->
   <div id="targetPostureOverlay" class="coach-scout-overlay" role="dialog" aria-modal="true" aria-labelledby="targetPostureModalTitle">
-    <div class="coach-scout-modal" style="max-width:1100px; width:96vw; max-height:92vh; border-color:rgba(34,197,94,0.45);">
+    <div class="coach-scout-modal" style="max-width:1320px; width:97vw; max-height:93vh; border-color:rgba(34,197,94,0.45);">
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
         <div style="min-width:0;">
           <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Generator</h3>
@@ -8435,21 +8439,22 @@
       <div class="tp-stage-grid">
         <div class="tp-pane">
           <div class="tp-pane-header tp-current">
-            <span>Current — Real Frame</span>
+            <span>1. Original</span>
             <span class="tp-pane-header-actions">
-              <button type="button" class="tp-pane-mini-btn" id="tpSkelToggleBtn" title="Overlay a draggable stick-figure on the frame to show Nano Banana the exact target head, feet, knees &amp; bat positions">Pose Guide</button>
-              <button type="button" class="tp-pane-mini-btn" id="tpCropToggleBtn" title="Drag a box around just the player, ball and stumps to focus Nano Banana on a tighter space">Crop Player</button>
-              <button type="button" class="tp-pane-mini-btn" id="tpCropResetBtn" style="display:none; color:#fca5a5;" title="Restore full frame">Reset Crop</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpPinBallBtn" title="Enable Pin Ball mode, then tap on the cricket ball to lock its exact position">Pin Ball</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpSkelToggleBtn" title="Overlay a draggable coaching mannequin on the frame">Pose Guide</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpCropToggleBtn" title="Drag a box around just the player, ball and stumps to focus Nano Banana on a tighter space">Crop</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpCropResetBtn" style="display:none; color:#fca5a5;" title="Restore full frame">Reset</button>
               <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
             </span>
           </div>
-          <div class="tp-img-wrap" id="tpCurrentWrap" style="cursor:crosshair; touch-action:none;" title="Tap on the cricket ball to pin its exact position">
+          <div class="tp-img-wrap" id="tpCurrentWrap" style="cursor:default; touch-action:none;">
             <img id="tpCurrentImg" alt="Current real video frame" draggable="false">
             <div class="tp-ball-pin" id="tpBallPinMarker" aria-hidden="true"></div>
             <div class="tp-crop-rect" id="tpCropRectEl" aria-hidden="true"></div>
             <canvas class="tp-skel-canvas" id="tpSkelCanvas" aria-label="Draggable target posture skeleton guide"></canvas>
             <div class="tp-pin-hint" id="tpPinHintBar">
-              <span id="tpPinHintText">Tap the ball to pin its exact spot</span>
+              <span id="tpPinHintText">Tap Pin Ball above to mark the ball</span>
               <button type="button" id="tpClearPinBtn" style="display:none;">Clear pin</button>
             </div>
           </div>
@@ -8491,8 +8496,25 @@
         </div>
 
         <div class="tp-pane">
+          <div class="tp-pane-header tp-clean">
+            <span>2. Clean Original (No BG)</span>
+            <button type="button" class="tp-pane-mini-btn" id="tpCleanBgBtn" title="Remove nets &amp; background distractions while keeping the player's EXACT original pose">Clean BG</button>
+          </div>
+          <div class="tp-img-wrap">
+            <img id="tpCleanImg" alt="Original frame with background removed" style="display:none;">
+            <div class="tp-placeholder" id="tpCleanPlaceholder">
+              Auto-generated when <strong>Clean background</strong> is checked — or tap <strong>Clean BG</strong> to remove distractions first.
+            </div>
+            <div class="tp-loading-overlay" id="tpCleanLoading">
+              <div class="tp-spinner"></div>
+              <div id="tpCleanLoadingText">Cleaning background (keeping original pose)...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tp-pane">
           <div class="tp-pane-header tp-target">
-            <span>Target Posture — AI</span>
+            <span>3. Target Posture — AI</span>
             <span id="tpVersionBadge" style="font-weight:600; opacity:0.85;"></span>
           </div>
           <div class="tp-img-wrap">
@@ -18550,6 +18572,7 @@ Return ONLY valid JSON matching this exact schema:
       const tpStrengthSelect = document.getElementById('tpStrengthSelect');
       const tpModelSelect = document.getElementById('tpModelSelect');
       const tpCurrentWrap = document.getElementById('tpCurrentWrap');
+      const tpPinBallBtn = document.getElementById('tpPinBallBtn');
       const tpSkelToggleBtn = document.getElementById('tpSkelToggleBtn');
       const tpSkelCanvas = document.getElementById('tpSkelCanvas');
       const tpSkelBar = document.getElementById('tpSkelBar');
@@ -18567,6 +18590,11 @@ Return ONLY valid JSON matching this exact schema:
       const tpCropToggleBtn = document.getElementById('tpCropToggleBtn');
       const tpCropResetBtn = document.getElementById('tpCropResetBtn');
       const tpCropRectEl = document.getElementById('tpCropRectEl');
+      const tpCleanBgBtn = document.getElementById('tpCleanBgBtn');
+      const tpCleanImg = document.getElementById('tpCleanImg');
+      const tpCleanPlaceholder = document.getElementById('tpCleanPlaceholder');
+      const tpCleanLoading = document.getElementById('tpCleanLoading');
+      const tpCleanLoadingText = document.getElementById('tpCleanLoadingText');
       const tpBallPinMarker = document.getElementById('tpBallPinMarker');
       const tpPinHintText = document.getElementById('tpPinHintText');
       const tpClearPinBtn = document.getElementById('tpClearPinBtn');
@@ -18619,6 +18647,10 @@ Return ONLY valid JSON matching this exact schema:
         sourceBase64: '',
         fullSourceDataUrl: '',
         fullSourceBase64: '',
+        cleanSourceDataUrl: '',
+        cleanSourceMime: 'image/jpeg',
+        cleanSourceBase64: '',
+        pinMode: false,
         isCropped: false,
         cropMode: false,
         cropDrag: null,
@@ -19145,6 +19177,83 @@ Return ONLY valid JSON matching this exact schema:
         renderTpBallPin();
       }
 
+      function renderTpCleanOutput() {
+        if (!tpCleanImg || !tpCleanPlaceholder) return;
+        if (tpState.cleanSourceDataUrl) {
+          tpCleanImg.src = tpState.cleanSourceDataUrl;
+          tpCleanImg.style.display = 'block';
+          tpCleanPlaceholder.style.display = 'none';
+        } else {
+          tpCleanImg.removeAttribute('src');
+          tpCleanImg.style.display = 'none';
+          tpCleanPlaceholder.style.display = 'block';
+        }
+      }
+
+      function clearTpCleanSource() {
+        tpState.cleanSourceDataUrl = '';
+        tpState.cleanSourceBase64 = '';
+        renderTpCleanOutput();
+      }
+
+      function setTpPinMode(enabled) {
+        tpState.pinMode = Boolean(enabled);
+        if (tpState.pinMode) {
+          if (tpState.cropMode) setTpCropMode(false);
+          if (tpState.skelActive) setTpSkelActive(false);
+        }
+        if (tpPinBallBtn) {
+          tpPinBallBtn.classList.toggle('active', tpState.pinMode);
+          tpPinBallBtn.textContent = tpState.pinMode ? 'Cancel Pin' : 'Pin Ball';
+        }
+        if (tpCurrentWrap) {
+          tpCurrentWrap.style.cursor = (tpState.pinMode || tpState.cropMode) ? 'crosshair' : 'default';
+        }
+        renderTpBallPin();
+      }
+
+      async function generateCleanOriginalImage() {
+        const apiKey = (state.apiKey || '').trim();
+        if (!apiKey) {
+          showToast('Add your Gemini API key in Settings first');
+          return null;
+        }
+        if (tpCleanLoading) tpCleanLoading.style.display = 'flex';
+        if (tpCleanLoadingText) tpCleanLoadingText.textContent = 'Removing background (keeping exact pose)...';
+        if (tpCleanBgBtn) tpCleanBgBtn.disabled = true;
+        try {
+          const iw = tpCurrentImg?.naturalWidth || 16;
+          const ih = tpCurrentImg?.naturalHeight || 9;
+          const aspectDesc = ih > iw * 1.08 ? 'EXACT PORTRAIT VERTICAL' : (iw > ih * 1.15 ? 'EXACT LANDSCAPE' : 'EXACT SQUARE');
+          const prompt = `REMOVE THE BACKGROUND DISTRACTIONS ONLY — KEEP THE EXACT SAME PLAYER POSE.
+1. Remove the cricket net, fencing, trees, buildings, parked cars, spectators, and background clutter completely.
+2. Replace the background with a clean, minimal pale-neutral studio wall and flat green artificial cricket turf underfoot in crisp natural daylight.
+3. CRITICAL — DO NOT CHANGE THE PLAYER'S POSE: Keep the cricketer's EXACT original body position, feet, legs, pads, hips, torso, head, arms, gloves, bat, and helmet pixel-for-pixel identical to Image 1.
+4. Keep the red cricket ball and the wooden stumps/crease markings (if visible) in their exact original locations and scale.
+5. Maintain the ${aspectDesc} framing, camera angle, and player size from Image 1 (do NOT zoom out).
+6. Output a clean realistic photograph with NO text, arrows, rings, or overlays.`;
+
+          const res = await callNanoBananaImageEdit({
+            apiKey,
+            preferredModel: tpModelSelect?.value || 'gemini-nano-banana-3',
+            prompt,
+            images: [{ mime: tpState.sourceMime, base64: tpState.sourceBase64 }],
+            temperature: 0.4
+          });
+          tpState.cleanSourceDataUrl = res.dataUrl;
+          tpState.cleanSourceMime = res.mime;
+          tpState.cleanSourceBase64 = res.base64;
+          renderTpCleanOutput();
+          return res;
+        } catch (err) {
+          showToast(`Clean background failed: ${err.message || err}`);
+          return null;
+        } finally {
+          if (tpCleanLoading) tpCleanLoading.style.display = 'none';
+          if (tpCleanBgBtn) tpCleanBgBtn.disabled = false;
+        }
+      }
+
       function renderTpBallPin() {
         if (!tpBallPinMarker || !tpPinHintText || !tpClearPinBtn) return;
         if (tpState.cropMode) {
@@ -19153,10 +19262,22 @@ Return ONLY valid JSON matching this exact schema:
           tpClearPinBtn.style.display = 'none';
           return;
         }
+        if (tpState.pinMode) {
+          tpPinHintText.textContent = 'Tap directly on the cricket ball now...';
+          tpClearPinBtn.style.display = 'none';
+          if (tpState.ballPin) {
+            tpBallPinMarker.style.left = `${tpState.ballPin.wrapLeftPct}%`;
+            tpBallPinMarker.style.top = `${tpState.ballPin.wrapTopPct}%`;
+            tpBallPinMarker.style.display = 'block';
+          } else {
+            tpBallPinMarker.style.display = 'none';
+          }
+          return;
+        }
         if (tpState.skelActive) {
           tpPinHintText.textContent = tpState.ballPin
             ? `Pose Guide ON · Ball pinned (${tpState.ballPin.xPct}%, ${tpState.ballPin.yPct}%)`
-            : 'Pose Guide ON — drag joints or torso to set exact target pose';
+            : 'Pose Guide ON — drag joints or use sliders below';
           tpClearPinBtn.style.display = tpState.ballPin ? 'inline' : 'none';
           if (tpState.ballPin) {
             tpBallPinMarker.style.left = `${tpState.ballPin.wrapLeftPct}%`;
@@ -19175,24 +19296,30 @@ Return ONLY valid JSON matching this exact schema:
           tpClearPinBtn.style.display = 'inline';
         } else {
           tpBallPinMarker.style.display = 'none';
-          tpPinHintText.textContent = 'Tap the ball to pin its exact spot';
+          tpPinHintText.textContent = 'Tap Pin Ball above to mark the ball';
           tpClearPinBtn.style.display = 'none';
         }
       }
 
       function setTpCropMode(enabled) {
         tpState.cropMode = Boolean(enabled);
-        if (tpState.cropMode && tpState.skelActive) {
-          tpState.resumeSkelAfterCrop = true;
-          setTpSkelActive(false);
+        if (tpState.cropMode) {
+          if (tpState.pinMode) setTpPinMode(false);
+          if (tpState.skelActive) {
+            tpState.resumeSkelAfterCrop = true;
+            setTpSkelActive(false);
+          }
         }
         tpState.cropDrag = null;
         if (tpCropRectEl) tpCropRectEl.style.display = 'none';
         if (tpCropToggleBtn) {
           tpCropToggleBtn.classList.toggle('active', tpState.cropMode);
-          tpCropToggleBtn.textContent = tpState.cropMode ? 'Cancel Crop' : 'Crop Player';
+          tpCropToggleBtn.textContent = tpState.cropMode ? 'Cancel' : 'Crop';
         }
         if (tpCropResetBtn) tpCropResetBtn.style.display = tpState.isCropped ? 'inline-block' : 'none';
+        if (tpCurrentWrap) {
+          tpCurrentWrap.style.cursor = (tpState.pinMode || tpState.cropMode) ? 'crosshair' : 'default';
+        }
         renderTpBallPin();
       }
 
@@ -19472,8 +19599,11 @@ Return ONLY valid JSON matching this exact schema:
         tpState.history = [];
         tpState.lastModel = '';
         tpState.ballPin = null;
+        tpState.pinMode = false;
         tpState.skelActive = false;
         tpState.skelJoints = null;
+        clearTpCleanSource();
+        setTpPinMode(false);
         setTpCropMode(false);
         setTpSkelActive(false);
         populateTpRefClipSelect();
@@ -19659,9 +19789,26 @@ ${overlayNote}`;
         tpStatusText.textContent = `Sending ${hasRefPose ? 'frame + pose reference' : (hasSkelGuide ? 'frame + pose skeleton' : 'frame')} to Nano Banana... (usually takes 8–18 seconds)`;
         const t0 = performance.now();
         try {
+          // If Clean Background is checked and we don't have a Clean Original yet, generate it first
+          // so the user sees all 3 images (Original | Clean Original | Target Posture) and the AI only has to re-pose!
+          let baseDataUrl = tpState.sourceDataUrl;
+          let baseMime = tpState.sourceMime;
+          let baseB64 = tpState.sourceBase64;
+          if (cleanBg) {
+            if (!tpState.cleanSourceDataUrl) {
+              tpLoadingText.textContent = 'Step 1/2: Removing background (keeping original pose)...';
+              await generateCleanOriginalImage();
+            }
+            if (tpState.cleanSourceDataUrl) {
+              baseDataUrl = tpState.cleanSourceDataUrl;
+              baseMime = tpState.cleanSourceMime;
+              baseB64 = tpState.cleanSourceBase64;
+              tpLoadingText.textContent = `Step 2/2: Re-posing player with ${tpModelSelect.value}...`;
+            }
+          }
           const primaryImg = (hasBallPin || hasSkelGuide)
-            ? await buildVisualPromptedBallImage(tpState.sourceDataUrl, hasBallPin ? tpState.ballPin : null, hasSkelGuide ? tpState.skelJoints : null)
-            : { mime: tpState.sourceMime, base64: tpState.sourceBase64 };
+            ? await buildVisualPromptedBallImage(baseDataUrl, hasBallPin ? tpState.ballPin : null, hasSkelGuide ? tpState.skelJoints : null)
+            : { mime: baseMime, base64: baseB64 };
           const imagesToSend = [primaryImg];
           if (hasRefPose) {
             imagesToSend.push({ mime: tpState.refMime, base64: tpState.refBase64 });
@@ -20034,6 +20181,15 @@ ${backFootRule}
         if (tpState.skelActive) renderTpSkelOverlay();
       });
 
+      tpPinBallBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setTpPinMode(!tpState.pinMode);
+      });
+      tpCleanBgBtn?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const res = await generateCleanOriginalImage();
+        if (res) tpStatusText.textContent = 'Clean Original ready — now tap Generate Target Posture to re-pose on the clean backdrop!';
+      });
       tpCropToggleBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
         setTpCropMode(!tpState.cropMode);
@@ -20045,6 +20201,7 @@ ${backFootRule}
         tpState.sourceBase64 = tpState.fullSourceBase64;
         tpState.isCropped = false;
         tpState.ballPin = null;
+        clearTpCleanSource();
         tpCurrentImg.src = tpState.sourceDataUrl;
         setTpCropMode(false);
         showToast('Restored full frame');
@@ -20114,6 +20271,7 @@ ${backFootRule}
           tpState.sourceBase64 = dataUrl.split(',')[1] || '';
           tpState.isCropped = true;
           tpState.ballPin = null;
+          clearTpCleanSource();
           tpCurrentImg.src = dataUrl;
           setTpCropMode(false);
           if (tpState.resumeSkelAfterCrop) {
@@ -20132,7 +20290,8 @@ ${backFootRule}
       });
 
       tpCurrentWrap?.addEventListener('click', (e) => {
-        if (tpState.cropMode || e.target === tpClearPinBtn) return;
+        // Only place/move the ball pin when Pin Ball mode is explicitly active
+        if (!tpState.pinMode || tpState.cropMode || e.target === tpClearPinBtn) return;
         if (!tpCurrentImg || !tpCurrentImg.naturalWidth) return;
         const { wrapRect, rw, rh, ox, oy } = getTpImageDisplayBox();
         if (!wrapRect.width || !wrapRect.height) return;
@@ -20149,7 +20308,8 @@ ${backFootRule}
           wrapTopPct: ((oy + yNorm * rh) / wrapRect.height) * 100
         };
         if (tpLockBallChk) tpLockBallChk.checked = true;
-        renderTpBallPin();
+        setTpPinMode(false);
+        showToast(`Ball pinned at (${tpState.ballPin.xPct}%, ${tpState.ballPin.yPct}%)`);
       });
       tpClearPinBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
