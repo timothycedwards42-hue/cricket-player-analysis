@@ -18917,10 +18917,11 @@ Return ONLY valid JSON matching this exact schema:
           const shoulders = clampPt(avg(lm[11], lm[12]));
           const hips = clampPt(avg(fHip, bHip));
           const hands = clampPt(avg(lm[15], lm[16]));
+          const bodyNormH = Math.max(0.22, Math.max(fAnkle.y, bAnkle.y) - head.y);
           const dirSign = (fAnkle.x <= bAnkle.x) ? -1 : 1;
           const batTip = clampPt({
-            x: hands.x + dirSign * 0.06,
-            y: hands.y + 0.24
+            x: hands.x + dirSign * (bodyNormH * 0.1),
+            y: hands.y + bodyNormH * 0.34
           });
 
           const detected = {
@@ -18949,14 +18950,14 @@ Return ONLY valid JSON matching this exact schema:
         }
       }
 
-      function drawTpMannequinLimb(ctx, a, b, thickness, fill, stroke) {
+      function drawTpMannequinLimb(ctx, a, b, thickness, fill, stroke, borderW = 3) {
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.lineCap = 'round';
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = thickness + 3.5;
+        ctx.lineWidth = thickness + borderW;
         ctx.stroke();
         ctx.strokeStyle = fill;
         ctx.lineWidth = thickness;
@@ -18966,8 +18967,18 @@ Return ONLY valid JSON matching this exact schema:
 
       function drawTpSkeletonOnCtx(ctx, ox, oy, rw, rh, joints, forApi = false, ghostJoints = null) {
         if (!joints) return;
-        const scale = Math.min(rw, rh);
         const mkPt = (src, k) => ({ x: ox + src[k].x * rw, y: oy + src[k].y * rh });
+
+        // Scale all mannequin proportions from ACTUAL player height in pixels (bodyH),
+        // NOT Math.min(rw, rh) — so it stays crisp & proportional on both wide shots and tight portrait crops.
+        const headPx = mkPt(joints, 'head');
+        const ffPx = mkPt(joints, 'fFoot');
+        const bfPx = mkPt(joints, 'bFoot');
+        const bodyH = Math.max(48, Math.hypot(
+          ((ffPx.x + bfPx.x) / 2) - headPx.x,
+          Math.max(ffPx.y, bfPx.y) - headPx.y
+        ));
+        const borderW = Math.max(1.5, Math.min(4, bodyH * 0.012));
 
         // Faint original-pose ghost underneath (only on live UI canvas, never sent to AI)
         if (!forApi && ghostJoints) {
@@ -18995,16 +19006,16 @@ Return ONLY valid JSON matching this exact schema:
         const bk = mkPt(joints, 'bKnee'), bf = mkPt(joints, 'bFoot');
         const hn = mkPt(joints, 'hands'), bt = mkPt(joints, 'batTip');
 
-        const padW = Math.max(forApi ? 10 : 12, Math.round(scale * 0.045));
-        const torsoWTop = Math.max(forApi ? 18 : 20, Math.round(scale * 0.088));
-        const torsoWBot = Math.max(forApi ? 14 : 15, Math.round(scale * 0.068));
-        const headR = Math.max(forApi ? 15 : 14, Math.round(scale * 0.046));
-        const jr = Math.max(forApi ? 6 : 8, Math.round(scale * (forApi ? 0.015 : 0.022)));
+        const padW = Math.max(4, Math.round(bodyH * 0.056));
+        const torsoWTop = Math.max(7, Math.round(bodyH * 0.105));
+        const torsoWBot = Math.max(5, Math.round(bodyH * 0.08));
+        const headR = Math.max(6, Math.round(bodyH * 0.075));
+        const jr = Math.max(forApi ? 4 : 5, Math.min(forApi ? 7 : 9, Math.round(bodyH * (forApi ? 0.018 : 0.028))));
 
         ctx.save();
         // Back leg / pad (orange border, translucent white pad fill)
-        drawTpMannequinLimb(ctx, hp, bk, padW * 0.9, 'rgba(255,255,255,0.42)', '#f97316');
-        drawTpMannequinLimb(ctx, bk, bf, padW, 'rgba(255,255,255,0.52)', '#f97316');
+        drawTpMannequinLimb(ctx, hp, bk, padW * 0.9, 'rgba(255,255,255,0.42)', '#f97316', borderW);
+        drawTpMannequinLimb(ctx, bk, bf, padW, 'rgba(255,255,255,0.52)', '#f97316', borderW);
 
         // Torso wedge (jersey mannequin shape)
         const tx = sh.x - hp.x, ty = sh.y - hp.y;
@@ -19019,24 +19030,24 @@ Return ONLY valid JSON matching this exact schema:
         ctx.fillStyle = forApi ? 'rgba(56,189,248,0.45)' : 'rgba(56,189,248,0.34)';
         ctx.fill();
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = Math.max(1.5, borderW);
         ctx.stroke();
 
         // Front leg / pad (emerald green border, translucent white pad fill)
-        drawTpMannequinLimb(ctx, hp, fk, padW * 0.92, 'rgba(255,255,255,0.48)', '#22c55e');
-        drawTpMannequinLimb(ctx, fk, ff, padW * 1.05, 'rgba(255,255,255,0.62)', '#22c55e');
+        drawTpMannequinLimb(ctx, hp, fk, padW * 0.92, 'rgba(255,255,255,0.48)', '#22c55e', borderW);
+        drawTpMannequinLimb(ctx, fk, ff, padW * 1.05, 'rgba(255,255,255,0.62)', '#22c55e', borderW);
 
         // Arms to hands
-        drawTpMannequinLimb(ctx, sh, hn, padW * 0.55, 'rgba(226,232,240,0.48)', '#e2e8f0');
+        drawTpMannequinLimb(ctx, sh, hn, Math.max(3, padW * 0.52), 'rgba(226,232,240,0.48)', '#e2e8f0', borderW * 0.8);
 
         // Tapered Cricket Bat blade (thick gold paddle)
         if (tpState.role !== 'bowling') {
           const bx = bt.x - hn.x, by = bt.y - hn.y;
           const bLen = Math.hypot(bx, by) || 1;
           const bnx = -by / bLen, bny = bx / bLen;
-          const bladeW = Math.max(8, Math.round(scale * 0.028));
+          const bladeW = Math.max(3.5, Math.round(bodyH * 0.036));
           const handleEnd = { x: hn.x + bx * 0.28, y: hn.y + by * 0.28 };
-          drawTpMannequinLimb(ctx, hn, handleEnd, Math.max(4, bladeW * 0.45), '#f8fafc', '#090b10');
+          drawTpMannequinLimb(ctx, hn, handleEnd, Math.max(2.5, bladeW * 0.45), '#f8fafc', '#090b10', Math.max(1.5, borderW * 0.6));
           ctx.beginPath();
           ctx.moveTo(handleEnd.x + bnx * bladeW * 0.7, handleEnd.y + bny * bladeW * 0.7);
           ctx.lineTo(handleEnd.x - bnx * bladeW * 0.7, handleEnd.y - bny * bladeW * 0.7);
@@ -19046,7 +19057,7 @@ Return ONLY valid JSON matching this exact schema:
           ctx.fillStyle = 'rgba(251,191,36,0.72)';
           ctx.fill();
           ctx.strokeStyle = '#090b10';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = Math.max(1.5, borderW * 0.7);
           ctx.stroke();
         }
 
@@ -19056,10 +19067,10 @@ Return ONLY valid JSON matching this exact schema:
         ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = Math.max(2.5, borderW + 1.5);
         ctx.stroke();
         ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = Math.max(1.5, borderW * 0.85);
         ctx.stroke();
 
         // Joint handles
@@ -19069,10 +19080,10 @@ Return ONLY valid JSON matching this exact schema:
           ctx.fillStyle = color;
           ctx.fill();
           ctx.strokeStyle = '#090b10';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = Math.max(1, borderW * 0.55);
           ctx.stroke();
-          if (lbl && !forApi) {
-            ctx.font = `800 ${Math.max(9, Math.round(jr * 1.05))}px -apple-system, sans-serif`;
+          if (lbl && !forApi && jr >= 6) {
+            ctx.font = `800 ${Math.max(8, Math.round(jr * 1.1))}px -apple-system, sans-serif`;
             ctx.fillStyle = '#090b10';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
