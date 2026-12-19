@@ -12616,11 +12616,13 @@
           dlBtn.disabled = true;
           dlBtn.textContent = 'Downloading...';
           try {
+            const isIdealDl = state.captureTarget === 'ideal';
+            const dlPlayer = isIdealDl ? '' : (playerNameInput?.value || '').trim();
             await downloadYouTubeViaBridge({
               url: urlIn?.value || '',
               ranges: rangesIn?.value || '',
-              name: nameIn?.value || (playerNameInput?.value || '').trim() || 'Match_Clip',
-              playerName: (playerNameInput?.value || '').trim(),
+              name: (nameIn?.value || '').trim() || dlPlayer || (isIdealDl ? 'Ideal_Clip' : 'Match_Clip'),
+              playerName: dlPlayer,
               quality: qualitySel?.value || '1080',
               onProgress: (m) => { if (statusTxt) statusTxt.textContent = m; }
             });
@@ -12897,6 +12899,16 @@
         };
       }
 
+      function formatDefaultIdealLabel(clipTagVal, srcName) {
+        const tag = String(clipTagVal || '').trim();
+        if (tag) return tag;
+        return String(srcName || '')
+          .replace(/\.[^.]+$/, '')
+          .replace(/_[a-z0-9]{4}$/i, '')
+          .replace(/_/g, ' ')
+          .trim() || 'Ideal Clip';
+      }
+
       async function saveDraftClipToStaging({ asModelClip = false } = {}) {
         const src = getActiveSource();
         const draft = state.draftClip;
@@ -12934,7 +12946,7 @@
           const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
-          const defaultModelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+          const defaultModelShotType = formatDefaultIdealLabel(clipTagVal, src.name);
           const clipObj = {
             id: state.nextClipId++,
             sourceId: src.id,
@@ -13055,7 +13067,7 @@
           const tsOverride = await getCaptureTimestampOverride(src);
           const clipTagVal = (captureClipTagInput?.value || '').trim();
           const clipNoteVal = (captureClipNoteInput?.value || '').trim();
-          const defaultModelShotType = clipTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+          const defaultModelShotType = formatDefaultIdealLabel(clipTagVal, src.name);
           const clipObj = {
             id: state.nextClipId++,
             sourceId: src.id,
@@ -13564,7 +13576,7 @@
             const relPin = candPins.find(p => p.label === 'EXACT RELEASE');
             const tsOverride = await getCaptureTimestampOverride(src);
             const afTagVal = (captureClipTagInput?.value || '').trim();
-            const afModelShotType = afTagVal || (src.name || '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+            const afModelShotType = formatDefaultIdealLabel(afTagVal, src.name);
             const clipObj = {
               id: state.nextClipId++,
               sourceId: src.id,
@@ -22254,7 +22266,7 @@ REQUIREMENTS:
                 <span class="ideal-card-badge">${s.playerName || 'Model'}</span>
               </div>
               <div class="ideal-card-body">
-                <div class="ideal-card-title">${title}</div>
+                <input type="text" class="ideal-clip-title-in" aria-label="Rename model clip" value="${title.replace(/"/g, '&quot;')}" style="width:100%; padding:4px 6px; font-size:0.78rem; font-weight:700;">
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
                   <select class="ideal-clip-shot" aria-label="Tag shot" style="padding:3px 5px; font-size:0.7rem;">${shotOptions}</select>
                   <select class="ideal-clip-angle" aria-label="Tag angle" style="padding:3px 5px; font-size:0.7rem;">${angOptions}</select>
@@ -22265,8 +22277,20 @@ REQUIREMENTS:
                 </div>
               </div>
             `;
+            const titleIn = card.querySelector('.ideal-clip-title-in');
             const shotSel = card.querySelector('.ideal-clip-shot');
             const angSel = card.querySelector('.ideal-clip-angle');
+            titleIn?.addEventListener('change', async () => {
+              const newName = (titleIn.value || '').trim();
+              if (!newName) return;
+              const rec = await getSessionById(s.id);
+              if (!rec) return;
+              rec.modelShotType = newName;
+              await putSession(rec);
+              s.modelShotType = newName;
+              if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
+              showToast(`Renamed clip to "${newName}"`);
+            });
             const saveClipTags = async () => {
               const rec = await getSessionById(s.id);
               if (!rec) return;
@@ -22277,6 +22301,7 @@ REQUIREMENTS:
               s.idealShotKey = rec.idealShotKey;
               s.idealAngleKey = rec.idealAngleKey;
               s.modelShotType = rec.modelShotType;
+              if (titleIn) titleIn.value = rec.modelShotType;
               if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
               showToast('Updated clip tags');
             };
