@@ -643,6 +643,53 @@
     }
     .tp-angle-pill.has-data { border-color: rgba(34,197,94,0.45); color: #86efac; background: rgba(22,163,74,0.12); }
     .tp-angle-pill.active { border-color: #38bdf8; color: #e0f2fe; background: rgba(2,132,199,0.32); }
+    .tp-chk-var-nav {
+      display: inline-flex; align-items: center; gap: 3px; font-size: 0.65rem; font-weight: 700;
+      color: #7dd3fc; background: rgba(2,132,199,0.18); border: 1px solid rgba(56,189,248,0.35);
+      border-radius: 999px; padding: 1px 4px; margin-left: auto;
+    }
+    .tp-chk-var-nav button {
+      background: transparent; border: none; color: #bae6fd; cursor: pointer;
+      padding: 0 3px; font-size: 0.68rem; line-height: 1.2; font-weight: 800;
+    }
+    .tp-chk-var-nav button:hover { color: #ffffff; }
+    .ideal-bp-table { display: flex; flex-direction: column; gap: 10px; }
+    .ideal-bp-head, .ideal-bp-row {
+      display: grid; grid-template-columns: 155px repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch;
+    }
+    .ideal-bp-head div {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); padding: 4px 8px;
+    }
+    .ideal-bp-angle-lbl {
+      display: flex; flex-direction: column; justify-content: center; gap: 3px;
+      padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      font-size: 0.8rem; font-weight: 700; color: var(--text);
+    }
+    .ideal-bp-cell {
+      position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden;
+      background: #090d16; border: 1px solid var(--border); display: flex; flex-direction: column;
+      align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.14s ease;
+    }
+    .ideal-bp-cell:hover { border-color: rgba(56,189,248,0.65); }
+    .ideal-bp-cell.empty {
+      border-style: dashed; background: rgba(255,255,255,0.015); color: var(--text-muted); font-size: 0.74rem; gap: 4px;
+    }
+    .ideal-bp-cell img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .ideal-bp-cell-meta {
+      position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 7px;
+      background: linear-gradient(transparent, rgba(5,8,15,0.92));
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      font-size: 0.65rem; font-weight: 700; color: #e2e8f0;
+    }
+    .ideal-bp-count {
+      padding: 1px 6px; border-radius: 999px; background: rgba(2,132,199,0.85); color: #fff; font-size: 0.62rem;
+    }
+    @media (max-width: 720px) {
+      .ideal-bp-head { display: none; }
+      .ideal-bp-row { grid-template-columns: 1fr 1fr 1fr; }
+      .ideal-bp-angle-lbl { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+    }
 
     .global-ai-bar {
       display: none;
@@ -8654,6 +8701,7 @@
           <div class="ideal-lib-toolbar">
             <div class="segmented" role="tablist" aria-label="Ideal Library sections" style="width:auto;">
               <button type="button" id="idealLibTabStills" class="active">Tagged Stills (All-Around)</button>
+              <button type="button" id="idealLibTabBlueprint">Shot Blueprint (Matrix)</button>
               <button type="button" id="idealLibTabClips">Cut Model Clips &amp; Extractor</button>
             </div>
             <div class="ideal-lib-filters" id="idealLibFiltersWrap">
@@ -8769,6 +8817,27 @@
           <!-- Grid: Tagged Stills -->
           <div id="idealLibStillsPane">
             <div class="ideal-lib-grid" id="idealLibStillsGrid"></div>
+          </div>
+
+          <!-- Shot Blueprint: All-Around Matrix (Angles x 3 Checkpoints) -->
+          <div id="idealLibBlueprintPane" style="display:none;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <label for="idealBpShotSelect" style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Shot Blueprint</label>
+                <select id="idealBpShotSelect" style="width:auto; min-width:190px; padding:5px 9px; font-size:0.8rem; font-weight:600;">
+                  <option value="cover_drive">Front-Foot Cover Drive</option>
+                  <option value="straight_drive">Straight / On Drive</option>
+                  <option value="back_punch">Back-Foot Punch (Off Side)</option>
+                  <option value="pull_shot">Pull Shot</option>
+                  <option value="forward_defence">Forward Defence</option>
+                  <option value="cut_shot">Square Cut</option>
+                  <option value="fast_bowling">Fast Bowling Action</option>
+                </select>
+                <span class="help-text" id="idealBpSummary" style="font-size:0.74rem;"></span>
+              </div>
+              <button type="button" class="btn-sm btn-primary" id="idealBpExportPngBtn" style="background:#0284c7; border-color:#38bdf8;" title="Download a high-resolution All-Around coaching sheet PNG">Export Shot Sheet (PNG)</button>
+            </div>
+            <div class="ideal-bp-table" id="idealBpMatrix"></div>
           </div>
 
           <!-- Grid: Cut Model Clips -->
@@ -21320,7 +21389,8 @@ ${backFootRule}
       const tpModAState = {
         phase: 'impact', // 'setup' | 'impact' | 'finish'
         goodFrames: [],
-        goodIdx: 0
+        goodIdx: 0,
+        pinnedStillBySlot: {} // { [shot_angle_phase]: stillId }
       };
 
       function tpModALoadVault() {
@@ -21369,15 +21439,41 @@ ${backFootRule}
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         return c.toDataURL('image/jpeg', 0.9);
       }
-      function tpModAResolveSlot(shot, angle, phase) {
+      function tpModAGetAllCandidates(shot, angle, phase) {
+        const out = [];
         const vault = tpModALoadVault();
         const key = `${shot}_${angle}_${phase}`;
-        if (vault[key]?.dataUrl) return { dataUrl: vault[key].dataUrl, sourceTag: vault[key].sourceTag || 'Custom' };
-        const userMatch = cachedUserIdealStills.find(s => s.shot === shot && s.angle === angle && s.phase === phase);
-        if (userMatch?.dataUrl) return { dataUrl: userMatch.dataUrl, sourceTag: userMatch.source || 'Library' };
-        const biMatch = BUILTIN_IDEAL_STILLS.find(s => s.shot === shot && s.angle === angle && s.phase === phase);
-        if (biMatch?.url) return { dataUrl: biMatch.url, sourceTag: biMatch.source || 'Built-in' };
-        return null;
+        if (vault[key]?.dataUrl) {
+          out.push({ id: `vault:${key}`, dataUrl: vault[key].dataUrl, sourceTag: vault[key].sourceTag || 'Custom' });
+        }
+        cachedUserIdealStills
+          .filter(s => s.shot === shot && s.angle === angle && s.phase === phase && s.dataUrl)
+          .forEach(s => out.push({ id: s.id, dataUrl: s.dataUrl, sourceTag: s.source || 'Library' }));
+        BUILTIN_IDEAL_STILLS
+          .filter(s => s.shot === shot && s.angle === angle && s.phase === phase && s.url)
+          .forEach(s => out.push({ id: s.id, dataUrl: s.url, sourceTag: s.source || 'Built-in' }));
+        return out;
+      }
+      function tpModAResolveSlot(shot, angle, phase) {
+        const candidates = tpModAGetAllCandidates(shot, angle, phase);
+        if (!candidates.length) return null;
+        const key = `${shot}_${angle}_${phase}`;
+        const pinnedId = tpModAState.pinnedStillBySlot?.[key];
+        if (pinnedId) {
+          const idx = candidates.findIndex(c => c.id === pinnedId);
+          if (idx >= 0) return { ...candidates[idx], idx, total: candidates.length };
+        }
+        return { ...candidates[0], idx: 0, total: candidates.length };
+      }
+      function tpModACycleSlotVariant(shot, angle, phase, delta) {
+        const candidates = tpModAGetAllCandidates(shot, angle, phase);
+        if (candidates.length < 2) return;
+        const key = `${shot}_${angle}_${phase}`;
+        const cur = tpModAResolveSlot(shot, angle, phase);
+        const curIdx = cur ? cur.idx : 0;
+        const nextIdx = (curIdx + delta + candidates.length) % candidates.length;
+        tpModAState.pinnedStillBySlot[key] = candidates[nextIdx].id;
+        tpModARenderCheckpoints();
       }
       function tpModARenderAnglePills() {
         const wrap = document.getElementById('tpModAAnglePills');
@@ -21409,9 +21505,31 @@ ${backFootRule}
           const card = document.getElementById(`tpModACard${cap}`);
           const stEl = document.getElementById(`tpModAStatus${cap}`);
           const thEl = document.getElementById(`tpModAThumb${cap}`);
+          const headEl = card?.querySelector('.tp-chk-card-head');
           const entry = tpModAResolveSlot(shot, angle, ph);
           if (card) card.classList.toggle('active', tpModAState.phase === ph);
           if (stEl) stEl.textContent = entry ? (entry.sourceTag || 'Ready') : 'Empty';
+          if (headEl) {
+            headEl.querySelector('.tp-chk-var-nav')?.remove();
+            if (entry && entry.total > 1) {
+              const nav = document.createElement('span');
+              nav.className = 'tp-chk-var-nav';
+              const prevB = document.createElement('button');
+              prevB.type = 'button';
+              prevB.textContent = '‹';
+              prevB.title = 'Previous variant';
+              prevB.addEventListener('click', (e) => { e.stopPropagation(); tpModACycleSlotVariant(shot, angle, ph, -1); });
+              const lbl = document.createElement('span');
+              lbl.textContent = `${entry.idx + 1}/${entry.total}`;
+              const nextB = document.createElement('button');
+              nextB.type = 'button';
+              nextB.textContent = '›';
+              nextB.title = 'Next variant';
+              nextB.addEventListener('click', (e) => { e.stopPropagation(); tpModACycleSlotVariant(shot, angle, ph, 1); });
+              nav.append(prevB, lbl, nextB);
+              headEl.appendChild(nav);
+            }
+          }
           if (thEl) {
             if (entry && entry.dataUrl) {
               thEl.innerHTML = '';
@@ -21694,12 +21812,18 @@ REQUIREMENTS:
         const captureTargetHelpText = document.getElementById('captureTargetHelpText');
 
         const tabStills = document.getElementById('idealLibTabStills');
+        const tabBlueprint = document.getElementById('idealLibTabBlueprint');
         const tabClips = document.getElementById('idealLibTabClips');
         const stillsPane = document.getElementById('idealLibStillsPane');
+        const blueprintPane = document.getElementById('idealLibBlueprintPane');
         const clipsPane = document.getElementById('idealLibClipsPane');
         const stillsGrid = document.getElementById('idealLibStillsGrid');
         const clipsGrid = document.getElementById('idealLibClipsGrid');
         const countBadge = document.getElementById('idealLibCountBadge');
+        const bpShotSelect = document.getElementById('idealBpShotSelect');
+        const bpSummary = document.getElementById('idealBpSummary');
+        const bpMatrix = document.getElementById('idealBpMatrix');
+        const bpExportPngBtn = document.getElementById('idealBpExportPngBtn');
 
         const filterShot = document.getElementById('idealFilterShot');
         const filterAngle = document.getElementById('idealFilterAngle');
@@ -21808,15 +21932,21 @@ REQUIREMENTS:
         });
 
         function setLibTab(tab) {
-          libState.activeTab = tab === 'clips' ? 'clips' : 'stills';
+          libState.activeTab = ['stills', 'blueprint', 'clips'].includes(tab) ? tab : 'stills';
           tabStills?.classList.toggle('active', libState.activeTab === 'stills');
+          tabBlueprint?.classList.toggle('active', libState.activeTab === 'blueprint');
           tabClips?.classList.toggle('active', libState.activeTab === 'clips');
           if (stillsPane) stillsPane.style.display = libState.activeTab === 'stills' ? 'block' : 'none';
+          if (blueprintPane) blueprintPane.style.display = libState.activeTab === 'blueprint' ? 'block' : 'none';
           if (clipsPane) clipsPane.style.display = libState.activeTab === 'clips' ? 'block' : 'none';
           if (filtersWrap) filtersWrap.style.display = libState.activeTab === 'stills' ? 'flex' : 'none';
+          if (libState.activeTab === 'blueprint') renderIdealBlueprint();
         }
         tabStills?.addEventListener('click', () => setLibTab('stills'));
+        tabBlueprint?.addEventListener('click', () => setLibTab('blueprint'));
         tabClips?.addEventListener('click', () => setLibTab('clips'));
+        bpShotSelect?.addEventListener('change', () => renderIdealBlueprint());
+        bpExportPngBtn?.addEventListener('click', () => exportIdealBlueprintPng());
 
         [filterShot, filterAngle, filterPhase, filterHand].forEach(el => {
           el?.addEventListener('change', () => renderIdealStillsGrid());
@@ -22022,14 +22152,17 @@ REQUIREMENTS:
               </div>
             `;
             card.querySelector('.ideal-use-tp-btn')?.addEventListener('click', async () => {
+              const targetPhase = it.phase || 'impact';
+              tpModAState.pinnedStillBySlot[`${it.shot}_${it.angle}_${targetPhase}`] = it.id;
               setStep(state.lastPortalStep || 'report');
               if (typeof openTargetPostureModal === 'function') {
                 await openTargetPostureModal();
                 if (tpModAShotSelect) tpModAShotSelect.value = it.shot;
                 if (tpModAAngleSelect) tpModAAngleSelect.value = it.angle;
-                tpModAState.phase = it.phase || 'impact';
+                tpModAState.phase = targetPhase;
                 if (typeof setTpActiveMode === 'function') setTpActiveMode('swap');
                 tpModARenderCheckpoints();
+                showToast(`Pinned "${it.source || 'Ideal'}" (${IDEAL_ANGLE_LABELS[it.angle] || it.angle})`);
               } else {
                 showToast('Open any clip in Player Portal first, then open Target Posture');
               }
@@ -22113,9 +22246,149 @@ REQUIREMENTS:
           });
         }
 
+        function renderIdealBlueprint() {
+          if (!bpMatrix) return;
+          const shot = bpShotSelect?.value || 'cover_drive';
+          const angles = ['front', 'side_off', 'side_leg', 'behind'];
+          const phases = ['setup', 'impact', 'finish'];
+          let filledCells = 0;
+          let totalStills = 0;
+          bpMatrix.innerHTML = '';
+
+          const head = document.createElement('div');
+          head.className = 'ideal-bp-head';
+          head.innerHTML = '<div>Angle</div><div>1. Setup / Stance</div><div>2. Impact / Contact</div><div>3. Final Pose</div>';
+          bpMatrix.appendChild(head);
+
+          angles.forEach(ang => {
+            const row = document.createElement('div');
+            row.className = 'ideal-bp-row';
+            const angLbl = document.createElement('div');
+            angLbl.className = 'ideal-bp-angle-lbl';
+            angLbl.innerHTML = `<span>${IDEAL_ANGLE_LABELS[ang] || ang}</span>`;
+            row.appendChild(angLbl);
+
+            phases.forEach(ph => {
+              const cands = tpModAGetAllCandidates(shot, ang, ph);
+              totalStills += cands.length;
+              const cell = document.createElement('div');
+              if (!cands.length) {
+                cell.className = 'ideal-bp-cell empty';
+                cell.title = `Add ${TP_MODA_SHOT_LABELS[shot] || shot} (${IDEAL_ANGLE_LABELS[ang]}) — ${TP_MODA_PHASE_DESCS[ph]?.label || ph}`;
+                cell.innerHTML = `<span>+ Add ${ph === 'setup' ? 'Setup' : ph === 'impact' ? 'Impact' : 'Finish'}</span>`;
+                cell.addEventListener('click', () => {
+                  if (extractShot) extractShot.value = shot;
+                  if (extractAngle) extractAngle.value = ang;
+                  if (extractPhase) extractPhase.value = ph;
+                  uploadStillInput?.click();
+                });
+              } else {
+                filledCells++;
+                const active = tpModAResolveSlot(shot, ang, ph) || cands[0];
+                cell.className = 'ideal-bp-cell';
+                cell.title = 'Click to open in Target Posture (pinned to this exact still)';
+                cell.innerHTML = `
+                  <img src="${active.dataUrl}" alt="${IDEAL_ANGLE_LABELS[ang]} ${ph}" loading="lazy">
+                  <div class="ideal-bp-cell-meta">
+                    <span>${active.sourceTag || 'Ideal'}</span>
+                    ${cands.length > 1 ? `<span class="ideal-bp-count">${cands.length} variants</span>` : ''}
+                  </div>
+                `;
+                cell.addEventListener('click', async () => {
+                  tpModAState.pinnedStillBySlot[`${shot}_${ang}_${ph}`] = active.id;
+                  setStep(state.lastPortalStep || 'report');
+                  if (typeof openTargetPostureModal === 'function') {
+                    await openTargetPostureModal();
+                    if (tpModAShotSelect) tpModAShotSelect.value = shot;
+                    if (tpModAAngleSelect) tpModAAngleSelect.value = ang;
+                    tpModAState.phase = ph;
+                    if (typeof setTpActiveMode === 'function') setTpActiveMode('swap');
+                    tpModARenderCheckpoints();
+                    showToast(`Pinned ${IDEAL_ANGLE_LABELS[ang]} — ${TP_MODA_PHASE_DESCS[ph]?.label || ph}`);
+                  }
+                });
+              }
+              row.appendChild(cell);
+            });
+            bpMatrix.appendChild(row);
+          });
+          if (bpSummary) {
+            bpSummary.textContent = `${filledCells}/12 slots filled · ${totalStills} total still${totalStills === 1 ? '' : 's'}`;
+          }
+        }
+
+        async function exportIdealBlueprintPng() {
+          const shot = bpShotSelect?.value || 'cover_drive';
+          const shotName = TP_MODA_SHOT_LABELS[shot] || shot;
+          const angles = ['front', 'side_off', 'side_leg', 'behind'].filter(ang =>
+            ['setup', 'impact', 'finish'].some(ph => tpModAGetAllCandidates(shot, ang, ph).length > 0)
+          );
+          if (!angles.length) {
+            showToast('No stills saved for this shot yet');
+            return;
+          }
+          const cellW = 420;
+          const cellH = 340;
+          const labelW = 180;
+          const headerH = 92;
+          const pad = 20;
+          const gap = 14;
+          const cw = pad * 2 + labelW + gap + 3 * cellW + 2 * gap;
+          const ch = headerH + angles.length * (cellH + gap) + pad;
+          const cv = document.createElement('canvas');
+          cv.width = cw;
+          cv.height = ch;
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#0b1120';
+          ctx.fillRect(0, 0, cw, ch);
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+          ctx.fillText(`${shotName} — All-Around Reference Sheet`, pad, 42);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
+          ['1. Setup / Stance', '2. Impact / Contact', '3. Final Pose'].forEach((lbl, i) => {
+            ctx.fillText(lbl, pad + labelW + gap + i * (cellW + gap), 78);
+          });
+
+          for (let r = 0; r < angles.length; r++) {
+            const ang = angles[r];
+            const y = headerH + r * (cellH + gap);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(pad, y, labelW, cellH);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = 'bold 19px system-ui, -apple-system, sans-serif';
+            ctx.fillText(IDEAL_ANGLE_LABELS[ang] || ang, pad + 16, y + cellH / 2 + 6);
+
+            for (let c = 0; c < 3; c++) {
+              const ph = ['setup', 'impact', 'finish'][c];
+              const x = pad + labelW + gap + c * (cellW + gap);
+              ctx.fillStyle = '#020617';
+              ctx.fillRect(x, y, cellW, cellH);
+              const entry = tpModAResolveSlot(shot, ang, ph);
+              if (entry?.dataUrl) {
+                try {
+                  const dataUrl = await tpModAUrlToDataUrl(entry.dataUrl);
+                  const img = await loadImgEl(dataUrl);
+                  const scale = Math.min(cellW / (img.naturalWidth || 1), cellH / (img.naturalHeight || 1));
+                  const dw = (img.naturalWidth || 1) * scale;
+                  const dh = (img.naturalHeight || 1) * scale;
+                  ctx.drawImage(img, x + (cellW - dw) / 2, y + (cellH - dh) / 2, dw, dh);
+                } catch {}
+              }
+            }
+          }
+          const a = document.createElement('a');
+          a.href = cv.toDataURL('image/png');
+          a.download = `blueprint_${shot}.png`;
+          a.click();
+          showToast(`Exported blueprint_${shot}.png`);
+        }
+
         window.renderIdealLibrary = async function renderIdealLibrary() {
           await loadUserIdealStills();
           renderIdealStillsGrid();
+          renderIdealBlueprint();
           renderIdealClipsGrid();
           if (countBadge) {
             const clipCount = (cachedSessions || []).filter(s => s.isModelClip).length;
