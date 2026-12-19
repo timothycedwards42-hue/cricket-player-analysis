@@ -6515,6 +6515,13 @@
                   <button type="button" class="btn-sm btn-primary" id="ytCaptureDownloadBtn">Download &amp; Load Video</button>
                 </div>
               </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed rgba(56,189,248,0.22);">
+                <select id="ytSavedFilesSelect" aria-label="Choose a saved YouTube clip" style="flex:1; min-width:200px; padding:4px 8px; font-size:0.74rem; background:var(--surface); border:1px solid var(--border-strong); border-radius:6px; color:var(--text);">
+                  <option value="">Saved YT Clips (expand or tap Refresh)...</option>
+                </select>
+                <button type="button" class="btn-sm btn-ghost" id="ytRefreshSavedFilesBtn" title="Refresh list of downloaded videos in YouTube Clips folder">↻ Refresh</button>
+                <button type="button" class="btn-sm" id="ytLoadSavedFileBtn" style="border-color:rgba(56,189,248,0.45); color:#bae6fd;" title="Load the selected saved clip from your Mac without re-downloading">Load Saved YT Clip</button>
+              </div>
             </div>
           </details>
 
@@ -12611,6 +12618,65 @@
         const nameIn = document.getElementById('ytCaptureNameInput');
         const qualitySel = document.getElementById('ytCaptureQualitySelect');
         const statusTxt = document.getElementById('ytCaptureStatusText');
+        const savedFilesSel = document.getElementById('ytSavedFilesSelect');
+        const refreshSavedBtn = document.getElementById('ytRefreshSavedFilesBtn');
+        const loadSavedBtn = document.getElementById('ytLoadSavedFileBtn');
+
+        async function refreshYtSavedFiles() {
+          if (!savedFilesSel) return;
+          try {
+            const res = await fetch(`${YT_BRIDGE_BASE}/files`);
+            if (!res.ok) throw new Error('Bridge needs restart to list saved clips');
+            const data = await res.json();
+            const list = Array.isArray(data.files) ? data.files : [];
+            const prev = savedFilesSel.value;
+            savedFilesSel.innerHTML = '';
+            const ph = document.createElement('option');
+            ph.value = '';
+            ph.textContent = list.length
+              ? `Choose a saved YT clip (${list.length})...`
+              : 'No saved clips in YouTube Clips folder yet';
+            savedFilesSel.appendChild(ph);
+            list.forEach(f => {
+              const opt = document.createElement('option');
+              opt.value = f.name;
+              const mb = f.size ? ` · ${(f.size / (1024 * 1024)).toFixed(1)} MB` : '';
+              opt.textContent = `${f.name}${mb}`;
+              savedFilesSel.appendChild(opt);
+            });
+            if (prev && list.some(f => f.name === prev)) savedFilesSel.value = prev;
+          } catch {
+            savedFilesSel.innerHTML = '<option value="">Saved YT Clips (restart Mac Bridge to enable list)</option>';
+          }
+        }
+        refreshSavedBtn?.addEventListener('click', () => refreshYtSavedFiles());
+        loadSavedBtn?.addEventListener('click', async () => {
+          const fileName = savedFilesSel?.value || '';
+          if (!fileName) {
+            showToast('Choose a saved clip from the dropdown first');
+            return;
+          }
+          const orig = loadSavedBtn.textContent;
+          loadSavedBtn.disabled = true;
+          loadSavedBtn.textContent = 'Loading...';
+          try {
+            if (statusTxt) statusTxt.textContent = `Loading ${fileName}...`;
+            const fRes = await fetch(`${YT_BRIDGE_BASE}/file/${encodeURIComponent(fileName)}`);
+            if (!fRes.ok) throw new Error(`Could not load ${fileName}`);
+            const blob = await fRes.blob();
+            const file = new File([blob], fileName, { type: 'video/mp4', lastModified: Date.now() });
+            if (typeof setStep === 'function') setStep('capture');
+            addVideoFiles([file]);
+            if (statusTxt) statusTxt.textContent = `Loaded saved clip "${fileName}" — ready to scrub or Auto-Find.`;
+            showToast(`Loaded ${fileName}`);
+          } catch (err) {
+            if (statusTxt) statusTxt.textContent = `⚠️ ${err.message}`;
+            showToast(`⚠️ ${err.message}`);
+          } finally {
+            loadSavedBtn.disabled = false;
+            loadSavedBtn.textContent = orig;
+          }
+        });
         if (qualitySel) {
           try {
             const savedQ = localStorage.getItem('yt_capture_quality');
@@ -12622,9 +12688,9 @@
         }
 
         details?.addEventListener('toggle', () => {
-          if (details.open) checkYtBridgeHealth();
+          if (details.open) { checkYtBridgeHealth(); refreshYtSavedFiles(); }
         });
-        checkBtn?.addEventListener('click', () => checkYtBridgeHealth());
+        checkBtn?.addEventListener('click', () => { checkYtBridgeHealth(); refreshYtSavedFiles(); });
         dlBtn?.addEventListener('click', async () => {
           const orig = dlBtn.textContent;
           dlBtn.disabled = true;
@@ -12641,6 +12707,7 @@
               onProgress: (m) => { if (statusTxt) statusTxt.textContent = m; }
             });
             if (statusTxt) statusTxt.textContent = '✓ Video loaded into Step 1! Run ⚡ Auto-Find Clips or trim deliveries below.';
+            refreshYtSavedFiles();
           } catch (err) {
             if (statusTxt) statusTxt.textContent = `⚠️ ${err.message}`;
             setStagingAnalysisStatus('error', '⚠️ YouTube download failed', err.message);

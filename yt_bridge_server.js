@@ -69,6 +69,21 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, job);
   }
 
+  if (req.method === 'GET' && pathname === '/files') {
+    try {
+      const files = fs.readdirSync(OUT_DIR)
+        .filter(f => /\.(mp4|mov|webm|m4v)$/i.test(f))
+        .map(f => {
+          const stat = fs.statSync(path.join(OUT_DIR, f));
+          return { name: f, size: stat.size, mtimeMs: stat.mtimeMs };
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+      return sendJson(res, 200, { files });
+    } catch (err) {
+      return sendJson(res, 500, { error: err.message });
+    }
+  }
+
   if (req.method === 'GET' && pathname.startsWith('/file/')) {
     const base = path.basename(decodeURIComponent(pathname.slice(6)));
     const fullPath = path.join(OUT_DIR, base);
