@@ -19701,6 +19701,45 @@ Return ONLY valid JSON matching this exact schema:
         throw lastErr || new Error('No image model succeeded.');
       }
 
+      function buildIsolatedPoseMapImage(w, h, skelJoints, ballPin = null) {
+        const cw = Math.max(480, Math.min(1024, w || 640));
+        const ch = Math.max(480, Math.min(1024, Math.round(cw * ((h || 720) / (w || 640)))));
+        const c = document.createElement('canvas');
+        c.width = cw;
+        c.height = ch;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, cw, ch);
+
+        // Draw subtle pitch baseline so foot height is unambiguous
+        const footY = Math.round(ch * Math.max(skelJoints.fFoot.y, skelJoints.bFoot.y));
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, footY);
+        ctx.lineTo(cw, footY);
+        ctx.stroke();
+
+        // Draw isolated color-coded target mannequin
+        drawTpSkeletonOnCtx(ctx, 0, 0, cw, ch, skelJoints, true, null);
+
+        // Draw pinned ball marker if present
+        if (ballPin) {
+          const bx = Math.round((ballPin.xNorm ?? (ballPin.xPct / 100)) * cw);
+          const by = Math.round((ballPin.yNorm ?? (ballPin.yPct / 100)) * ch);
+          const br = Math.max(9, Math.round(Math.min(cw, ch) * 0.025));
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fillStyle = '#dc2626';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        const outUrl = c.toDataURL('image/png');
+        return { mime: 'image/png', base64: outUrl.split(',')[1] || '' };
+      }
+
       async function generateTargetPosture() {
         const apiKey = (state.apiKey || '').trim();
         if (!apiKey) {
@@ -19709,8 +19748,9 @@ Return ONLY valid JSON matching this exact schema:
           return;
         }
         const cues = (tpCuesInput.value || '').trim();
-        if (!cues) {
-          tpStatusText.textContent = 'Add at least one posture adjustment above (or tap a Quick Cue chip).';
+        const hasSkelGuide = Boolean(tpState.skelActive && tpState.skelJoints);
+        if (!cues && !hasSkelGuide && !tpState.refBase64) {
+          tpStatusText.textContent = 'Add at least one posture adjustment above (or turn on Pose Guide / select a Pose Reference).';
           tpCuesInput.focus();
           return;
         }
@@ -19744,7 +19784,6 @@ Return ONLY valid JSON matching this exact schema:
                   : 'BATTING BIOMECHANICS: Move the player\'s feet, stride, torso, and head so the batter\'s eyes and body are balanced directly over/alongside the ball at impact.'))
           : 'BOWLING BIOMECHANICS: Keep the head upright and eyes level toward the target with realistic joint angles and ground contact.';
 
-        const hasSkelGuide = Boolean(tpState.skelActive && tpState.skelJoints);
         const skelRule = hasSkelGuide
           ? `\nDRAWN TARGET SKELETON GUIDE (HIGHEST PRIORITY): A color-coded stick-figure skeleton is drawn directly on Image 1 showing the EXACT target posture to match: YELLOW circle = target HEAD position, CYAN line = target TORSO, GREEN leg ("F") = target FRONT LEG & FRONT FOOT, ORANGE leg ("B") = target BACK LEG & BACK FOOT${tpState.role !== 'bowling' ? ', WHITE dot + thick GOLD line = target HANDS & CRICKET BAT' : ''}. Re-pose the cricketer from Image 1 so their head, torso, front leg, back leg, hands, and bat align DIRECTLY ON TOP OF that drawn skeleton — and COMPLETELY ERASE all skeleton lines, dots, circles, and letters from the final realistic photograph.`
           : '';
@@ -19777,7 +19816,18 @@ Return ONLY valid JSON matching this exact schema:
           ? `\nPOSE TEMPLATE (IMAGE 2): Copy the exact target body geometry, stride depth, bent front knee, weight transfer, head-over-knee alignment, torso angle, and bat/arm path from Image 2 ("${tpState.refLabel}") onto the cricketer from Image 1. Keep ONLY Image 1's cricketer identity and kit.`
           : '';
 
-        const prompt = `GENERATE A BRAND-NEW RE-POSED COACHING PHOTOGRAPH (single frame, NOT side-by-side) of this ${playerDesc || 'cricketer'} performing an ideal "${shotTitle}".${skelRule}${refRule}
+        const skelPrompt = `RE-POSE THE CRICKETER FROM IMAGE 1 TO MATCH THE EXACT POSE MAP IN IMAGE 2.
+
+- Image 1 = Identity, face, helmet, jersey, trousers, pads, gloves, bat, wooden stumps, clean background, lighting, and ${aspectRatioDesc}.
+- Image 2 = EXACT target body pose map on a dark canvas (YELLOW circle = HEAD position, CYAN wedge = TORSO position & tilt, GREEN leg = FRONT leg & foot, ORANGE leg = BACK leg & foot${tpState.role !== 'bowling' ? ', GOLD paddle = BAT blade position & angle' : ''}${hasBallPin ? ', RED dot = fixed cricket ball position' : ''}).
+
+REQUIREMENTS:
+1. Move Image 1's cricketer's head, torso, front leg, back leg, hands, and bat so they land in the EXACT spatial positions and angles shown by the mannequin in Image 2 — make the posture change unmistakable compared to Image 1.
+2. ${hasBallPin ? 'Keep the red cricket ball at the exact spot marked by the red dot in Image 2.' : 'Place the red cricket ball naturally relative to the corrected shot.'}
+3. Keep Image 1's exact kit, face, stumps, clean studio backdrop, flat green turf, camera angle, and tight framing (${aspectRatioDesc}).
+4. Output a single clean realistic photograph — NO mannequin, NO colored shapes, NO lines, NO text.${cues ? `\n5. Optional extra coaching nuance: ${cues}` : ''}`;
+
+        const prompt = hasSkelGuide ? skelPrompt : `GENERATE A BRAND-NEW RE-POSED COACHING PHOTOGRAPH (single frame, NOT side-by-side) of this ${playerDesc || 'cricketer'} performing an ideal "${shotTitle}".${refRule}
 
 1. PRIMARY ACTION — RE-POSE THE BODY FIRST:
 ${strengthRule}
@@ -19795,9 +19845,9 @@ Match the same player's face, age, build, helmet/cap, shirt, trousers, pads, glo
 4. OUTPUT STYLE:
 ${overlayNote}`;
 
-        const temp = strength === 'exaggerated' ? 1.0 : (strength === 'bold' ? 0.95 : 0.8);
-        setTpBusy(true, `Generating Target Posture (${strength}${hasSkelGuide ? ' + Pose Guide' : ''}${hasBallPin ? ' + Pinned Ball' : ''}${hasRefPose ? ' + Ref Pose' : ''}) with ${tpModelSelect.value}...`);
-        tpStatusText.textContent = `Sending ${hasRefPose ? 'frame + pose reference' : (hasSkelGuide ? 'frame + pose skeleton' : 'frame')} to Nano Banana... (usually takes 8–18 seconds)`;
+        const temp = (hasSkelGuide || strength === 'exaggerated') ? 1.0 : (strength === 'bold' ? 0.95 : 0.8);
+        setTpBusy(true, `Generating Target Posture (${hasSkelGuide ? 'Pose Map Image 2' : strength}${hasBallPin ? ' + Pinned Ball' : ''}${hasRefPose ? ' + Ref Pose' : ''}) with ${tpModelSelect.value}...`);
+        tpStatusText.textContent = `Sending ${hasSkelGuide ? 'clean frame + separate pose map' : (hasRefPose ? 'frame + pose reference' : 'frame')} to Nano Banana... (usually takes 8–18 seconds)`;
         const t0 = performance.now();
         try {
           // If Clean Background is checked and we don't have a Clean Original yet, generate it first
@@ -19817,10 +19867,18 @@ ${overlayNote}`;
               tpLoadingText.textContent = `Step 2/2: Re-posing player with ${tpModelSelect.value}...`;
             }
           }
-          const primaryImg = (hasBallPin || hasSkelGuide)
-            ? await buildVisualPromptedBallImage(baseDataUrl, hasBallPin ? tpState.ballPin : null, hasSkelGuide ? tpState.skelJoints : null)
-            : { mime: baseMime, base64: baseB64 };
-          const imagesToSend = [primaryImg];
+          // When Pose Guide is ON, keep Image 1 COMPLETELY CLEAN (never draw the mannequin on top of the player!)
+          // and pass the target mannequin as a separate isolated Image 2 so the AI cannot cheat by just erasing lines.
+          const imagesToSend = [];
+          if (hasSkelGuide) {
+            imagesToSend.push({ mime: baseMime, base64: baseB64 });
+            imagesToSend.push(buildIsolatedPoseMapImage(iw, ih, tpState.skelJoints, hasBallPin ? tpState.ballPin : null));
+          } else {
+            const primaryImg = hasBallPin
+              ? await buildVisualPromptedBallImage(baseDataUrl, tpState.ballPin, null)
+              : { mime: baseMime, base64: baseB64 };
+            imagesToSend.push(primaryImg);
+          }
           if (hasRefPose) {
             imagesToSend.push({ mime: tpState.refMime, base64: tpState.refBase64 });
           }
