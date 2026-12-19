@@ -2081,13 +2081,44 @@
     }
     .tp-skel-bar {
       display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(15, 23, 42, 0.9);
+      font-size: 0.7rem;
+    }
+    .tp-skel-row {
+      display: flex;
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
-      padding: 6px 10px;
+    }
+    .tp-skel-sliders {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding-top: 5px;
       border-top: 1px solid rgba(255, 255, 255, 0.07);
-      background: rgba(15, 23, 42, 0.85);
-      font-size: 0.7rem;
+    }
+    @media (max-width: 720px) {
+      .tp-skel-sliders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .tp-skel-slider {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 0.66rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .tp-skel-slider input[type="range"] {
+      width: 100%;
+      margin: 0;
+      accent-color: #38bdf8;
+      cursor: pointer;
     }
     .tp-skel-legend {
       display: inline-flex;
@@ -8423,18 +8454,39 @@
             </div>
           </div>
           <div class="tp-skel-bar" id="tpSkelBar">
-            <span style="color:#94a3b8; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Presets:</span>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_drive">Front-On Drive</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_back">Front-On Back Punch</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="side_drive">Side-On Drive</button>
-            <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="bowling">Side-On Bowling</button>
-            <button type="button" class="tp-pane-mini-btn" id="tpSkelFlipBtn">Flip L/R</button>
-            <span class="tp-skel-legend">
-              <span><i class="tp-skel-dot" style="background:#facc15;"></i>Head</span>
-              <span><i class="tp-skel-dot" style="background:#22c55e;"></i>Front Leg</span>
-              <span><i class="tp-skel-dot" style="background:#f97316;"></i>Back Leg</span>
-              <span><i class="tp-skel-dot" style="background:#fbbf24;"></i>Bat</span>
-            </span>
+            <div class="tp-skel-row">
+              <button type="button" class="tp-pane-mini-btn active" id="tpSkelAutoSnapBtn" title="Auto-detect the player's actual pose with MediaPipe and snap the mannequin onto them">Auto-Snap Player</button>
+              <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_drive">Front-On Drive</button>
+              <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="front_on_back">Back Punch</button>
+              <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="side_drive">Side-On Drive</button>
+              <button type="button" class="tp-pane-mini-btn" data-tp-skel-preset="bowling">Bowling</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpSkelFlipBtn">Flip L/R</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpSkelResetBtn" title="Reset sliders and mannequin back to starting pose">Reset</button>
+              <span class="tp-skel-legend">
+                <span><i class="tp-skel-dot" style="background:#facc15;"></i>Head</span>
+                <span><i class="tp-skel-dot" style="background:#22c55e;"></i>Front</span>
+                <span><i class="tp-skel-dot" style="background:#f97316;"></i>Back</span>
+                <span><i class="tp-skel-dot" style="background:#fbbf24;"></i>Bat</span>
+              </span>
+            </div>
+            <div class="tp-skel-sliders">
+              <label class="tp-skel-slider">
+                <span>Shift Body L/R <strong id="tpSkelShiftVal" style="color:#7dd3fc;">0</strong></span>
+                <input type="range" id="tpSkelShiftSlider" min="-25" max="25" value="0" step="1">
+              </label>
+              <label class="tp-skel-slider">
+                <span>Front Stride <strong id="tpSkelStrideVal" style="color:#86efac;">0</strong></span>
+                <input type="range" id="tpSkelStrideSlider" min="-20" max="20" value="0" step="1">
+              </label>
+              <label class="tp-skel-slider">
+                <span>Head Lean <strong id="tpSkelHeadVal" style="color:#fde047;">0</strong></span>
+                <input type="range" id="tpSkelHeadSlider" min="-18" max="18" value="0" step="1">
+              </label>
+              <label class="tp-skel-slider">
+                <span>Bat Angle <strong id="tpSkelBatVal" style="color:#fcd34d;">0°</strong></span>
+                <input type="range" id="tpSkelBatSlider" min="-45" max="45" value="0" step="1">
+              </label>
+            </div>
           </div>
         </div>
 
@@ -18501,7 +18553,17 @@ Return ONLY valid JSON matching this exact schema:
       const tpSkelToggleBtn = document.getElementById('tpSkelToggleBtn');
       const tpSkelCanvas = document.getElementById('tpSkelCanvas');
       const tpSkelBar = document.getElementById('tpSkelBar');
+      const tpSkelAutoSnapBtn = document.getElementById('tpSkelAutoSnapBtn');
       const tpSkelFlipBtn = document.getElementById('tpSkelFlipBtn');
+      const tpSkelResetBtn = document.getElementById('tpSkelResetBtn');
+      const tpSkelShiftSlider = document.getElementById('tpSkelShiftSlider');
+      const tpSkelStrideSlider = document.getElementById('tpSkelStrideSlider');
+      const tpSkelHeadSlider = document.getElementById('tpSkelHeadSlider');
+      const tpSkelBatSlider = document.getElementById('tpSkelBatSlider');
+      const tpSkelShiftVal = document.getElementById('tpSkelShiftVal');
+      const tpSkelStrideVal = document.getElementById('tpSkelStrideVal');
+      const tpSkelHeadVal = document.getElementById('tpSkelHeadVal');
+      const tpSkelBatVal = document.getElementById('tpSkelBatVal');
       const tpCropToggleBtn = document.getElementById('tpCropToggleBtn');
       const tpCropResetBtn = document.getElementById('tpCropResetBtn');
       const tpCropRectEl = document.getElementById('tpCropRectEl');
@@ -18562,6 +18624,9 @@ Return ONLY valid JSON matching this exact schema:
         cropDrag: null,
         skelActive: false,
         skelJoints: null,
+        skelBaseJoints: null,
+        skelBones: null,
+        skelSnapped: false,
         skelDrag: null, // { type: 'joint'|'torso', key, startX, startY, origJoints }
         selectedTextbookId: '',
         playerName: 'Player',
@@ -18696,52 +18761,299 @@ Return ONLY valid JSON matching this exact schema:
         return out;
       }
 
-      function drawTpSkeletonOnCtx(ctx, ox, oy, rw, rh, joints, forApi = false) {
-        if (!joints) return;
-        const pt = (k) => ({ x: ox + joints[k].x * rw, y: oy + joints[k].y * rh });
-        const head = pt('head'), sh = pt('shoulders'), hp = pt('hips');
-        const fk = pt('fKnee'), ff = pt('fFoot');
-        const bk = pt('bKnee'), bf = pt('bFoot');
-        const hn = pt('hands'), bt = pt('batTip');
-        const scale = Math.min(rw, rh);
-        const lw = Math.max(forApi ? 5 : 3.5, Math.round(scale * (forApi ? 0.014 : 0.011)));
-        const jr = Math.max(forApi ? 7 : 8, Math.round(scale * (forApi ? 0.018 : 0.022)));
-        const headR = Math.max(forApi ? 15 : 13, Math.round(scale * 0.042));
-
-        const strokeSeg = (a, b, color, width = lw) => {
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.strokeStyle = 'rgba(0,0,0,0.78)';
-          ctx.lineWidth = width + 3;
-          ctx.lineCap = 'round';
-          ctx.stroke();
-          ctx.strokeStyle = color;
-          ctx.lineWidth = width;
-          ctx.stroke();
+      function computeTpBones(j) {
+        const d = (a, b) => Math.max(0.03, Math.hypot(j[b].x - j[a].x, j[b].y - j[a].y));
+        return {
+          thighF: d('hips', 'fKnee'),
+          shinF: d('fKnee', 'fFoot'),
+          thighB: d('hips', 'bKnee'),
+          shinB: d('bKnee', 'bFoot'),
+          torso: d('hips', 'shoulders'),
+          neck: d('shoulders', 'head'),
+          bat: d('hands', 'batTip')
         };
+      }
 
-        ctx.save();
-        // Back leg (orange)
-        strokeSeg(hp, bk, '#f97316');
-        strokeSeg(bk, bf, '#f97316');
-        // Front leg (emerald green)
-        strokeSeg(hp, fk, '#22c55e');
-        strokeSeg(fk, ff, '#22c55e');
-        // Torso & neck (cyan)
-        strokeSeg(hp, sh, '#38bdf8', lw + 1);
-        strokeSeg(sh, head, '#38bdf8');
-        // Arms to hands (white)
-        strokeSeg(sh, hn, '#e2e8f0');
-        // Bat blade (thick gold)
-        if (tpState.role !== 'bowling') {
-          strokeSeg(hn, bt, '#fbbf24', lw + 3);
+      // Simple 2-bone analytical IK so dragging a foot or knee bends naturally instead of stretching
+      function solveTwoBoneIK(hip, target, len1, len2, bendDir = -1) {
+        const dx = target.x - hip.x;
+        const dy = target.y - hip.y;
+        const rawDist = Math.hypot(dx, dy) || 0.001;
+        const maxReach = Math.max(0.02, (len1 + len2) * 0.995);
+        const minReach = Math.max(0.01, Math.abs(len1 - len2) + 0.005);
+        const dist = Math.max(minReach, Math.min(maxReach, rawDist));
+        const ux = dx / rawDist;
+        const uy = dy / rawDist;
+        const a = (len1 * len1 - len2 * len2 + dist * dist) / (2 * dist);
+        const h = Math.sqrt(Math.max(0, len1 * len1 - a * a));
+        // Perpendicular unit vector
+        const px = -uy * bendDir;
+        const py = ux * bendDir;
+        const foot = {
+          x: Math.max(0.02, Math.min(0.98, hip.x + ux * dist)),
+          y: Math.max(0.02, Math.min(0.98, hip.y + uy * dist))
+        };
+        const knee = {
+          x: Math.max(0.02, Math.min(0.98, hip.x + ux * a + px * h)),
+          y: Math.max(0.02, Math.min(0.98, hip.y + uy * a + py * h))
+        };
+        return { knee, foot };
+      }
+
+      function resetTpSkelSliders() {
+        [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelBatSlider].forEach(el => {
+          if (el) el.value = '0';
+        });
+        if (tpSkelShiftVal) tpSkelShiftVal.textContent = '0';
+        if (tpSkelStrideVal) tpSkelStrideVal.textContent = '0';
+        if (tpSkelHeadVal) tpSkelHeadVal.textContent = '0';
+        if (tpSkelBatVal) tpSkelBatVal.textContent = '0°';
+      }
+
+      function setTpSkelBasePose(joints, snapped = false) {
+        tpState.skelBaseJoints = cloneTpJoints(joints);
+        tpState.skelJoints = cloneTpJoints(joints);
+        tpState.skelBones = computeTpBones(tpState.skelBaseJoints);
+        tpState.skelSnapped = snapped;
+        resetTpSkelSliders();
+        renderTpSkelOverlay();
+      }
+
+      function applyTpSkelSliders() {
+        if (!tpState.skelBaseJoints) return;
+        const shift = (Number(tpSkelShiftSlider?.value) || 0) / 100;   // -0.25 .. +0.25
+        const stride = (Number(tpSkelStrideSlider?.value) || 0) / 100; // -0.20 .. +0.20
+        const headLean = (Number(tpSkelHeadSlider?.value) || 0) / 100; // -0.18 .. +0.18
+        const batDeg = Number(tpSkelBatSlider?.value) || 0;            // -45 .. +45
+
+        if (tpSkelShiftVal) tpSkelShiftVal.textContent = `${shift >= 0 ? '+' : ''}${Math.round(shift * 100)}`;
+        if (tpSkelStrideVal) tpSkelStrideVal.textContent = `${stride >= 0 ? '+' : ''}${Math.round(stride * 100)}`;
+        if (tpSkelHeadVal) tpSkelHeadVal.textContent = `${headLean >= 0 ? '+' : ''}${Math.round(headLean * 100)}`;
+        if (tpSkelBatVal) tpSkelBatVal.textContent = `${batDeg >= 0 ? '+' : ''}${batDeg}°`;
+
+        const base = tpState.skelBaseJoints;
+        const bones = tpState.skelBones || computeTpBones(base);
+        const j = cloneTpJoints(base);
+        const clamp = (v) => Math.max(0.02, Math.min(0.98, v));
+        const shiftWholeBody = Boolean(tpAnchorFrontFootChk?.checked);
+
+        // 1. Shift Body L/R (moves hips, shoulders, head, hands, batTip together; moves feet too when Shift whole body is on)
+        ['hips', 'shoulders', 'head', 'hands', 'batTip'].forEach(k => {
+          j[k].x = clamp(j[k].x + shift);
+        });
+        if (shiftWholeBody) {
+          ['fKnee', 'fFoot', 'bKnee', 'bFoot'].forEach(k => {
+            j[k].x = clamp(j[k].x + shift);
+          });
         }
 
-        // Head circle (bright yellow)
+        // 2. Head Lean / balance nudge (tilts head & slightly shifts shoulders)
+        j.head.x = clamp(j.head.x + headLean);
+        j.shoulders.x = clamp(j.shoulders.x + headLean * 0.4);
+        j.hands.x = clamp(j.hands.x + headLean * 0.35);
+        j.batTip.x = clamp(j.batTip.x + headLean * 0.35);
+
+        // 3. Front Stride (steps front foot forward/outward in the facing direction & keeps back foot planted)
+        const dirSign = (base.fFoot.x <= base.bFoot.x) ? -1 : 1;
+        const fTarget = {
+          x: clamp(j.fFoot.x + stride * dirSign),
+          y: clamp(j.fFoot.y - Math.abs(stride) * 0.08)
+        };
+        const bendDirF = (base.fKnee.x <= (base.hips.x + base.fFoot.x) / 2) ? -1 : 1;
+        const solvedF = solveTwoBoneIK(j.hips, fTarget, bones.thighF, bones.shinF, bendDirF);
+        j.fKnee = solvedF.knee;
+        j.fFoot = solvedF.foot;
+
+        // Re-solve back knee naturally to keep back foot planted
+        const bendDirB = (base.bKnee.x <= (base.hips.x + base.bFoot.x) / 2) ? -1 : 1;
+        const solvedB = solveTwoBoneIK(j.hips, j.bFoot, bones.thighB, bones.shinB, bendDirB);
+        j.bKnee = solvedB.knee;
+        j.bFoot = solvedB.foot;
+
+        // 4. Bat Angle rotation around hands
+        if (batDeg !== 0 && tpState.role !== 'bowling') {
+          const rad = (batDeg * Math.PI) / 180;
+          const dx = j.batTip.x - j.hands.x;
+          const dy = j.batTip.y - j.hands.y;
+          const c = Math.cos(rad), s = Math.sin(rad);
+          j.batTip = {
+            x: clamp(j.hands.x + dx * c - dy * s),
+            y: clamp(j.hands.y + dx * s + dy * c)
+          };
+        }
+
+        tpState.skelJoints = j;
+        renderTpSkelOverlay();
+      }
+
+      async function detectAndSnapTpMannequin(silentIfFail = false) {
+        if (!tpCurrentImg || !tpCurrentImg.naturalWidth || typeof detectPoseWithZoom !== 'function') {
+          if (!silentIfFail) showToast('MediaPipe pose detector not ready');
+          return false;
+        }
+        const origLabel = tpSkelAutoSnapBtn?.textContent || 'Auto-Snap Player';
+        if (tpSkelAutoSnapBtn) {
+          tpSkelAutoSnapBtn.disabled = true;
+          tpSkelAutoSnapBtn.textContent = 'Detecting...';
+        }
+        try {
+          const lm = await detectPoseWithZoom(tpCurrentImg, 1, 0.5, 0.5, null);
+          if (!lm || lm.length < 29) {
+            if (!silentIfFail) showToast('Could not detect player pose — try a preset or tighten Crop Player');
+            return false;
+          }
+          const avg = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+          const clampPt = (p) => ({ x: Math.max(0.03, Math.min(0.97, p.x)), y: Math.max(0.03, Math.min(0.97, p.y)) });
+          const isLeftHanded = /left/i.test(tpState.handedness || '');
+          // Right-handed batter: left leg (23,25,27) is Front, right leg (24,26,28) is Back
+          const fHip = isLeftHanded ? lm[24] : lm[23];
+          const fKnee = isLeftHanded ? lm[26] : lm[25];
+          const fAnkle = isLeftHanded ? lm[28] : lm[27];
+          const bHip = isLeftHanded ? lm[23] : lm[24];
+          const bKnee = isLeftHanded ? lm[25] : lm[26];
+          const bAnkle = isLeftHanded ? lm[27] : lm[28];
+
+          const head = clampPt(lm[0]);
+          const shoulders = clampPt(avg(lm[11], lm[12]));
+          const hips = clampPt(avg(fHip, bHip));
+          const hands = clampPt(avg(lm[15], lm[16]));
+          const dirSign = (fAnkle.x <= bAnkle.x) ? -1 : 1;
+          const batTip = clampPt({
+            x: hands.x + dirSign * 0.06,
+            y: hands.y + 0.24
+          });
+
+          const detected = {
+            head,
+            shoulders,
+            hips,
+            fKnee: clampPt(fKnee),
+            fFoot: clampPt(fAnkle),
+            bKnee: clampPt(bKnee),
+            bFoot: clampPt(bAnkle),
+            hands,
+            batTip
+          };
+          setTpSkelBasePose(detected, true);
+          showToast('Mannequin snapped to player! Drag joints or use the 4 sliders below.');
+          return true;
+        } catch (err) {
+          console.warn('Target Posture Auto-Snap failed:', err);
+          if (!silentIfFail) showToast('Pose detection failed — try a preset instead');
+          return false;
+        } finally {
+          if (tpSkelAutoSnapBtn) {
+            tpSkelAutoSnapBtn.disabled = false;
+            tpSkelAutoSnapBtn.textContent = origLabel;
+          }
+        }
+      }
+
+      function drawTpMannequinLimb(ctx, a, b, thickness, fill, stroke) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = thickness + 3.5;
+        ctx.stroke();
+        ctx.strokeStyle = fill;
+        ctx.lineWidth = thickness;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawTpSkeletonOnCtx(ctx, ox, oy, rw, rh, joints, forApi = false, ghostJoints = null) {
+        if (!joints) return;
+        const scale = Math.min(rw, rh);
+        const mkPt = (src, k) => ({ x: ox + src[k].x * rw, y: oy + src[k].y * rh });
+
+        // Faint original-pose ghost underneath (only on live UI canvas, never sent to AI)
+        if (!forApi && ghostJoints) {
+          ctx.save();
+          ctx.globalAlpha = 0.26;
+          ctx.setLineDash([4, 4]);
+          const gh = mkPt(ghostJoints, 'head'), gs = mkPt(ghostJoints, 'shoulders'), gp = mkPt(ghostJoints, 'hips');
+          const gfk = mkPt(ghostJoints, 'fKnee'), gff = mkPt(ghostJoints, 'fFoot');
+          const gbk = mkPt(ghostJoints, 'bKnee'), gbf = mkPt(ghostJoints, 'bFoot');
+          const ghn = mkPt(ghostJoints, 'hands'), gbt = mkPt(ghostJoints, 'batTip');
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(gp.x, gp.y); ctx.lineTo(gs.x, gs.y); ctx.lineTo(gh.x, gh.y);
+          ctx.moveTo(gp.x, gp.y); ctx.lineTo(gfk.x, gfk.y); ctx.lineTo(gff.x, gff.y);
+          ctx.moveTo(gp.x, gp.y); ctx.lineTo(gbk.x, gbk.y); ctx.lineTo(gbf.x, gbf.y);
+          ctx.moveTo(gs.x, gs.y); ctx.lineTo(ghn.x, ghn.y);
+          if (tpState.role !== 'bowling') { ctx.moveTo(ghn.x, ghn.y); ctx.lineTo(gbt.x, gbt.y); }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const head = mkPt(joints, 'head'), sh = mkPt(joints, 'shoulders'), hp = mkPt(joints, 'hips');
+        const fk = mkPt(joints, 'fKnee'), ff = mkPt(joints, 'fFoot');
+        const bk = mkPt(joints, 'bKnee'), bf = mkPt(joints, 'bFoot');
+        const hn = mkPt(joints, 'hands'), bt = mkPt(joints, 'batTip');
+
+        const padW = Math.max(forApi ? 10 : 12, Math.round(scale * 0.045));
+        const torsoWTop = Math.max(forApi ? 18 : 20, Math.round(scale * 0.088));
+        const torsoWBot = Math.max(forApi ? 14 : 15, Math.round(scale * 0.068));
+        const headR = Math.max(forApi ? 15 : 14, Math.round(scale * 0.046));
+        const jr = Math.max(forApi ? 6 : 8, Math.round(scale * (forApi ? 0.015 : 0.022)));
+
+        ctx.save();
+        // Back leg / pad (orange border, translucent white pad fill)
+        drawTpMannequinLimb(ctx, hp, bk, padW * 0.9, 'rgba(255,255,255,0.42)', '#f97316');
+        drawTpMannequinLimb(ctx, bk, bf, padW, 'rgba(255,255,255,0.52)', '#f97316');
+
+        // Torso wedge (jersey mannequin shape)
+        const tx = sh.x - hp.x, ty = sh.y - hp.y;
+        const tLen = Math.hypot(tx, ty) || 1;
+        const nx = -ty / tLen, ny = tx / tLen;
+        ctx.beginPath();
+        ctx.moveTo(sh.x + nx * torsoWTop, sh.y + ny * torsoWTop);
+        ctx.lineTo(sh.x - nx * torsoWTop, sh.y - ny * torsoWTop);
+        ctx.lineTo(hp.x - nx * torsoWBot, hp.y - ny * torsoWBot);
+        ctx.lineTo(hp.x + nx * torsoWBot, hp.y + ny * torsoWBot);
+        ctx.closePath();
+        ctx.fillStyle = forApi ? 'rgba(56,189,248,0.45)' : 'rgba(56,189,248,0.34)';
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Front leg / pad (emerald green border, translucent white pad fill)
+        drawTpMannequinLimb(ctx, hp, fk, padW * 0.92, 'rgba(255,255,255,0.48)', '#22c55e');
+        drawTpMannequinLimb(ctx, fk, ff, padW * 1.05, 'rgba(255,255,255,0.62)', '#22c55e');
+
+        // Arms to hands
+        drawTpMannequinLimb(ctx, sh, hn, padW * 0.55, 'rgba(226,232,240,0.48)', '#e2e8f0');
+
+        // Tapered Cricket Bat blade (thick gold paddle)
+        if (tpState.role !== 'bowling') {
+          const bx = bt.x - hn.x, by = bt.y - hn.y;
+          const bLen = Math.hypot(bx, by) || 1;
+          const bnx = -by / bLen, bny = bx / bLen;
+          const bladeW = Math.max(8, Math.round(scale * 0.028));
+          const handleEnd = { x: hn.x + bx * 0.28, y: hn.y + by * 0.28 };
+          drawTpMannequinLimb(ctx, hn, handleEnd, Math.max(4, bladeW * 0.45), '#f8fafc', '#090b10');
+          ctx.beginPath();
+          ctx.moveTo(handleEnd.x + bnx * bladeW * 0.7, handleEnd.y + bny * bladeW * 0.7);
+          ctx.lineTo(handleEnd.x - bnx * bladeW * 0.7, handleEnd.y - bny * bladeW * 0.7);
+          ctx.lineTo(bt.x - bnx * bladeW, bt.y - bny * bladeW);
+          ctx.lineTo(bt.x + bnx * bladeW, bt.y + bny * bladeW);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(251,191,36,0.72)';
+          ctx.fill();
+          ctx.strokeStyle = '#090b10';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Head / helmet dome
         ctx.beginPath();
         ctx.arc(head.x, head.y, headR, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,0.85)';
         ctx.lineWidth = 5;
@@ -18759,7 +19071,7 @@ Return ONLY valid JSON matching this exact schema:
           ctx.strokeStyle = '#090b10';
           ctx.lineWidth = 2;
           ctx.stroke();
-          if (lbl) {
+          if (lbl && !forApi) {
             ctx.font = `800 ${Math.max(9, Math.round(jr * 1.05))}px -apple-system, sans-serif`;
             ctx.fillStyle = '#090b10';
             ctx.textAlign = 'center';
@@ -18798,16 +19110,20 @@ Return ONLY valid JSON matching this exact schema:
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         const { ox, oy, rw, rh } = getTpImageDisplayBox();
-        drawTpSkeletonOnCtx(ctx, ox, oy, rw, rh, tpState.skelJoints, false);
+        drawTpSkeletonOnCtx(ctx, ox, oy, rw, rh, tpState.skelJoints, false, tpState.skelBaseJoints);
       }
 
       function setTpSkelActive(enabled, presetKey = '') {
         tpState.skelActive = Boolean(enabled);
         if (tpState.skelActive) {
           if (tpState.cropMode) setTpCropMode(false);
-          if (!tpState.skelJoints || presetKey) {
-            const defaultKey = presetKey || (tpState.role === 'bowling' ? 'bowling' : 'front_on_drive');
-            tpState.skelJoints = cloneTpJoints(TP_SKEL_PRESETS[defaultKey] || TP_SKEL_PRESETS.front_on_drive);
+          if (presetKey) {
+            setTpSkelBasePose(TP_SKEL_PRESETS[presetKey] || TP_SKEL_PRESETS.front_on_drive, false);
+          } else if (!tpState.skelJoints) {
+            const defaultKey = tpState.role === 'bowling' ? 'bowling' : 'front_on_drive';
+            setTpSkelBasePose(TP_SKEL_PRESETS[defaultKey] || TP_SKEL_PRESETS.front_on_drive, false);
+            // Automatically try to snap mannequin onto the real player using MediaPipe
+            detectAndSnapTpMannequin(true);
           }
         }
         if (tpSkelToggleBtn) {
@@ -19593,6 +19909,16 @@ ${backFootRule}
         e.stopPropagation();
         setTpSkelActive(!tpState.skelActive);
       });
+      tpSkelAutoSnapBtn?.addEventListener('click', () => detectAndSnapTpMannequin(false));
+      tpSkelResetBtn?.addEventListener('click', () => {
+        if (!tpState.skelBaseJoints) return;
+        tpState.skelJoints = cloneTpJoints(tpState.skelBaseJoints);
+        resetTpSkelSliders();
+        renderTpSkelOverlay();
+      });
+      [tpSkelShiftSlider, tpSkelStrideSlider, tpSkelHeadSlider, tpSkelBatSlider].forEach(sl => {
+        sl?.addEventListener('input', applyTpSkelSliders);
+      });
       tpSkelBar?.querySelectorAll('[data-tp-skel-preset]').forEach(btn => {
         btn.addEventListener('click', () => {
           setTpSkelActive(true, btn.getAttribute('data-tp-skel-preset'));
@@ -19603,6 +19929,11 @@ ${backFootRule}
         Object.keys(tpState.skelJoints).forEach(k => {
           tpState.skelJoints[k].x = Math.max(0.02, Math.min(0.98, 1 - tpState.skelJoints[k].x));
         });
+        if (tpState.skelBaseJoints) {
+          Object.keys(tpState.skelBaseJoints).forEach(k => {
+            tpState.skelBaseJoints[k].x = Math.max(0.02, Math.min(0.98, 1 - tpState.skelBaseJoints[k].x));
+          });
+        }
         renderTpSkelOverlay();
       });
 
@@ -19656,7 +19987,21 @@ ${backFootRule}
         const nx = Math.max(0.02, Math.min(0.98, (e.clientX - wrapRect.left - ox) / rw));
         const ny = Math.max(0.02, Math.min(0.98, (e.clientY - wrapRect.top - oy) / rh));
         if (tpState.skelDrag.type === 'joint') {
-          tpState.skelJoints[tpState.skelDrag.key] = { x: nx, y: ny };
+          const k = tpState.skelDrag.key;
+          const j = tpState.skelJoints;
+          const bones = tpState.skelBones || computeTpBones(j);
+          if (k === 'fFoot' || k === 'bFoot') {
+            const isFront = k === 'fFoot';
+            const kneeKey = isFront ? 'fKnee' : 'bKnee';
+            const l1 = isFront ? bones.thighF : bones.thighB;
+            const l2 = isFront ? bones.shinF : bones.shinB;
+            const bendDir = (j[kneeKey].x <= (j.hips.x + j[k].x) / 2) ? -1 : 1;
+            const solved = solveTwoBoneIK(j.hips, { x: nx, y: ny }, l1, l2, bendDir);
+            j[kneeKey] = solved.knee;
+            j[k] = solved.foot;
+          } else {
+            j[k] = { x: nx, y: ny };
+          }
         } else if (tpState.skelDrag.type === 'torso') {
           const dx = nx - tpState.skelDrag.startX;
           const dy = ny - tpState.skelDrag.startY;
@@ -19763,6 +20108,8 @@ ${backFootRule}
           if (tpState.resumeSkelAfterCrop) {
             tpState.resumeSkelAfterCrop = false;
             tpCurrentImg.onload = () => {
+              tpState.skelJoints = null;
+              tpState.skelBaseJoints = null;
               setTpSkelActive(true);
               tpCurrentImg.onload = null;
             };
