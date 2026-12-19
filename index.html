@@ -21344,8 +21344,26 @@ ${backFootRule}
         await setLocalMeta(IDEAL_STILLS_META_KEY, cachedUserIdealStills);
         return cachedUserIdealStills;
       }
+      const IDEAL_HIDDEN_BUILTINS_KEY = 'ideal_hidden_builtins_v1';
+      function getHiddenIdealBuiltins() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(IDEAL_HIDDEN_BUILTINS_KEY) || '[]');
+          return new Set(Array.isArray(arr) ? arr : []);
+        } catch { return new Set(); }
+      }
+      function hideIdealBuiltin(id) {
+        try {
+          const set = getHiddenIdealBuiltins();
+          set.add(id);
+          localStorage.setItem(IDEAL_HIDDEN_BUILTINS_KEY, JSON.stringify([...set]));
+        } catch {}
+      }
+      function restoreHiddenIdealBuiltins() {
+        try { localStorage.removeItem(IDEAL_HIDDEN_BUILTINS_KEY); } catch {}
+      }
       function getAllIdealStills() {
-        return [...cachedUserIdealStills, ...BUILTIN_IDEAL_STILLS];
+        const hidden = getHiddenIdealBuiltins();
+        return [...cachedUserIdealStills, ...BUILTIN_IDEAL_STILLS.filter(s => !hidden.has(s.id))];
       }
       const TP_MODA_PHASE_DESCS = {
         setup: {
@@ -21449,8 +21467,9 @@ ${backFootRule}
         cachedUserIdealStills
           .filter(s => s.shot === shot && s.angle === angle && s.phase === phase && s.dataUrl)
           .forEach(s => out.push({ id: s.id, dataUrl: s.dataUrl, sourceTag: s.source || 'Library' }));
+        const hiddenBuiltins = getHiddenIdealBuiltins();
         BUILTIN_IDEAL_STILLS
-          .filter(s => s.shot === shot && s.angle === angle && s.phase === phase && s.url)
+          .filter(s => !hiddenBuiltins.has(s.id) && s.shot === shot && s.angle === angle && s.phase === phase && s.url)
           .forEach(s => out.push({ id: s.id, dataUrl: s.url, sourceTag: s.source || 'Built-in' }));
         return out;
       }
@@ -22123,8 +22142,24 @@ REQUIREMENTS:
           });
 
           stillsGrid.innerHTML = '';
+          const hiddenCount = getHiddenIdealBuiltins().size;
+          if (hiddenCount > 0) {
+            const bar = document.createElement('div');
+            bar.style.cssText = 'grid-column:1/-1; display:flex; align-items:center; justify-content:flex-end; gap:8px; padding:2px 4px;';
+            bar.innerHTML = `<span class="help-text" style="font-size:0.72rem;">${hiddenCount} starter still${hiddenCount === 1 ? '' : 's'} removed</span><button type="button" class="btn-sm btn-ghost ideal-restore-builtins-btn" style="font-size:0.72rem;">Restore Starters</button>`;
+            bar.querySelector('.ideal-restore-builtins-btn')?.addEventListener('click', async () => {
+              restoreHiddenIdealBuiltins();
+              await renderIdealLibrary();
+              showToast('Restored hidden starter stills');
+            });
+            stillsGrid.appendChild(bar);
+          }
           if (!items.length) {
-            stillsGrid.innerHTML = '<div class="help-text" style="grid-column:1/-1; padding:24px; text-align:center;">No stills match these filters yet — upload a photo or extract frames from a cut model clip.</div>';
+            const empty = document.createElement('div');
+            empty.className = 'help-text';
+            empty.style.cssText = 'grid-column:1/-1; padding:24px; text-align:center;';
+            empty.textContent = 'No stills match these filters yet — upload a photo or extract frames from a cut model clip.';
+            stillsGrid.appendChild(empty);
             return;
           }
           items.forEach(it => {
@@ -22147,7 +22182,7 @@ REQUIREMENTS:
                 </div>
                 <div class="ideal-card-actions">
                   <button type="button" class="btn-sm btn-primary ideal-use-tp-btn" style="flex:1; font-size:0.71rem;">Use in Target Posture</button>
-                  ${it.builtin ? '' : '<button type="button" class="btn-sm btn-ghost ideal-del-still-btn" style="color:#fca5a5; font-size:0.71rem;" title="Delete still">✕</button>'}
+                  <button type="button" class="btn-sm btn-ghost ideal-del-still-btn" style="color:#fca5a5; font-size:0.71rem;" title="${it.builtin ? 'Remove starter still (can restore anytime)' : 'Delete still'}">✕</button>
                 </div>
               </div>
             `;
@@ -22168,10 +22203,14 @@ REQUIREMENTS:
               }
             });
             card.querySelector('.ideal-del-still-btn')?.addEventListener('click', async () => {
-              const next = (await loadUserIdealStills()).filter(x => x.id !== it.id);
-              await saveUserIdealStills(next);
+              if (it.builtin) {
+                hideIdealBuiltin(it.id);
+              } else {
+                const next = (await loadUserIdealStills()).filter(x => x.id !== it.id);
+                await saveUserIdealStills(next);
+              }
               await renderIdealLibrary();
-              showToast('Deleted still from Ideal Library');
+              showToast(it.builtin ? 'Removed starter still (tap Restore Starters to undo)' : 'Deleted still from Ideal Library');
             });
             stillsGrid.appendChild(card);
           });
