@@ -1869,12 +1869,23 @@
     /* Target Posture Studio (Nano Banana 3 image-to-image posture generator) */
     .tp-stage-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
     }
-    @media (max-width: 960px) {
+    .tp-pane-full {
+      grid-column: 1 / -1;
+    }
+    .tp-pane-full .tp-img-wrap {
+      aspect-ratio: 16 / 7;
+      max-height: 46vh;
+    }
+    @media (max-width: 760px) {
       .tp-stage-grid {
         grid-template-columns: 1fr;
+      }
+      .tp-pane-full .tp-img-wrap {
+        aspect-ratio: 16 / 10;
+        max-height: none;
       }
     }
     .tp-pane {
@@ -8435,9 +8446,9 @@
         <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Generator">Close</button>
       </div>
 
-      <!-- Side-by-Side Comparison Stage -->
+      <!-- 1. Original on top (full width), 2. Clean Original & 3. Target Posture side-by-side underneath -->
       <div class="tp-stage-grid">
-        <div class="tp-pane">
+        <div class="tp-pane tp-pane-full">
           <div class="tp-pane-header tp-current">
             <span>1. Original</span>
             <span class="tp-pane-header-actions">
