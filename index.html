@@ -6805,9 +6805,18 @@
             <!-- LEFT VIDEO -->
             <div class="sbs-pane" id="inlineSbsPaneA">
               <div id="inlineSbsRoleBannerA" style="display:none; padding:5px 9px; font-size:0.72rem; font-weight:800; letter-spacing:0.03em; text-transform:uppercase; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08);"></div>
-              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;">
-                <select id="inlineSbsPlayerA" aria-label="Filter Left Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
-                <select id="inlineSbsSelectA" aria-label="Select Left Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
+              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <select id="inlineSbsPlayerA" aria-label="Filter Left Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
+                  <select id="inlineSbsSelectA" aria-label="Select Left Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="search" id="inlineSbsSearchA" placeholder="Search shot, tag, or date..." aria-label="Search Left videos" style="flex:1; min-width:0; padding:3px 7px; font-size:0.72rem;">
+                  <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.7rem; font-weight:600; color:var(--text-muted); white-space:nowrap; cursor:pointer;" title="Limit Left dropdown to the currently active Player Portal session date">
+                    <input type="checkbox" id="inlineSbsSessionOnlyA" style="accent-color:var(--accent-bright);">
+                    This session
+                  </label>
+                </div>
               </div>
               <div class="sbs-stage" id="inlineSbsStageA">
                 <img id="inlineSbsImgA" alt="Left comparison video frame">
@@ -6837,9 +6846,14 @@
             <!-- RIGHT VIDEO -->
             <div class="sbs-pane" id="inlineSbsPaneB">
               <div id="inlineSbsRoleBannerB" style="display:none; padding:5px 9px; font-size:0.72rem; font-weight:800; letter-spacing:0.03em; text-transform:uppercase; align-items:center; justify-content:space-between; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08);"></div>
-              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center;">
-                <select id="inlineSbsPlayerB" aria-label="Filter Right Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
-                <select id="inlineSbsSelectB" aria-label="Select Right Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
+              <div style="padding:6px 8px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; flex-direction:column; gap:5px;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <select id="inlineSbsPlayerB" aria-label="Filter Right Video by Player" style="width:auto; max-width:44%; padding:4px 6px; font-size:0.74rem; font-weight:600;"></select>
+                  <select id="inlineSbsSelectB" aria-label="Select Right Video" style="flex:1; min-width:0; padding:4px 7px; font-size:0.75rem;"></select>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input type="search" id="inlineSbsSearchB" placeholder="Search shot, player, tag, or date..." aria-label="Search Right videos" style="flex:1; min-width:0; padding:3px 7px; font-size:0.72rem;">
+                </div>
               </div>
               <div class="sbs-stage" id="inlineSbsStageB">
                 <img id="inlineSbsImgB" alt="Right comparison video frame">
@@ -41531,6 +41545,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
       const inlineSbsPlayerA = document.getElementById('inlineSbsPlayerA');
       const inlineSbsPlayerB = document.getElementById('inlineSbsPlayerB');
+      const inlineSbsSearchA = document.getElementById('inlineSbsSearchA');
+      const inlineSbsSearchB = document.getElementById('inlineSbsSearchB');
+      const inlineSbsSessionOnlyA = document.getElementById('inlineSbsSessionOnlyA');
 
       function getInlineSbsVideoSessions() {
         return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFrameCount(s) > 0);
@@ -41540,18 +41557,53 @@ Respond in STRICT JSON matching ONE of these two shapes:
         return String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
       }
 
+      function matchesInlineSbsQuery(s, queryLower) {
+        if (!queryLower) return true;
+        const haystack = [
+          s?.playerName,
+          s?.modelShotType,
+          s?.sessionTag,
+          s?.report?.clipType,
+          s?.fileStamp,
+          s?.note,
+          s?.modelNote,
+          s?.role,
+          ...(Array.isArray(s?.modelPillars) ? s.modelPillars : [])
+        ].filter(Boolean).join(' ').toLowerCase();
+        return queryLower.split(/\s+/).every(tok => haystack.includes(tok));
+      }
+
       function populateInlineSbsSideOptions(side, preferredSessionId = '') {
         const videoSessions = getInlineSbsVideoSessions();
         const playerSel = side === 'A' ? inlineSbsPlayerA : inlineSbsPlayerB;
         const vidSel = side === 'A' ? inlineSbsSelectA : inlineSbsSelectB;
+        const searchEl = side === 'A' ? inlineSbsSearchA : inlineSbsSearchB;
         if (!vidSel) return;
         const playerFilter = playerSel ? playerSel.value : '';
         const isModelsOnly = playerFilter === '__MODELS__';
-        const filtered = isModelsOnly
+        const queryLower = (searchEl?.value || '').trim().toLowerCase();
+        const activeDateKey = (portalState?.activeDateKey || '').trim();
+        const sessionOnlyA = side === 'A'
+          && Boolean(inlineSbsSessionOnlyA?.checked)
+          && activeDateKey
+          && activeDateKey !== 'all'
+          && !isModelsOnly;
+
+        let filtered = isModelsOnly
           ? videoSessions.filter(s => Boolean(s.isModelClip))
           : (playerFilter
               ? videoSessions.filter(s => (s.playerName || 'Unassigned').trim() === playerFilter)
               : videoSessions);
+        if (sessionOnlyA) {
+          const dateFn = typeof getPortalSessionDateKey === 'function' ? getPortalSessionDateKey : null;
+          filtered = filtered.filter(s => {
+            const dk = dateFn ? dateFn(s) : String(s.fileStamp || s.savedAt || '').slice(0, 10);
+            return dk === activeDateKey;
+          });
+        }
+        if (queryLower) {
+          filtered = filtered.filter(s => matchesInlineSbsQuery(s, queryLower));
+        }
 
         const formatSbsOptionLabel = (s, includePlayer = true) => {
           const icon = s.role === 'bowling' ? '⚡' : s.role === 'lbw' ? '☝️' : '🏏';
@@ -41732,6 +41784,9 @@ Respond in STRICT JSON matching ONE of these two shapes:
 
       inlineSbsPlayerA?.addEventListener('change', () => { stopInlineSbsPlayback(); populateInlineSbsSideOptions('A'); });
       inlineSbsPlayerB?.addEventListener('change', () => { stopInlineSbsPlayback(); populateInlineSbsSideOptions('B'); });
+      inlineSbsSearchA?.addEventListener('input', () => populateInlineSbsSideOptions('A', inlineSbsSelectA?.value || ''));
+      inlineSbsSearchB?.addEventListener('input', () => populateInlineSbsSideOptions('B', inlineSbsSelectB?.value || ''));
+      inlineSbsSessionOnlyA?.addEventListener('change', () => { stopInlineSbsPlayback(); populateInlineSbsSideOptions('A', inlineSbsSelectA?.value || ''); });
       document.getElementById('inlineSbsGoodExamplesSelect')?.addEventListener('change', (e) => {
         const chosenId = e.target.value;
         if (!chosenId) return;
@@ -41751,6 +41806,10 @@ Respond in STRICT JSON matching ONE of these two shapes:
         await refreshSavedCount();
         const activeClipId = state.activeLoadedSessionId || state.currentReport?._sessionId || '';
         const activePlayer = (portalState?.playerName || state.currentReport?._meta?.playerName || '').trim();
+        if (inlineSbsSessionOnlyA) {
+          const dk = (portalState?.activeDateKey || '').trim();
+          inlineSbsSessionOnlyA.checked = Boolean(dk && dk !== 'all');
+        }
         if (!populateInlineSbsSelectors({ focusSessionId: activeClipId, focusPlayerName: activePlayer })) {
           showToast('Save at least 1 video with frames first to use Split View');
           return;
@@ -41766,7 +41825,17 @@ Respond in STRICT JSON matching ONE of these two shapes:
         inlineSbsCard.classList.remove('active');
         toggleInlineSbsBtn?.classList.remove('btn-active');
       });
-      inlineSbsSelectA?.addEventListener('change', () => { stopInlineSbsPlayback(); loadInlineSbsSide('A', inlineSbsSelectA.value); });
+      inlineSbsSelectA?.addEventListener('change', async () => {
+        stopInlineSbsPlayback();
+        const chosenId = inlineSbsSelectA.value;
+        loadInlineSbsSide('A', chosenId);
+        if (chosenId && typeof loadSavedSession === 'function') {
+          const rec = (cachedSessions || []).find(s => s.id === chosenId);
+          if (rec && state.activeLoadedSessionId !== chosenId) {
+            await loadSavedSession(rec, false);
+          }
+        }
+      });
       inlineSbsSelectB?.addEventListener('change', () => { stopInlineSbsPlayback(); loadInlineSbsSide('B', inlineSbsSelectB.value); });
       // Wire per-pane controls (Zoom, Box Zoom, Click-to-Center Grid, Skeleton, Nudge) for Left (A) & Right (B)
       ['A', 'B'].forEach(side => {
