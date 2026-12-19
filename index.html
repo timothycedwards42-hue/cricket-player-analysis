@@ -2153,6 +2153,190 @@
       color: #cbd5e1;
       flex-wrap: wrap;
     }
+    /* Target Posture Mode Tabs & Modular Panels (Method A: Ideal Swap | Method B: 3D Model | Direct Edit) */
+    .tp-mode-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px;
+    }
+    .tp-mode-tab {
+      flex: 1;
+      min-width: 145px;
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      text-align: center;
+    }
+    .tp-mode-tab:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .tp-mode-tab.active[data-tp-mode="swap"] {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+    .tp-mode-tab.active[data-tp-mode="model3d"] {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #7dd3fc;
+    }
+    .tp-mode-tab.active[data-tp-mode="direct"] {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+    .tp-mod-panel {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tp-mod-panel.active {
+      display: flex;
+    }
+    .tp-prep-bar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 760px) {
+      .tp-prep-bar {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tp-prep-bar .tp-img-wrap {
+      aspect-ratio: 16 / 9;
+      max-height: 290px;
+    }
+    /* Module A: 3-Checkpoint Ideal Shot Cards */
+    .tp-chk-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 680px) {
+      .tp-chk-strip {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tp-chk-card {
+      background: #0d1017;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .tp-chk-card:hover {
+      border-color: rgba(134, 239, 172, 0.5);
+    }
+    .tp-chk-card.active {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45);
+    }
+    .tp-chk-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+    }
+    .tp-chk-card.active .tp-chk-card-head {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+    }
+    .tp-chk-card-thumb {
+      aspect-ratio: 16 / 10;
+      background: #07090e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .tp-chk-card-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .tp-chk-empty {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 10px;
+      line-height: 1.35;
+    }
+    /* Module B: 3D Cricket Mannequin Viewport */
+    .tp-3d-stage-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .tp-3d-stage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tp-3d-viewport {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      min-height: 310px;
+      background: #e2e8f0;
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+    }
+    .tp-3d-viewport:active {
+      cursor: grabbing;
+    }
+    .tp-3d-viewport canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+    .tp-3d-hud {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #e2e8f0;
+      font-size: 0.67rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      pointer-events: none;
+    }
+    .tp-3d-sliders {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 12px;
+    }
+    @media (max-width: 720px) {
+      .tp-3d-sliders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
     .tp-skel-dot {
       display: inline-block;
       width: 8px;
@@ -8449,21 +8633,28 @@
     <div class="coach-scout-modal" style="max-width:1320px; width:97vw; max-height:93vh; border-color:rgba(34,197,94,0.45);">
       <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px;">
         <div style="min-width:0;">
-          <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Generator</h3>
-          <div id="tpModalSub" class="help-text" style="font-size:0.75rem; margin-top:2px;">Uses your exact paused video frame as input to generate an ideal posture edit of the same player.</div>
+          <h3 id="targetPostureModalTitle" style="margin:0; font-size:1.02rem; color:#86efac;">Target Posture Studio</h3>
+          <div id="tpModalSub" class="help-text" style="font-size:0.75rem; margin-top:2px;">Compare played shot against ideal Setup, Impact &amp; Final Pose.</div>
         </div>
-        <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Generator">Close</button>
+        <button type="button" class="btn-sm btn-ghost" id="tpCloseBtn" aria-label="Close Target Posture Studio">Close</button>
       </div>
 
-      <!-- 1. Original on top (full width), 2. Clean Original & 3. Target Posture side-by-side underneath -->
-      <div class="tp-stage-grid">
-        <div class="tp-pane tp-pane-full">
+      <!-- Mode Switcher (3 independent modules — each can be kept or removed cleanly) -->
+      <div class="tp-mode-tabs" role="tablist" aria-label="Target Posture Method">
+        <button type="button" class="tp-mode-tab active" data-tp-mode="swap" id="tpTabSwapBtn" role="tab" aria-selected="true">Method A: Ideal Shot Swap</button>
+        <button type="button" class="tp-mode-tab" data-tp-mode="model3d" id="tpTab3dBtn" role="tab" aria-selected="false">Method B: 3D Cricket Model</button>
+        <button type="button" class="tp-mode-tab" data-tp-mode="direct" id="tpTabDirectBtn" role="tab" aria-selected="false">Classic: Direct Edit</button>
+      </div>
+
+      <!-- SHARED PLAYER PREP STAGE (Original + Clean Original, reused by all 3 methods) -->
+      <div class="tp-prep-bar" id="tpSharedPrepStage">
+        <div class="tp-pane">
           <div class="tp-pane-header tp-current">
-            <span>1. Original</span>
+            <span>1. Original Frame</span>
             <span class="tp-pane-header-actions">
-              <button type="button" class="tp-pane-mini-btn" id="tpPinBallBtn" title="Enable Pin Ball mode, then tap on the cricket ball to lock its exact position">Pin Ball</button>
-              <button type="button" class="tp-pane-mini-btn" id="tpSkelToggleBtn" title="Overlay a draggable coaching mannequin on the frame">Pose Guide</button>
-              <button type="button" class="tp-pane-mini-btn" id="tpCropToggleBtn" title="Drag a box around just the player, ball and stumps to focus Nano Banana on a tighter space">Crop</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpPinBallBtn" style="display:none;" title="Enable Pin Ball mode, then tap on the cricket ball to lock its exact position">Pin Ball</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpSkelToggleBtn" style="display:none;" title="Overlay a draggable coaching mannequin on the frame">Pose Guide</button>
+              <button type="button" class="tp-pane-mini-btn" id="tpCropToggleBtn" title="Drag a box tightly around the player, ball and stumps">Crop Player</button>
               <button type="button" class="tp-pane-mini-btn" id="tpCropResetBtn" style="display:none; color:#fca5a5;" title="Restore full frame">Reset</button>
               <span id="tpCurrentFrameBadge" style="font-weight:600; opacity:0.85;"></span>
             </span>
@@ -8474,7 +8665,7 @@
             <div class="tp-crop-rect" id="tpCropRectEl" aria-hidden="true"></div>
             <canvas class="tp-skel-canvas" id="tpSkelCanvas" aria-label="Draggable target posture skeleton guide"></canvas>
             <div class="tp-pin-hint" id="tpPinHintBar">
-              <span id="tpPinHintText">Tap Pin Ball above to mark the ball</span>
+              <span id="tpPinHintText">Tap Crop Player to zoom tightly around the player</span>
               <button type="button" id="tpClearPinBtn" style="display:none;">Clear pin</button>
             </div>
           </div>
@@ -8533,7 +8724,7 @@
           <div class="tp-img-wrap">
             <img id="tpCleanImg" alt="Original frame with background removed" style="display:none;">
             <div class="tp-placeholder" id="tpCleanPlaceholder">
-              Auto-generated when <strong>Clean background</strong> is checked — or tap <strong>Clean BG</strong> to remove distractions first.
+              Tap <strong>Clean BG</strong> (or it auto-runs when generating) to strip nets &amp; distractions while keeping the exact played pose.
             </div>
             <div class="tp-loading-overlay" id="tpCleanLoading">
               <div class="tp-spinner"></div>
@@ -8541,16 +8732,217 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- === TP MODULE A: IDEAL SHOT IDENTITY SWAP (START) === -->
+      <div class="tp-mod-panel active" id="tpModePanelSwap">
+        <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1;">
+              <label for="tpModAShotSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Shot</label>
+              <select id="tpModAShotSelect" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.78rem;">
+                <option value="cover_drive">Front-Foot Cover Drive</option>
+                <option value="forward_defence">Forward Defence</option>
+                <option value="straight_drive">Straight / On Drive</option>
+                <option value="back_punch">Back-Foot Punch (Off Side)</option>
+                <option value="pull_shot">Pull Shot</option>
+                <option value="cut_shot">Square Cut</option>
+                <option value="fast_bowling">Fast Bowling Action</option>
+              </select>
+              <label for="tpModAAngleSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Angle</label>
+              <select id="tpModAAngleSelect" style="width:auto; padding:5px 8px; font-size:0.78rem;">
+                <option value="front" selected>Front-On (Bowler's End)</option>
+                <option value="side">Side-On</option>
+              </select>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn-sm btn-ghost" id="tpModAUploadBtn" title="Upload a real pro photo or coach freeze-frame for the active checkpoint">Upload Ideal Photo</button>
+              <input type="file" id="tpModAFileInput" accept="image/*" style="display:none;">
+              <button type="button" class="btn-sm btn-ghost" id="tpModAFromGoodBtn" title="Pull a frame from one of your saved Good Examples clips">From Good Examples</button>
+              <button type="button" class="btn-sm btn-ghost" id="tpModAFlipBtn" title="Mirror the active checkpoint reference left/right">Flip L/R</button>
+              <button type="button" class="btn-sm btn-ghost" id="tpModAAiDraftBtn" title="Optional: generate an AI draft reference for this checkpoint (~3c)">AI Draft (~3c)</button>
+              <button type="button" class="btn-sm btn-ghost" id="tpModAClearSlotBtn" style="color:#fca5a5;" title="Remove saved ideal photo from this checkpoint">Clear</button>
+            </div>
+          </div>
+
+          <!-- Good Examples inline picker (hidden until "From Good Examples" is clicked) -->
+          <div id="tpModAGoodPickerWrap" style="display:none; flex-direction:column; gap:7px; padding:9px; border:1px solid rgba(56,189,248,0.35); border-radius:8px; background:rgba(14,116,144,0.1);">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <select id="tpModAGoodSelect" style="flex:1; min-width:190px; padding:4px 8px; font-size:0.76rem;">
+                <option value="">Choose a saved Good Example clip...</option>
+              </select>
+              <button type="button" class="btn-sm btn-primary" id="tpModASaveGoodFrameBtn" disabled style="background:#0284c7; border-color:#38bdf8;">Save Frame to Checkpoint</button>
+              <button type="button" class="btn-sm btn-ghost" id="tpModACloseGoodBtn">Close</button>
+            </div>
+            <div id="tpModAGoodPreviewRow" style="display:none; flex-direction:column; gap:6px; max-width:420px;">
+              <img id="tpModAGoodThumb" class="tp-ref-thumb" alt="Good example frame preview">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" class="btn-sm btn-ghost" id="tpModAGoodPrevBtn" style="padding:3px 7px; font-size:0.72rem;">Prev</button>
+                <input type="range" id="tpModAGoodRange" min="0" max="0" value="0" style="flex:1; accent-color:#38bdf8;">
+                <button type="button" class="btn-sm btn-ghost" id="tpModAGoodNextBtn" style="padding:3px 7px; font-size:0.72rem;">Next</button>
+                <span id="tpModAGoodFrameLbl" style="font-size:0.7rem; color:#7dd3fc; font-weight:600; min-width:72px; text-align:right;"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3-Checkpoint Strip: Setup / Stance | Impact / Contact | Final Pose -->
+          <div class="tp-chk-strip" id="tpModAChkStrip">
+            <div class="tp-chk-card" data-tp-phase="setup" id="tpModACardSetup">
+              <div class="tp-chk-card-head">
+                <span>1. Setup / Stance</span>
+                <span id="tpModAStatusSetup" style="font-weight:600; opacity:0.8;">Empty</span>
+              </div>
+              <div class="tp-chk-card-thumb" id="tpModAThumbSetup">
+                <span class="tp-chk-empty">Click to select, then Upload Photo or pull from Good Examples</span>
+              </div>
+            </div>
+            <div class="tp-chk-card active" data-tp-phase="impact" id="tpModACardImpact">
+              <div class="tp-chk-card-head">
+                <span>2. Impact / Contact</span>
+                <span id="tpModAStatusImpact" style="font-weight:600; opacity:0.8;">Empty</span>
+              </div>
+              <div class="tp-chk-card-thumb" id="tpModAThumbImpact">
+                <span class="tp-chk-empty">Click to select, then Upload Photo or pull from Good Examples</span>
+              </div>
+            </div>
+            <div class="tp-chk-card" data-tp-phase="finish" id="tpModACardFinish">
+              <div class="tp-chk-card-head">
+                <span>3. Final Pose</span>
+                <span id="tpModAStatusFinish" style="font-weight:600; opacity:0.8;">Empty</span>
+              </div>
+              <div class="tp-chk-card-thumb" id="tpModAThumbFinish">
+                <span class="tp-chk-empty">Click to select, then Upload Photo or pull from Good Examples</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="tpModANoteInput" placeholder="Optional tweak (e.g. keep ball on middle of bat, slightly deeper front knee bend)..." style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
+            <button type="button" class="btn-primary" id="tpModASwapBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Put Player Into Ideal Pose (~3c)</button>
+          </div>
+        </div>
+      </div>
+      <!-- === TP MODULE A: IDEAL SHOT IDENTITY SWAP (END) === -->
+
+      <!-- === TP MODULE B: 3D CRICKET MODEL (START) === -->
+      <div class="tp-mod-panel" id="tpModePanel3d">
+        <div class="tp-3d-stage-grid">
+          <div class="tp-pane">
+            <div class="tp-pane-header tp-clean">
+              <span>Played Shot (Reference)</span>
+              <span class="help-text" style="font-size:0.68rem;">Uses Clean Original when ready</span>
+            </div>
+            <div class="tp-img-wrap" style="aspect-ratio:4/3; min-height:310px;">
+              <img id="tpModBPlayedImg" alt="Played shot reference">
+            </div>
+          </div>
+
+          <div class="tp-pane">
+            <div class="tp-pane-header" style="background:rgba(56,189,248,0.12); color:#7dd3fc;">
+              <span>Interactive 3D Ideal Model</span>
+              <span class="tp-pane-header-actions">
+                <button type="button" class="tp-pane-mini-btn active" data-tp3d-cam="front">Front-On</button>
+                <button type="button" class="tp-pane-mini-btn" data-tp3d-cam="side">Side-On</button>
+                <button type="button" class="tp-pane-mini-btn" data-tp3d-cam="cover">3/4 Cover</button>
+                <button type="button" class="tp-pane-mini-btn" data-tp3d-cam="behind">Behind</button>
+                <button type="button" class="tp-pane-mini-btn" id="tpModBFlipBtn" title="Mirror between Right-Handed and Left-Handed">Flip L/R</button>
+              </span>
+            </div>
+            <div class="tp-3d-viewport" id="tpModBViewport">
+              <div class="tp-3d-hud" id="tpModBHud">Drag to orbit 360° · Scroll to zoom</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label for="tpModBShotSelect" style="font-size:0.71rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Shot</label>
+              <select id="tpModBShotSelect" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.78rem;">
+                <option value="cover_drive">Front-Foot Cover Drive</option>
+                <option value="forward_defence">Forward Defence</option>
+                <option value="back_punch">Back-Foot Punch (Off Side)</option>
+                <option value="pull_shot">Pull Shot</option>
+                <option value="fast_bowling">Fast Bowling Action</option>
+              </select>
+              <div class="btn-group">
+                <button type="button" class="tp-pane-mini-btn" data-tp3d-phase="0">1. Setup</button>
+                <button type="button" class="tp-pane-mini-btn active" data-tp3d-phase="50">2. Impact</button>
+                <button type="button" class="tp-pane-mini-btn" data-tp3d-phase="100">3. Final Pose</button>
+              </div>
+              <button type="button" class="tp-pane-mini-btn" id="tpModBResetBtn">Reset Sliders</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; min-width:200px; flex:1; max-width:300px;">
+              <span style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap;">Phase:</span>
+              <input type="range" id="tpModBPhaseSlider" min="0" max="100" value="50" style="flex:1; accent-color:#38bdf8;">
+              <span id="tpModBPhaseVal" style="font-size:0.7rem; color:#7dd3fc; font-weight:700; min-width:62px; text-align:right;">Impact</span>
+            </div>
+          </div>
+
+          <div class="tp-3d-sliders">
+            <label class="tp-skel-slider">
+              <span>Front Stride (Down Pitch) <strong id="tp3dStrideVal" style="color:#86efac;">0</strong></span>
+              <input type="range" id="tp3dStrideSlider" min="-35" max="45" value="0" step="1">
+              <span class="tp-skel-ends"><span>&larr; Shorter</span><span>Longer Fwd &rarr;</span></span>
+            </label>
+            <label class="tp-skel-slider">
+              <span>Body Across (Off / Leg) <strong id="tp3dAcrossVal" style="color:#7dd3fc;">0</strong></span>
+              <input type="range" id="tp3dAcrossSlider" min="-40" max="40" value="0" step="1">
+              <span class="tp-skel-ends"><span>&larr; Off Side</span><span>Leg Side &rarr;</span></span>
+            </label>
+            <label class="tp-skel-slider">
+              <span>Front Knee Bend <strong id="tp3dKneeVal" style="color:#86efac;">0</strong></span>
+              <input type="range" id="tp3dKneeSlider" min="-25" max="35" value="0" step="1">
+              <span class="tp-skel-ends"><span>Straighter</span><span>Deeper Bend &rarr;</span></span>
+            </label>
+            <label class="tp-skel-slider">
+              <span>Head Over Ball (Fwd) <strong id="tp3dHeadVal" style="color:#fde047;">0</strong></span>
+              <input type="range" id="tp3dHeadSlider" min="-25" max="35" value="0" step="1">
+              <span class="tp-skel-ends"><span>&larr; Back</span><span>Forward &rarr;</span></span>
+            </label>
+            <label class="tp-skel-slider">
+              <span>Bat Pitch (Keeper / Bowler) <strong id="tp3dBatPitchVal" style="color:#fcd34d;">0°</strong></span>
+              <input type="range" id="tp3dBatPitchSlider" min="-45" max="45" value="0" step="1">
+              <span class="tp-skel-ends"><span>&larr; Toward Keeper</span><span>Toward Bowler &rarr;</span></span>
+            </label>
+            <label class="tp-skel-slider">
+              <span>Bat Roll (Vertical Tilt) <strong id="tp3dBatRollVal" style="color:#fcd34d;">0°</strong></span>
+              <input type="range" id="tp3dBatRollSlider" min="-45" max="45" value="0" step="1">
+              <span class="tp-skel-ends"><span>&#8634; Left</span><span>Right &#8635;</span></span>
+            </label>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:8px;">
+            <span class="help-text" style="font-size:0.73rem;">Free 3D comparison card exports instantly, or click Render as Player to dress the exact 3D pose in your player's kit.</span>
+            <div class="btn-group">
+              <button type="button" class="btn-sm" id="tpModBDownloadCardBtn">Download 3D Card (PNG)</button>
+              <button type="button" class="btn-primary" id="tpModBRenderBtn" style="background:#0284c7; border-color:#38bdf8; padding:6px 14px; font-size:0.8rem; font-weight:700;">Render 3D Pose as Player (~3c)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- === TP MODULE B: 3D CRICKET MODEL (END) === -->
+
+      <!-- SHARED AI RESULT STAGE (Used by Method A, Method B "Render as Player", and Classic Direct Edit) -->
+      <div class="tp-stage-grid" id="tpResultStage">
+        <div class="tp-pane" id="tpResultLeftPane">
+          <div class="tp-pane-header tp-clean">
+            <span id="tpResultLeftLabel">Played — Clean Frame</span>
+          </div>
+          <div class="tp-img-wrap">
+            <img id="tpResultLeftImg" alt="Played frame comparison">
+          </div>
+        </div>
 
         <div class="tp-pane">
           <div class="tp-pane-header tp-target">
-            <span>3. Target Posture — AI</span>
+            <span>Target Posture — AI Result</span>
             <span id="tpVersionBadge" style="font-weight:600; opacity:0.85;"></span>
           </div>
           <div class="tp-img-wrap">
             <img id="tpTargetImg" alt="AI Target Posture visual" style="display:none;">
             <div class="tp-placeholder" id="tpTargetPlaceholder">
-              Review or tweak the coaching adjustments below, then tap <strong>Generate Target Posture</strong> to create an ideal posture edit of this exact player.
+              Select an ideal shot or 3D pose above, then click Generate to see your player in the target posture.
             </div>
             <div class="tp-loading-overlay" id="tpTargetLoading">
               <div class="tp-spinner"></div>
@@ -8563,11 +8955,13 @@
       <!-- Iterative Refine Bar (visible after first generation) -->
       <div class="tp-refine-bar" id="tpRefineBar">
         <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#86efac; white-space:nowrap;">Refine Result:</span>
-        <input type="text" id="tpRefineInput" placeholder="e.g. Move the ball and bat contact further back directly under the eyes" autocomplete="off" style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
+        <input type="text" id="tpRefineInput" placeholder="e.g. Keep the front elbow higher, show the red ball hitting the middle of the bat" autocomplete="off" style="flex:1; min-width:220px; padding:6px 10px; font-size:0.78rem;">
         <button type="button" class="btn-sm btn-primary" id="tpRefineBtn" style="background:#16a34a; border-color:#22c55e;">Refine</button>
         <button type="button" class="btn-sm btn-ghost" id="tpUndoBtn" style="display:none;">Undo</button>
       </div>
 
+      <!-- === TP MODULE C: CLASSIC DIRECT EDIT (START) === -->
+      <div class="tp-mod-panel" id="tpModePanelDirect">
       <!-- Controls -->
       <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:10px; padding:12px;">
         <div style="display:grid; grid-template-columns:1fr minmax(150px, 185px) minmax(155px, 195px) minmax(175px, 210px); gap:8px; align-items:end;">
@@ -8664,6 +9058,8 @@
           <button type="button" class="btn-primary" id="tpGenerateBtn" style="background:#16a34a; border-color:#22c55e; padding:7px 16px; font-size:0.82rem; font-weight:700;">Generate Target Posture</button>
         </div>
       </div>
+      </div>
+      <!-- === TP MODULE C: CLASSIC DIRECT EDIT (END) === -->
 
       <!-- Footer Status & Export -->
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
@@ -19231,6 +19627,7 @@ Return ONLY valid JSON matching this exact schema:
           tpCleanImg.style.display = 'none';
           tpCleanPlaceholder.style.display = 'block';
         }
+        if (typeof syncTpPlayedPreviews === 'function') syncTpPlayedPreviews();
       }
 
       function clearTpCleanSource() {
@@ -19654,6 +20051,9 @@ Return ONLY valid JSON matching this exact schema:
 
         tpCurrentImg.src = snap.dataUrl;
         tpCurrentFrameBadge.textContent = `${snap.label} @ ${snap.time.toFixed(2)}s`;
+        if (typeof syncTpPlayedPreviews === 'function') syncTpPlayedPreviews();
+        if (typeof tpModAInitOnOpen === 'function') tpModAInitOnOpen();
+        if (typeof tpModBInitOnOpen === 'function') tpModBInitOnOpen();
         const metaBits = [pName, role === 'bowling' ? 'Bowling' : 'Batting', handedness, ageLevel].filter(Boolean);
         tpModalSub.textContent = `${metaBits.join(' · ')} — edits this exact still into the target posture.`;
         tpTitleInput.value = meta.sessionTag || (role === 'bowling' ? 'Release & Front-Leg Brace' : 'Front-Foot Cover Drive');
@@ -20025,12 +20425,14 @@ ${backFootRule}
         ctx.closePath();
       }
 
-      async function downloadTargetPostureCard() {
+      async function downloadTargetPostureCard(customRightUrl = '', customRightLabel = '') {
         const latest = tpState.history[tpState.history.length - 1];
-        if (!latest || !tpState.sourceDataUrl) return;
+        const rightUrl = customRightUrl || latest?.dataUrl || '';
+        const leftUrl = tpState.cleanSourceDataUrl || tpState.sourceDataUrl;
+        if (!rightUrl || !leftUrl) return;
         const [imgL, imgR] = await Promise.all([
-          loadImgEl(tpState.sourceDataUrl),
-          loadImgEl(latest.dataUrl)
+          loadImgEl(leftUrl),
+          loadImgEl(rightUrl)
         ]);
 
         const W = 1600;
@@ -20092,8 +20494,8 @@ ${backFootRule}
           ctx.restore();
         };
 
-        drawPanel(imgL, padX, 'CURRENT — REAL FRAME', '#f87171', 'rgba(239, 68, 68, 0.14)');
-        drawPanel(imgR, padX + cardW + gap, 'TARGET POSTURE — AI VISUAL', '#4ade80', 'rgba(34, 197, 94, 0.14)');
+        drawPanel(imgL, padX, tpState.cleanSourceDataUrl ? 'PLAYED — CLEAN FRAME' : 'CURRENT — REAL FRAME', '#f87171', 'rgba(239, 68, 68, 0.14)');
+        drawPanel(imgR, padX + cardW + gap, customRightLabel || 'TARGET POSTURE — AI VISUAL', '#4ade80', 'rgba(34, 197, 94, 0.14)');
 
         // Footer coaching cues strip
         const footY = cardY + cardH + 22;
@@ -20648,7 +21050,1067 @@ ${backFootRule}
         a.click();
         showToast('Downloaded Target Posture AI image');
       });
-      tpDownloadCardBtn?.addEventListener('click', downloadTargetPostureCard);
+      tpDownloadCardBtn?.addEventListener('click', () => downloadTargetPostureCard());
+
+      // --- SHARED MODE SWITCHER & PLAYED PREVIEW SYNC ---
+      const tpModeTabs = Array.from(document.querySelectorAll('.tp-mode-tab[data-tp-mode]'));
+      const tpModePanels = {
+        swap: document.getElementById('tpModePanelSwap'),
+        model3d: document.getElementById('tpModePanel3d'),
+        direct: document.getElementById('tpModePanelDirect')
+      };
+      const tpResultLeftImg = document.getElementById('tpResultLeftImg');
+      const tpResultLeftLabel = document.getElementById('tpResultLeftLabel');
+      const tpModBPlayedImg = document.getElementById('tpModBPlayedImg');
+
+      function syncTpPlayedPreviews() {
+        const bestPlayed = tpState.cleanSourceDataUrl || tpState.sourceDataUrl || '';
+        if (tpResultLeftImg && bestPlayed) tpResultLeftImg.src = bestPlayed;
+        if (tpResultLeftLabel) {
+          tpResultLeftLabel.textContent = tpState.cleanSourceDataUrl ? 'Played — Clean Original' : 'Played — Original Frame';
+        }
+        if (tpModBPlayedImg && bestPlayed) tpModBPlayedImg.src = bestPlayed;
+      }
+
+      function setTpActiveMode(mode) {
+        tpState.activeMode = mode;
+        tpModeTabs.forEach(btn => {
+          const on = btn.dataset.tpMode === mode;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        Object.entries(tpModePanels).forEach(([k, el]) => {
+          if (el) el.classList.toggle('active', k === mode);
+        });
+        // Keep Pin Ball & 2D Pose Guide tucked away in Method A / B so the top prep strip stays clean
+        const showClassicTools = mode === 'direct';
+        if (tpPinBallBtn) tpPinBallBtn.style.display = showClassicTools ? 'inline-block' : 'none';
+        if (tpSkelToggleBtn) tpSkelToggleBtn.style.display = showClassicTools ? 'inline-block' : 'none';
+        if (!showClassicTools) {
+          if (tpState.pinMode) setTpPinMode(false);
+          if (tpState.skelActive) setTpSkelActive(false);
+        }
+        syncTpPlayedPreviews();
+        if (mode === 'model3d' && typeof tpModBEnsureInit === 'function') {
+          tpModBEnsureInit();
+        }
+      }
+      tpModeTabs.forEach(btn => {
+        btn.addEventListener('click', () => setTpActiveMode(btn.dataset.tpMode || 'swap'));
+      });
+      // Sync previews whenever Original is cropped or reset
+      tpCurrentImg?.addEventListener('load', () => syncTpPlayedPreviews());
+
+      // =========================================================================
+      // === TP MODULE A: IDEAL SHOT IDENTITY SWAP — 3 CHECKPOINTS (START) ===
+      // (Self-contained: delete this block + #tpModePanelSwap to remove Method A)
+      // =========================================================================
+      const TP_MODA_VAULT_KEY = 'tp_ideal_vault_v1';
+      const TP_MODA_SHOT_LABELS = {
+        cover_drive: 'Front-Foot Cover Drive',
+        forward_defence: 'Forward Defence',
+        straight_drive: 'Straight / On Drive',
+        back_punch: 'Back-Foot Punch (Off Side)',
+        pull_shot: 'Pull Shot',
+        cut_shot: 'Square Cut',
+        fast_bowling: 'Fast Bowling Action'
+      };
+      const TP_MODA_PHASE_DESCS = {
+        setup: {
+          label: 'Setup / Stance',
+          batting: 'balanced batting setup/stance just before the ball arrives: feet shoulder-width apart, knees softly flexed, eyes level looking down the pitch, hands relaxed by the back hip with bat lifted cleanly',
+          bowling: 'fast bowling gather/back-foot contact: back foot aligned down the pitch, high non-bowling front arm pointing at target, bowling hand close to chin, head upright and level'
+        },
+        impact: {
+          label: 'Impact / Contact',
+          batting: 'exact moment of bat-on-ball impact: head stacked directly over bent front knee (or tall over back leg for back-foot shots), high front elbow, full straight bat face meeting the red cricket ball directly under the eyes',
+          bowling: 'exact moment of ball release at front-foot contact: firm braced front leg, high bowling arm brushing close past the ear with upright wrist releasing the red ball, front arm pulled cleanly into the hip, head upright'
+        },
+        finish: {
+          label: 'Final Pose',
+          batting: 'balanced high follow-through final pose right after contact: hands and front elbow finishing high toward the target line, weight cleanly transferred, head still watching the ball travel',
+          bowling: 'athletic bowling follow-through pose after release: bowling arm swinging cleanly across past the front hip, momentum carrying smoothly down the pitch with balanced posture'
+        }
+      };
+
+      const tpModAShotSelect = document.getElementById('tpModAShotSelect');
+      const tpModAAngleSelect = document.getElementById('tpModAAngleSelect');
+      const tpModAUploadBtn = document.getElementById('tpModAUploadBtn');
+      const tpModAFileInput = document.getElementById('tpModAFileInput');
+      const tpModAFromGoodBtn = document.getElementById('tpModAFromGoodBtn');
+      const tpModAFlipBtn = document.getElementById('tpModAFlipBtn');
+      const tpModAAiDraftBtn = document.getElementById('tpModAAiDraftBtn');
+      const tpModAClearSlotBtn = document.getElementById('tpModAClearSlotBtn');
+      const tpModAGoodPickerWrap = document.getElementById('tpModAGoodPickerWrap');
+      const tpModAGoodSelect = document.getElementById('tpModAGoodSelect');
+      const tpModASaveGoodFrameBtn = document.getElementById('tpModASaveGoodFrameBtn');
+      const tpModACloseGoodBtn = document.getElementById('tpModACloseGoodBtn');
+      const tpModAGoodPreviewRow = document.getElementById('tpModAGoodPreviewRow');
+      const tpModAGoodThumb = document.getElementById('tpModAGoodThumb');
+      const tpModAGoodPrevBtn = document.getElementById('tpModAGoodPrevBtn');
+      const tpModAGoodNextBtn = document.getElementById('tpModAGoodNextBtn');
+      const tpModAGoodRange = document.getElementById('tpModAGoodRange');
+      const tpModAGoodFrameLbl = document.getElementById('tpModAGoodFrameLbl');
+      const tpModANoteInput = document.getElementById('tpModANoteInput');
+      const tpModASwapBtn = document.getElementById('tpModASwapBtn');
+
+      const tpModAState = {
+        phase: 'impact', // 'setup' | 'impact' | 'finish'
+        goodFrames: [],
+        goodIdx: 0
+      };
+
+      function tpModALoadVault() {
+        try { return JSON.parse(localStorage.getItem(TP_MODA_VAULT_KEY) || '{}') || {}; } catch { return {}; }
+      }
+      function tpModASaveVaultEntry(key, dataUrl, sourceTag = 'Saved') {
+        try {
+          const v = tpModALoadVault();
+          v[key] = { dataUrl, sourceTag, savedAt: Date.now() };
+          localStorage.setItem(TP_MODA_VAULT_KEY, JSON.stringify(v));
+          return true;
+        } catch {
+          showToast('Browser storage full — clear an unused checkpoint slot first');
+          return false;
+        }
+      }
+      function tpModADeleteVaultEntry(key) {
+        try {
+          const v = tpModALoadVault();
+          delete v[key];
+          localStorage.setItem(TP_MODA_VAULT_KEY, JSON.stringify(v));
+        } catch {}
+      }
+      function tpModAGetSlotKey(phase = tpModAState.phase) {
+        const shot = tpModAShotSelect?.value || 'cover_drive';
+        const angle = tpModAAngleSelect?.value || 'front';
+        return `${shot}_${angle}_${phase}`;
+      }
+      async function tpModACompressDataUrl(dataUrl, maxDim = 760) {
+        const img = await loadImgEl(dataUrl);
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || maxDim, img.naturalHeight || maxDim));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((img.naturalWidth || 640) * scale));
+        c.height = Math.max(1, Math.round((img.naturalHeight || 480) * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.87);
+      }
+
+      function tpModARenderCheckpoints() {
+        const vault = tpModALoadVault();
+        ['setup', 'impact', 'finish'].forEach(ph => {
+          const cap = ph.charAt(0).toUpperCase() + ph.slice(1);
+          const card = document.getElementById(`tpModACard${cap}`);
+          const stEl = document.getElementById(`tpModAStatus${cap}`);
+          const thEl = document.getElementById(`tpModAThumb${cap}`);
+          const entry = vault[tpModAGetSlotKey(ph)] || null;
+          if (card) card.classList.toggle('active', tpModAState.phase === ph);
+          if (stEl) stEl.textContent = entry ? (entry.sourceTag || 'Saved') : 'Empty';
+          if (thEl) {
+            if (entry && entry.dataUrl) {
+              thEl.innerHTML = '';
+              const im = document.createElement('img');
+              im.src = entry.dataUrl;
+              im.alt = `${cap} ideal reference`;
+              thEl.appendChild(im);
+            } else {
+              thEl.innerHTML = '<span class="tp-chk-empty">Select, then Upload Photo or pull from Good Examples</span>';
+            }
+          }
+        });
+      }
+
+      function tpModAPopulateGoodSelect() {
+        if (!tpModAGoodSelect) return;
+        const goodClips = (cachedSessions || [])
+          .filter(s => s.isModelClip && getSessionFrameCount(s) > 0)
+          .sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+        tpModAGoodSelect.innerHTML = '';
+        const ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = goodClips.length
+          ? `Choose a Good Example clip (${goodClips.length})...`
+          : 'No Good Examples saved yet — star clips in Player Portal or Capture & Cut';
+        tpModAGoodSelect.appendChild(ph);
+        goodClips.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          const title = s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
+          const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
+          opt.textContent = `${title}${who}`;
+          tpModAGoodSelect.appendChild(opt);
+        });
+      }
+
+      function tpModAInitOnOpen() {
+        if (tpModAShotSelect) {
+          tpModAShotSelect.value = tpState.role === 'bowling' ? 'fast_bowling' : 'cover_drive';
+        }
+        if (tpModAGoodPickerWrap) tpModAGoodPickerWrap.style.display = 'none';
+        tpModAPopulateGoodSelect();
+        tpModARenderCheckpoints();
+        setTpActiveMode(tpState.activeMode || 'swap');
+      }
+
+      document.querySelectorAll('#tpModAChkStrip .tp-chk-card').forEach(card => {
+        card.addEventListener('click', () => {
+          tpModAState.phase = card.dataset.tpPhase || 'impact';
+          tpModARenderCheckpoints();
+        });
+      });
+      tpModAShotSelect?.addEventListener('change', tpModARenderCheckpoints);
+      tpModAAngleSelect?.addEventListener('change', tpModARenderCheckpoints);
+
+      tpModAUploadBtn?.addEventListener('click', () => tpModAFileInput?.click());
+      tpModAFileInput?.addEventListener('change', () => {
+        const file = tpModAFileInput.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const compact = await tpModACompressDataUrl(String(reader.result || ''), 760);
+            tpModASaveVaultEntry(tpModAGetSlotKey(), compact, 'Photo');
+            tpModARenderCheckpoints();
+            showToast(`Saved real ideal photo to ${TP_MODA_PHASE_DESCS[tpModAState.phase].label}`);
+          } catch {
+            showToast('Could not read uploaded photo');
+          }
+        };
+        reader.readAsDataURL(file);
+        tpModAFileInput.value = '';
+      });
+
+      tpModAFromGoodBtn?.addEventListener('click', () => {
+        if (!tpModAGoodPickerWrap) return;
+        const open = tpModAGoodPickerWrap.style.display !== 'flex';
+        tpModAGoodPickerWrap.style.display = open ? 'flex' : 'none';
+        if (open) tpModAPopulateGoodSelect();
+      });
+      tpModACloseGoodBtn?.addEventListener('click', () => {
+        if (tpModAGoodPickerWrap) tpModAGoodPickerWrap.style.display = 'none';
+      });
+      function tpModAStepGoodFrame(nextIdx) {
+        if (!tpModAState.goodFrames.length) return;
+        const idx = Math.max(0, Math.min(tpModAState.goodFrames.length - 1, nextIdx));
+        tpModAState.goodIdx = idx;
+        if (tpModAGoodRange) tpModAGoodRange.value = String(idx);
+        if (tpModAGoodFrameLbl) tpModAGoodFrameLbl.textContent = `Frame ${idx + 1}/${tpModAState.goodFrames.length}`;
+        if (tpModAGoodThumb) tpModAGoodThumb.src = tpModAState.goodFrames[idx].dataUrl;
+      }
+      tpModAGoodSelect?.addEventListener('change', async () => {
+        const id = tpModAGoodSelect.value;
+        if (!id) {
+          tpModAState.goodFrames = [];
+          if (tpModAGoodPreviewRow) tpModAGoodPreviewRow.style.display = 'none';
+          if (tpModASaveGoodFrameBtn) tpModASaveGoodFrameBtn.disabled = true;
+          return;
+        }
+        try {
+          const full = await getSessionById(id);
+          const frames = getSessionFramesList(full || {});
+          if (!frames.length) { showToast('No frames found in that clip'); return; }
+          tpModAState.goodFrames = frames;
+          const startIdx = tpModAState.phase === 'setup' ? Math.floor(frames.length * 0.15)
+            : (tpModAState.phase === 'finish' ? Math.floor(frames.length * 0.85) : Math.floor(frames.length * 0.5));
+          if (tpModAGoodRange) {
+            tpModAGoodRange.min = '0';
+            tpModAGoodRange.max = String(frames.length - 1);
+          }
+          if (tpModAGoodPreviewRow) tpModAGoodPreviewRow.style.display = 'flex';
+          if (tpModASaveGoodFrameBtn) tpModASaveGoodFrameBtn.disabled = false;
+          tpModAStepGoodFrame(startIdx);
+        } catch {
+          showToast('Could not load Good Example frames');
+        }
+      });
+      tpModAGoodRange?.addEventListener('input', () => tpModAStepGoodFrame(Number(tpModAGoodRange.value) || 0));
+      tpModAGoodPrevBtn?.addEventListener('click', () => tpModAStepGoodFrame(tpModAState.goodIdx - 1));
+      tpModAGoodNextBtn?.addEventListener('click', () => tpModAStepGoodFrame(tpModAState.goodIdx + 1));
+      tpModASaveGoodFrameBtn?.addEventListener('click', async () => {
+        const f = tpModAState.goodFrames[tpModAState.goodIdx];
+        if (!f?.dataUrl) return;
+        const compact = await tpModACompressDataUrl(f.dataUrl, 760);
+        tpModASaveVaultEntry(tpModAGetSlotKey(), compact, 'Good Ex');
+        tpModARenderCheckpoints();
+        if (tpModAGoodPickerWrap) tpModAGoodPickerWrap.style.display = 'none';
+        showToast(`Saved Good Example frame to ${TP_MODA_PHASE_DESCS[tpModAState.phase].label}`);
+      });
+
+      tpModAFlipBtn?.addEventListener('click', async () => {
+        const key = tpModAGetSlotKey();
+        const entry = tpModALoadVault()[key];
+        if (!entry?.dataUrl) { showToast('Add an ideal photo to this checkpoint first'); return; }
+        const img = await loadImgEl(entry.dataUrl);
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 640;
+        c.height = img.naturalHeight || 480;
+        const ctx = c.getContext('2d');
+        ctx.translate(c.width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        tpModASaveVaultEntry(key, c.toDataURL('image/jpeg', 0.88), entry.sourceTag || 'Flipped');
+        tpModARenderCheckpoints();
+        showToast('Flipped checkpoint reference L/R');
+      });
+
+      tpModAClearSlotBtn?.addEventListener('click', () => {
+        tpModADeleteVaultEntry(tpModAGetSlotKey());
+        tpModARenderCheckpoints();
+        showToast('Cleared checkpoint slot');
+      });
+
+      tpModAAiDraftBtn?.addEventListener('click', async () => {
+        const apiKey = (state.apiKey || '').trim();
+        if (!apiKey) { showToast('Add your Gemini API key in Settings first'); return; }
+        const shotKey = tpModAShotSelect?.value || 'cover_drive';
+        const shotName = TP_MODA_SHOT_LABELS[shotKey] || 'Cricket Shot';
+        const isBowl = shotKey === 'fast_bowling';
+        const phaseInfo = TP_MODA_PHASE_DESCS[tpModAState.phase] || TP_MODA_PHASE_DESCS.impact;
+        const angleDesc = (tpModAAngleSelect?.value === 'side')
+          ? 'Shot strictly SIDE-ON perpendicular to the pitch with wooden stumps visible at the crease.'
+          : 'Shot straight FRONT-ON from the bowler\'s end looking down the pitch with wooden stumps directly behind the player.';
+        const prompt = `Textbook cricket coaching photography reference of a right-handed junior cricketer demonstrating "${shotName}" at the ${phaseInfo.label} checkpoint: ${isBowl ? phaseInfo.bowling : phaseInfo.batting}. ${angleDesc} Clean pale-neutral studio wall, flat green artificial cricket turf underfoot, crisp bright daylight, full body visible from head to shoes, realistic coaching photograph with NO text, lines, or arrows.`;
+        const orig = tpModAAiDraftBtn.textContent;
+        tpModAAiDraftBtn.disabled = true;
+        tpModAAiDraftBtn.textContent = 'Generating...';
+        tpStatusText.textContent = `Generating AI draft for ${shotName} (${phaseInfo.label})...`;
+        try {
+          const res = await callNanoBananaImageEdit({
+            apiKey,
+            preferredModel: 'gemini-nano-banana-3',
+            prompt,
+            images: [],
+            temperature: 0.7
+          });
+          const compact = await tpModACompressDataUrl(res.dataUrl, 760);
+          tpModASaveVaultEntry(tpModAGetSlotKey(), compact, 'AI Draft');
+          tpModARenderCheckpoints();
+          tpStatusText.textContent = `Saved AI draft for ${shotName} — ${phaseInfo.label}. Replace with a real photo anytime!`;
+        } catch (err) {
+          tpStatusText.textContent = `AI draft error: ${err.message || err}`;
+          showToast(`AI draft failed: ${err.message || err}`);
+        } finally {
+          tpModAAiDraftBtn.disabled = false;
+          tpModAAiDraftBtn.textContent = orig;
+        }
+      });
+
+      // Core Method A Action: Identity-Swap (Image 1 = Ideal Pose Anchor, Image 2 = Player's Clean Original)
+      async function runTpIdentitySwap(poseDataUrl, poseLabel, extraNote = '') {
+        const apiKey = (state.apiKey || '').trim();
+        if (!apiKey) { showToast('Add your Gemini API key in Settings first'); return; }
+        if (!poseDataUrl) { showToast('Select or add an ideal pose first'); return; }
+
+        setTpBusy(true, 'Preparing player identity & swapping into ideal pose...');
+        const t0 = performance.now();
+        try {
+          if (!tpState.cleanSourceDataUrl) {
+            if (tpLoadingText) tpLoadingText.textContent = 'Step 1/2: Removing background from original frame...';
+            await generateCleanOriginalImage();
+          }
+          const playerDataUrl = tpState.cleanSourceDataUrl || tpState.sourceDataUrl;
+          const mPose = poseDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+          const mPlayer = playerDataUrl.match(/^data:([^;]+);base64,(.+)$/);
+          if (!mPose || !mPlayer) throw new Error('Could not encode images for swap.');
+
+          if (tpLoadingText) tpLoadingText.textContent = 'Step 2/2: Placing your player into the ideal pose (Nano Banana 3)...';
+          const playerDesc = [tpState.ageLevel, tpState.handedness, tpState.role === 'bowling' ? 'cricket bowler' : 'cricket batter'].filter(Boolean).join(' ');
+          const prompt = `IDENTITY & KIT SWAP ONTO IDEAL CRICKET POSTURE (${poseLabel}).
+
+- IMAGE 1 (POSE & CAMERA ANCHOR): Provides the EXACT target cricket posture, foot positions, knee bend, hip/torso angle, head position, elbow height, bat angle, red cricket ball location, wooden stumps, and camera viewpoint.
+- IMAGE 2 (PLAYER & KIT IDENTITY): Provides the EXACT ${playerDesc || 'junior cricketer'} — face, age, height/build, helmet/cap, jersey/shirt, trousers, batting pads, gloves, shoes, and cricket bat brand/stickers.
+
+REQUIREMENTS:
+1. Keep the EXACT body pose, limb angles, head position, bat alignment, ball position, and camera angle from Image 1.
+2. Replace the figure in Image 1 with the exact junior cricketer and complete kit/bat from Image 2 so it unmistakably looks like the player from Image 2 executing Image 1's textbook technique.
+3. Place the result on a clean, minimal pale-neutral studio backdrop with flat green artificial cricket turf underfoot and crisp daylight (matching Image 2's clean studio look).
+4. Output ONE single crisp, realistic photograph — NO text, NO lines, NO split-screen.${extraNote ? `\n5. Additional coaching tweak: ${extraNote}` : ''}`;
+
+          const result = await callNanoBananaImageEdit({
+            apiKey,
+            preferredModel: 'gemini-nano-banana-3',
+            prompt,
+            images: [
+              { mime: mPose[1] || 'image/jpeg', base64: mPose[2] },
+              { mime: mPlayer[1] || 'image/jpeg', base64: mPlayer[2] }
+            ],
+            temperature: 0.75
+          });
+          if (tpTitleInput) tpTitleInput.value = poseLabel;
+          tpState.history.push(result);
+          tpState.lastModel = result.model;
+          renderTpTargetOutput();
+          syncTpPlayedPreviews();
+          const sec = ((performance.now() - t0) / 1000).toFixed(1);
+          tpStatusText.textContent = `Swapped ${tpState.playerName} into "${poseLabel}" (${result.model}, ${sec}s).`;
+        } catch (err) {
+          tpStatusText.textContent = `Swap error: ${err.message || err}`;
+          showToast(`Ideal Swap failed: ${err.message || err}`);
+        } finally {
+          setTpBusy(false);
+        }
+      }
+
+      tpModASwapBtn?.addEventListener('click', () => {
+        const entry = tpModALoadVault()[tpModAGetSlotKey()];
+        if (!entry?.dataUrl) {
+          showToast('Upload a photo, pull from Good Examples, or click AI Draft for this checkpoint first');
+          return;
+        }
+        const shotName = TP_MODA_SHOT_LABELS[tpModAShotSelect?.value || 'cover_drive'] || 'Ideal Shot';
+        const phaseLbl = TP_MODA_PHASE_DESCS[tpModAState.phase]?.label || 'Impact';
+        runTpIdentitySwap(entry.dataUrl, `${shotName} — ${phaseLbl}`, (tpModANoteInput?.value || '').trim());
+      });
+      // =========================================================================
+      // === TP MODULE A: IDEAL SHOT IDENTITY SWAP (END) ===
+      // =========================================================================
+
+      // =========================================================================
+      // === TP MODULE B: INTERACTIVE 3D CRICKET MANNEQUIN — THREE.JS (START) ===
+      // (Self-contained: delete this block + #tpModePanel3d to remove Method B)
+      // =========================================================================
+      const tpModBViewport = document.getElementById('tpModBViewport');
+      const tpModBHud = document.getElementById('tpModBHud');
+      const tpModBShotSelect = document.getElementById('tpModBShotSelect');
+      const tpModBPhaseSlider = document.getElementById('tpModBPhaseSlider');
+      const tpModBPhaseVal = document.getElementById('tpModBPhaseVal');
+      const tpModBFlipBtn = document.getElementById('tpModBFlipBtn');
+      const tpModBResetBtn = document.getElementById('tpModBResetBtn');
+      const tpModBDownloadCardBtn = document.getElementById('tpModBDownloadCardBtn');
+      const tpModBRenderBtn = document.getElementById('tpModBRenderBtn');
+
+      const tp3dSliders = {
+        stride: document.getElementById('tp3dStrideSlider'),
+        across: document.getElementById('tp3dAcrossSlider'),
+        knee: document.getElementById('tp3dKneeSlider'),
+        head: document.getElementById('tp3dHeadSlider'),
+        batPitch: document.getElementById('tp3dBatPitchSlider'),
+        batRoll: document.getElementById('tp3dBatRollSlider')
+      };
+      const tp3dVals = {
+        stride: document.getElementById('tp3dStrideVal'),
+        across: document.getElementById('tp3dAcrossVal'),
+        knee: document.getElementById('tp3dKneeVal'),
+        head: document.getElementById('tp3dHeadVal'),
+        batPitch: document.getElementById('tp3dBatPitchVal'),
+        batRoll: document.getElementById('tp3dBatRollVal')
+      };
+
+      // Right-Handed batter in metres: +Z = toward bowler, -Z = stumps (at z = -1.22), -X = off side (left from bowler), +X = leg side
+      const TP3D_SHOT_POSES = {
+        cover_drive: {
+          setup: {
+            pelvis: [0.10, 0.88, -0.04], torsoLeanZ: 0.08, torsoLeanX: -0.14, torsoTwistY: 0.12,
+            fFoot: [0.08, 0.04, 0.18], bFoot: [0.11, 0.04, -0.22],
+            batGrip: [-0.04, 0.96, -0.20], batPitch: -0.75, batRoll: 0.18, batYaw: 0.15,
+            ball: [-0.26, 0.42, 0.65], isBowling: false
+          },
+          impact: {
+            pelvis: [-0.14, 0.78, 0.36], torsoLeanZ: 0.28, torsoLeanX: -0.22, torsoTwistY: 0.08,
+            fFoot: [-0.22, 0.04, 0.66], bFoot: [0.10, 0.08, -0.20],
+            batGrip: [-0.26, 0.94, 0.56], batPitch: 0.08, batRoll: 0.04, batYaw: 0.24,
+            ball: [-0.34, 0.34, 0.62], isBowling: false
+          },
+          finish: {
+            pelvis: [-0.18, 0.81, 0.46], torsoLeanZ: 0.20, torsoLeanX: -0.14, torsoTwistY: 0.38,
+            fFoot: [-0.22, 0.04, 0.68], bFoot: [0.08, 0.10, -0.18],
+            batGrip: [-0.36, 1.38, 0.74], batPitch: 1.75, batRoll: -0.18, batYaw: 0.35,
+            ball: [-0.95, 0.14, 1.85], isBowling: false
+          }
+        },
+        forward_defence: {
+          setup: {
+            pelvis: [0.10, 0.88, -0.04], torsoLeanZ: 0.08, torsoLeanX: -0.14, torsoTwistY: 0.10,
+            fFoot: [0.08, 0.04, 0.18], bFoot: [0.11, 0.04, -0.22],
+            batGrip: [-0.04, 0.96, -0.18], batPitch: -0.65, batRoll: 0.14, batYaw: 0.10,
+            ball: [-0.12, 0.40, 0.60], isBowling: false
+          },
+          impact: {
+            pelvis: [-0.04, 0.80, 0.28], torsoLeanZ: 0.30, torsoLeanX: -0.18, torsoTwistY: 0.02,
+            fFoot: [-0.08, 0.04, 0.54], bFoot: [0.10, 0.07, -0.20],
+            batGrip: [-0.14, 0.95, 0.48], batPitch: -0.16, batRoll: 0.02, batYaw: 0.04,
+            ball: [-0.16, 0.30, 0.44], isBowling: false
+          },
+          finish: {
+            pelvis: [-0.05, 0.81, 0.30], torsoLeanZ: 0.28, torsoLeanX: -0.18, torsoTwistY: 0.04,
+            fFoot: [-0.08, 0.04, 0.54], bFoot: [0.10, 0.07, -0.20],
+            batGrip: [-0.14, 0.93, 0.50], batPitch: -0.12, batRoll: 0.02, batYaw: 0.04,
+            ball: [-0.20, 0.05, 0.85], isBowling: false
+          }
+        },
+        back_punch: {
+          setup: {
+            pelvis: [0.08, 0.89, -0.06], torsoLeanZ: 0.06, torsoLeanX: -0.12, torsoTwistY: 0.10,
+            fFoot: [0.06, 0.04, 0.16], bFoot: [0.10, 0.04, -0.24],
+            batGrip: [-0.05, 1.02, -0.22], batPitch: -0.85, batRoll: 0.16, batYaw: 0.12,
+            ball: [-0.30, 0.84, 0.22], isBowling: false
+          },
+          impact: {
+            pelvis: [-0.18, 0.92, -0.22], torsoLeanZ: 0.04, torsoLeanX: -0.10, torsoTwistY: 0.18,
+            fFoot: [-0.08, 0.04, 0.02], bFoot: [-0.22, 0.04, -0.34],
+            batGrip: [-0.28, 1.18, -0.02], batPitch: -0.06, batRoll: 0.02, batYaw: 0.16,
+            ball: [-0.34, 0.72, -0.02], isBowling: false
+          },
+          finish: {
+            pelvis: [-0.20, 0.90, -0.16], torsoLeanZ: 0.10, torsoLeanX: -0.08, torsoTwistY: 0.42,
+            fFoot: [-0.10, 0.04, 0.08], bFoot: [-0.22, 0.04, -0.34],
+            batGrip: [-0.32, 1.10, 0.26], batPitch: 0.65, batRoll: -0.10, batYaw: 0.30,
+            ball: [-0.95, 0.35, 1.45], isBowling: false
+          }
+        },
+        pull_shot: {
+          setup: {
+            pelvis: [0.08, 0.89, -0.06], torsoLeanZ: 0.04, torsoLeanX: -0.10, torsoTwistY: 0.12,
+            fFoot: [0.06, 0.04, 0.16], bFoot: [0.10, 0.04, -0.24],
+            batGrip: [-0.06, 1.08, -0.22], batPitch: -1.10, batRoll: 0.25, batYaw: 0.15,
+            ball: [0.06, 1.06, 0.35], isBowling: false
+          },
+          impact: {
+            pelvis: [0.06, 0.87, -0.18], torsoLeanZ: 0.02, torsoLeanX: 0.08, torsoTwistY: 0.95,
+            fFoot: [0.16, 0.06, 0.14], bFoot: [0.02, 0.04, -0.30],
+            batGrip: [-0.16, 1.16, 0.16], batPitch: 0.25, batRoll: 1.42, batYaw: 0.85,
+            ball: [0.16, 1.08, 0.28], isBowling: false
+          },
+          finish: {
+            pelvis: [0.08, 0.88, -0.14], torsoLeanZ: 0.08, torsoLeanX: 0.12, torsoTwistY: 1.38,
+            fFoot: [0.20, 0.04, 0.16], bFoot: [0.02, 0.05, -0.30],
+            batGrip: [0.24, 1.24, 0.12], batPitch: 0.55, batRoll: 1.65, batYaw: 1.45,
+            ball: [1.35, 0.72, 1.10], isBowling: false
+          }
+        },
+        fast_bowling: {
+          setup: {
+            pelvis: [0.0, 0.90, -0.32], torsoLeanZ: -0.12, torsoLeanX: 0.04, torsoTwistY: -0.65,
+            fFoot: [-0.08, 0.22, 0.10], bFoot: [0.06, 0.04, -0.36],
+            batGrip: [0.10, 1.40, -0.22], batPitch: 0, batRoll: 0, batYaw: 0,
+            ball: [0.10, 1.42, -0.22], isBowling: true,
+            bowlHand: [0.12, 1.38, -0.26], frontHand: [-0.18, 1.56, 0.12]
+          },
+          impact: {
+            pelvis: [0.0, 0.86, 0.05], torsoLeanZ: 0.22, torsoLeanX: -0.12, torsoTwistY: 0.15,
+            fFoot: [-0.06, 0.04, 0.56], bFoot: [0.08, 0.12, -0.38],
+            batGrip: [0.06, 1.88, 0.22], batPitch: 0, batRoll: 0, batYaw: 0,
+            ball: [0.04, 1.94, 0.26], isBowling: true,
+            bowlHand: [0.04, 1.90, 0.24], frontHand: [-0.26, 0.92, 0.02]
+          },
+          finish: {
+            pelvis: [0.04, 0.82, 0.42], torsoLeanZ: 0.36, torsoLeanX: -0.10, torsoTwistY: 0.72,
+            fFoot: [-0.06, 0.04, 0.58], bFoot: [0.12, 0.22, 0.14],
+            batGrip: [-0.24, 0.88, 0.62], batPitch: 0, batRoll: 0, batYaw: 0,
+            ball: [0.0, 1.35, 2.20], isBowling: true,
+            bowlHand: [-0.24, 0.86, 0.64], frontHand: [-0.22, 0.94, 0.14]
+          }
+        }
+      };
+
+      const tp3d = {
+        THREE: null,
+        loading: false,
+        ready: false,
+        scene: null,
+        camera: null,
+        renderer: null,
+        rigRoot: null,
+        parts: null,
+        flipped: false,
+        orbit: { theta: 0.0, phi: 1.34, radius: 3.55, targetY: 0.92 },
+        drag: null
+      };
+
+      function tp3dUpdateCamera() {
+        if (!tp3d.camera) return;
+        const { theta, phi, radius, targetY } = tp3d.orbit;
+        const sinP = Math.sin(phi);
+        tp3d.camera.position.set(
+          radius * sinP * Math.sin(theta),
+          targetY + radius * Math.cos(phi),
+          radius * sinP * Math.cos(theta)
+        );
+        tp3d.camera.lookAt(0, targetY, 0.12);
+      }
+
+      function tp3dSetCamPreset(name) {
+        document.querySelectorAll('[data-tp3d-cam]').forEach(b => b.classList.toggle('active', b.dataset.tp3dCam === name));
+        if (name === 'front') tp3d.orbit = { theta: 0.0, phi: 1.46, radius: 3.5, targetY: 0.90 };
+        else if (name === 'side') tp3d.orbit = { theta: -Math.PI / 2, phi: 1.48, radius: 3.4, targetY: 0.90 };
+        else if (name === 'cover') tp3d.orbit = { theta: -0.68, phi: 1.38, radius: 3.6, targetY: 0.90 };
+        else if (name === 'behind') tp3d.orbit = { theta: Math.PI, phi: 1.40, radius: 3.5, targetY: 0.92 };
+        tp3dUpdateCamera();
+        tp3dRenderOnce();
+      }
+
+      function tp3dLerp(a, b, t) { return a + (b - a) * t; }
+      function tp3dLerpVec(a, b, t) { return [tp3dLerp(a[0], b[0], t), tp3dLerp(a[1], b[1], t), tp3dLerp(a[2], b[2], t)]; }
+
+      // Analytical 3D 2-bone IK so feet stay glued to turf & hands stay locked on bat handle
+      function tp3dSolveIK(THREE, root, target, L1, L2, poleDir) {
+        const diff = new THREE.Vector3().subVectors(target, root);
+        const rawD = diff.length() || 0.0001;
+        const maxD = (L1 + L2) * 0.996;
+        const minD = Math.abs(L1 - L2) + 0.005;
+        const d = Math.max(minD, Math.min(maxD, rawD));
+        const dir = diff.clone().divideScalar(rawD);
+        const endPos = root.clone().addScaledVector(dir, d);
+        const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+        const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+        // Project poleDir perpendicular to dir
+        const bendAxis = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir));
+        if (bendAxis.lengthSq() < 0.0001) bendAxis.set(0, 0, 1);
+        bendAxis.normalize();
+        const midPos = root.clone().addScaledVector(dir, a).addScaledVector(bendAxis, h);
+        return { mid: midPos, end: endPos };
+      }
+
+      function tp3dPlaceLimb(THREE, mesh, pA, pB) {
+        const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+        const dir = new THREE.Vector3().subVectors(pB, pA);
+        const len = Math.max(0.02, dir.length());
+        mesh.position.copy(mid);
+        mesh.scale.set(1, len, 1);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      }
+
+      function tp3dApplyPose() {
+        if (!tp3d.ready || !tp3d.parts) return;
+        const THREE = tp3d.THREE;
+        const shotKey = tpModBShotSelect?.value || 'cover_drive';
+        const shot = TP3D_SHOT_POSES[shotKey] || TP3D_SHOT_POSES.cover_drive;
+        const pct = Number(tpModBPhaseSlider?.value) || 50;
+        if (tpModBPhaseVal) {
+          tpModBPhaseVal.textContent = pct <= 15 ? 'Setup' : (pct >= 85 ? 'Final Pose' : (Math.abs(pct - 50) <= 10 ? 'Impact' : `${pct}%`));
+        }
+        document.querySelectorAll('[data-tp3d-phase]').forEach(b => {
+          b.classList.toggle('active', Math.abs(Number(b.dataset.tp3dPhase) - pct) <= 5);
+        });
+
+        let p;
+        if (pct <= 50) {
+          const t = pct / 50;
+          p = {
+            pelvis: tp3dLerpVec(shot.setup.pelvis, shot.impact.pelvis, t),
+            torsoLeanZ: tp3dLerp(shot.setup.torsoLeanZ, shot.impact.torsoLeanZ, t),
+            torsoLeanX: tp3dLerp(shot.setup.torsoLeanX, shot.impact.torsoLeanX, t),
+            torsoTwistY: tp3dLerp(shot.setup.torsoTwistY, shot.impact.torsoTwistY, t),
+            fFoot: tp3dLerpVec(shot.setup.fFoot, shot.impact.fFoot, t),
+            bFoot: tp3dLerpVec(shot.setup.bFoot, shot.impact.bFoot, t),
+            batGrip: tp3dLerpVec(shot.setup.batGrip, shot.impact.batGrip, t),
+            batPitch: tp3dLerp(shot.setup.batPitch, shot.impact.batPitch, t),
+            batRoll: tp3dLerp(shot.setup.batRoll, shot.impact.batRoll, t),
+            batYaw: tp3dLerp(shot.setup.batYaw, shot.impact.batYaw, t),
+            ball: tp3dLerpVec(shot.setup.ball, shot.impact.ball, t),
+            isBowling: Boolean(shot.impact.isBowling),
+            bowlHand: shot.setup.bowlHand ? tp3dLerpVec(shot.setup.bowlHand, shot.impact.bowlHand, t) : null,
+            frontHand: shot.setup.frontHand ? tp3dLerpVec(shot.setup.frontHand, shot.impact.frontHand, t) : null
+          };
+        } else {
+          const t = (pct - 50) / 50;
+          p = {
+            pelvis: tp3dLerpVec(shot.impact.pelvis, shot.finish.pelvis, t),
+            torsoLeanZ: tp3dLerp(shot.impact.torsoLeanZ, shot.finish.torsoLeanZ, t),
+            torsoLeanX: tp3dLerp(shot.impact.torsoLeanX, shot.finish.torsoLeanX, t),
+            torsoTwistY: tp3dLerp(shot.impact.torsoTwistY, shot.finish.torsoTwistY, t),
+            fFoot: tp3dLerpVec(shot.impact.fFoot, shot.finish.fFoot, t),
+            bFoot: tp3dLerpVec(shot.impact.bFoot, shot.finish.bFoot, t),
+            batGrip: tp3dLerpVec(shot.impact.batGrip, shot.finish.batGrip, t),
+            batPitch: tp3dLerp(shot.impact.batPitch, shot.finish.batPitch, t),
+            batRoll: tp3dLerp(shot.impact.batRoll, shot.finish.batRoll, t),
+            batYaw: tp3dLerp(shot.impact.batYaw, shot.finish.batYaw, t),
+            ball: tp3dLerpVec(shot.impact.ball, shot.finish.ball, t),
+            isBowling: Boolean(shot.impact.isBowling),
+            bowlHand: shot.impact.bowlHand ? tp3dLerpVec(shot.impact.bowlHand, shot.finish.bowlHand, t) : null,
+            frontHand: shot.impact.frontHand ? tp3dLerpVec(shot.impact.frontHand, shot.finish.frontHand, t) : null
+          };
+        }
+
+        // Apply 6 live 3D sliders
+        const sStride = (Number(tp3dSliders.stride?.value) || 0) / 100;
+        const sAcross = (Number(tp3dSliders.across?.value) || 0) / 100;
+        const sKnee = (Number(tp3dSliders.knee?.value) || 0) / 100;
+        const sHead = (Number(tp3dSliders.head?.value) || 0) / 100;
+        const sBatPitch = ((Number(tp3dSliders.batPitch?.value) || 0) * Math.PI) / 180;
+        const sBatRoll = ((Number(tp3dSliders.batRoll?.value) || 0) * Math.PI) / 180;
+
+        if (tp3dVals.stride) tp3dVals.stride.textContent = `${sStride >= 0 ? '+' : ''}${Math.round(sStride * 100)}`;
+        if (tp3dVals.across) tp3dVals.across.textContent = `${sAcross >= 0 ? '+' : ''}${Math.round(sAcross * 100)}`;
+        if (tp3dVals.knee) tp3dVals.knee.textContent = `${sKnee >= 0 ? '+' : ''}${Math.round(sKnee * 100)}`;
+        if (tp3dVals.head) tp3dVals.head.textContent = `${sHead >= 0 ? '+' : ''}${Math.round(sHead * 100)}`;
+        if (tp3dVals.batPitch) tp3dVals.batPitch.textContent = `${Math.round((sBatPitch * 180) / Math.PI)}°`;
+        if (tp3dVals.batRoll) tp3dVals.batRoll.textContent = `${Math.round((sBatRoll * 180) / Math.PI)}°`;
+
+        p.fFoot[2] += sStride;
+        p.pelvis[2] += sStride * 0.48;
+        p.batGrip[2] += sStride * 0.45;
+        p.pelvis[0] += sAcross;
+        p.fFoot[0] += sAcross;
+        p.bFoot[0] += sAcross;
+        p.batGrip[0] += sAcross;
+        p.pelvis[1] = Math.max(0.58, p.pelvis[1] - sKnee * 0.36);
+        p.pelvis[2] += sKnee * 0.14;
+        p.torsoLeanZ += sHead * 0.85;
+        p.batPitch += sBatPitch;
+        p.batRoll += sBatRoll;
+
+        const P = tp3d.parts;
+        tp3d.rigRoot.scale.x = tp3d.flipped ? -1 : 1;
+
+        const pelvisPos = new THREE.Vector3(...p.pelvis);
+        P.pelvis.position.copy(pelvisPos);
+
+        // Torso orientation & shoulder world coordinates
+        const torsoQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.torsoLeanZ, p.torsoTwistY, -p.torsoLeanX, 'YXZ'));
+        const chestCenter = pelvisPos.clone().add(new THREE.Vector3(0, 0.28, 0).applyQuaternion(torsoQuat));
+        const neckBase = pelvisPos.clone().add(new THREE.Vector3(0, 0.50, 0).applyQuaternion(torsoQuat));
+        const headPos = pelvisPos.clone().add(new THREE.Vector3(0, 0.64, 0.02).applyQuaternion(torsoQuat));
+        P.torso.position.copy(chestCenter);
+        P.torso.quaternion.copy(torsoQuat);
+        P.headGroup.position.copy(headPos);
+        // Keep eyes level looking toward the ball/bowler
+        P.headGroup.rotation.set(0.14, p.torsoTwistY * 0.25, 0);
+
+        const fHip = pelvisPos.clone().add(new THREE.Vector3(-0.02, -0.04, 0.11).applyQuaternion(torsoQuat));
+        const bHip = pelvisPos.clone().add(new THREE.Vector3(0.02, -0.04, -0.11).applyQuaternion(torsoQuat));
+        const fShoulder = neckBase.clone().add(new THREE.Vector3(-0.04, -0.04, 0.17).applyQuaternion(torsoQuat));
+        const bShoulder = neckBase.clone().add(new THREE.Vector3(0.04, -0.04, -0.17).applyQuaternion(torsoQuat));
+
+        // 3D IK Legs (thigh = 0.44m, shin = 0.44m)
+        const fFootTgt = new THREE.Vector3(...p.fFoot);
+        const bFootTgt = new THREE.Vector3(...p.bFoot);
+        const fLeg = tp3dSolveIK(THREE, fHip, fFootTgt, 0.44, 0.44, new THREE.Vector3(-0.25, 0.1, 1.0));
+        const bLeg = tp3dSolveIK(THREE, bHip, bFootTgt, 0.44, 0.44, new THREE.Vector3(-0.35, 0.05, 0.85));
+        tp3dPlaceLimb(THREE, P.fThigh, fHip, fLeg.mid);
+        tp3dPlaceLimb(THREE, P.fShinPad, fLeg.mid, fLeg.end);
+        tp3dPlaceLimb(THREE, P.bThigh, bHip, bLeg.mid);
+        tp3dPlaceLimb(THREE, P.bShinPad, bLeg.mid, bLeg.end);
+        P.fKnee.position.copy(fLeg.mid);
+        P.bKnee.position.copy(bLeg.mid);
+        P.fShoe.position.copy(fLeg.end).add(new THREE.Vector3(-0.02, 0, 0.04));
+        P.bShoe.position.copy(bLeg.end).add(new THREE.Vector3(-0.02, 0, 0.04));
+
+        // Cricket bat vs. Bowling arms
+        P.batGroup.visible = !p.isBowling;
+        if (!p.isBowling) {
+          const gripPos = new THREE.Vector3(...p.batGrip);
+          P.batGroup.position.copy(gripPos);
+          P.batGroup.rotation.set(p.batPitch, p.batYaw, p.batRoll, 'YXZ');
+          const topHandPos = gripPos.clone();
+          const botHandPos = gripPos.clone().add(new THREE.Vector3(0, -0.11, 0).applyEuler(P.batGroup.rotation));
+          // High front elbow pole points up & toward off-side/bowler
+          const fArm = tp3dSolveIK(THREE, fShoulder, topHandPos, 0.29, 0.28, new THREE.Vector3(-0.65, 0.9, 0.55));
+          const bArm = tp3dSolveIK(THREE, bShoulder, botHandPos, 0.29, 0.28, new THREE.Vector3(0.45, 0.2, -0.6));
+          tp3dPlaceLimb(THREE, P.fUpperArm, fShoulder, fArm.mid);
+          tp3dPlaceLimb(THREE, P.fForearm, fArm.mid, fArm.end);
+          tp3dPlaceLimb(THREE, P.bUpperArm, bShoulder, bArm.mid);
+          tp3dPlaceLimb(THREE, P.bForearm, bArm.mid, bArm.end);
+          P.fGlove.position.copy(fArm.end);
+          P.bGlove.position.copy(bArm.end);
+        } else {
+          const bHandTgt = new THREE.Vector3(...(p.bowlHand || [0.05, 1.88, 0.22]));
+          const fHandTgt = new THREE.Vector3(...(p.frontHand || [-0.24, 0.92, 0.04]));
+          const fArm = tp3dSolveIK(THREE, fShoulder, fHandTgt, 0.30, 0.29, new THREE.Vector3(-0.7, 0.2, 0.4));
+          const bArm = tp3dSolveIK(THREE, bShoulder, bHandTgt, 0.31, 0.30, new THREE.Vector3(0.4, 0.5, -0.5));
+          tp3dPlaceLimb(THREE, P.fUpperArm, fShoulder, fArm.mid);
+          tp3dPlaceLimb(THREE, P.fForearm, fArm.mid, fArm.end);
+          tp3dPlaceLimb(THREE, P.bUpperArm, bShoulder, bArm.mid);
+          tp3dPlaceLimb(THREE, P.bForearm, bArm.mid, bArm.end);
+          P.fGlove.position.copy(fArm.end);
+          P.bGlove.position.copy(bArm.end);
+        }
+
+        // Red leather ball
+        P.ball.position.set(...p.ball);
+        tp3dRenderOnce();
+      }
+
+      function tp3dRenderOnce() {
+        if (!tp3d.ready || !tp3d.renderer || !tp3d.scene || !tp3d.camera) return;
+        tp3d.renderer.render(tp3d.scene, tp3d.camera);
+      }
+
+      function tp3dResize() {
+        if (!tp3d.ready || !tpModBViewport || !tp3d.renderer || !tp3d.camera) return;
+        const w = Math.max(240, tpModBViewport.clientWidth || 480);
+        const h = Math.max(200, tpModBViewport.clientHeight || 360);
+        tp3d.camera.aspect = w / h;
+        tp3d.camera.updateProjectionMatrix();
+        tp3d.renderer.setSize(w, h, false);
+        tp3dRenderOnce();
+      }
+
+      async function tpModBEnsureInit() {
+        if (tp3d.ready) {
+          setTimeout(tp3dResize, 30);
+          return;
+        }
+        if (tp3d.loading || !tpModBViewport) return;
+        tp3d.loading = true;
+        if (tpModBHud) tpModBHud.textContent = 'Loading 3D engine...';
+        try {
+          const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+          tp3d.THREE = THREE;
+          const scene = new THREE.Scene();
+          scene.background = new THREE.Color(0xe6ebf0);
+          tp3d.scene = scene;
+
+          const w = Math.max(240, tpModBViewport.clientWidth || 480);
+          const h = Math.max(200, tpModBViewport.clientHeight || 360);
+          const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 40);
+          tp3d.camera = camera;
+
+          const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+          renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+          renderer.setSize(w, h, false);
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          tp3d.renderer = renderer;
+          tpModBViewport.insertBefore(renderer.domElement, tpModBHud || null);
+
+          // Bright natural studio lighting
+          scene.add(new THREE.HemisphereLight(0xffffff, 0x6b8e6b, 1.05));
+          const sun = new THREE.DirectionalLight(0xfffbeb, 1.35);
+          sun.position.set(-2.8, 5.2, 3.6);
+          sun.castShadow = true;
+          sun.shadow.mapSize.set(1024, 1024);
+          scene.add(sun);
+          const rim = new THREE.DirectionalLight(0xdbeafe, 0.45);
+          rim.position.set(3.0, 2.5, -3.0);
+          scene.add(rim);
+
+          // Pitch turf + crease markings + 3 wooden stumps with bails
+          const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(18, 18),
+            new THREE.MeshStandardMaterial({ color: 0x4d8b4a, roughness: 0.9 })
+          );
+          floor.rotation.x = -Math.PI / 2;
+          floor.receiveShadow = true;
+          scene.add(floor);
+
+          const strip = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.6, 12),
+            new THREE.MeshStandardMaterial({ color: 0x5da058, roughness: 0.88 })
+          );
+          strip.rotation.x = -Math.PI / 2;
+          strip.position.y = 0.002;
+          strip.receiveShadow = true;
+          scene.add(strip);
+
+          const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+          const addLine = (lw, lh, lx, lz) => {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), lineMat);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(lx, 0.005, lz);
+            scene.add(m);
+          };
+          addLine(2.6, 0.04, 0, 0);          // popping crease
+          addLine(2.6, 0.04, 0, -1.22);      // bowling crease
+          addLine(0.04, 2.2, -1.32, -1.1);   // off return crease
+          addLine(0.04, 2.2, 1.32, -1.1);    // leg return crease
+
+          const woodMat = new THREE.MeshStandardMaterial({ color: 0xd4a359, roughness: 0.55 });
+          [-0.105, 0, 0.105].forEach(sx => {
+            const st = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.71, 12), woodMat);
+            st.position.set(sx, 0.355, -1.22);
+            st.castShadow = true;
+            scene.add(st);
+          });
+          [-0.052, 0.052].forEach(bx => {
+            const bail = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.10, 8), woodMat);
+            bail.rotation.z = Math.PI / 2;
+            bail.position.set(bx, 0.718, -1.22);
+            scene.add(bail);
+          });
+
+          // Cricketer articulated rig
+          const rigRoot = new THREE.Group();
+          scene.add(rigRoot);
+          tp3d.rigRoot = rigRoot;
+
+          const jerseyMat = new THREE.MeshStandardMaterial({ color: 0x0f5156, roughness: 0.65 });
+          const trousersMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.75 });
+          const padMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 });
+          const helmetMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.15 });
+          const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.7 });
+          const accentFrontMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 });
+          const willowMat = new THREE.MeshStandardMaterial({ color: 0xe8c488, roughness: 0.5 });
+          const gripMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+          const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+
+          const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.28), trousersMat);
+          pelvis.castShadow = true;
+          rigRoot.add(pelvis);
+
+          const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.125, 0.46, 14), jerseyMat);
+          torso.scale.set(0.85, 1, 1.18);
+          torso.castShadow = true;
+          rigRoot.add(torso);
+
+          const headGroup = new THREE.Group();
+          const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 14), skinMat);
+          headGroup.add(skull);
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), helmetMat);
+          dome.position.y = 0.015;
+          dome.castShadow = true;
+          headGroup.add(dome);
+          const peak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.018, 0.11), helmetMat);
+          peak.position.set(0, 0.035, 0.11);
+          peak.rotation.x = 0.18;
+          headGroup.add(peak);
+          const grille = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.007, 6, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 }));
+          grille.position.set(0, -0.025, 0.075);
+          grille.rotation.x = Math.PI / 2;
+          headGroup.add(grille);
+          rigRoot.add(headGroup);
+
+          const mkUnitCyl = (rTop, rBot, mat) => {
+            const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 1, 12), mat);
+            m.castShadow = true;
+            rigRoot.add(m);
+            return m;
+          };
+          const fThigh = mkUnitCyl(0.076, 0.064, trousersMat);
+          const bThigh = mkUnitCyl(0.074, 0.062, trousersMat);
+          const fShinPad = mkUnitCyl(0.078, 0.068, padMat);
+          const bShinPad = mkUnitCyl(0.076, 0.066, padMat);
+          const fKnee = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), accentFrontMat);
+          const bKnee = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), padMat);
+          rigRoot.add(fKnee, bKnee);
+
+          const fShoe = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.07, 0.24), shoeMat);
+          const bShoe = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.07, 0.24), shoeMat);
+          fShoe.castShadow = true; bShoe.castShadow = true;
+          rigRoot.add(fShoe, bShoe);
+
+          const fUpperArm = mkUnitCyl(0.046, 0.040, jerseyMat);
+          const bUpperArm = mkUnitCyl(0.046, 0.040, jerseyMat);
+          const fForearm = mkUnitCyl(0.038, 0.033, skinMat);
+          const bForearm = mkUnitCyl(0.038, 0.033, skinMat);
+          const fGlove = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), padMat);
+          const bGlove = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), padMat);
+          rigRoot.add(fGlove, bGlove);
+
+          // Willow cricket bat (origin at top grip hand, extending down -Y)
+          const batGroup = new THREE.Group();
+          const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.019, 0.28, 10), gripMat);
+          handle.position.y = -0.10;
+          batGroup.add(handle);
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.56, 0.036), willowMat);
+          blade.position.y = -0.52;
+          blade.castShadow = true;
+          batGroup.add(blade);
+          rigRoot.add(batGroup);
+
+          // Red cricket ball with white seam
+          const ball = new THREE.Group();
+          const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 12), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.35 }));
+          ballMesh.castShadow = true;
+          ball.add(ballMesh);
+          const seam = new THREE.Mesh(new THREE.TorusGeometry(0.0385, 0.003, 6, 20), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+          ball.add(seam);
+          rigRoot.add(ball);
+
+          tp3d.parts = {
+            pelvis, torso, headGroup,
+            fThigh, bThigh, fShinPad, bShinPad, fKnee, bKnee, fShoe, bShoe,
+            fUpperArm, bUpperArm, fForearm, bForearm, fGlove, bGlove,
+            batGroup, ball
+          };
+
+          // Pointer orbit & wheel zoom
+          tpModBViewport.addEventListener('pointerdown', (e) => {
+            tp3d.drag = { x: e.clientX, y: e.clientY, theta: tp3d.orbit.theta, phi: tp3d.orbit.phi };
+            tpModBViewport.setPointerCapture?.(e.pointerId);
+          });
+          tpModBViewport.addEventListener('pointermove', (e) => {
+            if (!tp3d.drag) return;
+            tp3d.orbit.theta = tp3d.drag.theta - (e.clientX - tp3d.drag.x) * 0.009;
+            tp3d.orbit.phi = Math.max(0.25, Math.min(Math.PI * 0.495, tp3d.drag.phi - (e.clientY - tp3d.drag.y) * 0.008));
+            tp3dUpdateCamera();
+            tp3dRenderOnce();
+          });
+          tpModBViewport.addEventListener('pointerup', () => { tp3d.drag = null; });
+          tpModBViewport.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            tp3d.orbit.radius = Math.max(1.9, Math.min(6.0, tp3d.orbit.radius + e.deltaY * 0.0025));
+            tp3dUpdateCamera();
+            tp3dRenderOnce();
+          }, { passive: false });
+          window.addEventListener('resize', () => {
+            if (tpState.activeMode === 'model3d') tp3dResize();
+          });
+
+          tp3d.ready = true;
+          tp3dSetCamPreset('front');
+          tp3dApplyPose();
+          if (tpModBHud) tpModBHud.textContent = 'Drag to orbit 360° · Scroll to zoom · Green knee = Front Leg';
+        } catch (err) {
+          console.error('3D Model init failed:', err);
+          if (tpModBHud) tpModBHud.textContent = '3D engine requires internet (Three.js CDN)';
+          showToast('Could not load 3D engine (check internet connection)');
+        } finally {
+          tp3d.loading = false;
+        }
+      }
+
+      function tpModBResetSliders() {
+        Object.values(tp3dSliders).forEach(el => { if (el) el.value = '0'; });
+        tp3dApplyPose();
+      }
+
+      function tpModBInitOnOpen() {
+        if (tpModBShotSelect) {
+          tpModBShotSelect.value = tpState.role === 'bowling' ? 'fast_bowling' : 'cover_drive';
+        }
+        tp3d.flipped = /left/i.test(tpState.handedness || '');
+        if (tpModBPhaseSlider) tpModBPhaseSlider.value = '50';
+        tpModBResetSliders();
+      }
+
+      function tpModBCapture3dDataUrl() {
+        if (!tp3d.ready || !tp3d.renderer) return '';
+        tp3dRenderOnce();
+        return tp3d.renderer.domElement.toDataURL('image/png');
+      }
+
+      document.querySelectorAll('[data-tp3d-cam]').forEach(btn => {
+        btn.addEventListener('click', () => tp3dSetCamPreset(btn.dataset.tp3dCam));
+      });
+      document.querySelectorAll('[data-tp3d-phase]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (tpModBPhaseSlider) tpModBPhaseSlider.value = btn.dataset.tp3dPhase;
+          tp3dApplyPose();
+        });
+      });
+      tpModBShotSelect?.addEventListener('change', () => tpModBResetSliders());
+      tpModBPhaseSlider?.addEventListener('input', () => tp3dApplyPose());
+      Object.values(tp3dSliders).forEach(sl => sl?.addEventListener('input', () => tp3dApplyPose()));
+      tpModBFlipBtn?.addEventListener('click', () => {
+        tp3d.flipped = !tp3d.flipped;
+        tp3dApplyPose();
+        showToast(tp3d.flipped ? 'Mirrored to Left-Handed' : 'Switched to Right-Handed');
+      });
+      tpModBResetBtn?.addEventListener('click', tpModBResetSliders);
+
+      tpModBDownloadCardBtn?.addEventListener('click', () => {
+        const snap3d = tpModBCapture3dDataUrl();
+        if (!snap3d) { showToast('3D model is still loading'); return; }
+        const shotName = TP_MODA_SHOT_LABELS[tpModBShotSelect?.value || 'cover_drive'] || 'Cricket Shot';
+        if (tpTitleInput) tpTitleInput.value = `${shotName} (${tpModBPhaseVal?.textContent || 'Impact'})`;
+        downloadTargetPostureCard(snap3d, 'TARGET POSTURE — 3D IDEAL MODEL');
+      });
+
+      tpModBRenderBtn?.addEventListener('click', () => {
+        const snap3d = tpModBCapture3dDataUrl();
+        if (!snap3d) { showToast('3D model is still loading'); return; }
+        const shotName = TP_MODA_SHOT_LABELS[tpModBShotSelect?.value || 'cover_drive'] || 'Cricket Shot';
+        const phaseTxt = tpModBPhaseVal?.textContent || 'Impact';
+        runTpIdentitySwap(
+          snap3d,
+          `${shotName} — ${phaseTxt} (3D Pose)`,
+          'Image 1 is a 3D cricket mannequin showing the exact target body geometry, limbs, stumps, ball, and camera angle — render it as a realistic photograph of the cricketer and kit from Image 2.'
+        );
+      });
+      // =========================================================================
+      // === TP MODULE B: INTERACTIVE 3D CRICKET MANNEQUIN (END) ===
+      // =========================================================================
 
       // --- COACH VOICEOVER + TELESTRATOR VIDEO EXPORT (OnForm / CoachNow style) ---
       const savedFrameVoiceoverBtn = document.getElementById('savedFrameVoiceoverBtn');
