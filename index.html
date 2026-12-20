@@ -8726,7 +8726,7 @@
           <div class="ideal-lib-toolbar">
             <div class="segmented" role="tablist" aria-label="Ideal Library sections" style="width:auto;">
               <button type="button" id="idealLibTabStills" class="active">Tagged Stills (All-Around)</button>
-              <button type="button" id="idealLibTabBlueprint">Shot Blueprint (Matrix)</button>
+              <button type="button" id="idealLibTabBlueprint" style="display:none;" aria-hidden="true">Shot Blueprint (Matrix)</button>
               <button type="button" id="idealLibTabClips">Cut Model Clips &amp; Extractor</button>
             </div>
             <div class="ideal-lib-filters" id="idealLibFiltersWrap">
@@ -22663,8 +22663,19 @@ REQUIREMENTS:
               const rec = await getSessionById(s.id);
               if (rec) {
                 rec.isModelClip = false;
+                if (rec.report && rec.report._modelMeta) delete rec.report._modelMeta;
+                rec.synced = false;
                 await putSession(rec);
-                s.isModelClip = false;
+                if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
+              }
+              s.isModelClip = false;
+              if (s.report && s.report._modelMeta) delete s.report._modelMeta;
+              const cached = (typeof cachedSessions !== 'undefined' && Array.isArray(cachedSessions))
+                ? cachedSessions.find(x => x.id === s.id)
+                : null;
+              if (cached) {
+                cached.isModelClip = false;
+                if (cached.report && cached.report._modelMeta) delete cached.report._modelMeta;
               }
               await renderIdealLibrary();
               if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
