@@ -20230,9 +20230,8 @@ Return ONLY valid JSON matching this exact schema:
           goodClips.forEach(s => {
             const opt = document.createElement('option');
             opt.value = s.id;
-            const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
-            const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
-            opt.textContent = `${title}${who}`;
+            const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || 'Untagged Clip';
+            opt.textContent = title;
             gGrp.appendChild(opt);
           });
           tpRefClipSelect.appendChild(gGrp);
@@ -21747,9 +21746,8 @@ ${backFootRule}
         goodClips.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.id;
-          const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
-          const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
-          opt.textContent = `${title}${who}`;
+          const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || 'Untagged Clip';
+          opt.textContent = title;
           tpModAGoodSelect.appendChild(opt);
         });
       }
@@ -22192,7 +22190,12 @@ REQUIREMENTS:
             ? Math.max(4, Math.min(30, frames.length / dur))
             : 10;
           updateCropRectUI();
-          if (extractTitle) extractTitle.textContent = `Clip Viewer & Extractor — ${full.modelShotType || full.playerName || 'Model Clip'}`;
+          if (extractTitle) {
+            const clipAutoTitle = (typeof getIdealClipAutoLabel === 'function')
+              ? getIdealClipAutoLabel(full)
+              : (full.modelShotType || 'Untagged Clip');
+            extractTitle.textContent = `Clip Viewer & Extractor — ${clipAutoTitle}`;
+          }
           await loadUserIdealStills();
           updateExtractorSavedSub();
           if (extractScrubRow) extractScrubRow.style.display = 'flex';
@@ -22453,7 +22456,9 @@ REQUIREMENTS:
           modelClips.forEach(s => {
             const card = document.createElement('div');
             card.className = 'ideal-card';
-            const title = s.modelShotType || s.sessionTag || s.playerName || 'Model Clip';
+            const title = (typeof getIdealClipAutoLabel === 'function')
+              ? getIdealClipAutoLabel(s, modelClips)
+              : 'Untagged Clip';
             const savedForClip = cachedUserIdealStills.filter(x => x.sourceClipId === s.id);
             const savedPhasesShort = savedForClip.length
               ? [...new Set(savedForClip.map(x => formatPhaseShort(x.phase)))].join(' · ')
@@ -22469,11 +22474,10 @@ REQUIREMENTS:
             card.innerHTML = `
               <div class="ideal-card-media ideal-clip-play-thumb" style="cursor:pointer;" title="Click to play clip in slow-motion viewer">
                 ${s.thumbnail ? `<img src="${s.thumbnail}" alt="${title}" loading="lazy">` : '<span class="help-text">No Thumbnail</span>'}
-                <span class="ideal-card-badge">${s.playerName || 'Model'}</span>
                 ${savedForClip.length ? `<span class="ideal-card-badge" style="top:auto; bottom:7px; left:7px; background:rgba(22,163,74,0.88); color:#fff; border-color:rgba(134,239,172,0.55);">${savedForClip.length} still${savedForClip.length === 1 ? '' : 's'}: ${savedPhasesShort}</span>` : ''}
               </div>
               <div class="ideal-card-body">
-                <input type="text" class="ideal-clip-title-in" aria-label="Rename model clip" value="${title.replace(/"/g, '&quot;')}" style="width:100%; padding:4px 6px; font-size:0.78rem; font-weight:700;">
+                <div class="ideal-clip-auto-title" style="font-size:0.8rem; font-weight:700; color:${(curShot || curAng) ? '#f8fafc' : '#fde68a'}; line-height:1.25;">${title}</div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
                   <select class="ideal-clip-shot" aria-label="Tag shot" style="padding:3px 5px; font-size:0.7rem;">${shotOptions}</select>
                   <select class="ideal-clip-angle" aria-label="Tag angle" style="padding:3px 5px; font-size:0.7rem;">${angOptions}</select>
@@ -22484,43 +22488,25 @@ REQUIREMENTS:
                 </div>
               </div>
             `;
-            const titleIn = card.querySelector('.ideal-clip-title-in');
             const shotSel = card.querySelector('.ideal-clip-shot');
             const angSel = card.querySelector('.ideal-clip-angle');
-            titleIn?.addEventListener('change', async () => {
-              const newName = (titleIn.value || '').trim();
-              if (!newName) return;
-              const rec = await getSessionById(s.id);
-              if (!rec) return;
-              rec.modelShotType = newName;
-              await putSession(rec);
-              if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
-              s.modelShotType = newName;
-              if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
-              showToast(`Renamed clip to "${newName}"`);
-            });
             const saveClipTags = async () => {
               const rec = await getSessionById(s.id);
               if (!rec) return;
-              const prevAutoLabel = (rec.idealShotKey && rec.idealAngleKey)
-                ? `${TP_MODA_SHOT_LABELS[rec.idealShotKey] || rec.idealShotKey} · ${IDEAL_ANGLE_LABELS[rec.idealAngleKey] || rec.idealAngleKey}`
-                : '';
               rec.idealShotKey = shotSel.value || '';
               rec.idealAngleKey = angSel.value || '';
-              if (rec.idealShotKey && rec.idealAngleKey) {
-                const newAutoLabel = `${TP_MODA_SHOT_LABELS[rec.idealShotKey] || rec.idealShotKey} · ${IDEAL_ANGLE_LABELS[rec.idealAngleKey] || rec.idealAngleKey}`;
-                if (!rec.modelShotType || rec.modelShotType === prevAutoLabel) {
-                  rec.modelShotType = newAutoLabel;
-                }
-              }
-              await putSession(rec);
-              if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
+              rec.modelShotType = '';
               s.idealShotKey = rec.idealShotKey;
               s.idealAngleKey = rec.idealAngleKey;
-              s.modelShotType = rec.modelShotType;
-              if (titleIn) titleIn.value = rec.modelShotType || s.sessionTag || s.playerName || 'Model Clip';
+              s.modelShotType = (typeof getIdealClipAutoLabel === 'function')
+                ? getIdealClipAutoLabel(s, modelClips)
+                : '';
+              rec.modelShotType = s.modelShotType;
+              await putSession(rec);
+              if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
+              await renderIdealLibrary();
               if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
-              showToast('Updated clip tags');
+              showToast(`Tagged as ${s.modelShotType || 'Untagged Clip'}`);
             };
             shotSel?.addEventListener('change', saveClipTags);
             angSel?.addEventListener('change', saveClipTags);
@@ -41808,20 +41794,30 @@ Respond in STRICT JSON matching ONE of these two shapes:
         return cachedSessions.filter(s => s.role !== 'training_plan' && s.role !== 'custom_drills' && s.role !== 'player_profile' && s.role !== 'coaching_session' && s.role !== 'coach_team' && s.role !== 'progress_report' && s.role !== 'coach_philosophy' && s.role !== 'model_vault' && getSessionFrameCount(s) > 0);
       }
 
+      function getIdealClipAutoLabel(s, pool = null) {
+        const shotKey = (s?.idealShotKey || '').trim();
+        const angleKey = (s?.idealAngleKey || '').trim();
+        const shotLabel = (shotKey && typeof TP_MODA_SHOT_LABELS !== 'undefined' && TP_MODA_SHOT_LABELS[shotKey]) ? TP_MODA_SHOT_LABELS[shotKey] : '';
+        const angleLabel = (angleKey && typeof IDEAL_ANGLE_LABELS !== 'undefined' && IDEAL_ANGLE_LABELS[angleKey]) ? IDEAL_ANGLE_LABELS[angleKey] : '';
+        const base = [shotLabel, angleLabel].filter(Boolean).join(' · ') || 'Untagged Clip';
+        const srcPool = Array.isArray(pool)
+          ? pool
+          : (typeof cachedSessions !== 'undefined' && Array.isArray(cachedSessions) ? cachedSessions.filter(x => x && x.isModelClip) : []);
+        const group = srcPool
+          .filter(x => (x?.idealShotKey || '').trim() === shotKey && (x?.idealAngleKey || '').trim() === angleKey)
+          .sort((a, b) => String(a?.savedAt || a?.id || '').localeCompare(String(b?.savedAt || b?.id || '')));
+        if (group.length > 1) {
+          const idx = group.findIndex(x => x?.id === s?.id);
+          if (idx >= 0) return `${base} ${idx + 1}`;
+        }
+        return base;
+      }
+
       function getModelShotDescriptor(s) {
-        const base = String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
-        const shotLabel = (s?.idealShotKey && typeof TP_MODA_SHOT_LABELS !== 'undefined' && TP_MODA_SHOT_LABELS[s.idealShotKey])
-          ? TP_MODA_SHOT_LABELS[s.idealShotKey]
-          : '';
-        const angleLabel = (s?.idealAngleKey && typeof IDEAL_ANGLE_LABELS !== 'undefined' && IDEAL_ANGLE_LABELS[s.idealAngleKey])
-          ? IDEAL_ANGLE_LABELS[s.idealAngleKey]
-          : '';
-        const parts = [];
-        if (base) parts.push(base);
-        const joinedLower = base.toLowerCase();
-        if (shotLabel && !joinedLower.includes(shotLabel.toLowerCase())) parts.push(shotLabel);
-        if (angleLabel && !joinedLower.includes(angleLabel.toLowerCase())) parts.push(angleLabel);
-        return parts.join(' · ');
+        if (s?.isModelClip) {
+          return getIdealClipAutoLabel(s);
+        }
+        return String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
       }
 
       function matchesInlineSbsQuery(s, queryLower) {
@@ -41885,8 +41881,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
           const shotDesc = getModelShotDescriptor(s);
           const stamp = s.fileStamp || formatFileTimestamp(new Date(s.savedAt));
           if (s.isModelClip) {
-            const pillarShort = Array.isArray(s.modelPillars) && s.modelPillars.length ? ` · ${s.modelPillars[0]}` : '';
-            return `${star}${icon} ${includePlayer ? `${pName} — ` : ''}${shotDesc || stamp}${pillarShort} (${stamp})`;
+            return `${star}${icon} ${shotDesc}`;
           }
           return `${icon} ${includePlayer ? `${pName} · ` : ''}${shotDesc ? `${shotDesc} (${stamp})` : stamp}`;
         };
@@ -41975,9 +41970,8 @@ Respond in STRICT JSON matching ONE of these two shapes:
             .forEach(s => {
               const opt = document.createElement('option');
               opt.value = s.id;
-              const desc = getModelShotDescriptor(s) || s.fileStamp || 'Good Example';
-              const pName = (s.playerName || '').trim();
-              opt.textContent = pName ? `${desc} — ${pName}` : desc;
+              const desc = getModelShotDescriptor(s) || 'Untagged Clip';
+              opt.textContent = desc;
               goodExSel.appendChild(opt);
             });
           if (prevGoodVal && modelClips.some(s => s.id === prevGoodVal)) goodExSel.value = prevGoodVal;
