@@ -8737,6 +8737,7 @@
                 <option value="straight_drive">Straight / On Drive</option>
                 <option value="back_punch">Back-Foot Punch</option>
                 <option value="pull_shot">Pull Shot</option>
+                <option value="hip_flick">Hip Flick</option>
                 <option value="sweep_shot">Sweep Shot</option>
                 <option value="forward_defence">Forward Defence</option>
                 <option value="cut_shot">Square Cut</option>
@@ -8806,7 +8807,8 @@
                   <option value="straight_drive">Straight / On Drive</option>
                   <option value="back_punch">Back-Foot Punch</option>
                   <option value="pull_shot">Pull Shot</option>
-                <option value="sweep_shot">Sweep Shot</option>
+                  <option value="hip_flick">Hip Flick</option>
+                  <option value="sweep_shot">Sweep Shot</option>
                   <option value="forward_defence">Forward Defence</option>
                   <option value="cut_shot">Square Cut</option>
                   <option value="fast_bowling">Fast Bowling Action</option>
@@ -8865,7 +8867,8 @@
                   <option value="straight_drive">Straight / On Drive</option>
                   <option value="back_punch">Back-Foot Punch (Off Side)</option>
                   <option value="pull_shot">Pull Shot</option>
-                <option value="sweep_shot">Sweep Shot</option>
+                  <option value="hip_flick">Hip Flick</option>
+                  <option value="sweep_shot">Sweep Shot</option>
                   <option value="forward_defence">Forward Defence</option>
                   <option value="cut_shot">Square Cut</option>
                   <option value="fast_bowling">Fast Bowling Action</option>
@@ -9014,6 +9017,7 @@
                 <option value="straight_drive">Straight / On Drive</option>
                 <option value="back_punch">Back-Foot Punch (Off Side)</option>
                 <option value="pull_shot">Pull Shot</option>
+                <option value="hip_flick">Hip Flick</option>
                 <option value="sweep_shot">Sweep Shot</option>
                 <option value="cut_shot">Square Cut</option>
                 <option value="fast_bowling">Fast Bowling Action</option>
@@ -20224,7 +20228,7 @@ Return ONLY valid JSON matching this exact schema:
           goodClips.forEach(s => {
             const opt = document.createElement('option');
             opt.value = s.id;
-            const title = s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
+            const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
             const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
             opt.textContent = `${title}${who}`;
             gGrp.appendChild(opt);
@@ -21438,6 +21442,7 @@ ${backFootRule}
         straight_drive: 'Straight / On Drive',
         back_punch: 'Back-Foot Punch (Off Side)',
         pull_shot: 'Pull Shot',
+        hip_flick: 'Hip Flick',
         sweep_shot: 'Sweep Shot',
         cut_shot: 'Square Cut',
         fast_bowling: 'Fast Bowling Action'
@@ -21740,7 +21745,7 @@ ${backFootRule}
         goodClips.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.id;
-          const title = s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
+          const title = (typeof getModelShotDescriptor === 'function' ? getModelShotDescriptor(s) : '') || s.modelShotType || s.sessionTag || s.playerName || 'Good Example';
           const who = s.playerName && s.playerName !== title ? ` — ${s.playerName}` : '';
           opt.textContent = `${title}${who}`;
           tpModAGoodSelect.appendChild(opt);
@@ -22484,9 +22489,15 @@ REQUIREMENTS:
             const saveClipTags = async () => {
               const rec = await getSessionById(s.id);
               if (!rec) return;
+              const prevAutoLabel = (rec.idealShotKey && rec.idealAngleKey)
+                ? `${TP_MODA_SHOT_LABELS[rec.idealShotKey] || rec.idealShotKey} · ${IDEAL_ANGLE_LABELS[rec.idealAngleKey] || rec.idealAngleKey}`
+                : '';
               rec.idealShotKey = shotSel.value;
               rec.idealAngleKey = angSel.value;
-              rec.modelShotType = `${TP_MODA_SHOT_LABELS[shotSel.value] || shotSel.value} · ${IDEAL_ANGLE_LABELS[angSel.value] || angSel.value}`;
+              const newAutoLabel = `${TP_MODA_SHOT_LABELS[shotSel.value] || shotSel.value} · ${IDEAL_ANGLE_LABELS[angSel.value] || angSel.value}`;
+              if (!rec.modelShotType || rec.modelShotType === prevAutoLabel) {
+                rec.modelShotType = newAutoLabel;
+              }
               await putSession(rec);
               s.idealShotKey = rec.idealShotKey;
               s.idealAngleKey = rec.idealAngleKey;
@@ -41780,14 +41791,32 @@ Respond in STRICT JSON matching ONE of these two shapes:
       }
 
       function getModelShotDescriptor(s) {
-        return String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
+        const base = String(s?.modelShotType || s?.report?.clipType || s?.sessionTag || '').trim();
+        const shotLabel = (s?.idealShotKey && typeof TP_MODA_SHOT_LABELS !== 'undefined' && TP_MODA_SHOT_LABELS[s.idealShotKey])
+          ? TP_MODA_SHOT_LABELS[s.idealShotKey]
+          : '';
+        const angleLabel = (s?.idealAngleKey && typeof IDEAL_ANGLE_LABELS !== 'undefined' && IDEAL_ANGLE_LABELS[s.idealAngleKey])
+          ? IDEAL_ANGLE_LABELS[s.idealAngleKey]
+          : '';
+        const parts = [];
+        if (base) parts.push(base);
+        const joinedLower = base.toLowerCase();
+        if (shotLabel && !joinedLower.includes(shotLabel.toLowerCase())) parts.push(shotLabel);
+        if (angleLabel && !joinedLower.includes(angleLabel.toLowerCase())) parts.push(angleLabel);
+        return parts.join(' · ');
       }
 
       function matchesInlineSbsQuery(s, queryLower) {
         if (!queryLower) return true;
+        const shotLabel = (s?.idealShotKey && typeof TP_MODA_SHOT_LABELS !== 'undefined' && TP_MODA_SHOT_LABELS[s.idealShotKey]) || '';
+        const angleLabel = (s?.idealAngleKey && typeof IDEAL_ANGLE_LABELS !== 'undefined' && IDEAL_ANGLE_LABELS[s.idealAngleKey]) || '';
         const haystack = [
           s?.playerName,
           s?.modelShotType,
+          s?.idealShotKey,
+          shotLabel,
+          s?.idealAngleKey,
+          angleLabel,
           s?.sessionTag,
           s?.report?.clipType,
           s?.fileStamp,
