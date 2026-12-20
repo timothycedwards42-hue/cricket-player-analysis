@@ -8802,6 +8802,7 @@
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
                 Shot / Skill
                 <select id="idealExtractShot" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="">— Select shot —</option>
                   <option value="cover_drive">Front-Foot Cover Drive</option>
                   <option value="square_drive">Square Drive</option>
                   <option value="straight_drive">Straight / On Drive</option>
@@ -8817,6 +8818,7 @@
               <label style="display:flex; flex-direction:column; gap:3px; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
                 Angle (All-Around)
                 <select id="idealExtractAngle" style="padding:5px 8px; font-size:0.78rem;">
+                  <option value="">— Select angle —</option>
                   <option value="front">Front-On (Bowler's End)</option>
                   <option value="side_off">Side-On (Off-Side)</option>
                   <option value="side_leg">Side-On (Leg-Side)</option>
@@ -22195,8 +22197,8 @@ REQUIREMENTS:
           updateExtractorSavedSub();
           if (extractScrubRow) extractScrubRow.style.display = 'flex';
           if (extractRange) { extractRange.max = String(frames.length - 1); }
-          if (extractShot && full.idealShotKey) extractShot.value = full.idealShotKey;
-          if (extractAngle && full.idealAngleKey) extractAngle.value = full.idealAngleKey;
+          if (extractShot) extractShot.value = full.idealShotKey || '';
+          if (extractAngle) extractAngle.value = full.idealAngleKey || '';
           if (extractHand && full.idealHandKey) extractHand.value = full.idealHandKey;
           if (extractSource) extractSource.value = full.idealSource || full.playerName || '';
           setExtractorFrame(0);
@@ -22283,12 +22285,18 @@ REQUIREMENTS:
           cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
           const dataUrl = cv.toDataURL('image/jpeg', 0.88);
 
+          const chosenShot = (extractShot?.value || '').trim();
+          const chosenAngle = (extractAngle?.value || '').trim();
+          if (!chosenShot || !chosenAngle) {
+            showToast('Please select a shot and angle before saving this still');
+            return;
+          }
           const list = await loadUserIdealStills();
           list.unshift({
             id: `ideal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             sourceClipId: libState.activeClipId || '',
-            shot: extractShot?.value || 'cover_drive',
-            angle: extractAngle?.value || 'front',
+            shot: chosenShot,
+            angle: chosenAngle,
             phase: extractPhase?.value || 'impact',
             hand: extractHand?.value || 'rhb',
             source: (extractSource?.value || '').trim() || 'Custom Reference',
@@ -22450,10 +22458,14 @@ REQUIREMENTS:
             const savedPhasesShort = savedForClip.length
               ? [...new Set(savedForClip.map(x => formatPhaseShort(x.phase)))].join(' · ')
               : '';
-            const shotOptions = Object.entries(TP_MODA_SHOT_LABELS)
-              .map(([k, v]) => `<option value="${k}" ${(s.idealShotKey || 'cover_drive') === k ? 'selected' : ''}>${v}</option>`).join('');
-            const angOptions = Object.entries(IDEAL_ANGLE_LABELS)
-              .map(([k, v]) => `<option value="${k}" ${(s.idealAngleKey || 'front') === k ? 'selected' : ''}>${v}</option>`).join('');
+            const curShot = s.idealShotKey || '';
+            const curAng = s.idealAngleKey || '';
+            const shotOptions = `<option value="" ${!curShot ? 'selected' : ''}>— Shot —</option>`
+              + Object.entries(TP_MODA_SHOT_LABELS)
+                .map(([k, v]) => `<option value="${k}" ${curShot === k ? 'selected' : ''}>${v}</option>`).join('');
+            const angOptions = `<option value="" ${!curAng ? 'selected' : ''}>— Angle —</option>`
+              + Object.entries(IDEAL_ANGLE_LABELS)
+                .map(([k, v]) => `<option value="${k}" ${curAng === k ? 'selected' : ''}>${v}</option>`).join('');
             card.innerHTML = `
               <div class="ideal-card-media ideal-clip-play-thumb" style="cursor:pointer;" title="Click to play clip in slow-motion viewer">
                 ${s.thumbnail ? `<img src="${s.thumbnail}" alt="${title}" loading="lazy">` : '<span class="help-text">No Thumbnail</span>'}
@@ -22492,17 +22504,19 @@ REQUIREMENTS:
               const prevAutoLabel = (rec.idealShotKey && rec.idealAngleKey)
                 ? `${TP_MODA_SHOT_LABELS[rec.idealShotKey] || rec.idealShotKey} · ${IDEAL_ANGLE_LABELS[rec.idealAngleKey] || rec.idealAngleKey}`
                 : '';
-              rec.idealShotKey = shotSel.value;
-              rec.idealAngleKey = angSel.value;
-              const newAutoLabel = `${TP_MODA_SHOT_LABELS[shotSel.value] || shotSel.value} · ${IDEAL_ANGLE_LABELS[angSel.value] || angSel.value}`;
-              if (!rec.modelShotType || rec.modelShotType === prevAutoLabel) {
-                rec.modelShotType = newAutoLabel;
+              rec.idealShotKey = shotSel.value || '';
+              rec.idealAngleKey = angSel.value || '';
+              if (rec.idealShotKey && rec.idealAngleKey) {
+                const newAutoLabel = `${TP_MODA_SHOT_LABELS[rec.idealShotKey] || rec.idealShotKey} · ${IDEAL_ANGLE_LABELS[rec.idealAngleKey] || rec.idealAngleKey}`;
+                if (!rec.modelShotType || rec.modelShotType === prevAutoLabel) {
+                  rec.modelShotType = newAutoLabel;
+                }
               }
               await putSession(rec);
               s.idealShotKey = rec.idealShotKey;
               s.idealAngleKey = rec.idealAngleKey;
               s.modelShotType = rec.modelShotType;
-              if (titleIn) titleIn.value = rec.modelShotType;
+              if (titleIn) titleIn.value = rec.modelShotType || s.sessionTag || s.playerName || 'Model Clip';
               if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
               showToast('Updated clip tags');
             };
