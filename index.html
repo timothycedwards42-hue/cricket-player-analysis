@@ -7078,6 +7078,7 @@
                   <span class="phase-pin-label" style="font-size:0.7rem;">Export &amp; Share:</span>
                   <div class="btn-group">
                     <button type="button" class="btn-sm" id="savedFrameVoiceoverBtn" title="Record a Coach Voiceover video while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">Voiceover</button>
+                    <button type="button" class="btn-sm" id="savedFrameScreenRecBtn" title="Record just the screen (no microphone) while scrubbing, zooming &amp; drawing on frames (shareable MP4/WebM)">Screen Record</button>
                     <button type="button" class="btn-sm" id="savedFrameSnapBtn" title="Export annotated frame as PNG">PNG</button>
                     <button type="button" class="btn-sm" id="savedFrameStripBtn" title="Export 4-frame key-phase coaching contact sheet PNG">Strip</button>
                     <button type="button" class="btn-sm" id="savedFrameTargetPostureBtn" style="border-color:rgba(34,197,94,0.55); background:rgba(34,197,94,0.12); color:#86efac; font-weight:600;" title="Generate an AI Target Posture comparison using this exact video frame (Nano Banana 3)">Target Posture</button>
@@ -22849,6 +22850,7 @@ REQUIREMENTS:
 
       // --- COACH VOICEOVER + TELESTRATOR VIDEO EXPORT (OnForm / CoachNow style) ---
       const savedFrameVoiceoverBtn = document.getElementById('savedFrameVoiceoverBtn');
+      const savedFrameScreenRecBtn = document.getElementById('savedFrameScreenRecBtn');
       const savedFrameVoiceoverResultBar = document.getElementById('savedFrameVoiceoverResultBar');
       const savedFrameVoiceoverTitle = document.getElementById('savedFrameVoiceoverTitle');
       const savedFrameVoiceoverPreview = document.getElementById('savedFrameVoiceoverPreview');
@@ -22993,35 +22995,44 @@ REQUIREMENTS:
           voiceoverRec.canvasStream = null;
         }
         if (savedFrameVoiceoverBtn) {
-          savedFrameVoiceoverBtn.textContent = '🎙️ Voiceover';
+          savedFrameVoiceoverBtn.textContent = 'Voiceover';
           savedFrameVoiceoverBtn.classList.remove('btn-active');
           savedFrameVoiceoverBtn.style.background = '';
           savedFrameVoiceoverBtn.style.borderColor = '';
           savedFrameVoiceoverBtn.style.color = '';
         }
+        if (savedFrameScreenRecBtn) {
+          savedFrameScreenRecBtn.textContent = 'Screen Record';
+          savedFrameScreenRecBtn.classList.remove('btn-active');
+          savedFrameScreenRecBtn.style.background = '';
+          savedFrameScreenRecBtn.style.borderColor = '';
+          savedFrameScreenRecBtn.style.color = '';
+        }
       }
 
-      savedFrameVoiceoverBtn?.addEventListener('click', async () => {
+      async function startCoachCanvasRecording({ withAudio = true } = {}) {
         if (voiceoverRec.active) {
           stopCoachVoiceoverRecording();
           return;
         }
         const f = savedFramePlayer.frames[savedFramePlayer.index];
         if (!f || !savedFrameLargeImg?.naturalWidth) {
-          showToast('Load a clip frame first to record a Coach Voiceover.');
+          showToast(`Load a clip frame first to record a ${withAudio ? 'Coach Voiceover' : 'Screen Record'}.`);
           return;
         }
-        if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-          showToast('Voiceover recording is not supported in this browser.');
+        if (typeof MediaRecorder === 'undefined' || (withAudio && !navigator.mediaDevices?.getUserMedia)) {
+          showToast(`${withAudio ? 'Voiceover' : 'Screen Record'} is not supported in this browser.`);
           return;
         }
 
         let micStream = null;
-        try {
-          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        } catch (err) {
-          showToast(`Microphone permission required for Voiceover: ${err.message}`);
-          return;
+        if (withAudio) {
+          try {
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          } catch (err) {
+            showToast(`Microphone permission required for Voiceover: ${err.message}`);
+            return;
+          }
         }
 
         const iw = savedFrameLargeImg.naturalWidth;
@@ -23038,32 +23049,34 @@ REQUIREMENTS:
         voiceoverRec.ctx = ctx;
         voiceoverRec.micStream = micStream;
         voiceoverRec.chunks = [];
+        voiceoverRec.withAudio = withAudio;
 
         drawSavedFrameForVoiceover(ctx, outW, outH, captionH);
 
         const canvasStream = recCanvas.captureStream(24);
         voiceoverRec.canvasStream = canvasStream;
-        const combinedStream = new MediaStream([
-          ...canvasStream.getVideoTracks(),
-          ...micStream.getAudioTracks()
-        ]);
+        const tracks = [...canvasStream.getVideoTracks()];
+        if (micStream) tracks.push(...micStream.getAudioTracks());
+        const combinedStream = new MediaStream(tracks);
 
         const { mimeType, ext } = pickSupportedVoiceoverMime();
         voiceoverRec.mimeType = mimeType || 'video/webm';
         const pName = (state.currentReport?._meta?.playerName || playerNameInput.value.trim() || 'Player').replace(/[^a-z0-9_-]+/gi, '_');
-        voiceoverRec.fileName = `${pName}-coach-voiceover-${new Date().toISOString().slice(0, 10)}.${ext}`;
+        const kindSlug = withAudio ? 'coach-voiceover' : 'screen-record';
+        voiceoverRec.fileName = `${pName}-${kindSlug}-${new Date().toISOString().slice(0, 10)}.${ext}`;
 
         try {
           voiceoverRec.recorder = mimeType
             ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 2500000 })
             : new MediaRecorder(combinedStream);
         } catch (err) {
-          micStream.getTracks().forEach(t => t.stop());
+          if (micStream) micStream.getTracks().forEach(t => t.stop());
           canvasStream.getTracks().forEach(t => t.stop());
-          showToast(`Could not start Voiceover recorder: ${err.message}`);
+          showToast(`Could not start recorder: ${err.message}`);
           return;
         }
 
+        const kindLabel = withAudio ? 'Coach Voiceover' : 'Screen Record';
         voiceoverRec.recorder.ondataavailable = (ev) => {
           if (ev.data && ev.data.size > 0) voiceoverRec.chunks.push(ev.data);
         };
@@ -23075,7 +23088,7 @@ REQUIREMENTS:
           const durSec = Math.max(1, Math.round((Date.now() - voiceoverRec.startMs) / 1000));
           const mb = (blob.size / (1024 * 1024)).toFixed(1);
           if (savedFrameVoiceoverTitle) {
-            savedFrameVoiceoverTitle.textContent = `🎬 Coach Voiceover Ready (${durSec}s · ${mb} MB · ${ext.toUpperCase()})`;
+            savedFrameVoiceoverTitle.textContent = `${kindLabel} Ready (${durSec}s · ${mb} MB · ${ext.toUpperCase()})`;
           }
           if (savedFrameVoiceoverPreview) {
             savedFrameVoiceoverPreview.src = voiceoverRec.blobUrl;
@@ -23093,11 +23106,11 @@ REQUIREMENTS:
           voiceoverRec.savedId = '';
           if (savedFrameVoiceoverSaveBtn) {
             savedFrameVoiceoverSaveBtn.disabled = false;
-            savedFrameVoiceoverSaveBtn.textContent = '💾 Save to Session';
+            savedFrameVoiceoverSaveBtn.textContent = 'Save to Session';
           }
           // Auto-save to the active session so it immediately appears at the top of the session
           saveCurrentVoiceoverToSession({ silent: true });
-          showToast(`🎬 Coach Voiceover recorded (${durSec}s) & saved to session!`);
+          showToast(`${kindLabel} recorded (${durSec}s) & saved to session!`);
         };
 
         voiceoverRec.active = true;
@@ -23117,22 +23130,30 @@ REQUIREMENTS:
         };
         voiceoverRec.rafId = requestAnimationFrame(tickDraw);
 
+        const activeBtn = withAudio ? savedFrameVoiceoverBtn : savedFrameScreenRecBtn;
         const updateRecLabel = () => {
           const sec = Math.floor((Date.now() - voiceoverRec.startMs) / 1000);
           const m = Math.floor(sec / 60);
           const s = sec % 60;
-          if (savedFrameVoiceoverBtn) {
-            savedFrameVoiceoverBtn.textContent = `⏹ Stop (${m}:${s < 10 ? '0' : ''}${s})`;
+          if (activeBtn) {
+            activeBtn.textContent = `⏹ Stop (${m}:${s < 10 ? '0' : ''}${s})`;
           }
         };
-        savedFrameVoiceoverBtn.classList.add('btn-active');
-        savedFrameVoiceoverBtn.style.background = 'rgba(239,68,68,0.22)';
-        savedFrameVoiceoverBtn.style.borderColor = '#ef4444';
-        savedFrameVoiceoverBtn.style.color = '#fca5a5';
+        if (activeBtn) {
+          activeBtn.classList.add('btn-active');
+          activeBtn.style.background = 'rgba(239,68,68,0.22)';
+          activeBtn.style.borderColor = '#ef4444';
+          activeBtn.style.color = '#fca5a5';
+        }
         updateRecLabel();
         voiceoverRec.timerId = setInterval(updateRecLabel, 500);
-        showToast('🎙️ Recording Voiceover! Scrub frames, draw, or toggle skeleton while talking.');
-      });
+        showToast(withAudio
+          ? 'Recording Voiceover! Scrub frames, draw, or toggle skeleton while talking.'
+          : 'Recording Screen (no audio)! Scrub frames, draw, or toggle skeleton.');
+      }
+
+      savedFrameVoiceoverBtn?.addEventListener('click', () => startCoachCanvasRecording({ withAudio: true }));
+      savedFrameScreenRecBtn?.addEventListener('click', () => startCoachCanvasRecording({ withAudio: false }));
 
       function formatClipVoiceoverName(sess, repOverride = null) {
         const rep = (repOverride && !repOverride._framesOnly)
