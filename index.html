@@ -5728,6 +5728,22 @@
       transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
     }
     .portal-clip-card:hover { border-color: var(--info); }
+    .portal-clip-card.role-batting {
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+    .portal-clip-card.role-batting:hover {
+      background: rgba(16, 185, 129, 0.13);
+      border-color: rgba(52, 211, 153, 0.55);
+    }
+    .portal-clip-card.role-bowling {
+      background: rgba(245, 158, 11, 0.08);
+      border-color: rgba(245, 158, 11, 0.28);
+    }
+    .portal-clip-card.role-bowling:hover {
+      background: rgba(245, 158, 11, 0.13);
+      border-color: rgba(251, 191, 36, 0.55);
+    }
     .portal-clip-card.active {
       border-color: var(--accent-bright);
       box-shadow: 0 0 0 1px rgba(76, 175, 80, 0.55);
@@ -16978,7 +16994,7 @@ Return ONLY valid JSON matching this exact schema:
           const activeSessForCorr = state.activeLoadedSessionId
             ? cachedSessions.find(s => s.id === state.activeLoadedSessionId)
             : null;
-          const isBattingReport = (activeSessForCorr?.role || meta.role || state.role || 'batting') === 'batting';
+          const isBattingReport = String(activeSessForCorr?.role || meta.role || state.role || 'batting').trim().toLowerCase() === 'batting';
           if (isBattingReport && corrBar) {
             const curFw = report.footwork && report.footwork !== 'n/a' ? report.footwork : '';
             const curAng = report.cameraAngle || '';
@@ -29828,7 +29844,8 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           const isActive = state.activeLoadedSessionId === sess.id;
           const isAnalyzed = sess.hasAnalysis !== false && Boolean(sess.report) && !sess.report._framesOnly;
           const card = document.createElement('div');
-          card.className = `portal-clip-card${isActive ? ' active' : ''}`;
+          const roleCls = (sess.role || '').toLowerCase() === 'bowling' ? ' role-bowling' : ((sess.role || 'batting').toLowerCase() === 'batting' ? ' role-batting' : '');
+          card.className = `portal-clip-card${roleCls}${isActive ? ' active' : ''}`;
 
           const thumbWrap = document.createElement('div');
           thumbWrap.className = 'portal-clip-thumb-wrap';
