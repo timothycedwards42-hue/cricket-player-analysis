@@ -6578,8 +6578,12 @@
                   <div class="btn-group">
                     <button type="button" class="btn-sm" id="playPauseBtn">▶ Play</button>
                     <button type="button" class="btn-sm" id="jumpBack5Btn" title="Jump back 5 seconds">-5s</button>
+                    <button type="button" class="btn-sm" id="jumpBack1Btn" title="Jump back 1 second">-1s</button>
+                    <button type="button" class="btn-sm" id="jumpBack05Btn" title="Jump back 0.5 seconds">-0.5s</button>
                     <button type="button" class="btn-sm" id="stepBackBtn" title="Step back 1 frame">-1f</button>
                     <button type="button" class="btn-sm" id="stepFwdBtn" title="Step forward 1 frame">+1f</button>
+                    <button type="button" class="btn-sm" id="jumpFwd05Btn" title="Jump forward 0.5 seconds">+0.5s</button>
+                    <button type="button" class="btn-sm" id="jumpFwd1Btn" title="Jump forward 1 second">+1s</button>
                     <button type="button" class="btn-sm" id="jumpFwd5Btn" title="Jump forward 5 seconds">+5s</button>
                     <select id="speedSelect" aria-label="Playback speed" style="width:auto; padding:4px 6px; font-size:0.75rem;">
                       <option value="0.1">0.1x</option>
@@ -11224,7 +11228,13 @@
           updateTimeReadout();
         }
         document.getElementById('jumpBack5Btn').addEventListener('click', () => {
-          seekCutterWithZoomExpand(videoPlayer.currentTime - (state.draftClip ? 0.5 : 5));
+          seekCutterWithZoomExpand(videoPlayer.currentTime - 5);
+        });
+        document.getElementById('jumpBack1Btn').addEventListener('click', () => {
+          seekCutterWithZoomExpand(videoPlayer.currentTime - 1);
+        });
+        document.getElementById('jumpBack05Btn').addEventListener('click', () => {
+          seekCutterWithZoomExpand(videoPlayer.currentTime - 0.5);
         });
         stepBackBtn.addEventListener('click', () => {
           videoPlayer.pause();
@@ -11234,8 +11244,14 @@
           videoPlayer.pause();
           seekCutterWithZoomExpand(videoPlayer.currentTime + 1 / 30);
         });
+        document.getElementById('jumpFwd05Btn').addEventListener('click', () => {
+          seekCutterWithZoomExpand(videoPlayer.currentTime + 0.5);
+        });
+        document.getElementById('jumpFwd1Btn').addEventListener('click', () => {
+          seekCutterWithZoomExpand(videoPlayer.currentTime + 1);
+        });
         document.getElementById('jumpFwd5Btn').addEventListener('click', () => {
-          seekCutterWithZoomExpand(videoPlayer.currentTime + (state.draftClip ? 0.5 : 5));
+          seekCutterWithZoomExpand(videoPlayer.currentTime + 5);
         });
         speedSelect.addEventListener('change', () => {
           videoPlayer.playbackRate = parseFloat(speedSelect.value);
@@ -12917,12 +12933,6 @@
         const saveAsModelBtnEl = document.getElementById('saveClipAsModelBtn');
         if (saveAsModelBtnEl) saveAsModelBtnEl.style.display = isIdealTarget ? 'none' : '';
 
-        // Switch jump buttons to fine ±0.5s in zoomed mode
-        const jb = document.getElementById('jumpBack5Btn');
-        const jf = document.getElementById('jumpFwd5Btn');
-        if (jb) jb.textContent = '-0.5s';
-        if (jf) jf.textContent = '+0.5s';
-
         videoPlayer.currentTime = clampedStart;
         syncCutterScrubberBounds();
         updateTrimUI();
@@ -12938,11 +12948,6 @@
         if (loopWindowBtn) loopWindowBtn.classList.remove('btn-active');
         videoStage.classList.remove('clip-zoomed');
         if (zoomedClipControls) zoomedClipControls.style.display = 'none';
-
-        const jb = document.getElementById('jumpBack5Btn');
-        const jf = document.getElementById('jumpFwd5Btn');
-        if (jb) jb.textContent = '-5s';
-        if (jf) jf.textContent = '+5s';
 
         syncCutterScrubberBounds();
         updateTrimUI();
