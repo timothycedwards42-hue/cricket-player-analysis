@@ -22494,6 +22494,7 @@ REQUIREMENTS:
               if (!rec) return;
               rec.modelShotType = newName;
               await putSession(rec);
+              if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
               s.modelShotType = newName;
               if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
               showToast(`Renamed clip to "${newName}"`);
@@ -22513,6 +22514,7 @@ REQUIREMENTS:
                 }
               }
               await putSession(rec);
+              if (typeof pushSessionToSupabase === 'function') pushSessionToSupabase(rec).catch(() => {});
               s.idealShotKey = rec.idealShotKey;
               s.idealAngleKey = rec.idealAngleKey;
               s.modelShotType = rec.modelShotType;
@@ -24669,13 +24671,13 @@ create policy "Allow anon read/write for personal lab"
             if (record.report?._frameNotes) cleanReport._frameNotes = record.report._frameNotes;
             if (record.report?._coachMetrics) cleanReport._coachMetrics = record.report._coachMetrics;
             if (record.isModelClip) {
-              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', idealShotKey: record.idealShotKey || '', idealAngleKey: record.idealAngleKey || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
             }
           } else {
             const { _referenceFrames, ...reportWithoutDupFrames } = record.report;
             cleanReport = { ...reportWithoutDupFrames, _note: record.note || record.report._note || '' };
             if (record.isModelClip) {
-              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
+              cleanReport._modelMeta = { isModelClip: true, modelShotType: record.modelShotType || '', idealShotKey: record.idealShotKey || '', idealAngleKey: record.idealAngleKey || '', modelPillars: Array.isArray(record.modelPillars) ? record.modelPillars : [], modelNote: record.modelNote || '' };
             } else if (cleanReport._modelMeta) {
               delete cleanReport._modelMeta;
             }
@@ -24777,6 +24779,8 @@ create policy "Allow anon read/write for personal lab"
             vaultItems: isModelVault ? (Array.isArray(row.report?.items) ? row.report.items : []) : undefined,
             isModelClip: modelMeta ? true : Boolean(existing?.isModelClip),
             modelShotType: modelMeta ? (modelMeta.modelShotType || '') : (existing?.modelShotType || ''),
+            idealShotKey: (modelMeta && modelMeta.idealShotKey) ? modelMeta.idealShotKey : (existing?.idealShotKey || ''),
+            idealAngleKey: (modelMeta && modelMeta.idealAngleKey) ? modelMeta.idealAngleKey : (existing?.idealAngleKey || ''),
             modelPillars: modelMeta ? (Array.isArray(modelMeta.modelPillars) ? modelMeta.modelPillars : []) : (Array.isArray(existing?.modelPillars) ? existing.modelPillars : []),
             modelNote: modelMeta ? (modelMeta.modelNote || '') : (existing?.modelNote || ''),
             note: (row.report && row.report._note) ? String(row.report._note).slice(0, 200) : (existing?.note || ''),
