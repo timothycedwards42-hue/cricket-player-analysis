@@ -29414,9 +29414,20 @@ Keep topCues to at most 2 items for U8-U13 (at most 3 for U14+). Keep drills to 
           btn.className = `portal-date-pill${portalState.selectedDate === key ? ' active' : ''}`;
           btn.textContent = label;
           btn.addEventListener('click', () => {
+            const changed = portalState.selectedDate !== key;
             portalState._explicitAll = (key === 'all');
             portalState.selectedDate = key;
             renderPortalSessions(pName);
+            if (changed) {
+              const targetClips = key === 'all' ? playerClips : (byDate.get(key) || []);
+              const firstClip = targetClips[0] || null;
+              if (firstClip && state.activeLoadedSessionId !== firstClip.id && typeof loadSavedSession === 'function') {
+                loadSavedSession(firstClip, false);
+              }
+              if (inlineSbsCard?.classList.contains('active') && typeof populateInlineSbsSideOptions === 'function') {
+                populateInlineSbsSideOptions('A', firstClip?.id || '');
+              }
+            }
           });
           return btn;
         };
@@ -41792,7 +41803,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         const playerFilter = playerSel ? playerSel.value : '';
         const isModelsOnly = playerFilter === '__MODELS__';
         const queryLower = (searchEl?.value || '').trim().toLowerCase();
-        const activeDateKey = (portalState?.activeDateKey || '').trim();
+        const activeDateKey = (portalState?.selectedDate || '').trim();
         const sessionOnlyA = side === 'A'
           && Boolean(inlineSbsSessionOnlyA?.checked)
           && activeDateKey
@@ -42017,7 +42028,7 @@ Respond in STRICT JSON matching ONE of these two shapes:
         const activeClipId = state.activeLoadedSessionId || state.currentReport?._sessionId || '';
         const activePlayer = (portalState?.playerName || state.currentReport?._meta?.playerName || '').trim();
         if (inlineSbsSessionOnlyA) {
-          const dk = (portalState?.activeDateKey || '').trim();
+          const dk = (portalState?.selectedDate || '').trim();
           inlineSbsSessionOnlyA.checked = Boolean(dk && dk !== 'all');
         }
         if (!populateInlineSbsSelectors({ focusSessionId: activeClipId, focusPlayerName: activePlayer })) {
