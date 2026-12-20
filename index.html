@@ -7230,6 +7230,7 @@
               </div>
             </div>
             <div id="reportInstructionsBox" style="display:none; background:rgba(79,195,247,0.08); border:1px solid rgba(79,195,247,0.28); border-radius:6px; padding:7px 10px; font-size:0.78rem; color:#d8ecff; line-height:1.45;"></div>
+            <div id="reportCorrectionBar" style="display:none; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; padding:7px 9px; border-radius:8px; border:1px solid rgba(56,189,248,0.28); background:rgba(15,23,42,0.55); font-size:0.74rem;"></div>
             <details class="report-summary-collapse" id="reportSummaryDetails">
               <summary>
                 <span>Clip Report Summary &amp; Ranked Key Findings</span>
@@ -16639,9 +16640,19 @@
         const philosophyBlock = typeof formatCoachingPhilosophyForPrompt === 'function'
           ? formatCoachingPhilosophyForPrompt(activeRole)
           : '';
+        const correctionsBlock = typeof formatCoachCorrectionsForPrompt === 'function'
+          ? formatCoachCorrectionsForPrompt({
+              discipline: activeRole,
+              handedness: promptHandedness,
+              playerName: savedProf?.playerName || playerNameInput?.value || ''
+            })
+          : '';
+        const footworkRule = isBatting
+          ? `\nFOOTWORK CLASSIFICATION RULE: Before committing to "footwork", locate the front foot vs back foot relative to the starting stance/popping crease AND check where the head and weight transfer between ball release and impact. Do NOT guess from follow-through alone, especially on front-on net angles.`
+          : '';
 
         return `You are an elite international cricket biomechanics coach analyzing a single ${activeRole.toUpperCase()} clip.
-${multiAngleNote}${focusInstruction}${philosophyBlock ? '\n\n' + philosophyBlock : ''}
+${multiAngleNote}${focusInstruction}${philosophyBlock ? '\n\n' + philosophyBlock : ''}${correctionsBlock ? '\n\n' + correctionsBlock : ''}
 
 Player Context:
 - Mode: ${activeRole}
@@ -16664,13 +16675,15 @@ CALIBRATED 1-10 SCORING RUBRIC (use consistently across clips & sessions so long
 IMPORTANT FOR CROSS-CLIP & CROSS-SESSION SYNTHESIS:
 - Use these exact 5 standardized scorecard pillars: ${standardPillars.join(', ')}.
 - In "rankedFindings", rank the 3 to 5 MOST IMPORTANT observations from #1 (highest coaching leverage / match or injury impact) down to #5. Use short canonical "themeKey" labels (2-5 words, e.g. "Head falling off-side", "Collapsed front knee", "Clean high elbow") and separate root causes from symptoms so Session & Cross-Session summaries can cleanly group themes.
-- Full multi-step practice drills belong at the Session Summary level — keep per-clip "quickCues" concise (1 to 3 short cues only; no long drill setups or diagrams).
+- Full multi-step practice drills belong at the Session Summary level — keep per-clip "quickCues" concise (1 to 3 short cues only; no long drill setups or diagrams).${footworkRule}
 
 Return ONLY valid JSON matching this exact schema:
 {
   "overview": "2-3 sentence executive summary grounded in this clip.",
   "overallRating": 7.0,
   "clipType": "${isBatting ? 'e.g. Front-Foot Cover Drive / Back-Foot Punch / Pull Shot / Forward Defense' : 'e.g. Stock Seam Delivery / Outswinger / Off-Break'}",
+  "cameraAngle": "front-on | side-on-off | side-on-leg | behind",
+  "footworkEvidence": "${isBatting ? '1 short sentence describing front foot vs back foot movement and head/weight transfer from release to impact' : 'n/a'}",
   "footwork": "${isBatting ? 'front-foot | back-foot | neutral' : 'n/a'}",
   "rankedFindings": [
     {
@@ -16907,6 +16920,14 @@ Return ONLY valid JSON matching this exact schema:
             }
           });
         }
+        if (report.footwork && report.footwork !== 'n/a') {
+          const fwCorrected = Boolean(report._aiCorrection?.coachFootwork && report._aiCorrection.coachFootwork !== report._aiCorrection.aiFootwork);
+          badgeList.push({
+            text: fwCorrected ? `Footwork: ${report.footwork} (corrected)` : `Footwork: ${report.footwork}`,
+            cls: fwCorrected ? 'badge-green' : 'badge-pitch',
+            title: report.footworkEvidence || 'AI footwork classification (use Correct AI below to override)'
+          });
+        }
         if (typeof report.overallRating === 'number' && !isNaN(report.overallRating)) {
           const rVal = Math.max(0, Math.min(10, report.overallRating));
           badgeList.push({
@@ -16952,6 +16973,135 @@ Return ONLY valid JSON matching this exact schema:
             instrBox.textContent = '📝 Analysis Instructions / Notes: None saved (click ✏️ Tag / Notes to add)';
             instrBox.style.color = 'var(--muted)';
             instrBox.style.display = 'block';
+          }
+
+          // Compact "Correct AI" strip (feeds structured corrections into future prompts)
+          let corrBar = document.getElementById('reportCorrectionBar');
+          const activeSessForCorr = state.activeLoadedSessionId
+            ? cachedSessions.find(s => s.id === state.activeLoadedSessionId)
+            : null;
+          const isBattingReport = (activeSessForCorr?.role || meta.role || state.role || 'batting') === 'batting';
+          if (isBattingReport && corrBar) {
+            const curFw = report.footwork && report.footwork !== 'n/a' ? report.footwork : '';
+            const curAng = report.cameraAngle || '';
+            const prevReason = report._aiCorrection?.reason || '';
+            const hasSavedCorr = Boolean(report._aiCorrection?.savedAt);
+            corrBar.style.display = 'flex';
+            corrBar.innerHTML = '';
+
+            const lbl = document.createElement('span');
+            lbl.style.cssText = 'font-weight:700; color:#7dd3fc; white-space:nowrap;';
+            lbl.textContent = 'Correct AI:';
+
+            const fwSel = document.createElement('select');
+            fwSel.ariaLabel = 'Correct footwork';
+            fwSel.style.cssText = 'width:auto; padding:3px 6px; font-size:0.73rem;';
+            [
+              ['', '— Footwork —'],
+              ['front-foot', 'front-foot'],
+              ['back-foot', 'back-foot'],
+              ['neutral', 'neutral']
+            ].forEach(([val, txt]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = txt;
+              if (curFw === val) o.selected = true;
+              fwSel.appendChild(o);
+            });
+
+            const angSel = document.createElement('select');
+            angSel.ariaLabel = 'Camera angle';
+            angSel.style.cssText = 'width:auto; padding:3px 6px; font-size:0.73rem;';
+            [
+              ['', '— Angle —'],
+              ['front-on', 'front-on'],
+              ['side-on-off', 'side-on-off'],
+              ['side-on-leg', 'side-on-leg'],
+              ['behind', 'behind']
+            ].forEach(([val, txt]) => {
+              const o = document.createElement('option');
+              o.value = val;
+              o.textContent = txt;
+              if (curAng === val) o.selected = true;
+              angSel.appendChild(o);
+            });
+
+            const reasonIn = document.createElement('input');
+            reasonIn.type = 'text';
+            reasonIn.placeholder = 'Why AI missed it (e.g. front toe moved forward early)';
+            reasonIn.value = prevReason;
+            reasonIn.style.cssText = 'flex:1; min-width:180px; padding:3px 7px; font-size:0.73rem;';
+
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'btn-sm';
+            saveBtn.style.cssText = 'font-size:0.72rem; padding:3px 9px; border-color:rgba(56,189,248,0.55); color:#bae6fd;';
+            saveBtn.textContent = hasSavedCorr ? 'Update Correction' : 'Save Correction';
+
+            const statusEl = document.createElement('span');
+            statusEl.style.cssText = 'font-size:0.7rem; color:#86efac;';
+            statusEl.textContent = hasSavedCorr ? 'Saved for future prompts' : '';
+
+            saveBtn.addEventListener('click', async () => {
+              const nextFw = fwSel.value || '';
+              const nextAng = angSel.value || '';
+              const reason = (reasonIn.value || '').trim();
+              if (!nextFw && !nextAng && !reason) {
+                showToast('Pick a footwork, angle, or reason to save');
+                return;
+              }
+              const activeId = state.activeLoadedSessionId || report._sessionId || `tmp_${Date.now()}`;
+              const prevCorr = report._aiCorrection || {};
+              const entry = {
+                sessionId: activeId,
+                discipline: 'batting',
+                handedness: meta.handedness || activeSessForCorr?.handedness || '',
+                playerName: meta.playerName || activeSessForCorr?.playerName || '',
+                aiFootwork: prevCorr.aiFootwork || (report.footwork && report.footwork !== 'n/a' ? report.footwork : ''),
+                coachFootwork: nextFw || report.footwork || '',
+                cameraAngle: nextAng || report.cameraAngle || '',
+                aiShot: prevCorr.aiShot || report.clipType || '',
+                coachShot: report.clipType || '',
+                reason,
+                savedAt: new Date().toISOString()
+              };
+              report._aiCorrection = entry;
+              if (nextFw) report.footwork = nextFw;
+              if (nextAng) report.cameraAngle = nextAng;
+              if (state.currentReport) {
+                state.currentReport._aiCorrection = entry;
+                if (nextFw) state.currentReport.footwork = nextFw;
+                if (nextAng) state.currentReport.cameraAngle = nextAng;
+              }
+              if (typeof saveCoachCorrection === 'function') saveCoachCorrection(entry);
+              if (state.activeLoadedSessionId) {
+                try {
+                  const rec = await getSessionById(state.activeLoadedSessionId);
+                  if (rec) {
+                    if (!rec.report) rec.report = {};
+                    rec.report._aiCorrection = entry;
+                    if (nextFw) rec.report.footwork = nextFw;
+                    if (nextAng) rec.report.cameraAngle = nextAng;
+                    await putSession(rec);
+                    const cached = cachedSessions.find(s => s.id === state.activeLoadedSessionId);
+                    if (cached) {
+                      if (!cached.report) cached.report = {};
+                      cached.report._aiCorrection = entry;
+                      if (nextFw) cached.report.footwork = nextFw;
+                      if (nextAng) cached.report.cameraAngle = nextAng;
+                    }
+                    if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+                  }
+                } catch {}
+              }
+              renderReport(state.currentReport || report);
+              showToast('Correction saved — future AI analyses will learn from this');
+            });
+
+            corrBar.append(lbl, fwSel, angSel, reasonIn, saveBtn);
+            if (statusEl.textContent) corrBar.appendChild(statusEl);
+          } else if (corrBar) {
+            corrBar.style.display = 'none';
           }
         }
         const overviewEl = document.getElementById('reportOverview');
@@ -31081,6 +31231,78 @@ Return STRICT JSON matching this exact schema:
           if (supabaseClient) pushSessionToSupabase(record).catch(() => {});
         } catch {}
         updatePhilosophyBadgesUI();
+      }
+
+      const COACH_CORRECTIONS_KEY = 'coach_corrections_v1';
+
+      function loadCoachCorrections() {
+        try {
+          const raw = localStorage.getItem(COACH_CORRECTIONS_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveCoachCorrection(entry) {
+        if (!entry || !entry.sessionId) return;
+        const list = loadCoachCorrections().filter(x => x && x.sessionId !== entry.sessionId);
+        list.unshift(entry);
+        try {
+          localStorage.setItem(COACH_CORRECTIONS_KEY, JSON.stringify(list.slice(0, 100)));
+        } catch {}
+      }
+
+      function formatCoachCorrectionsForPrompt({ discipline = 'batting', handedness = '', playerName = '' } = {}) {
+        const byId = new Map();
+        loadCoachCorrections().forEach(x => {
+          if (x && x.sessionId) byId.set(x.sessionId, x);
+        });
+        if (typeof cachedSessions !== 'undefined' && Array.isArray(cachedSessions)) {
+          cachedSessions.forEach(s => {
+            const c = s?.report?._aiCorrection;
+            if (c && (c.sessionId || s.id)) {
+              const id = c.sessionId || s.id;
+              if (!byId.has(id) || String(c.savedAt || '') > String(byId.get(id)?.savedAt || '')) {
+                byId.set(id, { ...c, sessionId: id });
+              }
+            }
+          });
+        }
+        const disc = (discipline || 'batting').toLowerCase();
+        const handLow = String(handedness || '').toLowerCase();
+        const playerLow = String(playerName || '').trim().toLowerCase();
+        const candidates = Array.from(byId.values())
+          .filter(c => (c.discipline || 'batting').toLowerCase() === disc)
+          .filter(c => (c.coachFootwork && c.aiFootwork && c.coachFootwork !== c.aiFootwork) || (c.reason && c.reason.trim()) || (c.coachShot && c.aiShot && c.coachShot !== c.aiShot));
+        if (!candidates.length) return '';
+
+        const scored = candidates.map(c => {
+          let score = 0;
+          if (handLow && c.handedness && String(c.handedness).toLowerCase() === handLow) score += 2;
+          if (playerLow && c.playerName && String(c.playerName).trim().toLowerCase() === playerLow) score += 1;
+          if (c.coachFootwork && c.aiFootwork && c.coachFootwork !== c.aiFootwork) score += 2;
+          return { c, score };
+        });
+        scored.sort((a, b) => (b.score - a.score) || String(b.c.savedAt || '').localeCompare(String(a.c.savedAt || '')));
+        const lines = scored.slice(0, 5).map(({ c }) => {
+          const ctx = [c.cameraAngle, c.handedness].filter(Boolean).join(', ');
+          const parts = [];
+          if (c.coachFootwork && c.aiFootwork && c.coachFootwork !== c.aiFootwork) {
+            parts.push(`AI said "${c.aiFootwork}", coach corrected to "${c.coachFootwork}"`);
+          } else if (c.coachFootwork) {
+            parts.push(`confirmed "${c.coachFootwork}"`);
+          }
+          if (c.coachShot && c.aiShot && c.coachShot !== c.aiShot) {
+            parts.push(`shot "${c.aiShot}" → "${c.coachShot}"`);
+          } else if (c.coachShot) {
+            parts.push(c.coachShot);
+          }
+          const detail = c.reason ? ` — ${c.reason}` : '';
+          return `- ${ctx ? `[${ctx}] ` : ''}${parts.join(', ')}${detail}`;
+        });
+        return `RECENT COACH CORRECTIONS (avoid repeating these classification mistakes):\n${lines.join('\n')}`;
       }
 
       function formatCoachingPhilosophyForPrompt(disciplineMode = 'both', philOverride = null) {
