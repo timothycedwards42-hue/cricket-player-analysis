@@ -7001,7 +7001,6 @@
                 </span>
                 <button type="button" class="btn-sm" id="toggleInlineSbsBtn" title="Compare any 2 saved videos side-by-side or with OnForm/CoachNow Pro Overlay">Split View / Overlay</button>
                 <button type="button" class="btn-sm" id="playSavedFramesQuickBtn" style="display:none;" title="Play through all stored frames">▶ Play Frames</button>
-                <button type="button" class="btn-sm btn-primary" id="analyzeStoredFramesBtn" style="display:none;" title="Run AI biomechanical analysis on this clip in the background">Analyze with AI</button>
               </div>
             </div>
             <div class="saved-frame-preview-box" id="savedFramePreviewBox">
@@ -10652,7 +10651,6 @@
       const savedFramePreviewBox = document.getElementById('savedFramePreviewBox');
       const savedFrameLargeImg = document.getElementById('savedFrameLargeImg');
       const savedFrameLargeLabel = document.getElementById('savedFrameLargeLabel');
-      const analyzeStoredFramesBtn = document.getElementById('analyzeStoredFramesBtn');
       const focusCountPill = document.getElementById('focusCountPill');
       const toastPill = document.getElementById('toastPill');
       let toastTimer = null;
@@ -11606,7 +11604,6 @@
             clipsMeta: [{ name: m.sessionTag || 'Report Clip', angle: frames[0]?.angle || 'Auto-detect', duration: 0, frames }]
           }], { individual: false });
         };
-        analyzeStoredFramesBtn?.addEventListener('click', runAiOnCurrentReport);
         const reportMetaEditor = document.getElementById('reportMetaEditor');
         const reportEditTagInput = document.getElementById('reportEditTagInput');
         const reportEditNotesInput = document.getElementById('reportEditNotesInput');
@@ -24097,10 +24094,6 @@ REQUIREMENTS:
         savedFramePlayer.index = 0;
         savedFramesStrip.textContent = '';
         savedFramePreviewBox.classList.remove('active');
-        if (analyzeStoredFramesBtn) {
-          analyzeStoredFramesBtn.style.display = savedFramePlayer.frames.length > 0 ? 'inline-flex' : 'none';
-          analyzeStoredFramesBtn.textContent = '✨ Analyze with AI';
-        }
         const sendReportBtn = document.getElementById('sendReportToStagingBtn');
         if (sendReportBtn) {
           sendReportBtn.disabled = savedFramePlayer.frames.length === 0;
