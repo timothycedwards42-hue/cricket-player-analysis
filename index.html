@@ -12996,15 +12996,13 @@
         if (!src || !draft || !videoPlayer.duration) return;
 
         const saveAsIdeal = Boolean(asModelClip || state.captureTarget === 'ideal');
-        let playerName = (playerNameInput?.value || '').trim();
+        let playerName = saveAsIdeal
+          ? ((document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference')
+          : (playerNameInput?.value || '').trim();
         if (!playerName) {
-          if (saveAsIdeal) {
-            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
-          } else {
-            showToast('Select or type a Player Name at the top before saving');
-            playerNameInput?.focus();
-            return;
-          }
+          showToast('Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
         }
 
         const modelBtn = document.getElementById('saveClipAsModelBtn');
@@ -13126,15 +13124,13 @@
         if (!src || !dur) return;
 
         const saveAsIdeal = state.captureTarget === 'ideal';
-        let playerName = (playerNameInput?.value || '').trim();
+        let playerName = saveAsIdeal
+          ? ((document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference')
+          : (playerNameInput?.value || '').trim();
         if (!playerName) {
-          if (saveAsIdeal) {
-            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
-          } else {
-            showToast('⚠️ Select or type a Player Name at the top before saving');
-            playerNameInput?.focus();
-            return;
-          }
+          showToast('⚠️ Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
         }
 
         videoPlayer.pause();
@@ -13624,15 +13620,13 @@
         if (!src || !dur || selected.length === 0) return;
 
         const saveAsIdeal = state.captureTarget === 'ideal';
-        let playerName = (playerNameInput?.value || '').trim();
+        let playerName = saveAsIdeal
+          ? ((document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference')
+          : (playerNameInput?.value || '').trim();
         if (!playerName) {
-          if (saveAsIdeal) {
-            playerName = (document.getElementById('ytCaptureNameInput')?.value || '').trim() || 'Model / Reference';
-          } else {
-            showToast('⚠️ Select or type a Player Name at the top before saving');
-            playerNameInput?.focus();
-            return;
-          }
+          showToast('⚠️ Select or type a Player Name at the top before saving');
+          playerNameInput?.focus();
+          return;
         }
 
         videoPlayer.pause();
@@ -22410,6 +22404,33 @@ REQUIREMENTS:
           if (!modelClips.length) {
             clipsGrid.innerHTML = '<div class="help-text" style="grid-column:1/-1; padding:24px; text-align:center;">No cut model clips yet — click <strong>+ Cut New Clip</strong> to cut YouTube or Senior player footage into the Ideal Library.</div>';
             return;
+          }
+          const refNames = new Set(['model / reference', 'pro reference', 'ideal reference']);
+          const attachedClips = modelClips.filter(s => !refNames.has((s.playerName || '').trim().toLowerCase()));
+          if (attachedClips.length > 0) {
+            const bar = document.createElement('div');
+            bar.style.cssText = 'grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:8px; border:1px solid rgba(251,191,36,0.35); background:rgba(251,191,36,0.08);';
+            bar.innerHTML = `<span class="help-text" style="font-size:0.75rem; color:#fde68a;">${attachedClips.length} Ideal clip${attachedClips.length === 1 ? '' : 's'} still listed under a player profile (keeps them out of Player Portal while staying in Ideal Library &amp; Split View).</span><button type="button" class="btn-sm ideal-detach-all-btn" style="border-color:rgba(251,191,36,0.55); color:#fde68a; font-size:0.73rem;">Move All to Model / Reference</button>`;
+            bar.querySelector('.ideal-detach-all-btn')?.addEventListener('click', async () => {
+              let moved = 0;
+              for (const s of attachedClips) {
+                const rec = await getSessionById(s.id);
+                if (!rec) continue;
+                rec.playerName = 'Model / Reference';
+                if (rec.report?._meta) rec.report._meta.playerName = 'Model / Reference';
+                rec.synced = false;
+                await putSession(rec);
+                s.playerName = 'Model / Reference';
+                if (supabaseClient) pushSessionToSupabase(rec).catch(() => {});
+                moved++;
+              }
+              await refreshSavedCount();
+              if (portalState?.playerName && typeof renderPortalSessions === 'function') renderPortalSessions(portalState.playerName);
+              if (typeof populateInlineSbsSelectors === 'function') populateInlineSbsSelectors();
+              await renderIdealLibrary();
+              showToast(`Moved ${moved} clip${moved === 1 ? '' : 's'} out of player profiles into Model / Reference`);
+            });
+            clipsGrid.appendChild(bar);
           }
           modelClips.forEach(s => {
             const card = document.createElement('div');
