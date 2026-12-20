@@ -31501,7 +31501,7 @@ Return STRICT JSON matching this exact schema:
       }
 
       function buildVisualModelStrip({ playerName = '', discipline = 'batting', pillar = '', currentClipId = '', currentScore = null, proModel = null, contextText = '' } = {}) {
-        const { selfBest, clubModel, vaultVideos } = findVisualModelsForPillar({
+        const { clubModel } = findVisualModelsForPillar({
           playerName,
           discipline,
           pillar,
@@ -31509,8 +31509,7 @@ Return STRICT JSON matching this exact schema:
           currentScore,
           contextText
         });
-        const hasPro = Boolean(proModel && (proModel.player || proModel.searchQuery));
-        if (!selfBest && !clubModel && vaultVideos.length === 0 && !hasPro) return null;
+        if (!clubModel) return null;
 
         const strip = document.createElement('div');
         strip.className = 'visual-model-strip';
@@ -31519,44 +31518,20 @@ Return STRICT JSON matching this exact schema:
 
         const lbl = document.createElement('span');
         lbl.className = 'visual-model-label';
-        lbl.textContent = '👁️ Good looks like:';
+        lbl.textContent = 'Model / Reference:';
         row.appendChild(lbl);
 
         const cues = [];
 
-        if (selfBest) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'model-jump-pill self-best';
-          const tag = selfBest.session.sessionTag || selfBest.session.fileStamp || 'Best Rep';
-          btn.textContent = `🆚 Your Best (${selfBest.score.toFixed(1)}/10)`;
-          btn.title = currentClipId
-            ? `Compare side-by-side against ${playerName}'s best rep on ${pillar} (${tag} — ${selfBest.score.toFixed(1)}/10)`
-            : `Open ${playerName}'s best rep on ${pillar} (${tag} — ${selfBest.score.toFixed(1)}/10)`;
-          btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (currentClipId) {
-              const curScoreStr = currentScore !== null && Number.isFinite(currentScore) ? ` (${currentScore.toFixed(1)}/10)` : '';
-              openSideBySideComparison(currentClipId, selfBest.session.id, {
-                leftLabel: `📍 CURRENT CLIP TO IMPROVE${curScoreStr}`,
-                leftTone: 'amber',
-                rightLabel: `✅ IDEAL — YOUR BEST REP (${selfBest.score.toFixed(1)}/10)`,
-                rightTone: 'green',
-                contextLabel: pillar ? `Comparing: ${pillar}` : ''
-              });
-            } else {
-              loadSavedSession(selfBest.session, false);
-            }
-          });
-          row.appendChild(btn);
-        }
-
         if (clubModel) {
+          const modelLabel = (typeof getIdealClipAutoLabel === 'function')
+            ? getIdealClipAutoLabel(clubModel)
+            : (clubModel.playerName || 'Model / Reference');
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'model-jump-pill club-model';
-          btn.textContent = `⭐ Club Model: ${clubModel.playerName}`;
-          btn.title = `Compare side-by-side with Club Model clip (${clubModel.sessionTag || clubModel.fileStamp || ''})${clubModel.modelNote ? ` — ${clubModel.modelNote}` : ''}`;
+          btn.textContent = `⭐ ${modelLabel}`;
+          btn.title = `Compare side-by-side with Model / Reference clip (${modelLabel})${clubModel.modelNote ? ` — ${clubModel.modelNote}` : ''}`;
           btn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (currentClipId) {
@@ -31564,7 +31539,7 @@ Return STRICT JSON matching this exact schema:
               openSideBySideComparison(currentClipId, clubModel.id, {
                 leftLabel: `📍 CURRENT CLIP TO IMPROVE${curScoreStr}`,
                 leftTone: 'amber',
-                rightLabel: `⭐ IDEAL — CLUB MODEL (${clubModel.playerName})`,
+                rightLabel: `⭐ IDEAL — ${modelLabel}`,
                 rightTone: 'gold',
                 contextLabel: pillar ? `Comparing: ${pillar}` : ''
               });
@@ -31573,35 +31548,7 @@ Return STRICT JSON matching this exact schema:
             }
           });
           row.appendChild(btn);
-          if (clubModel.modelNote) cues.push(`⭐ ${clubModel.playerName}: ${clubModel.modelNote}`);
-        }
-
-        vaultVideos.slice(0, 2).forEach(v => {
-          const a = document.createElement('a');
-          a.className = 'model-jump-pill vault-ref';
-          a.href = buildTimestampedVideoUrl(v.url, v.startTime);
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.textContent = `🎬 ${v.title}${v.startTime ? ` @ ${v.startTime}` : ''}`;
-          const vDetail = [v.subSkill, v.watchFor].filter(Boolean).join(' — ');
-          a.title = vDetail ? `${v.pillar}: ${vDetail}` : `Open curated reference video: ${v.title}`;
-          a.addEventListener('click', (e) => e.stopPropagation());
-          row.appendChild(a);
-          if (vDetail) cues.push(`🎬 ${v.title}: ${vDetail}`);
-        });
-
-        if (hasPro) {
-          const q = (proModel.searchQuery || `${proModel.player || ''} cricket ${discipline} ${pillar} slow motion`).trim();
-          const a = document.createElement('a');
-          a.className = 'model-jump-pill pro-model';
-          a.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.textContent = `▶ Pro Slow-Mo: ${proModel.player || 'Example'}`;
-          a.title = `Search YouTube slow-motion footage: "${q}"`;
-          a.addEventListener('click', (e) => e.stopPropagation());
-          row.appendChild(a);
-          if (proModel.watchFor) cues.push(`Watch ${proModel.player || 'pro'}: ${proModel.watchFor}`);
+          if (clubModel.modelNote) cues.push(`${modelLabel}: ${clubModel.modelNote}`);
         }
 
         strip.appendChild(row);
