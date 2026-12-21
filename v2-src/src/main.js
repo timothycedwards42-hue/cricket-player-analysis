@@ -42,6 +42,11 @@ const state = {
   filteredClips: [],
   activeClipId: '',
   matchStats: null,
+  briefCollapsed: getLocalItem('brief_collapsed', '0') === '1',
+  expandDrills: false,
+  expandFocus: false,
+  expandMatches: false,
+  statsSeason: 'latest',
   loadingIndex: true,
   loadingWorkspace: false,
   loadingMatches: false,
@@ -133,6 +138,10 @@ const handlers = {
     state.selectedPlayer = name;
     state.selectedDate = 'all';
     state.activeClipId = '';
+    state.expandDrills = false;
+    state.expandFocus = false;
+    state.expandMatches = false;
+    state.statsSeason = 'latest';
     setLocalItem('last_player', name);
     updateHash();
     await loadPlayerData(name);
@@ -177,7 +186,28 @@ const handlers = {
     await bootstrap(true);
     showToast('Synced with Supabase');
   },
-  onOpenPalette: () => palette.open()
+  onOpenPalette: () => palette.open(),
+  onToggleBrief: () => {
+    state.briefCollapsed = !state.briefCollapsed;
+    setLocalItem('brief_collapsed', state.briefCollapsed ? '1' : '0');
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleDrills: () => {
+    state.expandDrills = !state.expandDrills;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleFocus: () => {
+    state.expandFocus = !state.expandFocus;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleMatches: () => {
+    state.expandMatches = !state.expandMatches;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectStatsSeason: (season) => {
+    state.statsSeason = season || 'latest';
+    renderCoachBrief(briefMount, state, handlers);
+  }
 };
 
 const palette = createCommandPalette({

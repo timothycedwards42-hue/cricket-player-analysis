@@ -252,7 +252,7 @@ export async function fetchPlayerRecentMatches(playerName) {
   if (!clean) return { matches: [], error: null };
 
   const { full, firstInit, last } = buildNameTokens(clean);
-  const selectCols = 'match_key, season, team, opponent, round, match_date, player_name, batted, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, overs, runs_conceded, wickets, wides, no_balls';
+  const selectCols = 'match_key, season, team, opponent, round, match_date, player_name, batted, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, overs, balls_bowled, maidens, runs_conceded, wickets, wides, no_balls';
 
   try {
     let { data, error } = await supabase
@@ -260,7 +260,7 @@ export async function fetchPlayerRecentMatches(playerName) {
       .select(selectCols)
       .ilike('player_name', full)
       .order('match_date', { ascending: false })
-      .limit(20);
+      .limit(300);
 
     if (error) return { matches: [], error: error.message };
 
@@ -271,7 +271,7 @@ export async function fetchPlayerRecentMatches(playerName) {
         .select(selectCols)
         .ilike('player_name', initPattern)
         .order('match_date', { ascending: false })
-        .limit(20);
+        .limit(300);
       if (!res2.error && Array.isArray(res2.data)) {
         data = res2.data;
       }
