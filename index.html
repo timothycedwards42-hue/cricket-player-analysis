@@ -16737,7 +16737,8 @@ Return ONLY valid JSON matching this exact schema:
       "why": "Short factual reason (max 12 words)",
       "cue": "Short 3-6 word coaching cue"
     }
-  ]
+  ],
+  "synthesisNotes": "HIDDEN FOR SESSION SUMMARY ONLY (not shown on single-clip screen): 2-3 compact factual observations omitted above — e.g. estimated ball line/length, timing sequence (trigger -> plant -> contact), subtle body/bat angles, contact point vs eyes/pad, or camera occlusion caveats. Strictly observational, no stats or prose filler."
 }`;
       }
 
@@ -27563,7 +27564,9 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
             phaseTimes ? `  Key Phase Timestamps: ${phaseTimes}` : '',
             ranked ? `  Ranked Key Findings:\n${ranked}` : '',
             Array.isArray(rep.strengths) && rep.strengths.length ? `  Strengths: ${rep.strengths.slice(0, 3).map(fmtListItem).join('; ')}` : '',
-            Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).map(fmtListItem).join('; ')}` : ''
+            Array.isArray(rep.weaknesses) && rep.weaknesses.length ? `  Weaknesses: ${rep.weaknesses.slice(0, 3).map(fmtListItem).join('; ')}` : '',
+            (rep.cameraAngle || (rep.footwork && rep.footwork !== 'n/a')) ? `  Angle/Footwork: ${[rep.cameraAngle, rep.footwork && rep.footwork !== 'n/a' ? rep.footwork : ''].filter(Boolean).join(' · ')}${rep.footworkEvidence ? ` (${rep.footworkEvidence})` : ''}` : '',
+            rep.synthesisNotes ? `  Detailed Synthesis Notes: ${rep.synthesisNotes}` : ''
           ].filter(Boolean).join('\n');
         }).join('\n\n');
 
