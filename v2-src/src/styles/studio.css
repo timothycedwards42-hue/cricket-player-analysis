@@ -226,9 +226,9 @@ button {
 
 /* Main Shell */
 .shell {
-  max-width: 1460px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 16px 18px 40px;
+  padding: 12px 16px 36px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -527,18 +527,32 @@ button {
   color: #7dd3fc;
 }
 
-/* 2-Column Video + Evidence Workbench */
+/* Full-Width Video Stage + 2-Column Evidence Report Underneath */
 .workbench {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr);
+  grid-template-columns: 1fr;
   gap: 14px;
   align-items: start;
 }
 
-@media (max-width: 1024px) {
-  .workbench {
+.report-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .report-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.report-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .panel {
@@ -555,6 +569,9 @@ button {
 .stage-wrap {
   position: relative;
   width: 100%;
+  height: calc(100vh - 210px);
+  min-height: 460px;
+  max-height: 82vh;
   background: #05080d;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -562,16 +579,17 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 300px;
-  max-height: 560px;
+}
+
+.stage-wrap:fullscreen {
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 0;
+  border: none;
 }
 
 .stage-canvas {
   display: block;
-  max-width: 100%;
-  max-height: 560px;
-  width: auto;
-  height: auto;
   touch-action: none;
 }
 

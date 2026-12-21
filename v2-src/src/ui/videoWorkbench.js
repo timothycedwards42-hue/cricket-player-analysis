@@ -73,6 +73,8 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, startMs: 0, withAudio: false }
   };
 
+  let stageWrapEl = null;
+  let stageObserver = null;
   let canvasEl = null;
   let ctx = null;
   let scrubberEl = null;
@@ -81,7 +83,28 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
   let playBtnEl = null;
   let screenBtnEl = null;
   let voiceBtnEl = null;
+  let fsBtnEl = null;
   let findingCardEls = [];
+
+  function fitCanvasDisplaySize() {
+    if (!stageWrapEl || !canvasEl || !wb.activeImg || !wb.activeImg.naturalWidth) return;
+    const iw = wb.activeImg.naturalWidth;
+    const ih = wb.activeImg.naturalHeight;
+    const cw = stageWrapEl.clientWidth;
+    const ch = stageWrapEl.clientHeight;
+    if (!cw || !ch) return;
+    const scale = Math.min(cw / iw, ch / ih);
+    canvasEl.style.width = `${Math.floor(iw * scale)}px`;
+    canvasEl.style.height = `${Math.floor(ih * scale)}px`;
+  }
+
+  window.addEventListener('resize', fitCanvasDisplaySize);
+  document.addEventListener('fullscreenchange', () => {
+    if (fsBtnEl) {
+      fsBtnEl.textContent = document.fullscreenElement === stageWrapEl ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+    fitCanvasDisplaySize();
+  });
 
   function stopPlayback() {
     wb.playing = false;
@@ -168,6 +191,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
       const tsStr = f?.timestampSec !== null && f?.timestampSec !== undefined ? `${f.timestampSec.toFixed(2)}s` : '';
       badgeEl.textContent = `F${wb.frameIdx + 1}/${wb.frames.length}${tsStr ? ` · ${tsStr}` : ''}`;
     }
+    fitCanvasDisplaySize();
   }
 
   function loadActiveFrame(idx) {
@@ -328,8 +352,17 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     const leftPanel = document.createElement('div');
     leftPanel.className = 'panel';
 
+    if (stageObserver) {
+      stageObserver.disconnect();
+      stageObserver = null;
+    }
     const stageWrap = document.createElement('div');
     stageWrap.className = 'stage-wrap';
+    stageWrapEl = stageWrap;
+    if (typeof ResizeObserver !== 'undefined') {
+      stageObserver = new ResizeObserver(() => fitCanvasDisplaySize());
+      stageObserver.observe(stageWrap);
+    }
     canvasEl = document.createElement('canvas');
     canvasEl.className = `stage-canvas${wb.drawMode ? ' drawing' : ''}`;
     ctx = canvasEl.getContext('2d');
@@ -499,7 +532,20 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     voiceBtnEl.disabled = !wb.frames.length;
     voiceBtnEl.addEventListener('click', () => toggleRecording(true));
 
-    rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl);
+    fsBtnEl = document.createElement('button');
+    fsBtnEl.type = 'button';
+    fsBtnEl.className = 'btn';
+    fsBtnEl.textContent = document.fullscreenElement === stageWrapEl ? 'Exit Fullscreen' : 'Fullscreen';
+    fsBtnEl.disabled = !wb.frames.length;
+    fsBtnEl.addEventListener('click', () => {
+      if (document.fullscreenElement === stageWrapEl) {
+        document.exitFullscreen?.();
+      } else if (stageWrapEl?.requestFullscreen) {
+        stageWrapEl.requestFullscreen().catch(() => {});
+      }
+    });
+
+    rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl, fsBtnEl);
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
 
@@ -740,18 +786,25 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
       noAi.textContent = 'Frames saved — no AI analysis yet. Run batch or clip analysis in v1 to populate findings here.';
       rightPanel.appendChild(noAi);
     } else {
+      const reportGrid = document.createElement('div');
+      reportGrid.className = 'report-grid';
+      const leftCol = document.createElement('div');
+      leftCol.className = 'report-col';
+      const rightCol = document.createElement('div');
+      rightCol.className = 'report-col';
+
       if (rep.overview) {
         const ov = document.createElement('p');
         ov.className = 'overview-text';
         ov.textContent = rep.overview;
-        rightPanel.appendChild(ov);
+        leftCol.appendChild(ov);
       }
 
       if (findings.length) {
         const fLbl = document.createElement('span');
         fLbl.className = 'section-label';
         fLbl.textContent = 'Ranked Findings';
-        rightPanel.appendChild(fLbl);
+        leftCol.appendChild(fLbl);
 
         const fList = document.createElement('div');
         fList.className = 'finding-list';
@@ -808,7 +861,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
           fList.appendChild(card);
           findingCardEls.push(card);
         });
-        rightPanel.appendChild(fList);
+        leftCol.appendChild(fList);
       }
 
       const scorecard = Array.isArray(rep.scorecard) ? rep.scorecard : [];
@@ -816,7 +869,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
         const sLbl = document.createElement('span');
         sLbl.className = 'section-label';
         sLbl.textContent = '5-Pillar Scorecard';
-        rightPanel.appendChild(sLbl);
+        rightCol.appendChild(sLbl);
 
         const sList = document.createElement('div');
         sList.className = 'scorecard-list';
@@ -847,7 +900,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
           }
           sList.appendChild(row);
         }
-        rightPanel.appendChild(sList);
+        rightCol.appendChild(sList);
       }
 
       const cues = Array.isArray(rep.quickCues) ? rep.quickCues : [];
@@ -855,7 +908,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
         const qLbl = document.createElement('span');
         qLbl.className = 'section-label';
         qLbl.textContent = 'Quick Cues';
-        rightPanel.appendChild(qLbl);
+        rightCol.appendChild(qLbl);
 
         const qList = document.createElement('div');
         qList.className = 'finding-list';
@@ -872,8 +925,11 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
           if (qn.textContent) box.appendChild(qn);
           qList.appendChild(box);
         }
-        rightPanel.appendChild(qList);
+        rightCol.appendChild(qList);
       }
+
+      reportGrid.append(leftCol, rightCol);
+      rightPanel.appendChild(reportGrid);
     }
 
     grid.append(leftPanel, rightPanel);
