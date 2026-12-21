@@ -162,13 +162,18 @@ export async function fetchPlayerWorkspace(playerName) {
       ? Number(rep.overallRating)
       : null;
 
+    const metaRole = String(rep._meta?.role || '').toLowerCase();
+    const role = (disc.includes('bowl') || metaRole.includes('bowl'))
+      ? 'bowling'
+      : (disc === 'lbw' ? 'lbw' : 'batting');
+
     clips.push({
       id: row.id,
       savedAt: row.saved_at,
       fileStamp: row.file_stamp || '',
       dateKey: normalizeDateKey(row.file_stamp, row.saved_at),
       playerName: row.player_name,
-      role: disc === 'bowling' ? 'bowling' : (disc === 'lbw' ? 'lbw' : 'batting'),
+      role,
       sessionTag: row.session_tag || '',
       handedness: row.handedness || '',
       style: row.style || '',

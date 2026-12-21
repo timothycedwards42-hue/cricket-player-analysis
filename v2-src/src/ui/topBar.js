@@ -47,7 +47,14 @@ export function renderTopBar(container, state, handlers) {
   seg.className = 'segmented';
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', 'Filter discipline');
-  for (const [val, label] of [['all', 'All'], ['batting', 'Batting'], ['bowling', 'Bowling']]) {
+  const allClips = state.workspace?.clips || [];
+  const batCount = allClips.filter((c) => c.role === 'batting').length;
+  const bowlCount = allClips.filter((c) => c.role === 'bowling').length;
+  for (const [val, label] of [
+    ['all', `All (${allClips.length})`],
+    ['batting', `Batting (${batCount})`],
+    ['bowling', `Bowling (${bowlCount})`]
+  ]) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;

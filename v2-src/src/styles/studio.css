@@ -399,6 +399,7 @@ button {
 
 .filmstrip {
   display: flex;
+  align-items: stretch;
   gap: 10px;
   overflow-x: auto;
   padding-bottom: 6px;
@@ -409,6 +410,8 @@ button {
   flex: 0 0 186px;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -440,7 +443,8 @@ button {
 
 .clip-thumb {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  height: 105px;
+  flex: 0 0 105px;
   background: #06090f;
   display: flex;
   align-items: center;
@@ -453,11 +457,15 @@ button {
 .clip-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
 }
 
 .clip-tile-body {
+  width: 100%;
+  flex: 1 1 auto;
+  justify-content: flex-start;
   padding: 7px 9px;
   display: flex;
   flex-direction: column;

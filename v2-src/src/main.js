@@ -69,14 +69,14 @@ function updateHash() {
 
 function recomputeFilters() {
   const allClips = state.workspace?.clips || [];
-  const dates = Array.from(new Set(allClips.map((c) => c.dateKey).filter((d) => d && d !== 'unknown')))
+  const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
+  const dates = Array.from(new Set(disciplineClips.map((c) => c.dateKey).filter((d) => d && d !== 'unknown')))
     .sort((a, b) => b.localeCompare(a));
   state.availableDates = dates;
   if (state.selectedDate !== 'all' && !dates.includes(state.selectedDate)) {
     state.selectedDate = 'all';
   }
-  state.filteredClips = allClips.filter((c) => {
-    if (state.discipline !== 'all' && c.role !== state.discipline) return false;
+  state.filteredClips = disciplineClips.filter((c) => {
     if (state.selectedDate !== 'all' && c.dateKey !== state.selectedDate) return false;
     return true;
   });
