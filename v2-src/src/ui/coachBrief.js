@@ -124,50 +124,391 @@ function computeMatchSummary(rows) {
   };
 }
 
-function extractTopFocusCues(clips, maxCount = 20) {
-  const seen = new Set();
-  const out = [];
-  for (const clip of clips) {
+function getSortedSummarySessions(state) {
+  const list = Array.isArray(state.workspace?.coachingSessions) ? state.workspace.coachingSessions : [];
+  return list
+    .filter((s) => s?.sessionMeta?.aiSummary)
+    .map((s) => ({
+      ...s,
+      sessionDate: s.sessionMeta?.dateKey || s.dateKey || ''
+    }))
+    .sort((a, b) => String(b.sessionDate || b.savedAt || '').localeCompare(String(a.sessionDate || a.savedAt || '')));
+}
+
+function findActiveCoachingSession(state, summarySessions) {
+  if (!summarySessions.length) return null;
+  if (state.selectedSummarySessionId) {
+    const manual = summarySessions.find((s) => s.id === state.selectedSummarySessionId);
+    if (manual) return manual;
+  }
+  if (state.selectedDate !== 'all') {
+    const byDate = summarySessions.find((s) => s.sessionDate === state.selectedDate);
+    if (byDate) return byDate;
+  }
+  if (state.discipline === 'batting' || state.discipline === 'bowling') {
+    const byDisc = summarySessions.find((s) => s.sessionMeta?.aiSummary?.[state.discipline]);
+    if (byDisc) return byDisc;
+  }
+  return summarySessions[0];
+}
+
+function resolveSummaryClipId(aiSummary, disc, clipIndex, allClips, dateKey) {
+  const idxNum = Number(clipIndex);
+  const refs = aiSummary?.clipRefs?.[disc];
+  if (Array.isArray(refs) && Number.isFinite(idxNum)) {
+    const hit = refs.find((r) => Number(r.index) === idxNum);
+    if (hit?.id) return hit.id;
+  }
+  if (Number.isFinite(idxNum) && idxNum >= 1) {
+    const sameSession = allClips.filter((c) => c.role === disc && (!dateKey || c.dateKey === dateKey));
+    const fallback = sameSession[idxNum - 1];
+    if (fallback?.id) return fallback.id;
+  }
+  return '';
+}
+
+function extractSessionFocusCues(state, activeSession) {
+  const allClips = state.workspace?.clips || [];
+  const aiSummary = activeSession?.sessionMeta?.aiSummary;
+  const sessionDate = activeSession?.sessionDate || '';
+
+  // Primary: consolidated ranked themes from the active/latest Session AI Summary (max 4)
+  if (aiSummary) {
+    const discs = state.discipline === 'bowling'
+      ? ['bowling']
+      : (state.discipline === 'batting' ? ['batting'] : ['batting', 'bowling']);
+    const collected = [];
+    for (const disc of discs) {
+      const themes = Array.isArray(aiSummary[disc]?.rankedThemes) ? aiSummary[disc].rankedThemes : [];
+      for (const th of themes) {
+        const cat = String(th.category || '').toLowerCase();
+        if (cat === 'strength') continue;
+        const firstEx = Array.isArray(th.examples) && th.examples.length ? th.examples[0] : null;
+        const clipId = firstEx
+          ? resolveSummaryClipId(aiSummary, disc, firstEx.clipIndex, allClips, sessionDate)
+          : '';
+        collected.push({
+          title: String(th.theme || th.title || 'Focus Theme').trim(),
+          category: cat || 'weakness',
+          frequency: String(th.frequency || '').trim(),
+          impactScore: Number(th.impactScore || 0),
+          rank: Number(th.rank || 99),
+          disc,
+          clipId,
+          clipLabel: firstEx ? `Clip ${firstEx.clipIndex}` : '',
+          timestamp: firstEx?.timestamp || '',
+          sourceLabel: sessionDate ? `Session ${sessionDate}` : 'Session Summary'
+        });
+      }
+    }
+    if (collected.length) {
+      collected.sort((a, b) => (b.impactScore - a.impactScore) || (a.rank - b.rank));
+      return { items: collected.slice(0, 4), sourceLabel: sessionDate ? `Session ${sessionDate}` : 'Session Summary', fromSummary: true };
+    }
+  }
+
+  // Fallback: latest session date's clips ONLY (never scan all historical dates), grouped & capped at 4
+  const targetDate = state.selectedDate !== 'all'
+    ? state.selectedDate
+    : (state.filteredClips[0]?.dateKey || '');
+  const scopeClips = targetDate
+    ? state.filteredClips.filter((c) => c.dateKey === targetDate)
+    : state.filteredClips.slice(0, 10);
+
+  const grouped = new Map();
+  for (const clip of scopeClips) {
     if (!clip.hasAnalysis || !clip.report) continue;
     const findings = Array.isArray(clip.report.rankedFindings) ? clip.report.rankedFindings : [];
     for (const f of findings) {
       const cat = String(f.category || '').toLowerCase();
       if (cat === 'strength') continue;
       const key = String(f.themeKey || f.title || '').trim();
-      if (!key || seen.has(key.toLowerCase())) continue;
-      seen.add(key.toLowerCase());
-      out.push({
-        title: key,
-        category: cat || 'weakness',
-        summary: String(f.summary || ''),
-        clipId: clip.id,
-        clipLabel: clip.clipType || clip.dateKey,
-        timestamp: f.timestamp || ''
-      });
-      if (out.length >= maxCount) return out;
-    }
-  }
-  if (out.length < maxCount) {
-    for (const clip of clips) {
-      if (!clip.hasAnalysis || !clip.report) continue;
-      const cues = Array.isArray(clip.report.quickCues) ? clip.report.quickCues : [];
-      for (const q of cues) {
-        const key = String(q.cue || q.title || '').trim();
-        if (!key || seen.has(key.toLowerCase())) continue;
-        seen.add(key.toLowerCase());
-        out.push({
+      if (!key) continue;
+      const norm = key.toLowerCase();
+      if (!grouped.has(norm)) {
+        grouped.set(norm, {
           title: key,
-          category: 'weakness',
-          summary: String(q.why || ''),
+          category: cat || 'weakness',
+          count: 0,
+          maxImpact: 0,
           clipId: clip.id,
           clipLabel: clip.clipType || clip.dateKey,
-          timestamp: ''
+          timestamp: f.timestamp || '',
+          sourceLabel: targetDate || 'Latest'
         });
-        if (out.length >= maxCount) return out;
       }
+      const entry = grouped.get(norm);
+      entry.count += 1;
+      entry.maxImpact = Math.max(entry.maxImpact, Number(f.impactScore || 0));
     }
   }
-  return out;
+
+  const ranked = Array.from(grouped.values())
+    .sort((a, b) => (b.count - a.count) || (b.maxImpact - a.maxImpact))
+    .slice(0, 4)
+    .map((e) => ({
+      ...e,
+      frequency: e.count > 1 ? `${e.count} of ${scopeClips.length} clips` : ''
+    }));
+
+  return { items: ranked, sourceLabel: targetDate ? `Clips ${targetDate}` : 'Latest clips', fromSummary: false };
+}
+
+function renderSessionSummaryPanel(state, handlers, summarySessions, activeSession) {
+  const aiSummary = activeSession?.sessionMeta?.aiSummary;
+  if (!aiSummary) return null;
+
+  const allClips = state.workspace?.clips || [];
+  const sessionDate = activeSession.sessionDate || '';
+  const panel = document.createElement('div');
+  panel.className = 'brief-expand-panel';
+
+  // Header
+  const topRow = document.createElement('div');
+  topRow.className = 'expand-top-row';
+  const leftHead = document.createElement('div');
+  leftHead.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+  const pTitle = document.createElement('strong');
+  pTitle.textContent = activeSession.sessionMeta?.title || 'Session Summary';
+  leftHead.appendChild(pTitle);
+
+  if (summarySessions.length > 1) {
+    const sessSel = document.createElement('select');
+    sessSel.className = 'mini-select';
+    sessSel.setAttribute('aria-label', 'Choose saved session summary');
+    for (const s of summarySessions) {
+      const o = document.createElement('option');
+      o.value = s.id;
+      o.textContent = `${s.sessionDate || 'Session'}${s.sessionMeta?.title ? ` · ${s.sessionMeta.title}` : ''}`;
+      if (s.id === activeSession.id) o.selected = true;
+      sessSel.appendChild(o);
+    }
+    sessSel.addEventListener('change', () => handlers.onSelectSummarySession(sessSel.value));
+    leftHead.appendChild(sessSel);
+  } else if (sessionDate) {
+    const dt = document.createElement('span');
+    dt.className = 'pill';
+    dt.textContent = sessionDate;
+    leftHead.appendChild(dt);
+  }
+
+  for (const [disc, cls] of [['batting', 'pill-batting'], ['bowling', 'pill-bowling']]) {
+    const rating = aiSummary[disc]?.sessionRating;
+    if (rating !== undefined && rating !== null && Number.isFinite(Number(rating))) {
+      const rp = document.createElement('span');
+      rp.className = `pill ${cls}`;
+      rp.textContent = `${disc === 'batting' ? 'Batting' : 'Bowling'} ${Number(rating).toFixed(1)}/10`;
+      leftHead.appendChild(rp);
+    }
+  }
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'link-btn';
+  closeBtn.textContent = 'Close';
+  closeBtn.addEventListener('click', () => handlers.onToggleSummary());
+  topRow.append(leftHead, closeBtn);
+  panel.appendChild(topRow);
+
+  if (aiSummary.verdict) {
+    const v = document.createElement('p');
+    v.className = 'summary-verdict';
+    v.textContent = aiSummary.verdict;
+    panel.appendChild(v);
+  }
+  if (aiSummary.focusAlignment) {
+    const fa = document.createElement('div');
+    fa.className = 'kpi-sub';
+    fa.textContent = `Focus check: ${aiSummary.focusAlignment}`;
+    panel.appendChild(fa);
+  }
+  if (aiSummary.coachNotesResponse) {
+    const cn = document.createElement('div');
+    cn.className = 'kpi-sub';
+    cn.textContent = `Notes response: ${aiSummary.coachNotesResponse}`;
+    panel.appendChild(cn);
+  }
+
+  const discsToRender = state.discipline === 'bowling'
+    ? ['bowling']
+    : (state.discipline === 'batting' ? ['batting'] : ['batting', 'bowling']);
+
+  for (const disc of discsToRender) {
+    const block = aiSummary[disc];
+    if (!block) continue;
+
+    const dLbl = document.createElement('span');
+    dLbl.className = 'section-label';
+    dLbl.textContent = disc === 'batting' ? 'Batting Themes' : 'Bowling Themes';
+    panel.appendChild(dLbl);
+
+    if (block.summary) {
+      const ds = document.createElement('div');
+      ds.className = 'kpi-sub';
+      ds.textContent = block.summary;
+      panel.appendChild(ds);
+    }
+
+    const themes = Array.isArray(block.rankedThemes) ? block.rankedThemes : [];
+    if (themes.length) {
+      const tGrid = document.createElement('div');
+      tGrid.className = 'summary-themes-grid';
+      themes.forEach((th, idx) => {
+        const cat = String(th.category || '').toLowerCase();
+        const card = document.createElement('div');
+        card.className = `finding-card ${cat}`;
+
+        const rank = document.createElement('div');
+        rank.className = 'finding-rank';
+        rank.textContent = String(th.rank || idx + 1);
+
+        const body = document.createElement('div');
+        body.className = 'finding-body';
+        const top = document.createElement('div');
+        top.className = 'finding-top';
+        const nm = document.createElement('span');
+        nm.className = 'finding-theme';
+        nm.textContent = th.theme || 'Theme';
+        top.appendChild(nm);
+        if (th.frequency) {
+          const fp = document.createElement('span');
+          fp.className = 'pill';
+          fp.textContent = th.frequency;
+          top.appendChild(fp);
+        }
+        body.appendChild(top);
+
+        if (th.pillar) {
+          const meta = document.createElement('div');
+          meta.className = 'finding-meta';
+          meta.textContent = th.pillar;
+          body.appendChild(meta);
+        }
+        if (th.rootCause) {
+          const rc = document.createElement('p');
+          rc.className = 'finding-summary';
+          rc.textContent = th.rootCause;
+          body.appendChild(rc);
+        }
+
+        const examples = Array.isArray(th.examples) ? th.examples.slice(0, 4) : [];
+        if (examples.length) {
+          const exRow = document.createElement('div');
+          exRow.className = 'summary-examples-row';
+          for (const ex of examples) {
+            const clipId = resolveSummaryClipId(aiSummary, disc, ex.clipIndex, allClips, sessionDate);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'evidence-btn';
+            btn.textContent = `Clip ${ex.clipIndex}${ex.timestamp ? ` @ ${ex.timestamp}` : ''}`;
+            btn.title = ex.note || ex.clipLabel || 'Jump to clip';
+            if (clipId) {
+              btn.addEventListener('click', () => handlers.onJumpToClip(clipId, ex.timestamp || ''));
+            } else {
+              btn.disabled = true;
+            }
+            exRow.appendChild(btn);
+          }
+          body.appendChild(exRow);
+        }
+
+        card.append(rank, body);
+        tGrid.appendChild(card);
+      });
+      panel.appendChild(tGrid);
+    }
+
+    const drills = Array.isArray(block.themeDrills) ? block.themeDrills : [];
+    if (drills.length) {
+      const drLbl = document.createElement('span');
+      drLbl.className = 'section-label';
+      drLbl.textContent = `${disc === 'batting' ? 'Batting' : 'Bowling'} Session Drills`;
+      panel.appendChild(drLbl);
+
+      const drGrid = document.createElement('div');
+      drGrid.className = 'summary-drills-grid';
+      for (const dr of drills) {
+        const dc = document.createElement('div');
+        dc.className = 'summary-drill-card';
+        const dTop = document.createElement('div');
+        dTop.className = 'finding-top';
+        const dName = document.createElement('span');
+        dName.className = 'drill-name';
+        dName.textContent = dr.name || 'Drill';
+        dTop.appendChild(dName);
+        if (dr.priority) {
+          const pp = document.createElement('span');
+          pp.className = `pill ${String(dr.priority).toLowerCase() === 'high' ? 'pill-risk' : ''}`;
+          pp.textContent = dr.priority;
+          dTop.appendChild(pp);
+        }
+        dc.appendChild(dTop);
+
+        const dMeta = document.createElement('div');
+        dMeta.className = 'finding-meta';
+        dMeta.textContent = [dr.cue, dr.volume].filter(Boolean).join(' · ');
+        if (dMeta.textContent) dc.appendChild(dMeta);
+
+        if (dr.targetTheme) {
+          const tgt = document.createElement('div');
+          tgt.className = 'kpi-sub';
+          tgt.textContent = `Targets: ${dr.targetTheme}`;
+          dc.appendChild(tgt);
+        }
+
+        if ((Array.isArray(dr.steps) && dr.steps.length) || dr.whenToAdjust) {
+          const det = document.createElement('details');
+          det.className = 'summary-drill-details';
+          const sum = document.createElement('summary');
+          sum.textContent = 'Steps & adjustments';
+          det.appendChild(sum);
+          if (Array.isArray(dr.steps) && dr.steps.length) {
+            const ol = document.createElement('ol');
+            ol.className = 'summary-drill-steps';
+            for (const step of dr.steps) {
+              const li = document.createElement('li');
+              li.textContent = step;
+              ol.appendChild(li);
+            }
+            det.appendChild(ol);
+          }
+          if (dr.whenToAdjust) {
+            const wa = document.createElement('div');
+            wa.className = 'kpi-sub';
+            wa.style.marginTop = '5px';
+            wa.textContent = `Adjust: ${dr.whenToAdjust}`;
+            det.appendChild(wa);
+          }
+          dc.appendChild(det);
+        }
+        drGrid.appendChild(dc);
+      }
+      panel.appendChild(drGrid);
+    }
+  }
+
+  if (aiSummary.playerMessage) {
+    const msgBox = document.createElement('div');
+    msgBox.className = 'player-msg-box';
+    const msgHead = document.createElement('div');
+    msgHead.className = 'card-head-row';
+    const mLbl = document.createElement('span');
+    mLbl.className = 'section-label';
+    mLbl.textContent = 'Player Recap Message';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn';
+    copyBtn.textContent = 'Copy Message';
+    copyBtn.addEventListener('click', () => handlers.onCopyText(aiSummary.playerMessage, 'Player message copied'));
+    msgHead.append(mLbl, copyBtn);
+    const msgTxt = document.createElement('p');
+    msgTxt.className = 'player-msg-text';
+    msgTxt.textContent = aiSummary.playerMessage;
+    msgBox.append(msgHead, msgTxt);
+    panel.appendChild(msgBox);
+  }
+
+  return panel;
 }
 
 export function renderCoachBrief(container, state, handlers) {
@@ -175,7 +516,10 @@ export function renderCoachBrief(container, state, handlers) {
   const section = document.createElement('section');
   section.className = 'brief-section';
 
-  // Header with Collapse/Show Brief toggle
+  const summarySessions = getSortedSummarySessions(state);
+  const activeSession = findActiveCoachingSession(state, summarySessions);
+
+  // Header with Session Summary + Collapse/Show Brief toggles
   const header = document.createElement('div');
   header.className = 'brief-header';
   const titleWrap = document.createElement('div');
@@ -196,13 +540,24 @@ export function renderCoachBrief(container, state, handlers) {
   meta.textContent = profParts.join(' · ') || 'High-altitude snapshot from live Supabase data';
   titleWrap.append(title, meta);
 
+  const rightBtns = document.createElement('div');
+  rightBtns.className = 'btn-group';
+  if (activeSession) {
+    const sumBtn = document.createElement('button');
+    sumBtn.type = 'button';
+    sumBtn.className = `btn${state.expandSummary ? ' btn-primary' : ''}`;
+    sumBtn.textContent = state.expandSummary ? 'Hide Summary' : 'Session Summary';
+    sumBtn.addEventListener('click', () => handlers.onToggleSummary());
+    rightBtns.appendChild(sumBtn);
+  }
   const toggleBriefBtn = document.createElement('button');
   toggleBriefBtn.type = 'button';
   toggleBriefBtn.className = 'btn';
   toggleBriefBtn.textContent = state.briefCollapsed ? 'Show Brief' : 'Collapse Brief';
   toggleBriefBtn.addEventListener('click', () => handlers.onToggleBrief());
+  rightBtns.appendChild(toggleBriefBtn);
 
-  header.append(titleWrap, toggleBriefBtn);
+  header.append(titleWrap, rightBtns);
   section.appendChild(header);
 
   if (!state.briefCollapsed) {
@@ -298,33 +653,40 @@ export function renderCoachBrief(container, state, handlers) {
     }
     grid.appendChild(c1);
 
-    // === Card 2: This Week's Focus ===
+    // === Card 2: This Week's Focus (scoped to active/latest session, max 4) ===
     const c2 = document.createElement('div');
     c2.className = 'kpi-card';
+    const focusData = extractSessionFocusCues(state, activeSession);
     const c2Head = document.createElement('div');
     c2Head.className = 'card-head-row';
     const c2Lbl = document.createElement('span');
     c2Lbl.className = 'section-label';
     c2Lbl.textContent = "This Week's Focus";
     c2Head.appendChild(c2Lbl);
-    const allFocus = extractTopFocusCues(state.filteredClips, 20);
-    if (allFocus.length > 2) {
+    if (focusData.items.length > 2) {
       const fToggle = document.createElement('button');
       fToggle.type = 'button';
       fToggle.className = 'link-btn';
-      fToggle.textContent = state.expandFocus ? 'Show top 2' : `Show all (${allFocus.length})`;
+      fToggle.textContent = state.expandFocus ? 'Show top 2' : `Show all (${focusData.items.length})`;
       fToggle.addEventListener('click', () => handlers.onToggleFocus());
       c2Head.appendChild(fToggle);
     }
     c2.appendChild(c2Head);
 
-    if (!allFocus.length) {
+    const fSrc = document.createElement('div');
+    fSrc.className = 'kpi-sub';
+    fSrc.textContent = focusData.fromSummary
+      ? `From ${focusData.sourceLabel}`
+      : `From ${focusData.sourceLabel} (no saved summary)`;
+    c2.appendChild(fSrc);
+
+    if (!focusData.items.length) {
       const empty = document.createElement('div');
       empty.className = 'kpi-sub';
-      empty.textContent = 'No analyzed weaknesses or cues in this filter yet.';
+      empty.textContent = 'No focus themes in the latest session yet.';
       c2.appendChild(empty);
     } else {
-      const shownFocus = state.expandFocus ? allFocus : allFocus.slice(0, 2);
+      const shownFocus = state.expandFocus ? focusData.items : focusData.items.slice(0, 2);
       const list = document.createElement('div');
       list.className = 'drill-list';
       for (const item of shownFocus) {
@@ -333,15 +695,33 @@ export function renderCoachBrief(container, state, handlers) {
         const t = document.createElement('div');
         t.className = 'focus-item-title';
         t.textContent = item.title;
-        const jump = document.createElement('button');
-        jump.type = 'button';
-        jump.className = 'focus-jump';
-        jump.textContent = `Jump to ${item.clipLabel}${item.timestamp ? ` @ ${item.timestamp}` : ''}`;
-        jump.addEventListener('click', () => handlers.onJumpToClip(item.clipId, item.timestamp));
-        box.append(t, jump);
+        box.appendChild(t);
+        const metaBits = [item.frequency, item.clipId ? '' : item.clipLabel].filter(Boolean).join(' · ');
+        if (metaBits) {
+          const mf = document.createElement('div');
+          mf.className = 'finding-meta';
+          mf.textContent = metaBits;
+          box.appendChild(mf);
+        }
+        if (item.clipId) {
+          const jump = document.createElement('button');
+          jump.type = 'button';
+          jump.className = 'focus-jump';
+          jump.textContent = `Jump to ${item.clipLabel}${item.timestamp ? ` @ ${item.timestamp}` : ''}`;
+          jump.addEventListener('click', () => handlers.onJumpToClip(item.clipId, item.timestamp));
+          box.appendChild(jump);
+        }
         list.appendChild(box);
       }
       c2.appendChild(list);
+    }
+    if (activeSession) {
+      const openSumLink = document.createElement('button');
+      openSumLink.type = 'button';
+      openSumLink.className = 'link-btn';
+      openSumLink.textContent = state.expandSummary ? 'Hide Session Summary' : 'Open Session Summary';
+      openSumLink.addEventListener('click', () => handlers.onToggleSummary());
+      c2.appendChild(openSumLink);
     }
     grid.appendChild(c2);
 
@@ -553,6 +933,12 @@ export function renderCoachBrief(container, state, handlers) {
       panel.appendChild(tblWrap);
       section.appendChild(panel);
     }
+  }
+
+  // Expandable Session Summary Panel (accessible even when KPI brief is collapsed)
+  if (state.expandSummary && activeSession) {
+    const sumPanel = renderSessionSummaryPanel(state, handlers, summarySessions, activeSession);
+    if (sumPanel) section.appendChild(sumPanel);
   }
 
   // Recent Clips Filmstrip (always visible even when brief is collapsed)

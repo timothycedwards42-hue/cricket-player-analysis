@@ -46,6 +46,8 @@ const state = {
   expandDrills: false,
   expandFocus: false,
   expandMatches: false,
+  expandSummary: false,
+  selectedSummarySessionId: '',
   statsSeason: 'latest',
   loadingIndex: true,
   loadingWorkspace: false,
@@ -141,6 +143,8 @@ const handlers = {
     state.expandDrills = false;
     state.expandFocus = false;
     state.expandMatches = false;
+    state.expandSummary = false;
+    state.selectedSummarySessionId = '';
     state.statsSeason = 'latest';
     setLocalItem('last_player', name);
     updateHash();
@@ -207,6 +211,23 @@ const handlers = {
   onSelectStatsSeason: (season) => {
     state.statsSeason = season || 'latest';
     renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleSummary: () => {
+    state.expandSummary = !state.expandSummary;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectSummarySession: (sessionId) => {
+    state.selectedSummarySessionId = sessionId || '';
+    state.expandSummary = true;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onCopyText: async (text, label = 'Copied') => {
+    try {
+      await navigator.clipboard.writeText(String(text || ''));
+      showToast(label);
+    } catch {
+      showToast('Could not copy to clipboard');
+    }
   }
 };
 
