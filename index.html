@@ -16612,15 +16612,12 @@
         const activePlayerForPrompt = (targetClips.find(c => (c.playerName || '').trim())?.playerName || playerNameInput.value || '').trim();
         const savedProf = getPlayerProfile(activePlayerForPrompt);
         const profilePromptNote = savedProf
-          ? `\nSaved Player Profile (${savedProf.playerName}): Role=${savedProf.primaryRole || 'N/A'}, Age/Level=${savedProf.level || 'N/A'}, Batting=${savedProf.battingHand || 'N/A'}, Bowling=${savedProf.bowlingHand || 'N/A'} (${savedProf.bowlingStyle || 'N/A'}), Format=${savedProf.format || 'All'}, Pitch=${savedProf.pitchLength || '20.12'}m.${savedProf.goals ? ` Development Goals / Physical Notes: ${savedProf.goals}` : ''}`
-          : '';
-        const matchStatsPromptNote = (typeof formatMatchStatsForPrompt === 'function' && activePlayerForPrompt)
-          ? formatMatchStatsForPrompt(activePlayerForPrompt)
+          ? `\nPlayer Context: Level=${savedProf.level || 'N/A'}, Batting=${savedProf.battingHand || 'N/A'}, Bowling=${savedProf.bowlingHand || 'N/A'} (${savedProf.bowlingStyle || 'N/A'}).`
           : '';
 
         const focusInstruction = (state.focusAreas.length > 0
-          ? `\nPriority Focus Areas requested: ${state.focusAreas.join(', ')}.\nSpecifically inspect the mechanics driving these priority areas, address them directly in Weaknesses, Improvements/Drills, and Avenues of Attack, while STILL reporting any other major observations clearly visible in the clip(s).`
-          : '') + profilePromptNote + matchStatsPromptNote;
+          ? `\nPriority Focus Areas requested: ${state.focusAreas.join(', ')}. Address these briefly if visible while reporting any other major observations.`
+          : '') + profilePromptNote;
 
         const speedInfo = targetClips.map(c => computeClipSpeed(c)).find(s => s.valid);
         const speedContextLine = speedInfo
@@ -16678,7 +16675,11 @@ ${styleVal && !isBatting ? `- Style / Bowler Angle: ${styleVal}\n` : ''}- Pitch 
 - Selected Focus Areas: ${state.focusAreas.length ? state.focusAreas.join(', ') : 'General review'}
 - Coach Notes: ${effectiveCoachNotes}
 
-Be honest, specific, and grounded strictly in what is visible in the video/frames (mention camera limitations if a body part or ball impact is partially occluded).
+Be concise, direct, and grounded strictly in what is visible in the video/frames (mention camera limitations only if they obscure a key body part or ball contact).
+STYLE RULE — OBSERVATIONAL ONLY:
+- State ONLY what is visibly happening in this clip (positions, timing, movement sequence, contact point, timestamps).
+- Do NOT mention match stats, averages, strike rates, season records, or player development goals, and do NOT explain how observations fit with stats.
+- Do NOT repeat the same observation across overview, rankedFindings, strengths, weaknesses, and scorecard. Keep every field tight and non-repetitive.
 CALIBRATED 1-10 SCORING RUBRIC (use consistently across clips & sessions so longitudinal progress deltas are accurate, calibrated to the player's Profile age/level if provided):
 - 1.0–3.5: Major technical leak or injury-risk pattern clearly limiting execution.
 - 3.6–5.4: Developing / inconsistent — visible mechanical breakdown under ball speed.
@@ -16693,7 +16694,7 @@ IMPORTANT FOR CROSS-CLIP & CROSS-SESSION SYNTHESIS:
 
 Return ONLY valid JSON matching this exact schema:
 {
-  "overview": "2-3 sentence executive summary grounded in this clip.",
+  "overview": "1 short factual sentence describing what happened in this clip (no stats or fluff).",
   "overallRating": 7.0,
   "clipType": "${isBatting ? 'e.g. Front-Foot Cover Drive / Back-Foot Punch / Pull Shot / Forward Defense' : 'e.g. Stock Seam Delivery / Outswinger / Off-Break'}",
   "cameraAngle": "front-on | side-on-off | side-on-leg | behind",
@@ -16707,7 +16708,7 @@ Return ONLY valid JSON matching this exact schema:
       "pillar": "${standardPillars[0]}",
       "themeKey": "Short canonical 2-5 word theme label",
       "timestamp": "e.g. 1.42s (exact timestamp of the key moment visible in frames)",
-      "summary": "1-sentence concrete observation grounded in this clip (cite exact timestamp like 1.42s)",
+      "summary": "1 concise observational sentence citing exact timestamp (no stats or filler)",
       "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)",
       "coachCheck": "If multiple root causes could explain this flaw (e.g. habit/balance vs. flinch vs. late reaction), give a 1-sentence net test to distinguish them (set to null for strengths)",
       "proModel": {
@@ -16718,22 +16719,22 @@ Return ONLY valid JSON matching this exact schema:
     }
   ],
   "scorecard": [
-    { "metric": "One of the 5 standardized pillar names above (5 items total)", "score": 7.0, "note": "Brief 1-line observation" }
+    { "metric": "One of the 5 standardized pillar names above (5 items total)", "score": 7.0, "note": "Short observation (max 10 words)" }
   ],
   "strengths": [
-    { "title": "Strength title", "detail": "Why this works well biomechanically and in matches" }
+    { "title": "Strength title", "detail": "1 concise observational sentence" }
   ],
   "weaknesses": [
-    { "title": "Weakness/leak title", "detail": "What goes wrong and the match/injury consequence" }
+    { "title": "Weakness/leak title", "detail": "1 concise observational sentence" }
   ],
   "phases": [
-    { "phase": "Phase name (e.g. Stance & Trigger / Run-up & Gather)", "timestamp": "e.g. 0.4s - 0.9s", "observation": "Detailed biomechanical note" }
+    { "phase": "Phase name (e.g. Stance & Trigger / Run-up & Gather)", "timestamp": "e.g. 0.4s - 0.9s", "observation": "1 short factual sentence" }
   ],
   "quickCues": [
     {
       "title": "Priority technical adjustment headline",
       "priority": "High | Medium",
-      "why": "1-sentence biomechanical reason this adjustment matters",
+      "why": "Short factual reason (max 12 words)",
       "cue": "Short 3-6 word coaching cue"
     }
   ]
@@ -27629,7 +27630,7 @@ create policy "Allow anon read player_match_stats" on public.player_match_stats 
           : 'None recorded';
         const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into a high-signal, discipline-separated Session Debrief & Drill Plan.
 ${philosophyBlock ? philosophyBlock + '\n\n' : ''}Player: ${pName}
-Profile: ${prof ? JSON.stringify(prof) : 'Not set'}${matchStatsBlock ? '\n' + matchStatsBlock : ''}
+Profile Context: Level=${prof?.level || 'N/A'}, Batting=${prof?.battingHand || 'N/A'}, Bowling=${prof?.bowlingHand || 'N/A'} (${prof?.bowlingStyle || 'N/A'})
 Session Date: ${dateKey}
 Session Title: ${meta.title || 'Training Session'}
 Planned Focus Areas: ${(meta.focusAreas || []).join(', ') || 'None specified'}
@@ -27654,10 +27655,11 @@ SYNTHESIS RULES:
 5. For every weakness/risk in "rankedThemes", populate "proModel" with a real international cricketer matching the player's handedness & style (e.g. left-hand vs right-hand, pace vs spin) + a crisp 1-sentence visual "watchFor" cue + a targeted YouTube slow-motion "searchQuery" so the player can immediately see what ideal execution looks like. Set "proModel" to null for strengths.
 6. DIFFERENTIAL DIAGNOSIS: For every weakness/risk in "rankedThemes" that could have more than one underlying cause (e.g. muscle-memory/balance vs. subconscious flinch vs. late reaction/grip), populate "diagnosticCheck" with 2–3 concise live net tests ("ifYouSee" → "likelyCause" → "action") so the coach can diagnose WHY the problem happens before picking the drill. Set "diagnosticCheck" to null for strengths.
 7. PLAYER VOICE REFLECTION (FEEL vs. REAL): If the player recorded a voice reflection above, explicitly connect what the player FELT with what the video biomechanics actually showed (validate accurate self-awareness, or gently highlight any feel-vs-real gap in the verdict / coachNotesResponse / playerMessage).
+8. CONCISE, OBSERVATIONAL ONLY: Do NOT recite the player's stats, averages, profile goals, or explain how observations fit with stats. Do NOT repeat the same point across verdict, focusAlignment, and rankedThemes. Keep every sentence short and grounded strictly in the session observations.
 
 Return STRICT JSON matching this exact schema:
 {
-  "verdict": "2-3 sentence executive summary of the overall session",
+  "verdict": "1-2 concise observational sentences summarizing the session (no stats recap or fluff)",
   "focusAlignment": "1-2 sentences evaluating how well the session achieved its planned focus areas",
   "coachNotesResponse": "Direct 1-2 sentence response addressing the Overall Coaching Notes and per-clip notes (or empty string if none were provided)",
   "batting": ${battingClips.length > 0 ? disciplineSchemaHint : 'null'},
