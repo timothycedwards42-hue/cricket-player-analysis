@@ -1,0 +1,6 @@
+.DS_Store
+v2-src/node_modules/
+YouTube Clips/
+Analysis Archive/
+*.MOV
+*.mov

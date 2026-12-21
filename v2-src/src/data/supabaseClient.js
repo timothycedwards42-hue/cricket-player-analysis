@@ -1,0 +1,311 @@
+import { createClient } from '@supabase/supabase-js';
+import {
+  SUPABASE_TABLE,
+  getSupabaseConfig,
+  getLocalJson,
+  setLocalJson
+} from '../config.js';
+import { getCachedFrames, setCachedFrames } from './localCache.js';
+
+const { url: sbUrl, key: sbKey } = getSupabaseConfig();
+export const supabase = createClient(sbUrl, sbKey);
+
+const EXCLUDED_ROLES = new Set([
+  'live_training',
+  'custom_drills',
+  'coach_team',
+  'coach_philosophy',
+  'model_vault',
+  'progress_report'
+]);
+
+const GENERIC_PLAYER_NAMES = new Set([
+  '',
+  'model / reference',
+  'pro reference',
+  'ideal reference',
+  'unassigned',
+  'test',
+  'demo'
+]);
+
+function normalizeDateKey(fileStamp, savedAt) {
+  const s = String(fileStamp || savedAt || '').trim();
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const dmy = s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})/);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  if (savedAt) {
+    const dt = new Date(savedAt);
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+  }
+  return 'unknown';
+}
+
+function parseTimestampSec(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const s = String(raw).trim();
+  const m = s.match(/(\d+(?:\.\d+)?)\s*s\b/i) || s.match(/^(\d+(?:\.\d+)?)$/);
+  if (m) return Number(m[1]);
+  const mmss = s.match(/(\d+):(\d+(?:\.\d+)?)/);
+  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
+  return null;
+}
+
+export async function fetchDirectoryIndex() {
+  const PAGE_SIZE = 500;
+  const MAX_PAGES = 4;
+  const rows = [];
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE_SIZE;
+    const { data, error } = await supabase
+      .from(SUPABASE_TABLE)
+      .select('id, saved_at, file_stamp, player_name, discipline, session_tag')
+      .order('saved_at', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = Array.isArray(data) ? data : [];
+    for (const r of batch) {
+      if (EXCLUDED_ROLES.has(String(r.discipline || '').toLowerCase())) continue;
+      rows.push(r);
+    }
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  const playerMap = new Map();
+  let totalClips = 0;
+
+  for (const r of rows) {
+    const name = String(r.player_name || '').trim();
+    const low = name.toLowerCase();
+    if (GENERIC_PLAYER_NAMES.has(low)) continue;
+    const disc = String(r.discipline || 'batting').toLowerCase();
+    const isClip = disc === 'batting' || disc === 'bowling' || disc === 'lbw' || disc === 'fielding';
+    if (!playerMap.has(name)) {
+      playerMap.set(name, { name, clipCount: 0, lastSavedAt: r.saved_at || '' });
+    }
+    const entry = playerMap.get(name);
+    if (isClip) {
+      entry.clipCount += 1;
+      totalClips += 1;
+    }
+    if (String(r.saved_at || '') > String(entry.lastSavedAt || '')) {
+      entry.lastSavedAt = r.saved_at || '';
+    }
+  }
+
+  const players = Array.from(playerMap.values()).sort((a, b) => {
+    if (b.clipCount !== a.clipCount) return b.clipCount - a.clipCount;
+    return a.name.localeCompare(b.name);
+  });
+
+  return { players, totalClips, rows };
+}
+
+export async function fetchPlayerWorkspace(playerName) {
+  const clean = String(playerName || '').trim();
+  if (!clean) {
+    return { profile: null, trainingPlan: [], coachingSessions: [], clips: [], modelClipCount: 0 };
+  }
+
+  const { data, error } = await supabase
+    .from(SUPABASE_TABLE)
+    .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
+    .eq('player_name', clean)
+    .order('saved_at', { ascending: false })
+    .limit(400);
+
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+
+  let profile = null;
+  let trainingPlan = [];
+  const coachingSessions = [];
+  const clips = [];
+  let modelClipCount = 0;
+
+  for (const row of rows) {
+    const rep = row.report && typeof row.report === 'object' ? row.report : {};
+    const disc = String(row.discipline || 'batting').toLowerCase();
+
+    if (disc === 'custom_drills' || rep._customDrillsLib || disc === 'coach_team' || rep._coachTeam || disc === 'coach_philosophy' || rep._coachPhilosophy || disc === 'model_vault' || rep._modelVault || disc === 'progress_report' || rep._progressReport || disc === 'live_training') {
+      continue;
+    }
+    if (disc === 'player_profile' || rep._playerProfile) {
+      if (!profile) profile = rep.profile || {};
+      continue;
+    }
+    if (disc === 'training_plan' || rep._trainingPlan) {
+      if (!trainingPlan.length && Array.isArray(rep.drills)) {
+        trainingPlan = rep.drills;
+      }
+      continue;
+    }
+    if (disc === 'coaching_session' || rep._coachingSession) {
+      coachingSessions.push({
+        id: row.id,
+        savedAt: row.saved_at,
+        dateKey: normalizeDateKey(row.file_stamp, row.saved_at),
+        sessionMeta: rep.sessionMeta || {}
+      });
+      continue;
+    }
+    if (rep._modelMeta && rep._modelMeta.isModelClip) {
+      modelClipCount += 1;
+      continue;
+    }
+
+    const isFramesOnly = Boolean(rep._framesOnly) || Object.keys(rep).length === 0;
+    const ratingNum = !isFramesOnly && rep.overallRating !== undefined && rep.overallRating !== null && Number.isFinite(Number(rep.overallRating))
+      ? Number(rep.overallRating)
+      : null;
+
+    clips.push({
+      id: row.id,
+      savedAt: row.saved_at,
+      fileStamp: row.file_stamp || '',
+      dateKey: normalizeDateKey(row.file_stamp, row.saved_at),
+      playerName: row.player_name,
+      role: disc === 'bowling' ? 'bowling' : (disc === 'lbw' ? 'lbw' : 'batting'),
+      sessionTag: row.session_tag || '',
+      handedness: row.handedness || '',
+      style: row.style || '',
+      thumbnail: row.thumbnail || '',
+      hasAnalysis: !isFramesOnly,
+      report: rep,
+      rating: ratingNum,
+      clipType: String(rep.clipType || row.session_tag || '').trim(),
+      footwork: rep.footwork && rep.footwork !== 'n/a' ? String(rep.footwork) : '',
+      cameraAngle: String(rep.cameraAngle || '').trim(),
+      hasCorrection: Boolean(rep._aiCorrection?.savedAt),
+      framesArchived: Boolean(rep._cloudFramesArchived)
+    });
+  }
+
+  return { profile, trainingPlan, coachingSessions, clips, modelClipCount };
+}
+
+export async function fetchClipFrames(sessionId) {
+  if (!sessionId) return [];
+  const cached = await getCachedFrames(sessionId);
+  if (cached) return cached;
+
+  const { data, error } = await supabase
+    .from(SUPABASE_TABLE)
+    .select('clips_meta')
+    .eq('id', sessionId)
+    .single();
+
+  if (error) throw error;
+  const clipsMeta = Array.isArray(data?.clips_meta) ? data.clips_meta : [];
+  const frames = [];
+
+  for (let cIdx = 0; cIdx < clipsMeta.length; cIdx++) {
+    const cm = clipsMeta[cIdx];
+    const rawFrames = Array.isArray(cm?.frames) ? cm.frames : [];
+    const duration = Number(cm?.duration || 0);
+    for (let fIdx = 0; fIdx < rawFrames.length; fIdx++) {
+      const f = rawFrames[fIdx];
+      const dataUrl = typeof f === 'string' ? f : (f?.dataUrl || f?.url || '');
+      if (!dataUrl) continue;
+      let ts = parseTimestampSec(f?.timestampSec ?? f?.time ?? f?.ts ?? f?.timestamp);
+      if (ts === null && f?.label) ts = parseTimestampSec(f.label);
+      if (ts === null && duration > 0 && rawFrames.length > 1) {
+        ts = Number(((fIdx / (rawFrames.length - 1)) * duration).toFixed(2));
+      }
+      frames.push({
+        dataUrl,
+        timestampSec: ts,
+        label: f?.label || (ts !== null ? `${ts.toFixed(2)}s` : `F${frames.length + 1}`),
+        clipIndex: cIdx + 1
+      });
+    }
+  }
+
+  if (frames.length) {
+    await setCachedFrames(sessionId, frames);
+  }
+  return frames;
+}
+
+function buildNameTokens(playerName) {
+  const parts = String(playerName || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return { full: '', firstInit: '', last: '' };
+  const first = parts[0];
+  const last = parts.length > 1 ? parts[parts.length - 1] : '';
+  return {
+    full: parts.join(' '),
+    firstInit: first ? first[0] : '',
+    last
+  };
+}
+
+export async function fetchPlayerRecentMatches(playerName) {
+  const clean = String(playerName || '').trim();
+  if (!clean) return { matches: [], error: null };
+
+  const { full, firstInit, last } = buildNameTokens(clean);
+  const selectCols = 'match_key, season, team, opponent, round, match_date, player_name, batted, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, overs, runs_conceded, wickets, wides, no_balls';
+
+  try {
+    let { data, error } = await supabase
+      .from('player_match_stats')
+      .select(selectCols)
+      .ilike('player_name', full)
+      .order('match_date', { ascending: false })
+      .limit(20);
+
+    if (error) return { matches: [], error: error.message };
+
+    if ((!data || !data.length) && last && firstInit) {
+      const initPattern = `${firstInit}% ${last}`;
+      const res2 = await supabase
+        .from('player_match_stats')
+        .select(selectCols)
+        .ilike('player_name', initPattern)
+        .order('match_date', { ascending: false })
+        .limit(20);
+      if (!res2.error && Array.isArray(res2.data)) {
+        data = res2.data;
+      }
+    }
+
+    const seen = new Set();
+    const matches = [];
+    for (const row of Array.isArray(data) ? data : []) {
+      const k = row.match_key || `${row.match_date}_${row.opponent}_${row.team}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      matches.push(row);
+    }
+    return { matches, error: null };
+  } catch (err) {
+    return { matches: [], error: err.message };
+  }
+}
+
+export async function saveClipCorrection(sessionId, existingReport, correction) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const nextReport = {
+    ...baseReport,
+    _aiCorrection: correction
+  };
+  if (correction.coachFootwork) nextReport.footwork = correction.coachFootwork;
+  if (correction.cameraAngle) nextReport.cameraAngle = correction.cameraAngle;
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+
+  const list = getLocalJson('corrections', []);
+  const filtered = Array.isArray(list) ? list.filter((x) => x && x.sessionId !== sessionId) : [];
+  filtered.unshift(correction);
+  setLocalJson('corrections', filtered.slice(0, 100));
+
+  return nextReport;
+}

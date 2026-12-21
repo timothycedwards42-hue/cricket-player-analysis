@@ -1,0 +1,102 @@
+import { V1_URL } from '../config.js';
+
+export function renderTopBar(container, state, handlers) {
+  container.innerHTML = '';
+  const bar = document.createElement('header');
+  bar.className = 'topbar';
+
+  // Left: Brand + Preview badge + Open v1
+  const left = document.createElement('div');
+  left.className = 'topbar-left';
+  const brand = document.createElement('span');
+  brand.className = 'brand';
+  brand.textContent = 'Cricket Studio';
+  const pill = document.createElement('span');
+  pill.className = 'preview-pill';
+  pill.textContent = 'v2 Preview';
+  const v1Link = document.createElement('a');
+  v1Link.className = 'v1-link';
+  v1Link.href = V1_URL;
+  v1Link.textContent = 'Open v1';
+  left.append(brand, pill, v1Link);
+
+  // Center: Global context variables (Player | Discipline | Session Date)
+  const center = document.createElement('div');
+  center.className = 'topbar-center';
+
+  const playerSel = document.createElement('select');
+  playerSel.className = 'ctrl-select';
+  playerSel.setAttribute('aria-label', 'Select player');
+  if (!state.players.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
+    playerSel.appendChild(o);
+  } else {
+    for (const p of state.players) {
+      const o = document.createElement('option');
+      o.value = p.name;
+      o.textContent = `${p.name} (${p.clipCount})`;
+      if (p.name === state.selectedPlayer) o.selected = true;
+      playerSel.appendChild(o);
+    }
+  }
+  playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
+
+  const seg = document.createElement('div');
+  seg.className = 'segmented';
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', 'Filter discipline');
+  for (const [val, label] of [['all', 'All'], ['batting', 'Batting'], ['bowling', 'Bowling']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
+    b.textContent = label;
+    b.addEventListener('click', () => handlers.onSelectDiscipline(val));
+    seg.appendChild(b);
+  }
+
+  const dateSel = document.createElement('select');
+  dateSel.className = 'ctrl-select';
+  dateSel.setAttribute('aria-label', 'Filter session date');
+  const allOpt = document.createElement('option');
+  allOpt.value = 'all';
+  allOpt.textContent = 'All Dates';
+  dateSel.appendChild(allOpt);
+  for (const dk of state.availableDates) {
+    const o = document.createElement('option');
+    o.value = dk;
+    o.textContent = dk;
+    if (dk === state.selectedDate) o.selected = true;
+    dateSel.appendChild(o);
+  }
+  dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
+
+  center.append(playerSel, seg, dateSel);
+
+  // Right: Search Cmd+K + Status dot + Refresh
+  const right = document.createElement('div');
+  right.className = 'topbar-right';
+
+  const cmdBtn = document.createElement('button');
+  cmdBtn.type = 'button';
+  cmdBtn.className = 'btn';
+  cmdBtn.innerHTML = 'Search <span class="kbd">⌘K</span>';
+  cmdBtn.addEventListener('click', () => handlers.onOpenPalette());
+
+  const dot = document.createElement('span');
+  dot.className = `status-dot ${state.syncError ? 'err' : (state.players.length ? 'ok' : '')}`;
+  dot.title = state.syncError ? `Supabase error: ${state.syncError}` : 'Connected to Supabase (read-compatible)';
+
+  const refBtn = document.createElement('button');
+  refBtn.type = 'button';
+  refBtn.className = 'btn';
+  refBtn.textContent = state.loadingWorkspace ? 'Syncing...' : 'Refresh';
+  refBtn.disabled = state.loadingWorkspace;
+  refBtn.addEventListener('click', () => handlers.onRefresh());
+
+  right.append(cmdBtn, dot, refBtn);
+
+  bar.append(left, center, right);
+  container.appendChild(bar);
+}

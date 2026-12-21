@@ -1,0 +1,142 @@
+import { V1_URL } from '../config.js';
+
+export function createCommandPalette({ getState, handlers }) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'cmdPaletteDialog';
+  dialog.className = 'cmd-dialog';
+
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.className = 'cmd-input';
+  input.placeholder = 'Jump to a player, clip, or action...';
+  input.setAttribute('aria-label', 'Command palette search');
+
+  const listEl = document.createElement('div');
+  listEl.className = 'cmd-list';
+
+  dialog.append(input, listEl);
+  document.body.appendChild(dialog);
+
+  let items = [];
+  let selectedIdx = 0;
+
+  // Light dismiss on backdrop click
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  function buildItems(query) {
+    const state = getState();
+    const q = query.trim().toLowerCase();
+    const out = [];
+
+    for (const p of state.players) {
+      out.push({
+        label: p.name,
+        sub: `Player · ${p.clipCount} clips`,
+        hay: `${p.name} player`.toLowerCase(),
+        run: () => handlers.onSelectPlayer(p.name)
+      });
+    }
+
+    for (const c of state.workspace?.clips || []) {
+      const title = c.clipType || (c.role === 'bowling' ? 'Bowling Clip' : 'Batting Clip');
+      out.push({
+        label: title,
+        sub: `Clip · ${c.role} · ${c.dateKey}${c.footwork ? ` · ${c.footwork}` : ''}`,
+        hay: `${title} ${c.role} ${c.dateKey} ${c.footwork} ${c.sessionTag}`.toLowerCase(),
+        run: () => handlers.onSelectClip(c.id)
+      });
+    }
+
+    const actions = [
+      { label: 'Filter: All Disciplines', sub: 'Action', hay: 'filter all discipline', run: () => handlers.onSelectDiscipline('all') },
+      { label: 'Filter: Batting Only', sub: 'Action', hay: 'filter batting', run: () => handlers.onSelectDiscipline('batting') },
+      { label: 'Filter: Bowling Only', sub: 'Action', hay: 'filter bowling', run: () => handlers.onSelectDiscipline('bowling') },
+      { label: 'Refresh Cloud Data', sub: 'Action', hay: 'refresh sync reload cloud', run: () => handlers.onRefresh() },
+      { label: 'Open Current Tool (v1)', sub: 'Navigation', hay: 'open v1 legacy classic', run: () => { window.location.href = V1_URL; } }
+    ];
+    out.push(...actions);
+
+    if (!q) return out.slice(0, 24);
+    const tokens = q.split(/\s+/);
+    return out.filter((it) => tokens.every((t) => it.hay.includes(t))).slice(0, 24);
+  }
+
+  function renderList() {
+    listEl.innerHTML = '';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-box';
+      empty.textContent = 'No matching players, clips, or actions.';
+      listEl.appendChild(empty);
+      return;
+    }
+    items.forEach((it, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cmd-item${idx === selectedIdx ? ' selected' : ''}`;
+      const left = document.createElement('span');
+      left.textContent = it.label;
+      const right = document.createElement('span');
+      right.className = 'cmd-item-sub';
+      right.textContent = it.sub;
+      btn.append(left, right);
+      btn.addEventListener('click', () => {
+        dialog.close();
+        it.run();
+      });
+      listEl.appendChild(btn);
+    });
+  }
+
+  input.addEventListener('input', () => {
+    items = buildItems(input.value);
+    selectedIdx = 0;
+    renderList();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (items.length) {
+        selectedIdx = (selectedIdx + 1) % items.length;
+        renderList();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (items.length) {
+        selectedIdx = (selectedIdx - 1 + items.length) % items.length;
+        renderList();
+      }
+    } else if (e.key === 'Enter' && items[selectedIdx]) {
+      e.preventDefault();
+      const chosen = items[selectedIdx];
+      dialog.close();
+      chosen.run();
+    }
+  });
+
+  function open() {
+    input.value = '';
+    items = buildItems('');
+    selectedIdx = 0;
+    renderList();
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+    input.focus();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (dialog.open) dialog.close();
+      else open();
+    }
+  });
+
+  return { open };
+}
