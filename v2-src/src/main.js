@@ -181,6 +181,7 @@ function syncViewVisibility() {
 
 const workbench = createVideoWorkbench(workbenchMount, {
   onToast: showToast,
+  getPlayers: () => state.players,
   onCompareSplit: (leftClipId, rightClipId) => {
     openSplitView(leftClipId, rightClipId);
   },
@@ -220,6 +221,61 @@ const workbench = createVideoWorkbench(workbenchMount, {
     if (active && active.id === clipId) {
       workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
     }
+  },
+  onClipMetaSaved: (clipId, updated) => {
+    const clips = state.workspace?.clips || [];
+    const idx = clips.findIndex((c) => c.id === clipId);
+    if (idx < 0) return;
+    const clip = clips[idx];
+    if (updated.playerName !== state.selectedPlayer) {
+      clips.splice(idx, 1);
+      const curPlayer = state.players.find((p) => p.name === state.selectedPlayer);
+      if (curPlayer) curPlayer.clipCount = Math.max(0, (curPlayer.clipCount || 0) - 1);
+      const targetPlayer = state.players.find((p) => p.name.toLowerCase() === updated.playerName.toLowerCase());
+      if (targetPlayer) {
+        targetPlayer.clipCount = (targetPlayer.clipCount || 0) + 1;
+      } else {
+        state.players.push({ name: updated.playerName, clipCount: 1, lastSavedAt: clip.savedAt || new Date().toISOString() });
+      }
+      state.players.sort((a, b) => (b.clipCount !== a.clipCount ? b.clipCount - a.clipCount : a.name.localeCompare(b.name)));
+      cachedActiveFrames = [];
+      recomputeFilters();
+      renderChromeAndBrief();
+      captureView.setContext({ state });
+      loadActiveClipFrames(state.activeClipId);
+      return;
+    }
+
+    clip.role = updated.role;
+    clip.dateKey = updated.dateKey;
+    clip.fileStamp = updated.fileStamp;
+    clip.sessionTag = updated.sessionTag;
+    clip.report = updated.report;
+    clip.clipType = String(updated.report?.clipType || updated.sessionTag || '').trim();
+    if (state.discipline !== 'all' && state.discipline !== clip.role) {
+      state.discipline = 'all';
+    }
+    if (state.selectedDate !== 'all' && state.selectedDate !== clip.dateKey) {
+      state.selectedDate = 'all';
+    }
+    recomputeFilters();
+    renderChromeAndBrief();
+    workbench.setClip({ clip, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+  },
+  onClipDeleted: (clipId) => {
+    const clips = state.workspace?.clips || [];
+    const idx = clips.findIndex((c) => c.id === clipId);
+    if (idx >= 0) clips.splice(idx, 1);
+    const curPlayer = state.players.find((p) => p.name === state.selectedPlayer);
+    if (curPlayer) curPlayer.clipCount = Math.max(0, (curPlayer.clipCount || 0) - 1);
+    if (state.activeClipId === clipId) {
+      cachedActiveFrames = [];
+    }
+    recomputeFilters();
+    renderChromeAndBrief();
+    captureView.setContext({ state });
+    loadActiveClipFrames(state.activeClipId);
+    showToast('Clip deleted');
   },
   onRunClipAI: async (clip, frames) => {
     await runSingleClipAi(clip, frames);

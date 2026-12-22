@@ -1,5 +1,11 @@
 import { getLocalItem, setLocalItem } from '../config.js';
-import { saveClipCorrection, saveClipComments, saveClipFrameFlags } from '../data/supabaseClient.js';
+import {
+  saveClipCorrection,
+  saveClipComments,
+  saveClipFrameFlags,
+  updateClipMetadata,
+  deleteStoredClip
+} from '../data/supabaseClient.js';
 import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
 import { renderCommentThread, createCommentId, extractLegacyClipNotes, getCommentAuthor } from './commentThread.js';
 
@@ -88,9 +94,12 @@ function pickRecorderMime() {
 
 export function createVideoWorkbench(container, {
   onToast,
+  getPlayers,
   onCorrectionSaved,
   onCommentsSaved,
   onFrameFlagsSaved,
+  onClipMetaSaved,
+  onClipDeleted,
   onRunClipAI,
   onCompareSplit,
   onLiveFrame,
@@ -133,6 +142,7 @@ export function createVideoWorkbench(container, {
     remoteLaser: null,
     aiBusy: false,
     aiStatus: '',
+    editMetaOpen: false,
     rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, startMs: 0, withAudio: false }
   };
 
@@ -1641,13 +1651,33 @@ export function createVideoWorkbench(container, {
     runAiBtn.title = 'Analyze this clip with Gemini using its frames, Clip Notes, and Frame Flags';
     runAiBtn.addEventListener('click', () => onRunClipAI?.(wb.clip, wb.frames));
     runAiBtnEl = runAiBtn;
-    headTop.append(rTitle, runAiBtn);
+
+    const editClipBtn = document.createElement('button');
+    editClipBtn.type = 'button';
+    editClipBtn.className = `btn${wb.editMetaOpen ? ' btn-primary' : ''}`;
+    editClipBtn.textContent = wb.editMetaOpen ? 'Close Edit' : 'Edit Clip';
+    editClipBtn.title = 'Switch Batting/Bowling, move to another player, edit date/tag, or delete clip';
+    editClipBtn.addEventListener('click', () => {
+      wb.editMetaOpen = !wb.editMetaOpen;
+      render();
+    });
+
+    const headActions = document.createElement('div');
+    headActions.className = 'btn-group';
+    headActions.append(editClipBtn, runAiBtn);
+    headTop.append(rTitle, headActions);
 
     const pillRow = document.createElement('div');
     pillRow.className = 'pill-row';
-    const rolePill = document.createElement('span');
-    rolePill.className = `pill ${wb.clip.role === 'bowling' ? 'pill-bowling' : 'pill-batting'}`;
+    const rolePill = document.createElement('button');
+    rolePill.type = 'button';
+    rolePill.className = `pill pill-clickable ${wb.clip.role === 'bowling' ? 'pill-bowling' : 'pill-batting'}`;
     rolePill.textContent = wb.clip.role;
+    rolePill.title = 'Click to edit discipline / clip details';
+    rolePill.addEventListener('click', () => {
+      wb.editMetaOpen = !wb.editMetaOpen;
+      render();
+    });
     pillRow.appendChild(rolePill);
 
     if (wb.clip.footwork) {
@@ -1674,6 +1704,183 @@ export function createVideoWorkbench(container, {
     dtPill.textContent = wb.clip.dateKey;
     pillRow.appendChild(dtPill);
     head.append(headTop, pillRow);
+
+    if (wb.editMetaOpen) {
+      const editBar = document.createElement('div');
+      editBar.className = 'clip-edit-bar';
+
+      const editGrid = document.createElement('div');
+      editGrid.className = 'clip-edit-grid';
+
+      const roleWrap = document.createElement('label');
+      roleWrap.className = 'ai-field';
+      const roleLbl = document.createElement('span');
+      roleLbl.className = 'section-label';
+      roleLbl.textContent = 'Discipline';
+      const roleSel = document.createElement('select');
+      roleSel.className = 'ctrl-select';
+      for (const [val, txt] of [['batting', 'Batting'], ['bowling', 'Bowling']]) {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = txt;
+        if (wb.clip.role === val) o.selected = true;
+        roleSel.appendChild(o);
+      }
+      roleWrap.append(roleLbl, roleSel);
+
+      const playerWrap = document.createElement('label');
+      playerWrap.className = 'ai-field';
+      const playerLbl = document.createElement('span');
+      playerLbl.className = 'section-label';
+      playerLbl.textContent = 'Player';
+      const playerSel = document.createElement('select');
+      playerSel.className = 'ctrl-select';
+      const NEW_PLAYER_VAL = '__new_player__';
+      const playerList = Array.isArray(getPlayers?.()) ? getPlayers().map((p) => p.name).filter(Boolean) : [];
+      if (wb.clip.playerName && !playerList.some((n) => n.toLowerCase() === wb.clip.playerName.toLowerCase())) {
+        playerList.unshift(wb.clip.playerName);
+      }
+      const seenP = new Set();
+      for (const name of playerList) {
+        const k = name.toLowerCase();
+        if (seenP.has(k)) continue;
+        seenP.add(k);
+        const o = document.createElement('option');
+        o.value = name;
+        o.textContent = name;
+        if (name === wb.clip.playerName) o.selected = true;
+        playerSel.appendChild(o);
+      }
+      const newOpt = document.createElement('option');
+      newOpt.value = NEW_PLAYER_VAL;
+      newOpt.textContent = '+ New player...';
+      playerSel.appendChild(newOpt);
+      const newPlayerIn = document.createElement('input');
+      newPlayerIn.type = 'text';
+      newPlayerIn.className = 'ctrl-input';
+      newPlayerIn.placeholder = 'Enter player name';
+      newPlayerIn.style.display = 'none';
+      playerSel.addEventListener('change', () => {
+        if (playerSel.value === NEW_PLAYER_VAL) {
+          newPlayerIn.style.display = '';
+          newPlayerIn.focus();
+        } else {
+          newPlayerIn.style.display = 'none';
+        }
+      });
+      playerWrap.append(playerLbl, playerSel, newPlayerIn);
+
+      const dateWrap = document.createElement('label');
+      dateWrap.className = 'ai-field';
+      const dateLbl = document.createElement('span');
+      dateLbl.className = 'section-label';
+      dateLbl.textContent = 'Session Date';
+      const dateIn = document.createElement('input');
+      dateIn.type = 'date';
+      dateIn.className = 'ctrl-input';
+      dateIn.value = /^\d{4}-\d{2}-\d{2}$/.test(wb.clip.dateKey || '')
+        ? wb.clip.dateKey
+        : new Date().toISOString().slice(0, 10);
+      dateWrap.append(dateLbl, dateIn);
+
+      const tagWrap = document.createElement('label');
+      tagWrap.className = 'ai-field';
+      const tagLbl = document.createElement('span');
+      tagLbl.className = 'section-label';
+      tagLbl.textContent = 'Tag / Shot';
+      const tagIn = document.createElement('input');
+      tagIn.type = 'text';
+      tagIn.className = 'ctrl-input';
+      tagIn.placeholder = 'e.g. Outswinger, Cover Drive';
+      tagIn.value = wb.clip.sessionTag || wb.clip.clipType || '';
+      tagWrap.append(tagLbl, tagIn);
+
+      editGrid.append(roleWrap, playerWrap, dateWrap, tagWrap);
+
+      const editActions = document.createElement('div');
+      editActions.className = 'toolbar-row';
+      const leftActs = document.createElement('div');
+      leftActs.className = 'btn-group';
+      const saveMetaBtn = document.createElement('button');
+      saveMetaBtn.type = 'button';
+      saveMetaBtn.className = 'btn btn-primary';
+      saveMetaBtn.textContent = 'Save Details';
+      const cancelMetaBtn = document.createElement('button');
+      cancelMetaBtn.type = 'button';
+      cancelMetaBtn.className = 'btn';
+      cancelMetaBtn.textContent = 'Cancel';
+      cancelMetaBtn.addEventListener('click', () => {
+        wb.editMetaOpen = false;
+        render();
+      });
+      leftActs.append(saveMetaBtn, cancelMetaBtn);
+
+      const delClipBtn = document.createElement('button');
+      delClipBtn.type = 'button';
+      delClipBtn.className = 'btn btn-danger-soft';
+      delClipBtn.textContent = 'Delete Clip';
+
+      saveMetaBtn.addEventListener('click', async () => {
+        const nextPlayer = playerSel.value === NEW_PLAYER_VAL ? newPlayerIn.value.trim() : playerSel.value.trim();
+        if (!nextPlayer) {
+          onToast('Choose or enter a player name.');
+          newPlayerIn.focus();
+          return;
+        }
+        const prevRole = wb.clip.role;
+        const prevPlayer = wb.clip.playerName;
+        const wasAnalyzed = wb.clip.hasAnalysis;
+        saveMetaBtn.disabled = true;
+        delClipBtn.disabled = true;
+        saveMetaBtn.textContent = 'Saving...';
+        try {
+          const updated = await updateClipMetadata(wb.clip.id, wb.clip.report, {
+            playerName: nextPlayer,
+            role: roleSel.value,
+            dateKey: dateIn.value,
+            existingFileStamp: wb.clip.fileStamp || '',
+            sessionTag: tagIn.value.trim()
+          });
+          wb.editMetaOpen = false;
+          onClipMetaSaved?.(wb.clip.id, updated);
+          if (wasAnalyzed && updated.role !== prevRole) {
+            onToast(`Updated to ${updated.role === 'bowling' ? 'Bowling' : 'Batting'} — click Re-run AI to refresh analysis`);
+          } else if (updated.playerName !== prevPlayer) {
+            onToast(`Moved clip to ${updated.playerName}`);
+          } else {
+            onToast('Clip details saved');
+          }
+        } catch (err) {
+          saveMetaBtn.disabled = false;
+          delClipBtn.disabled = false;
+          saveMetaBtn.textContent = 'Save Details';
+          onToast(`Save failed: ${err.message}`);
+        }
+      });
+
+      delClipBtn.addEventListener('click', async () => {
+        const ok = window.confirm('Delete this clip permanently? This cannot be undone.');
+        if (!ok) return;
+        saveMetaBtn.disabled = true;
+        delClipBtn.disabled = true;
+        delClipBtn.textContent = 'Deleting...';
+        try {
+          const targetId = wb.clip.id;
+          await deleteStoredClip(targetId);
+          wb.editMetaOpen = false;
+          onClipDeleted?.(targetId);
+        } catch (err) {
+          saveMetaBtn.disabled = false;
+          delClipBtn.disabled = false;
+          delClipBtn.textContent = 'Delete Clip';
+          onToast(`Delete failed: ${err.message}`);
+        }
+      });
+
+      editActions.append(leftActs, delClipBtn);
+      editBar.append(editGrid, editActions);
+      head.appendChild(editBar);
+    }
 
     // Compact Correct AI strip (batting clips, safe report-only update)
     if (wb.clip.role === 'batting' && wb.clip.hasAnalysis) {
@@ -2027,6 +2234,7 @@ export function createVideoWorkbench(container, {
       wb.frameIdx = 0;
       wb.frameStripFilter = 'all';
       wb.flagBarOpen = false;
+      wb.editMetaOpen = false;
       wb.drawings = [];
       wb.draftShape = null;
       wb.pendingAngle = [];

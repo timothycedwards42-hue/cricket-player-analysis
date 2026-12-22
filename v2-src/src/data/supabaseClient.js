@@ -784,3 +784,68 @@ export async function createStoredClip({
     }
   };
 }
+
+export async function updateClipMetadata(
+  sessionId,
+  existingReport,
+  { playerName = '', role = 'batting', dateKey = '', existingFileStamp = '', sessionTag = '' } = {}
+) {
+  if (!sessionId) throw new Error('Missing clip ID.');
+  const cleanPlayer = String(playerName || '').trim();
+  if (!cleanPlayer) throw new Error('Choose or enter a player name.');
+  const cleanRole = String(role || 'batting').toLowerCase().includes('bowl') ? 'bowling' : 'batting';
+  const rawDate = String(dateKey || '').trim();
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+    ? rawDate
+    : new Date().toISOString().slice(0, 10);
+  const timeMatch = String(existingFileStamp || '').match(/(\d{2}:\d{2})/);
+  const timePart = timeMatch ? timeMatch[1] : '12:00';
+  const nextFileStamp = `${cleanDate} ${timePart}`;
+  const cleanTag = String(sessionTag || '').trim();
+
+  const base = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const nextReport = {
+    ...base,
+    _meta: {
+      ...(base._meta && typeof base._meta === 'object' ? base._meta : {}),
+      role: cleanRole
+    }
+  };
+  if (cleanTag) {
+    nextReport.clipType = cleanTag;
+  } else if (base.overallRating === undefined || base.overallRating === null) {
+    delete nextReport.clipType;
+  }
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({
+      player_name: cleanPlayer,
+      discipline: cleanRole,
+      session_tag: cleanTag,
+      file_stamp: nextFileStamp,
+      report: nextReport
+    })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+
+  return {
+    playerName: cleanPlayer,
+    role: cleanRole,
+    dateKey: cleanDate,
+    fileStamp: nextFileStamp,
+    sessionTag: cleanTag,
+    report: nextReport
+  };
+}
+
+export async function deleteStoredClip(sessionId) {
+  if (!sessionId) throw new Error('Missing clip ID.');
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .delete()
+    .eq('id', sessionId);
+
+  if (error) throw error;
+}

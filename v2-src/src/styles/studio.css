@@ -2670,3 +2670,29 @@ button {
   border-left: 1px dashed rgba(52, 211, 153, 0.7);
   border-right: 1px dashed rgba(52, 211, 153, 0.7);
 }
+
+/* Studio Clip Metadata Editor & Clickable Discipline Pill */
+.pill-clickable {
+  cursor: pointer;
+  transition: filter 0.12s, transform 0.1s;
+}
+
+.pill-clickable:hover {
+  filter: brightness(1.18);
+}
+
+.clip-edit-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+
+.clip-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
