@@ -25,7 +25,14 @@ function formatFrameBadge(frames, idx, zoom = 1) {
   return `F${idx + 1}/${frames.length}${ts ? ` · ${ts}` : ''}${zTxt}`;
 }
 
-export function createSplitView(container, { fetchFrames, onLeftClipChange, onBackToStudio, onToast }) {
+export function createSplitView(container, {
+  fetchFrames,
+  onLeftClipChange,
+  onBackToStudio,
+  onLiveSplitChange,
+  onLiveLaser,
+  onToast
+}) {
   const s = {
     appState: null,
     mode: 'side', // 'side' | 'stack' | 'overlay'
@@ -77,6 +84,79 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
   let rightSearchTimer = null;
   let observers = [];
   let refs = {};
+  let laserMode = false;
+  let localLaser = null;
+  let remoteLaser = null;
+  let remoteLaserTimer = null;
+  let applyingRemote = false;
+  let pendingLeftIdx = null;
+  let pendingRightIdx = null;
+
+  function drawLaserOnCtx(ctx, w, h, laser, surface) {
+    if (!laser || !laser.active || laser.surface !== surface) return;
+    const lx = laser.x * w;
+    const ly = laser.y * h;
+    ctx.save();
+    const haloR = Math.max(12, Math.round(Math.min(w, h) * 0.022));
+    const coreR = Math.max(5, Math.round(Math.min(w, h) * 0.008));
+    ctx.beginPath();
+    ctx.arc(lx, ly, haloR, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lx, ly, coreR, 0, Math.PI * 2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lx, ly, Math.max(2, coreR * 0.45), 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    if (laser.author) {
+      const label = String(laser.author);
+      const fs = Math.max(11, Math.round(Math.min(w, h) * 0.019));
+      ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const px = 6;
+      const py = 2;
+      const bx = Math.max(4, Math.min(w - tw - px * 2 - 4, lx + haloR + 6));
+      const by = Math.max(4, Math.min(h - fs - py * 2 - 4, ly - fs / 2 - py));
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+      ctx.fillRect(bx, by, tw + px * 2, fs + py * 2);
+      ctx.fillStyle = '#fecaca';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(label, bx + px, by + py);
+    }
+    ctx.restore();
+  }
+
+  function getLiveState() {
+    return {
+      mode: s.mode,
+      pickersCollapsed: s.pickersCollapsed,
+      leftId: s.leftId,
+      rightId: s.rightId,
+      leftIdx: s.leftIdx,
+      rightIdx: s.rightIdx,
+      leftZoom: s.leftZoom,
+      leftPanX: s.leftPanX,
+      leftPanY: s.leftPanY,
+      rightZoom: s.rightZoom,
+      rightPanX: s.rightPanX,
+      rightPanY: s.rightPanY,
+      overlayMode: s.overlayMode,
+      overlayOpacity: s.overlayOpacity,
+      overlayCurtain: s.overlayCurtain,
+      overlayScale: s.overlayScale,
+      overlayShiftX: s.overlayShiftX,
+      overlayShiftY: s.overlayShiftY
+    };
+  }
+
+  function emitLiveSplit(immediate = false) {
+    if (applyingRemote) return;
+    onLiveSplitChange?.(getLiveState(), immediate);
+  }
 
   function clearObservers() {
     observers.forEach((o) => o.disconnect());
@@ -294,7 +374,10 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
     const panY = isLeft ? s.leftPanY : s.rightPanY;
 
     if (badge) badge.textContent = loading ? 'Loading...' : formatFrameBadge(frames, idx, zoom);
-    if (cv) cv.classList.toggle('pannable', zoom > 1);
+    if (cv) {
+      cv.classList.toggle('pannable', !laserMode && zoom > 1);
+      cv.classList.toggle('laser', laserMode);
+    }
     if (!cv || !img || !img.naturalWidth) return;
 
     const { iw, ih, sx, sy, sw, sh } = getCropRect(img, zoom, panX, panY);
@@ -305,6 +388,9 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, iw, ih);
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, iw, ih);
+    const surf = isLeft ? 'split-left' : 'split-right';
+    drawLaserOnCtx(ctx, iw, ih, localLaser, surf);
+    drawLaserOnCtx(ctx, iw, ih, remoteLaser, surf);
     fitCanvas(wrap, cv, img, s.mode, s.pickersCollapsed);
   }
 
@@ -316,8 +402,9 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       badge.textContent = `L: ${formatFrameBadge(s.leftFrames, s.leftIdx)}  |  R: ${formatFrameBadge(s.rightFrames, s.rightIdx)}`;
     }
     if (!cv) return;
-    cv.classList.toggle('curtain', s.overlayMode === 'curtain');
-    cv.classList.toggle('pannable', s.overlayMode === 'blend');
+    cv.classList.toggle('curtain', !laserMode && s.overlayMode === 'curtain');
+    cv.classList.toggle('pannable', !laserMode && s.overlayMode === 'blend');
+    cv.classList.toggle('laser', laserMode);
 
     const baseImg = s.leftImg?.naturalWidth ? s.leftImg : s.rightImg;
     if (!baseImg || !baseImg.naturalWidth) return;
@@ -417,6 +504,8 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       drawContain(s.rightImg, s.overlayOpacity, s.overlayScale, tx, ty);
     }
 
+    drawLaserOnCtx(ctx, w, h, localLaser, 'split-overlay');
+    drawLaserOnCtx(ctx, w, h, remoteLaser, 'split-overlay');
     fitCanvas(wrap, cv, baseImg, 'overlay', s.pickersCollapsed);
   }
 
@@ -439,6 +528,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       else s.rightImg = cached;
       drawPane(side);
       updateSyncTimelineUI();
+      emitLiveSplit(false);
       return;
     }
     const img = new Image();
@@ -452,6 +542,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
     };
     img.src = url;
     updateSyncTimelineUI();
+    emitLiveSplit(false);
   }
 
   function applySyncPos(pos) {
@@ -608,8 +699,13 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
           refs.rightScrub.disabled = frames.length < 2;
         }
       }
-      if (frames.length) loadFrame(side, 0);
-      else drawPane(side);
+      if (frames.length) {
+        const pIdx = isLeft ? pendingLeftIdx : pendingRightIdx;
+        if (isLeft) pendingLeftIdx = null;
+        else pendingRightIdx = null;
+        const startIdx = pIdx !== null && Number.isFinite(pIdx) ? clamp(pIdx, 0, frames.length - 1) : 0;
+        loadFrame(side, startIdx);
+      } else drawPane(side);
       updateSyncTimelineUI();
     } catch (err) {
       if ((isLeft ? s.leftId : s.rightId) !== clipId) return;
@@ -680,7 +776,21 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
 
   function bindPaneZoomPan(cv, side) {
     let drag = null;
+    const surf = side === 'left' ? 'split-left' : 'split-right';
+    const emitLaserPos = (ev) => {
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+      const y = clamp((ev.clientY - rect.top) / rect.height, 0, 1);
+      localLaser = { surface: surf, x, y, active: true };
+      onLiveLaser?.(localLaser);
+      drawPane(side);
+    };
     cv.addEventListener('pointerdown', (ev) => {
+      if (laserMode) {
+        emitLaserPos(ev);
+        return;
+      }
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
       if (zoom <= 1) return;
@@ -694,6 +804,10 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       };
     });
     cv.addEventListener('pointermove', (ev) => {
+      if (laserMode) {
+        emitLaserPos(ev);
+        return;
+      }
       if (!drag) return;
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
@@ -709,6 +823,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       if (isLeft) { s.leftPanX = nextX; s.leftPanY = nextY; }
       else { s.rightPanX = nextX; s.rightPanY = nextY; }
       drawPane(side);
+      emitLiveSplit(false);
     });
     const endDrag = (ev) => {
       if (!drag) return;
@@ -732,13 +847,30 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       if (isLeft) { s.leftPanX = nextX; s.leftPanY = nextY; }
       else { s.rightPanX = nextX; s.rightPanY = nextY; }
       drawPane(side);
+      emitLiveSplit(true);
     };
     cv.addEventListener('pointerup', endDrag);
     cv.addEventListener('pointercancel', () => { drag = null; });
+    cv.addEventListener('pointerleave', () => {
+      if (localLaser && localLaser.surface === surf) {
+        localLaser = null;
+        onLiveLaser?.({ surface: surf, x: 0, y: 0, active: false });
+        drawPane(side);
+      }
+    });
   }
 
   function bindOverlayDrag(cv) {
     let drag = null;
+    const emitOverlayLaser = (ev) => {
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+      const y = clamp((ev.clientY - rect.top) / rect.height, 0, 1);
+      localLaser = { surface: 'split-overlay', x, y, active: true };
+      onLiveLaser?.(localLaser);
+      drawOverlay();
+    };
     const applyCurtainFromEvent = (ev) => {
       const rect = cv.getBoundingClientRect();
       if (!rect.width) return;
@@ -746,8 +878,13 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       if (refs.curtainRange) refs.curtainRange.value = String(Math.round(s.overlayCurtain * 100));
       if (refs.curtainVal) refs.curtainVal.textContent = `${Math.round(s.overlayCurtain * 100)}%`;
       drawOverlay();
+      emitLiveSplit(false);
     };
     cv.addEventListener('pointerdown', (ev) => {
+      if (laserMode) {
+        emitOverlayLaser(ev);
+        return;
+      }
       cv.setPointerCapture(ev.pointerId);
       if (s.overlayMode === 'curtain') {
         drag = { mode: 'curtain' };
@@ -763,6 +900,10 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       }
     });
     cv.addEventListener('pointermove', (ev) => {
+      if (laserMode) {
+        emitOverlayLaser(ev);
+        return;
+      }
       if (!drag) return;
       if (drag.mode === 'curtain') {
         applyCurtainFromEvent(ev);
@@ -777,10 +918,18 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       if (refs.shiftXVal) refs.shiftXVal.textContent = `${Math.round(s.overlayShiftX * 100)}%`;
       if (refs.shiftYVal) refs.shiftYVal.textContent = `${Math.round(s.overlayShiftY * 100)}%`;
       drawOverlay();
+      emitLiveSplit(false);
     });
     const stop = () => { drag = null; };
     cv.addEventListener('pointerup', stop);
     cv.addEventListener('pointercancel', stop);
+    cv.addEventListener('pointerleave', () => {
+      if (localLaser && localLaser.surface === 'split-overlay') {
+        localLaser = null;
+        onLiveLaser?.({ surface: 'split-overlay', x: 0, y: 0, active: false });
+        drawOverlay();
+      }
+    });
   }
 
   // Spacebar toggles Play Both when Split View is visible and no form element has focus
@@ -837,6 +986,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       b.addEventListener('click', () => {
         s.mode = val;
         render();
+        emitLiveSplit(true);
       });
       modeSeg.appendChild(b);
     }
@@ -857,6 +1007,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
       pickersBtn.classList.toggle('btn-primary', s.pickersCollapsed);
       if (s.mode === 'overlay') drawOverlay();
       else { drawPane('left'); drawPane('right'); }
+      emitLiveSplit(true);
     });
 
     const playBtn = document.createElement('button');
@@ -885,6 +1036,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         b.addEventListener('click', () => {
           s.overlayMode = val;
           render();
+          emitLiveSplit(true);
         });
         ovSeg.appendChild(b);
       }
@@ -907,6 +1059,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
           s.overlayOpacity = Number(opRange.value);
           opVal.textContent = `${Math.round(s.overlayOpacity * 100)}%`;
           drawOverlay();
+          emitLiveSplit(false);
         });
         refs.opacityRange = opRange;
         refs.opacityVal = opVal;
@@ -929,6 +1082,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
           s.overlayCurtain = Number(ctRange.value) / 100;
           ctVal.textContent = `${ctRange.value}%`;
           drawOverlay();
+          emitLiveSplit(false);
         });
         refs.curtainRange = ctRange;
         refs.curtainVal = ctVal;
@@ -952,6 +1106,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         s.overlayScale = Number(scRange.value) / 100;
         scVal.textContent = `${scRange.value}%`;
         drawOverlay();
+        emitLiveSplit(false);
       });
       scLbl.append(document.createTextNode('Scale'), scRange, scVal);
 
@@ -971,6 +1126,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         s.overlayShiftX = Number(xRange.value) / 100;
         xVal.textContent = `${xRange.value}%`;
         drawOverlay();
+        emitLiveSplit(false);
       });
       refs.shiftXRange = xRange;
       refs.shiftXVal = xVal;
@@ -992,6 +1148,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         s.overlayShiftY = Number(yRange.value) / 100;
         yVal.textContent = `${yRange.value}%`;
         drawOverlay();
+        emitLiveSplit(false);
       });
       refs.shiftYRange = yRange;
       refs.shiftYVal = yVal;
@@ -1018,6 +1175,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         if (refs.curtainRange) refs.curtainRange.value = '50';
         if (refs.curtainVal) refs.curtainVal.textContent = '50%';
         drawOverlay();
+        emitLiveSplit(true);
       });
 
       ovBar.append(scLbl, xLbl, yLbl, resetBtn);
@@ -1048,6 +1206,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
           if (nextZ <= 1) { s.rightPanX = 0.5; s.rightPanY = 0.5; }
         }
         drawPane(side);
+        emitLiveSplit(true);
       });
       if (isLeft) refs.leftZoomSel = zSel;
       else refs.rightZoomSel = zSel;
@@ -1109,6 +1268,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         s.leftLabel = sel.options[sel.selectedIndex]?.textContent || '';
         updatePaneTitle('left');
         loadClipFrames('left', s.leftId);
+        emitLiveSplit(true);
         if (s.leftId) onLeftClipChange?.(s.leftId);
       });
       refs.leftSel = sel;
@@ -1179,6 +1339,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
         s.rightLabel = sel.options[sel.selectedIndex]?.textContent || '';
         updatePaneTitle('right');
         loadClipFrames('right', s.rightId);
+        emitLiveSplit(true);
       });
       refs.rightSel = sel;
 
@@ -1468,5 +1629,101 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onBa
     }
   }
 
-  return { setContext, pause };
+  function applyRemoteState(rs) {
+    if (!rs || typeof rs !== 'object') return;
+    applyingRemote = true;
+    try {
+      pause();
+      const prevMode = s.mode;
+      const prevOverlayMode = s.overlayMode;
+      const prevLeftId = s.leftId;
+      const prevRightId = s.rightId;
+
+      if (['side', 'stack', 'overlay'].includes(rs.mode)) s.mode = rs.mode;
+      if (['blend', 'curtain'].includes(rs.overlayMode)) s.overlayMode = rs.overlayMode;
+      if (rs.pickersCollapsed !== undefined) s.pickersCollapsed = Boolean(rs.pickersCollapsed);
+      if (rs.overlayOpacity !== undefined) s.overlayOpacity = clamp(Number(rs.overlayOpacity), 0, 1);
+      if (rs.overlayCurtain !== undefined) s.overlayCurtain = clamp(Number(rs.overlayCurtain), 0.05, 0.95);
+      if (rs.overlayScale !== undefined) s.overlayScale = clamp(Number(rs.overlayScale), 0.6, 1.5);
+      if (rs.overlayShiftX !== undefined) s.overlayShiftX = clamp(Number(rs.overlayShiftX), -0.25, 0.25);
+      if (rs.overlayShiftY !== undefined) s.overlayShiftY = clamp(Number(rs.overlayShiftY), -0.25, 0.25);
+      if (rs.leftZoom !== undefined) s.leftZoom = Number(rs.leftZoom) || 1;
+      if (rs.leftPanX !== undefined) s.leftPanX = clamp(Number(rs.leftPanX), 0, 1);
+      if (rs.leftPanY !== undefined) s.leftPanY = clamp(Number(rs.leftPanY), 0, 1);
+      if (rs.rightZoom !== undefined) s.rightZoom = Number(rs.rightZoom) || 1;
+      if (rs.rightPanX !== undefined) s.rightPanX = clamp(Number(rs.rightPanX), 0, 1);
+      if (rs.rightPanY !== undefined) s.rightPanY = clamp(Number(rs.rightPanY), 0, 1);
+
+      const leftChanged = Boolean(rs.leftId && rs.leftId !== prevLeftId);
+      const rightChanged = Boolean(rs.rightId && rs.rightId !== prevRightId);
+      if (rs.leftId) s.leftId = rs.leftId;
+      if (rs.rightId) s.rightId = rs.rightId;
+
+      if (prevMode !== s.mode || prevOverlayMode !== s.overlayMode || !refs.shell) {
+        render();
+      } else {
+        refs.shell.classList.toggle('pickers-collapsed', s.pickersCollapsed);
+        if (refs.leftZoomSel) refs.leftZoomSel.value = String(s.leftZoom);
+        if (refs.rightZoomSel) refs.rightZoomSel.value = String(s.rightZoom);
+        if (refs.opacityRange) refs.opacityRange.value = String(s.overlayOpacity);
+        if (refs.opacityVal) refs.opacityVal.textContent = `${Math.round(s.overlayOpacity * 100)}%`;
+        if (refs.curtainRange) refs.curtainRange.value = String(Math.round(s.overlayCurtain * 100));
+        if (refs.curtainVal) refs.curtainVal.textContent = `${Math.round(s.overlayCurtain * 100)}%`;
+        if (refs.shiftXRange) refs.shiftXRange.value = String(Math.round(s.overlayShiftX * 100));
+        if (refs.shiftXVal) refs.shiftXVal.textContent = `${Math.round(s.overlayShiftX * 100)}%`;
+        if (refs.shiftYRange) refs.shiftYRange.value = String(Math.round(s.overlayShiftY * 100));
+        if (refs.shiftYVal) refs.shiftYVal.textContent = `${Math.round(s.overlayShiftY * 100)}%`;
+        refreshLeftSelect(false, false);
+        refreshRightSelect(false, false);
+      }
+
+      if (leftChanged) {
+        pendingLeftIdx = rs.leftIdx ?? 0;
+        loadClipFrames('left', s.leftId);
+      } else if (rs.leftIdx !== undefined && s.leftFrames.length) {
+        loadFrame('left', Number(rs.leftIdx));
+      }
+      if (rightChanged) {
+        pendingRightIdx = rs.rightIdx ?? 0;
+        loadClipFrames('right', s.rightId);
+      } else if (rs.rightIdx !== undefined && s.rightFrames.length) {
+        loadFrame('right', Number(rs.rightIdx));
+      }
+      if (s.mode === 'overlay') drawOverlay();
+      else { drawPane('left'); drawPane('right'); }
+    } finally {
+      applyingRemote = false;
+    }
+  }
+
+  function setRemoteLaser(data) {
+    if (remoteLaserTimer) {
+      clearTimeout(remoteLaserTimer);
+      remoteLaserTimer = null;
+    }
+    if (data && data.active) {
+      remoteLaser = data;
+      remoteLaserTimer = setTimeout(() => {
+        remoteLaser = null;
+        if (s.mode === 'overlay') drawOverlay();
+        else { drawPane('left'); drawPane('right'); }
+      }, 2500);
+    } else {
+      remoteLaser = null;
+    }
+    if (s.mode === 'overlay') drawOverlay();
+    else { drawPane('left'); drawPane('right'); }
+  }
+
+  function setLaserMode(enabled) {
+    laserMode = Boolean(enabled);
+    if (!laserMode && localLaser) {
+      onLiveLaser?.({ surface: localLaser.surface, x: 0, y: 0, active: false });
+      localLaser = null;
+    }
+    if (s.mode === 'overlay') drawOverlay();
+    else { drawPane('left'); drawPane('right'); }
+  }
+
+  return { setContext, pause, getLiveState, applyRemoteState, setRemoteLaser, setLaserMode };
 }

@@ -105,9 +105,24 @@ export function renderTopBar(container, state, handlers) {
 
   center.append(playerSel, seg, dateSel);
 
-  // Right: Search Cmd+K + Status dot + Refresh
+  // Right: Go Live + Search Cmd+K + Status dot + Refresh
   const right = document.createElement('div');
   right.className = 'topbar-right';
+
+  const liveActive = Boolean(state.live?.active);
+  const liveBtn = document.createElement('button');
+  liveBtn.type = 'button';
+  liveBtn.className = `btn${liveActive ? ' btn-live' : ''}`;
+  liveBtn.textContent = liveActive
+    ? `Live (${Math.max(1, state.live.peers?.length || 1)})`
+    : 'Go Live';
+  liveBtn.title = liveActive
+    ? 'Copy live invite link'
+    : 'Start a live synced coaching room with voice';
+  liveBtn.addEventListener('click', () => {
+    if (liveActive) handlers.onCopyLiveLink?.();
+    else handlers.onStartLive?.();
+  });
 
   const cmdBtn = document.createElement('button');
   cmdBtn.type = 'button';
@@ -126,7 +141,7 @@ export function renderTopBar(container, state, handlers) {
   refBtn.disabled = state.loadingWorkspace;
   refBtn.addEventListener('click', () => handlers.onRefresh());
 
-  right.append(cmdBtn, dot, refBtn);
+  right.append(liveBtn, cmdBtn, dot, refBtn);
 
   bar.append(left, center, right);
   container.appendChild(bar);

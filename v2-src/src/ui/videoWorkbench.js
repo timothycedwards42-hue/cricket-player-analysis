@@ -51,7 +51,15 @@ function pickRecorderMime() {
   return { mimeType: '', ext: 'webm' };
 }
 
-export function createVideoWorkbench(container, { onToast, onCorrectionSaved, onCommentsSaved, onCompareSplit }) {
+export function createVideoWorkbench(container, {
+  onToast,
+  onCorrectionSaved,
+  onCommentsSaved,
+  onCompareSplit,
+  onLiveFrame,
+  onLiveDraw,
+  onLiveLaser
+}) {
   const wb = {
     clip: null,
     frames: [],
@@ -79,8 +87,18 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     markA: null,
     markB: null,
     highlightedFindingIdx: -1,
+    laserMode: false,
+    localLaser: null,
+    remoteLaser: null,
     rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, startMs: 0, withAudio: false }
   };
+
+  let applyingRemote = false;
+  let remoteLaserTimer = null;
+  let zoomSelEl = null;
+  let drawBtnEl = null;
+  let drawBtnTextEl = null;
+  let drawSubbarEl = null;
 
   let stageWrapEl = null;
   let stageObserver = null;
@@ -359,6 +377,46 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       }
     }
 
+    const drawLaserDot = (laser) => {
+      if (!laser || !laser.active) return;
+      const lx = laser.x * iw;
+      const ly = laser.y * ih;
+      ctx.save();
+      const haloR = Math.max(12, Math.round(Math.min(iw, ih) * 0.022));
+      const coreR = Math.max(5, Math.round(Math.min(iw, ih) * 0.008));
+      ctx.beginPath();
+      ctx.arc(lx, ly, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.32)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(lx, ly, coreR, 0, Math.PI * 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(lx, ly, Math.max(2, coreR * 0.45), 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      if (laser.author) {
+        const label = String(laser.author);
+        const fs = Math.max(11, Math.round(Math.min(iw, ih) * 0.019));
+        ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, sans-serif`;
+        const tw = ctx.measureText(label).width;
+        const px = 6;
+        const py = 2;
+        const bx = Math.max(4, Math.min(iw - tw - px * 2 - 4, lx + haloR + 6));
+        const by = Math.max(4, Math.min(ih - fs - py * 2 - 4, ly - fs / 2 - py));
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
+        ctx.fillRect(bx, by, tw + px * 2, fs + py * 2);
+        ctx.fillStyle = '#fecaca';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(label, bx + px, by + py);
+      }
+      ctx.restore();
+    };
+    drawLaserDot(wb.localLaser);
+    drawLaserDot(wb.remoteLaser);
+
     if (badgeEl) {
       const f = wb.frames[wb.frameIdx];
       const tsStr = f?.timestampSec !== null && f?.timestampSec !== undefined ? `${f.timestampSec.toFixed(2)}s` : '';
@@ -380,6 +438,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     };
     img.src = f.dataUrl;
     commentThreadHandle?.refreshFramePin?.();
+    if (!applyingRemote) {
+      onLiveFrame?.({ clipId: wb.clip?.id || '', frameIdx: wb.frameIdx, zoom: wb.zoom });
+    }
   }
 
   function startPlayback() {
@@ -585,14 +646,29 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       wb.drawing = false;
       wb.draftShape = null;
       drawCanvas();
+      if (!applyingRemote) {
+        onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: null }, true);
+      }
     };
+    canvasEl.classList.toggle('laser', wb.laserMode);
     canvasEl.addEventListener('pointerdown', (ev) => {
-      if (!wb.drawMode || !wb.frames.length) return;
+      if (!wb.frames.length) return;
+      if (wb.laserMode) {
+        const p = getNormPos(ev);
+        wb.localLaser = { x: p.x, y: p.y, active: true };
+        onLiveLaser?.({ surface: 'studio', x: p.x, y: p.y, active: true });
+        drawCanvas();
+        return;
+      }
+      if (!wb.drawMode) return;
       const p = getNormPos(ev);
       const frameIdx = wb.drawScope === 'frame' ? wb.frameIdx : null;
       if (wb.drawTool === 'plumb') {
         wb.drawings.push({ type: 'plumb', x1: p.x, color: wb.drawColor, widthMul: wb.drawWidth, frameIdx });
         drawCanvas();
+        if (!applyingRemote) {
+          onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: null }, true);
+        }
         return;
       }
       if (wb.drawTool === 'angle') {
@@ -607,6 +683,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
           });
           wb.pendingAngle = [];
           wb.hoverPoint = null;
+          if (!applyingRemote) {
+            onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: null }, true);
+          }
         }
         drawCanvas();
         return;
@@ -630,6 +709,13 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       drawCanvas();
     });
     canvasEl.addEventListener('pointermove', (ev) => {
+      if (wb.laserMode && wb.frames.length) {
+        const p = getNormPos(ev);
+        wb.localLaser = { x: p.x, y: p.y, active: true };
+        onLiveLaser?.({ surface: 'studio', x: p.x, y: p.y, active: true });
+        drawCanvas();
+        return;
+      }
       if (!wb.drawMode) return;
       if (wb.drawTool === 'angle' && wb.pendingAngle.length > 0) {
         wb.hoverPoint = getNormPos(ev);
@@ -645,14 +731,31 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
         wb.draftShape.y2 = p.y;
       }
       drawCanvas();
+      if (!applyingRemote) {
+        onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: wb.draftShape }, false);
+      }
     });
     canvasEl.addEventListener('pointerup', commitDraft);
-    canvasEl.addEventListener('pointercancel', commitDraft);
-    canvasEl.addEventListener('pointerleave', () => {
-      if (wb.hoverPoint) {
-        wb.hoverPoint = null;
+    canvasEl.addEventListener('pointercancel', () => {
+      commitDraft();
+      if (wb.localLaser) {
+        wb.localLaser = null;
+        onLiveLaser?.({ surface: 'studio', x: 0, y: 0, active: false });
         drawCanvas();
       }
+    });
+    canvasEl.addEventListener('pointerleave', () => {
+      let dirty = false;
+      if (wb.hoverPoint) {
+        wb.hoverPoint = null;
+        dirty = true;
+      }
+      if (wb.localLaser) {
+        wb.localLaser = null;
+        onLiveLaser?.({ surface: 'studio', x: 0, y: 0, active: false });
+        dirty = true;
+      }
+      if (dirty) drawCanvas();
     });
 
     leftPanel.appendChild(stageWrap);
@@ -777,6 +880,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
 
     const drawSubbar = document.createElement('div');
     drawSubbar.className = `draw-subbar${wb.drawMode ? ' open' : ''}`;
+    drawBtnEl = drawBtn;
+    drawBtnTextEl = drawBtnText;
+    drawSubbarEl = drawSubbar;
 
     drawBtn.addEventListener('click', () => {
       wb.drawMode = !wb.drawMode;
@@ -803,6 +909,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       wb.pendingAngle = [];
       wb.hoverPoint = null;
       drawCanvas();
+      if (!applyingRemote) {
+        onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: null }, true);
+      }
     });
 
     screenBtnEl = document.createElement('button');
@@ -956,6 +1065,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
         if (!wb.pendingAngle.length) wb.hoverPoint = null;
       } else if (wb.drawings.length > 0) {
         wb.drawings.pop();
+        if (!applyingRemote) {
+          onLiveDraw?.({ clipId: wb.clip?.id || '', drawings: wb.drawings, draftShape: null }, true);
+        }
       }
       drawCanvas();
     });
@@ -988,7 +1100,11 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     zoomSel.addEventListener('change', () => {
       wb.zoom = Number(zoomSel.value) || 1;
       drawCanvas();
+      if (!applyingRemote) {
+        onLiveFrame?.({ clipId: wb.clip?.id || '', frameIdx: wb.frameIdx, zoom: wb.zoom });
+      }
     });
+    zoomSelEl = zoomSel;
     zoomLbl.appendChild(zoomSel);
 
     const pinGhostBtn = document.createElement('button');
@@ -1204,15 +1320,15 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       cHead.className = 'card-head-row';
       const cLbl = document.createElement('span');
       cLbl.className = 'section-label';
-      cLbl.textContent = `Coach Comments (${comments.length})`;
+      cLbl.textContent = `Clip Notes (${comments.length})`;
       cHead.appendChild(cLbl);
       card.appendChild(cHead);
 
       commentThreadHandle = renderCommentThread({
         comments,
         legacyNotes,
-        emptyText: 'No clip comments yet. Pin a note to the current frame below.',
-        placeholder: 'Comment on this frame or clip...',
+        emptyText: 'No clip notes yet. Pin a note to the current frame below.',
+        placeholder: 'Write a note on this frame or clip...',
         framePin: {
           getFrameInfo: () => ({
             frameIdx: wb.frameIdx,
@@ -1241,9 +1357,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
             ];
             const updatedReport = await saveClipComments(wb.clip.id, rep, next);
             onCommentsSaved?.(wb.clip.id, updatedReport);
-            onToast?.('Comment posted');
+            onToast?.('Clip note saved');
           } catch (err) {
-            onToast?.(`Failed to post comment: ${err.message}`);
+            onToast?.(`Failed to post note: ${err.message}`);
             throw err;
           }
         },
@@ -1254,9 +1370,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
               : c));
             const updatedReport = await saveClipComments(wb.clip.id, rep, next);
             onCommentsSaved?.(wb.clip.id, updatedReport);
-            onToast?.('Comment updated');
+            onToast?.('Clip note updated');
           } catch (err) {
-            onToast?.(`Failed to update comment: ${err.message}`);
+            onToast?.(`Failed to update note: ${err.message}`);
             throw err;
           }
         },
@@ -1265,9 +1381,9 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
             const next = comments.filter((c) => c.id !== commentId);
             const updatedReport = await saveClipComments(wb.clip.id, rep, next);
             onCommentsSaved?.(wb.clip.id, updatedReport);
-            onToast?.('Comment deleted');
+            onToast?.('Clip note deleted');
           } catch (err) {
-            onToast?.(`Failed to delete comment: ${err.message}`);
+            onToast?.(`Failed to delete note: ${err.message}`);
             throw err;
           }
         }
@@ -1482,5 +1598,89 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     render();
   }
 
-  return { setClip, render, pause: stopPlayback };
+  function getLiveState() {
+    return {
+      clipId: wb.clip?.id || '',
+      frameIdx: wb.frameIdx,
+      zoom: wb.zoom,
+      drawings: wb.drawings
+    };
+  }
+
+  function applyRemoteFrame({ frameIdx, zoom } = {}) {
+    applyingRemote = true;
+    try {
+      stopPlayback();
+      if (zoom !== undefined && zoom !== null && Number.isFinite(Number(zoom))) {
+        wb.zoom = Number(zoom);
+        if (zoomSelEl) zoomSelEl.value = String(wb.zoom);
+      }
+      if (frameIdx !== undefined && frameIdx !== null && Number.isFinite(Number(frameIdx))) {
+        if (wb.frames.length) {
+          loadActiveFrame(Number(frameIdx));
+        } else {
+          wb.frameIdx = Math.max(0, Number(frameIdx));
+        }
+      } else {
+        drawCanvas();
+      }
+    } finally {
+      applyingRemote = false;
+    }
+  }
+
+  function applyRemoteDrawings({ drawings, draftShape } = {}) {
+    if (Array.isArray(drawings)) wb.drawings = drawings;
+    wb.draftShape = draftShape || null;
+    drawCanvas();
+  }
+
+  function setRemoteLaser(data) {
+    if (remoteLaserTimer) {
+      clearTimeout(remoteLaserTimer);
+      remoteLaserTimer = null;
+    }
+    if (data && data.active) {
+      wb.remoteLaser = data;
+      remoteLaserTimer = setTimeout(() => {
+        wb.remoteLaser = null;
+        drawCanvas();
+      }, 2500);
+    } else {
+      wb.remoteLaser = null;
+    }
+    drawCanvas();
+  }
+
+  function setLaserMode(enabled) {
+    wb.laserMode = Boolean(enabled);
+    if (wb.laserMode && wb.drawMode) {
+      wb.drawMode = false;
+      wb.pendingAngle = [];
+      wb.draftShape = null;
+      wb.hoverPoint = null;
+      wb.drawing = false;
+      if (drawBtnEl) drawBtnEl.className = 'btn';
+      if (drawBtnTextEl) drawBtnTextEl.textContent = 'Draw';
+      if (drawSubbarEl) drawSubbarEl.classList.remove('open');
+      if (canvasEl) canvasEl.classList.remove('drawing');
+    }
+    if (!wb.laserMode && wb.localLaser) {
+      wb.localLaser = null;
+      onLiveLaser?.({ surface: 'studio', x: 0, y: 0, active: false });
+    }
+    if (canvasEl) canvasEl.classList.toggle('laser', wb.laserMode);
+    drawCanvas();
+  }
+
+  return {
+    setClip,
+    render,
+    pause: stopPlayback,
+    getLiveState,
+    applyRemoteFrame,
+    applyRemoteDrawings,
+    setRemoteLaser,
+    setLaserMode
+  };
 }

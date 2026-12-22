@@ -9,15 +9,18 @@ import {
   saveSessionComments
 } from './data/supabaseClient.js';
 import { renderTopBar } from './ui/topBar.js';
+import { renderLiveBar } from './ui/liveBar.js';
 import { renderCoachBrief } from './ui/coachBrief.js';
 import { createVideoWorkbench } from './ui/videoWorkbench.js';
 import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCommandPalette } from './ui/commandPalette.js';
+import { createLiveSession } from './data/liveSession.js';
 
 const app = document.getElementById('app');
 
 const topMount = document.createElement('div');
+const liveMount = document.createElement('div');
 const shell = document.createElement('main');
 shell.className = 'shell';
 const briefMount = document.createElement('div');
@@ -28,7 +31,7 @@ shell.append(briefMount, workbenchMount, splitMount, idealMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
-app.append(topMount, shell, toastEl);
+app.append(topMount, liveMount, shell, toastEl);
 
 let toastTimer = null;
 function showToast(msg) {
@@ -63,11 +66,24 @@ const state = {
   loadingIndex: true,
   loadingWorkspace: false,
   loadingMatches: false,
-  syncError: ''
+  syncError: '',
+  live: {
+    active: false,
+    roomCode: '',
+    role: 'viewer',
+    connected: false,
+    peers: [],
+    coControl: false,
+    laserMode: false,
+    voiceActive: false,
+    voiceMuted: false,
+    voiceStatus: 'off'
+  }
 };
 
 let pendingJumpTimestamp = '';
 let cachedActiveFrames = [];
+let applyingRemoteNav = false;
 
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
@@ -75,7 +91,8 @@ function parseHash() {
   return {
     view: params.get('view') || '',
     player: params.get('player') || '',
-    clip: params.get('clip') || ''
+    clip: params.get('clip') || '',
+    room: params.get('room') || ''
   };
 }
 
@@ -84,8 +101,9 @@ function updateHash() {
   if (state.activeView && state.activeView !== 'studio') params.set('view', state.activeView);
   if (state.selectedPlayer) params.set('player', state.selectedPlayer);
   if (state.activeClipId) params.set('clip', state.activeClipId);
+  if (state.live.active && state.live.roomCode) params.set('room', state.live.roomCode);
   const str = params.toString();
-  if (str) window.history.replaceState(null, '', `#${str}`);
+  window.history.replaceState(null, '', str ? `#${str}` : window.location.pathname + window.location.search);
 }
 
 function recomputeFilters() {
@@ -152,6 +170,15 @@ const workbench = createVideoWorkbench(workbenchMount, {
     if (active && active.id === clipId) {
       workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
     }
+  },
+  onLiveFrame: (data) => {
+    if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendStudioFrame(data);
+  },
+  onLiveDraw: (data, immediate) => {
+    if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendStudioDraw(data, immediate);
+  },
+  onLiveLaser: (data) => {
+    if (state.live.active) liveSession.sendLaser(data);
   }
 });
 
@@ -165,6 +192,130 @@ const splitView = createSplitView(splitMount, {
     loadActiveClipFrames(clipId);
   },
   onBackToStudio: () => handlers.onSelectView('studio'),
+  onLiveSplitChange: (splitState, immediate) => {
+    if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendSplitSync(splitState, immediate);
+  },
+  onLiveLaser: (data) => {
+    if (state.live.active) liveSession.sendLaser(data);
+  },
+  onToast: showToast
+});
+
+function buildFullSnapshot() {
+  return {
+    view: state.activeView,
+    player: state.selectedPlayer,
+    discipline: state.discipline,
+    date: state.selectedDate,
+    activeClipId: state.activeClipId,
+    studio: workbench.getLiveState(),
+    split: splitView.getLiveState(),
+    coControl: state.live.coControl
+  };
+}
+
+function broadcastSnapshotIfHost() {
+  if (!applyingRemoteNav && liveSession.canControl()) {
+    liveSession.sendSnapshot(buildFullSnapshot());
+  }
+}
+
+const liveSession = createLiveSession({
+  onStatusChange: (status) => {
+    state.live = status;
+    renderTopBar(topMount, state, handlers);
+    renderLiveBar(liveMount, status, handlers);
+    workbench.setLaserMode(status.laserMode);
+    splitView.setLaserMode(status.laserMode);
+  },
+  onSyncRequest: () => {
+    liveSession.sendSnapshot(buildFullSnapshot());
+  },
+  onStateSnapshot: async (snap) => {
+    if (!snap) return;
+    applyingRemoteNav = true;
+    try {
+      if (snap.player && snap.player !== state.selectedPlayer && state.players.some((p) => p.name === snap.player)) {
+        state.selectedPlayer = snap.player;
+        state.selectedDate = snap.date || 'all';
+        state.discipline = snap.discipline || 'all';
+        await loadPlayerData(snap.player, snap.activeClipId || '');
+      } else {
+        if (snap.discipline) state.discipline = snap.discipline;
+        if (snap.date) state.selectedDate = snap.date;
+        recomputeFilters();
+        if (snap.activeClipId && snap.activeClipId !== state.activeClipId) {
+          state.activeClipId = snap.activeClipId;
+          await loadActiveClipFrames(snap.activeClipId);
+        }
+      }
+      if (snap.view && ['studio', 'split', 'ideal'].includes(snap.view)) {
+        state.activeView = snap.view;
+      }
+      syncViewVisibility();
+      updateHash();
+      renderChromeAndBrief();
+      if (state.activeView === 'studio' && snap.studio) {
+        workbench.applyRemoteFrame({ frameIdx: snap.studio.frameIdx, zoom: snap.studio.zoom });
+        if (Array.isArray(snap.studio.drawings)) {
+          workbench.applyRemoteDrawings({ drawings: snap.studio.drawings, draftShape: null });
+        }
+      } else if (state.activeView === 'split') {
+        splitView.setContext({ state, leftClipId: snap.split?.leftId || state.activeClipId, rightClipId: snap.split?.rightId || '' });
+        if (snap.split) splitView.applyRemoteState(snap.split);
+      }
+    } finally {
+      applyingRemoteNav = false;
+    }
+  },
+  onStudioFrame: async (data) => {
+    applyingRemoteNav = true;
+    try {
+      if (state.activeView !== 'studio') {
+        state.activeView = 'studio';
+        syncViewVisibility();
+        renderTopBar(topMount, state, handlers);
+      }
+      if (data.clipId && data.clipId !== state.activeClipId) {
+        state.activeClipId = data.clipId;
+        recomputeFilters();
+        renderChromeAndBrief();
+        await loadActiveClipFrames(data.clipId);
+      }
+      workbench.applyRemoteFrame(data);
+    } finally {
+      applyingRemoteNav = false;
+    }
+  },
+  onStudioDraw: (data) => {
+    if (!data.clipId || data.clipId === state.activeClipId) {
+      workbench.applyRemoteDrawings(data);
+    }
+  },
+  onSplitSync: (data) => {
+    applyingRemoteNav = true;
+    try {
+      if (state.activeView !== 'split') {
+        state.activeView = 'split';
+        syncViewVisibility();
+        renderTopBar(topMount, state, handlers);
+        splitView.setContext({ state, leftClipId: data.splitState?.leftId || state.activeClipId, rightClipId: data.splitState?.rightId || '' });
+      }
+      splitView.applyRemoteState(data.splitState);
+    } finally {
+      applyingRemoteNav = false;
+    }
+  },
+  onLaser: (data) => {
+    if (data.surface === 'studio') workbench.setRemoteLaser(data);
+    else splitView.setRemoteLaser(data);
+  },
+  onRoomEnded: () => {
+    workbench.setRemoteLaser(null);
+    splitView.setRemoteLaser(null);
+    updateHash();
+    showToast('Live session ended by host');
+  },
   onToast: showToast
 });
 
@@ -190,6 +341,7 @@ function openSplitView(leftClipId = '', rightClipId = '') {
   updateHash();
   renderTopBar(topMount, state, handlers);
   splitView.setContext({ state, leftClipId: leftClipId || state.activeClipId, rightClipId });
+  broadcastSnapshotIfHost();
 }
 
 async function loadActiveClipFrames(clipId, jumpTimestamp = '') {
@@ -225,6 +377,7 @@ const handlers = {
     } else if (next === 'ideal') {
       idealLibrary.setModelClips(state.modelClips);
     }
+    broadcastSnapshotIfHost();
   },
   onCompareInSplit: (leftClipId, rightClipId) => {
     openSplitView(leftClipId, rightClipId);
@@ -245,6 +398,7 @@ const handlers = {
     setLocalItem('last_player', name);
     updateHash();
     await loadPlayerData(name);
+    broadcastSnapshotIfHost();
   },
   onSelectDiscipline: (disc) => {
     state.discipline = disc;
@@ -253,6 +407,7 @@ const handlers = {
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
     if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
+    broadcastSnapshotIfHost();
   },
   onSelectDate: (dk) => {
     state.selectedDate = dk;
@@ -261,6 +416,7 @@ const handlers = {
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
     if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
+    broadcastSnapshotIfHost();
   },
   onSelectClip: (clipId) => {
     if (!clipId) return;
@@ -278,6 +434,7 @@ const handlers = {
     const ts = pendingJumpTimestamp;
     pendingJumpTimestamp = '';
     loadActiveClipFrames(clipId, ts);
+    broadcastSnapshotIfHost();
   },
   onJumpToClip: (clipId, timestamp) => {
     pendingJumpTimestamp = timestamp || '';
@@ -339,11 +496,53 @@ const handlers = {
       else list.unshift(updated);
       state.workspace.coachingSessions = list;
       renderCoachBrief(briefMount, state, handlers);
-      showToast('Session comment saved');
+      showToast('Session note saved');
     } catch (err) {
-      showToast(`Failed to save session comment: ${err.message}`);
+      showToast(`Failed to save session note: ${err.message}`);
       throw err;
     }
+  },
+  onStartLive: async () => {
+    const code = await liveSession.startRoom();
+    if (!code) return;
+    updateHash();
+    const inviteUrl = `${window.location.origin}${window.location.pathname}#room=${code}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast(`Live room ${code.toUpperCase()} started — invite link copied!`);
+    } catch {
+      showToast(`Live room ${code.toUpperCase()} started — click Copy Invite Link to share.`);
+    }
+  },
+  onCopyLiveLink: async () => {
+    if (!state.live.roomCode) return;
+    const inviteUrl = `${window.location.origin}${window.location.pathname}#room=${state.live.roomCode}`;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      showToast('Live invite link copied');
+    } catch {
+      showToast(inviteUrl);
+    }
+  },
+  onToggleLaser: () => {
+    liveSession.setLaserMode(!state.live.laserMode);
+  },
+  onToggleCoControl: () => {
+    liveSession.setCoControl(!state.live.coControl);
+  },
+  onRequestSync: () => {
+    liveSession.requestSync();
+    showToast('Synced to host view');
+  },
+  onJoinVoice: () => liveSession.joinVoice(),
+  onToggleMute: () => liveSession.toggleMute(),
+  onLeaveVoice: () => liveSession.leaveVoice(),
+  onEndLive: async () => {
+    await liveSession.leaveRoom();
+    workbench.setRemoteLaser(null);
+    splitView.setRemoteLaser(null);
+    updateHash();
+    showToast('Left live room');
   },
   onCopyText: async (text, label = 'Copied') => {
     try {
@@ -461,6 +660,10 @@ async function bootstrap(isRefresh = false) {
   } else {
     renderChromeAndBrief();
     workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });
+  }
+  if (!isRefresh && hash.room && !state.live.active) {
+    showToast(`Joining live room ${hash.room.toUpperCase()}...`);
+    await liveSession.joinRoom(hash.room);
   }
 }
 

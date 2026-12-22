@@ -403,7 +403,7 @@ export function renderCommentThread({
   const postBtn = document.createElement('button');
   postBtn.type = 'button';
   postBtn.className = 'btn btn-primary';
-  postBtn.textContent = 'Post Comment';
+  postBtn.textContent = 'Post Note';
 
   const submit = async () => {
     const text = ta.value.trim();
@@ -426,7 +426,7 @@ export function renderCommentThread({
       ta.value = '';
     } finally {
       postBtn.disabled = false;
-      postBtn.textContent = 'Post Comment';
+      postBtn.textContent = 'Post Note';
     }
   };
 

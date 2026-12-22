@@ -972,7 +972,7 @@ export function renderCoachBrief(container, state, handlers) {
     if (sumPanel) section.appendChild(sumPanel);
   }
 
-  // Expandable Session Comments Panel (accessible even when KPI brief is collapsed)
+  // Expandable Session Notes Panel (accessible even when KPI brief is collapsed)
   if (state.expandSessionNotes) {
     const nPanel = document.createElement('div');
     nPanel.className = 'brief-expand-panel';
@@ -982,7 +982,7 @@ export function renderCoachBrief(container, state, handlers) {
     const nLeft = document.createElement('div');
     nLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
     const nTitle = document.createElement('strong');
-    nTitle.textContent = 'Session Comments';
+    nTitle.textContent = 'Session Notes';
     const dateSel = document.createElement('select');
     dateSel.className = 'mini-select';
     dateSel.setAttribute('aria-label', 'Session date for notes');
@@ -1016,8 +1016,8 @@ export function renderCoachBrief(container, state, handlers) {
     const thread = renderCommentThread({
       comments: sessionComments,
       legacyNotes: legacySessionNotes,
-      emptyText: `No session comments for ${targetNotesDate} yet.`,
-      placeholder: `Overall takeaway for session ${targetNotesDate}...`,
+      emptyText: `No session notes for ${targetNotesDate} yet.`,
+      placeholder: `Write a note for session ${targetNotesDate}...`,
       onAdd: async ({ author, text }) => {
         const next = [
           ...sessionComments,
