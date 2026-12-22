@@ -5432,22 +5432,16 @@
       font-size: 0.76rem;
     }
     .autofind-grid {
-      display: flex;
-      flex-direction: row;
-      flex-wrap: nowrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
       gap: 8px;
-      overflow-x: auto;
-      overflow-y: hidden;
-      padding-bottom: 6px;
-      scroll-snap-type: x proximity;
-      -webkit-overflow-scrolling: touch;
+      max-height: 440px;
+      overflow-y: auto;
+      padding: 2px 4px 6px 2px;
       scrollbar-width: thin;
       max-width: 100%;
     }
     .autofind-card {
-      flex: 0 0 234px;
-      min-width: 234px;
-      scroll-snap-align: start;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -5456,10 +5450,29 @@
       flex-direction: column;
       gap: 6px;
       font-size: 0.74rem;
-      transition: border-color 0.15s, opacity 0.15s;
+      transition: border-color 0.15s, opacity 0.15s, background 0.15s, box-shadow 0.15s;
     }
     .autofind-card.unchecked { opacity: 0.48; }
     .autofind-card.playing { border-color: #4fc3f7; box-shadow: 0 0 0 1px rgba(79,195,247,0.4); }
+    .autofind-card.editing {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+      opacity: 1;
+    }
+    .autofind-active-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.63rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: rgba(56, 189, 248, 0.22);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      flex-shrink: 0;
+    }
     .autofind-thumb {
       width: 100%;
       aspect-ratio: 16 / 9;
@@ -6642,6 +6655,10 @@
 
                 <!-- ZOOMED CLIP EXTRA CONTROLS: Pin Key Moments, Frame Count & Save to Storage -->
                 <div id="zoomedClipControls" style="display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px dashed var(--border);">
+                  <div id="draftAutoFindBanner" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 9px; border-radius:6px; border:1px solid rgba(56,189,248,0.45); background:rgba(56,189,248,0.12); font-size:0.75rem; color:#e0f2fe;">
+                    <span id="draftAutoFindBannerText"></span>
+                    <button type="button" class="btn-sm btn-ghost" id="draftDiscardAutoFindBtn" style="color:#fca5a5; border-color:rgba(239,68,68,0.4); font-size:0.71rem;">Discard from Queue</button>
+                  </div>
                   <div class="phase-pin-row" id="phasePinRow" style="border-top:none; padding-top:0;">
                     <div class="btn-group">
                       <span class="phase-pin-label">📌 Pin Key Moments:</span>
@@ -6729,7 +6746,9 @@
                   <div id="autoFindStatus" class="help-text" style="color:#fde68a;">Pick Audio (instant) or Motion (windy/muted) and tap Scan Video.</div>
                   <div id="autoFindResultsWrap" style="display:none; flex-direction:column; gap:8px;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:6px;">
-                      <div class="btn-group">
+                      <div class="btn-group" style="align-items:center;">
+                        <span id="autoFindQueueCount" class="badge badge-blue" style="font-size:0.72rem;"></span>
+                        <button type="button" class="btn-sm btn-ghost" id="autoFindShowAllBtn" style="display:none; font-size:0.72rem;">Show All</button>
                         <button type="button" class="btn-sm" id="autoFindSelectAllBtn">Select All</button>
                         <button type="button" class="btn-sm" id="autoFindSelectNoneBtn">Select None</button>
                       </div>
@@ -12958,6 +12977,7 @@
         syncCutterScrubberBounds();
         updateTrimUI();
         renderPhasePinButtons();
+        if (typeof updateDraftAutoFindBanner === 'function') updateDraftAutoFindBanner();
         showToast(endSet
           ? `✓ Clip Start & End ready (${clampedStart.toFixed(1)}s – ${clampedEnd.toFixed(1)}s)`
           : `✓ Clip Start set @ ${clampedStart.toFixed(2)}s — tap +2s/+3s or scrub & tap Clip End ]`);
@@ -12973,6 +12993,16 @@
         syncCutterScrubberBounds();
         updateTrimUI();
         renderPhasePinButtons();
+        if (typeof autoFindState !== 'undefined') {
+          const hadAfActive = Boolean(autoFindState.activeCandidateId || autoFindState.previewCardId);
+          autoFindState.activeCandidateId = null;
+          autoFindState.previewCardId = null;
+          autoFindState.previewStopTime = null;
+          if (typeof updateDraftAutoFindBanner === 'function') updateDraftAutoFindBanner();
+          if (hadAfActive && autoFindState.candidates.length > 0 && typeof renderAutoFindResults === 'function') {
+            renderAutoFindResults();
+          }
+        }
         if (showFeedback) {
           showToast('↩ Returned to full video timeline');
         }
@@ -13019,7 +13049,10 @@
       async function saveDraftClipToStaging({ asModelClip = false } = {}) {
         const src = getActiveSource();
         const draft = state.draftClip;
-        if (!src || !draft || !videoPlayer.duration) return;
+        if (!src || !draft || !videoPlayer.duration) {
+          showToast('Set Clip Start or pick an Auto-Find clip first.');
+          return;
+        }
 
         const saveAsIdeal = Boolean(asModelClip || state.captureTarget === 'ideal');
         let playerName = saveAsIdeal
@@ -13030,6 +13063,14 @@
           playerNameInput?.focus();
           return;
         }
+
+        if (typeof autoFindState !== 'undefined') {
+          autoFindState.previewStopTime = null;
+          autoFindState.previewCardId = null;
+        }
+        const savedAfCand = (typeof autoFindState !== 'undefined' && autoFindState?.activeCandidateId)
+          ? autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId) || null
+          : null;
 
         const modelBtn = document.getElementById('saveClipAsModelBtn');
         videoPlayer.pause();
@@ -13096,7 +13137,10 @@
           clipObj.thumbnail = midFrame?.dataUrl || null;
 
           const ok = await storeClipToStorage(clipObj, { silent: true });
-          if (!ok) return;
+          if (!ok) {
+            showToast('Could not save clip to storage — check Player Name or browser storage.');
+            return;
+          }
 
           if (saveAsIdeal && typeof populateInlineSbsSelectors === 'function') {
             populateInlineSbsSelectors();
@@ -13116,8 +13160,14 @@
           });
           if (captureClipTagInput) captureClipTagInput.value = '';
           if (captureClipNoteInput) captureClipNoteInput.value = '';
-          if (autoFindState?.activeCandidateId) {
-            removeAutoFindCandidates([autoFindState.activeCandidateId]);
+          if (savedAfCand) {
+            removeAutoFindCandidates([savedAfCand.id]);
+            if (autoFindStatus) {
+              const rem = autoFindState.candidates.length;
+              autoFindStatus.textContent = rem > 0
+                ? `✓ Saved Auto-Find #${savedAfCand.seqNum || '?'} and removed from queue (${rem} remaining).`
+                : `✓ Saved Auto-Find #${savedAfCand.seqNum || '?'} — all detected clips handled!`;
+            }
           }
 
           const jumpAfterEnd = Math.min(videoPlayer.duration || end, end);
@@ -13129,10 +13179,11 @@
           if (typeof renderPlayerPortal === 'function' && !saveAsIdeal && (portalState.playerName || '').trim().toLowerCase() === playerName.toLowerCase()) {
             renderPlayerPortal(playerName);
           }
+          const afNote = savedAfCand ? ` & removed #${savedAfCand.seqNum || ''} from Auto-Find` : '';
           if (saveAsIdeal) {
-            showToast(`Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to Ideal Library!`);
+            showToast(`Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to Ideal Library${afNote}!`);
           } else {
-            showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName} in Storage!`);
+            showToast(`✓ Saved Clip [${start.toFixed(1)}s–${end.toFixed(1)}s] to ${playerName}${afNote}!`);
           }
         } catch (err) {
           console.error(err);
@@ -13214,7 +13265,10 @@
           clipObj.thumbnail = midFrame?.dataUrl || null;
 
           const ok = await storeClipToStorage(clipObj, { silent: true });
-          if (!ok) return;
+          if (!ok) {
+            showToast('Could not save clip to storage — check Player Name or browser storage.');
+            return;
+          }
 
           if (saveAsIdeal && typeof populateInlineSbsSelectors === 'function') {
             populateInlineSbsSelectors();
@@ -13266,6 +13320,11 @@
       const autoFindStatus = document.getElementById('autoFindStatus');
       const autoFindResultsWrap = document.getElementById('autoFindResultsWrap');
       const autoFindGrid = document.getElementById('autoFindGrid');
+      const autoFindQueueCount = document.getElementById('autoFindQueueCount');
+      const autoFindShowAllBtn = document.getElementById('autoFindShowAllBtn');
+      const draftAutoFindBanner = document.getElementById('draftAutoFindBanner');
+      const draftAutoFindBannerText = document.getElementById('draftAutoFindBannerText');
+      const draftDiscardAutoFindBtn = document.getElementById('draftDiscardAutoFindBtn');
       const autoFindSelectAllBtn = document.getElementById('autoFindSelectAllBtn');
       const autoFindSelectNoneBtn = document.getElementById('autoFindSelectNoneBtn');
       const autoFindDeleteSelectedBtn = document.getElementById('autoFindDeleteSelectedBtn');
@@ -13274,7 +13333,8 @@
       const autoFindState = {
         scanning: false,
         cancelled: false,
-        candidates: [], // { id, peakTime, start, end, score, mode, thumb, checked }
+        candidates: [], // { id, seqNum, peakTime, start, end, score, confPct, mode, thumb, checked }
+        totalScanned: 0,
         activeCandidateId: null,
         previewStopTime: null,
         previewCardId: null
@@ -13486,9 +13546,21 @@
       function getVisibleAutoFindCandidates() {
         const list = autoFindState.candidates || [];
         if (list.length === 0) return [];
-        const maxScore = Math.max(...list.map(c => c.score), 0.001);
         const minConf = getAutoFindMinConf();
-        return list.filter(c => Math.round((c.score / maxScore) * 100) >= minConf);
+        return list.filter(c => (c.confPct ?? 100) >= minConf);
+      }
+
+      function updateDraftAutoFindBanner() {
+        if (!draftAutoFindBanner || !draftAutoFindBannerText) return;
+        const cand = (state.draftClip && autoFindState?.activeCandidateId)
+          ? autoFindState.candidates.find(c => c.id === autoFindState.activeCandidateId)
+          : null;
+        if (!cand) {
+          draftAutoFindBanner.style.display = 'none';
+          return;
+        }
+        draftAutoFindBanner.style.display = 'flex';
+        draftAutoFindBannerText.textContent = `Editing Auto-Find #${cand.seqNum || '?'} (${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)}) — Save Clip to Storage saves & removes it from the queue.`;
       }
 
       function updateAutoFindStageBtnCount() {
@@ -13507,27 +13579,42 @@
       function renderAutoFindResults() {
         if (!autoFindGrid || !autoFindResultsWrap) return;
         autoFindGrid.textContent = '';
-        if (autoFindState.candidates.length === 0) {
+        const totalRem = autoFindState.candidates.length;
+        if (totalRem === 0) {
           autoFindResultsWrap.style.display = 'none';
+          updateDraftAutoFindBanner();
           return;
         }
         autoFindResultsWrap.style.display = 'flex';
-        const maxScore = Math.max(...autoFindState.candidates.map(c => c.score), 0.001);
         const visible = getVisibleAutoFindCandidates();
+        const hiddenCount = Math.max(0, totalRem - visible.length);
+        if (autoFindQueueCount) {
+          const totalTxt = autoFindState.totalScanned > totalRem ? ` of ${autoFindState.totalScanned} scanned` : '';
+          const hiddenTxt = hiddenCount > 0 ? ` · ${hiddenCount} hidden by Min Conf` : '';
+          autoFindQueueCount.textContent = `${totalRem} remaining${totalTxt}${hiddenTxt}`;
+        }
+        if (autoFindShowAllBtn) {
+          autoFindShowAllBtn.style.display = hiddenCount > 0 ? 'inline-flex' : 'none';
+          autoFindShowAllBtn.textContent = `Show All (${totalRem})`;
+        }
+        updateDraftAutoFindBanner();
 
         if (visible.length === 0) {
           const msg = document.createElement('span');
           msg.className = 'help-text';
           msg.style.padding = '8px 4px';
-          msg.textContent = `No clips meet ≥ ${getAutoFindMinConf()}% confidence (${autoFindState.candidates.length} total detected — lower Min Conf to show them).`;
+          msg.textContent = `No clips meet ≥ ${getAutoFindMinConf()}% confidence (${totalRem} remaining — click Show All or lower Min Conf).`;
           autoFindGrid.appendChild(msg);
           updateAutoFindStageBtnCount();
           return;
         }
 
-        visible.forEach((cand, idx) => {
+        visible.forEach((cand) => {
+          const numLabel = cand.seqNum || '?';
+          const isEditing = autoFindState.activeCandidateId === cand.id;
+          const isPlaying = autoFindState.previewCardId === cand.id;
           const card = document.createElement('div');
-          card.className = `autofind-card${cand.checked ? '' : ' unchecked'}${autoFindState.previewCardId === cand.id ? ' playing' : ''}`;
+          card.className = `autofind-card${cand.checked ? '' : ' unchecked'}${isPlaying ? ' playing' : ''}${isEditing ? ' editing' : ''}`;
 
           const topRow = document.createElement('div');
           topRow.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:5px; min-width:0;';
@@ -13542,10 +13629,16 @@
             card.classList.toggle('unchecked', !cand.checked);
             updateAutoFindStageBtnCount();
           });
-          chkLabel.append(chk, document.createTextNode(`#${idx + 1} · ${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)}`));
-          const pctStr = `${Math.round((cand.score / maxScore) * 100)}%`;
+          chkLabel.append(chk, document.createTextNode(`#${numLabel} · ${fmtMinSec(cand.start)}–${fmtMinSec(cand.end)}`));
+          const pctStr = `${cand.confPct ?? 100}%`;
           const rightTop = document.createElement('div');
           rightTop.style.cssText = 'display:inline-flex; align-items:center; gap:4px; flex-shrink:0;';
+          if (isEditing) {
+            const editPill = document.createElement('span');
+            editPill.className = 'autofind-active-pill';
+            editPill.textContent = 'EDITING';
+            rightTop.appendChild(editPill);
+          }
           const strengthBadge = document.createElement('span');
           strengthBadge.className = 'help-text';
           strengthBadge.style.cssText = 'font-size:0.68rem; white-space:nowrap;';
@@ -13557,7 +13650,7 @@
           delCandBtn.style.cssText = 'padding:1px 6px; min-height:21px; font-size:0.72rem; font-weight:800; color:#ff8a80; background:rgba(239,83,80,0.16); border:1px solid rgba(239,83,80,0.5); border-radius:5px; flex-shrink:0; line-height:1;';
           delCandBtn.textContent = '✕';
           delCandBtn.title = 'Delete this auto-found clip';
-          delCandBtn.setAttribute('aria-label', `Delete detected clip #${idx + 1}`);
+          delCandBtn.setAttribute('aria-label', `Delete detected clip #${numLabel}`);
           delCandBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             const wasActive = autoFindState.activeCandidateId === cand.id;
@@ -13579,7 +13672,7 @@
             const img = document.createElement('img');
             img.className = 'autofind-thumb';
             img.src = cand.thumb;
-            img.alt = `Detected clip ${idx + 1}`;
+            img.alt = `Detected clip ${numLabel}`;
             img.style.cursor = 'pointer';
             img.addEventListener('click', () => previewAutoFindCandidate(cand));
             card.appendChild(img);
@@ -13608,7 +13701,7 @@
             startDraftClip(cand.start, cand.end, null, cand.pins || [], true);
             videoStage?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             renderAutoFindResults();
-            showToast(`✂️ Fine-tuning #${idx + 1} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — pin key moments or drag flags`);
+            showToast(`✂️ Fine-tuning #${numLabel} (${fmtMinSec(cand.start)} – ${fmtMinSec(cand.end)}) — Save removes it from queue`);
           });
 
           const stageOneBtn = document.createElement('button');
@@ -13821,6 +13914,27 @@
         }
         showToast(`🗑️ Removed ${toDeleteIds.size} detected clip${toDeleteIds.size === 1 ? '' : 's'}`);
       });
+      autoFindShowAllBtn?.addEventListener('click', () => {
+        if (autoFindMinConfSelect) autoFindMinConfSelect.value = '0';
+        renderAutoFindResults();
+        if (autoFindStatus && autoFindState.candidates.length > 0) {
+          autoFindStatus.textContent = `Showing all ${autoFindState.candidates.length} remaining detected clips.`;
+        }
+      });
+      draftDiscardAutoFindBtn?.addEventListener('click', () => {
+        const activeId = autoFindState?.activeCandidateId;
+        if (!activeId) return;
+        const cand = autoFindState.candidates.find(c => c.id === activeId);
+        removeAutoFindCandidates([activeId]);
+        clearDraftClip(false);
+        if (autoFindStatus) {
+          const rem = autoFindState.candidates.length;
+          autoFindStatus.textContent = rem > 0
+            ? `Discarded #${cand?.seqNum || '?'} — ${rem} remaining.`
+            : 'All detected clips cleared.';
+        }
+        showToast(`Discarded Auto-Find #${cand?.seqNum || '?'} from queue`);
+      });
       autoFindMinConfSelect?.addEventListener('change', () => {
         renderAutoFindResults();
         if (autoFindStatus && autoFindState.candidates.length > 0) {
@@ -13882,7 +13996,8 @@
             return;
           }
 
-          // Capture crisp thumbnail at each peak moment
+          // Capture crisp thumbnail at each peak moment (freeze confidence % & seqNum at scan time)
+          const scanMaxScore = Math.max(...peaks.map(p => p.score), 0.001);
           const cands = [];
           for (let i = 0; i < peaks.length; i++) {
             if (autoFindState.cancelled) break;
@@ -13894,10 +14009,12 @@
             const end = Math.min(dur, pk.time + padAfter);
             cands.push({
               id: `af_${Date.now()}_${i}`,
+              seqNum: i + 1,
               peakTime: pk.time,
               start,
               end,
               score: pk.score,
+              confPct: Math.round((pk.score / scanMaxScore) * 100),
               mode,
               thumb,
               checked: true
@@ -13905,6 +14022,7 @@
           }
 
           autoFindState.candidates = cands;
+          autoFindState.totalScanned = cands.length;
           await seekVideo(videoPlayer, prevTime);
           renderAutoFindResults();
           if (autoFindStatus) {
