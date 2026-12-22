@@ -1,5 +1,6 @@
-import { saveClipCorrection } from '../data/supabaseClient.js';
+import { saveClipCorrection, saveClipComments } from '../data/supabaseClient.js';
 import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
+import { renderCommentThread, createCommentId, extractLegacyClipNotes } from './commentThread.js';
 
 function parseTimestampSec(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -50,7 +51,7 @@ function pickRecorderMime() {
   return { mimeType: '', ext: 'webm' };
 }
 
-export function createVideoWorkbench(container, { onToast, onCorrectionSaved, onCompareSplit }) {
+export function createVideoWorkbench(container, { onToast, onCorrectionSaved, onCommentsSaved, onCompareSplit }) {
   const wb = {
     clip: null,
     frames: [],
@@ -93,6 +94,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
   let voiceBtnEl = null;
   let fsBtnEl = null;
   let findingCardEls = [];
+  let commentThreadHandle = null;
 
   function fitCanvasDisplaySize() {
     if (!stageWrapEl || !canvasEl || !wb.activeImg || !wb.activeImg.naturalWidth) return;
@@ -377,6 +379,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       drawCanvas();
     };
     img.src = f.dataUrl;
+    commentThreadHandle?.refreshFramePin?.();
   }
 
   function startPlayback() {
@@ -688,6 +691,23 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
           stopPlayback();
           loadActiveFrame(fIdx);
           highlightFinding(idx);
+        });
+        markersLayer.appendChild(dot);
+      });
+      const pinnedComments = Array.isArray(wb.clip.report?._comments) ? wb.clip.report._comments : [];
+      pinnedComments.forEach((c) => {
+        if (c.frameIdx === null || c.frameIdx === undefined) return;
+        const fIdx = Number(c.frameIdx);
+        if (!Number.isFinite(fIdx) || fIdx < 0 || fIdx >= wb.frames.length) return;
+        const pct = (fIdx / Math.max(1, wb.frames.length - 1)) * 100;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'scrubber-dot comment';
+        dot.style.left = `${pct}%`;
+        dot.title = `${c.author || 'Coach'}: ${String(c.text || '').slice(0, 80)}`;
+        dot.addEventListener('click', () => {
+          stopPlayback();
+          loadActiveFrame(fIdx);
         });
         markersLayer.appendChild(dot);
       });
@@ -1174,11 +1194,94 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
 
     rightPanel.appendChild(head);
 
+    const buildClipCommentsCard = () => {
+      const card = document.createElement('div');
+      card.className = 'comments-card';
+      const comments = Array.isArray(rep._comments) ? rep._comments : [];
+      const legacyNotes = extractLegacyClipNotes(rep);
+
+      const cHead = document.createElement('div');
+      cHead.className = 'card-head-row';
+      const cLbl = document.createElement('span');
+      cLbl.className = 'section-label';
+      cLbl.textContent = `Coach Comments (${comments.length})`;
+      cHead.appendChild(cLbl);
+      card.appendChild(cHead);
+
+      commentThreadHandle = renderCommentThread({
+        comments,
+        legacyNotes,
+        emptyText: 'No clip comments yet. Pin a note to the current frame below.',
+        placeholder: 'Comment on this frame or clip...',
+        framePin: {
+          getFrameInfo: () => ({
+            frameIdx: wb.frameIdx,
+            timestampSec: wb.frames[wb.frameIdx]?.timestampSec ?? null,
+            totalFrames: wb.frames.length
+          }),
+          enabledByDefault: true
+        },
+        onJumpFrame: (idx) => {
+          stopPlayback();
+          loadActiveFrame(idx);
+          stageWrapEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        },
+        onAdd: async ({ author, text, frameIdx, timestampSec }) => {
+          try {
+            const next = [
+              ...comments,
+              {
+                id: createCommentId(),
+                author,
+                text,
+                frameIdx,
+                timestampSec,
+                createdAt: new Date().toISOString()
+              }
+            ];
+            const updatedReport = await saveClipComments(wb.clip.id, rep, next);
+            onCommentsSaved?.(wb.clip.id, updatedReport);
+            onToast?.('Comment posted');
+          } catch (err) {
+            onToast?.(`Failed to post comment: ${err.message}`);
+            throw err;
+          }
+        },
+        onEdit: async (commentId, newText) => {
+          try {
+            const next = comments.map((c) => (c.id === commentId
+              ? { ...c, text: newText, editedAt: new Date().toISOString() }
+              : c));
+            const updatedReport = await saveClipComments(wb.clip.id, rep, next);
+            onCommentsSaved?.(wb.clip.id, updatedReport);
+            onToast?.('Comment updated');
+          } catch (err) {
+            onToast?.(`Failed to update comment: ${err.message}`);
+            throw err;
+          }
+        },
+        onDelete: async (commentId) => {
+          try {
+            const next = comments.filter((c) => c.id !== commentId);
+            const updatedReport = await saveClipComments(wb.clip.id, rep, next);
+            onCommentsSaved?.(wb.clip.id, updatedReport);
+            onToast?.('Comment deleted');
+          } catch (err) {
+            onToast?.(`Failed to delete comment: ${err.message}`);
+            throw err;
+          }
+        }
+      });
+      card.appendChild(commentThreadHandle.element);
+      return card;
+    };
+
     if (!wb.clip.hasAnalysis) {
       const noAi = document.createElement('div');
       noAi.className = 'empty-box';
       noAi.textContent = 'Frames saved — no AI analysis yet. Run batch or clip analysis in v1 to populate findings here.';
       rightPanel.appendChild(noAi);
+      rightPanel.appendChild(buildClipCommentsCard());
     } else {
       const reportGrid = document.createElement('div');
       reportGrid.className = 'report-grid';
@@ -1186,6 +1289,7 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       leftCol.className = 'report-col';
       const rightCol = document.createElement('div');
       rightCol.className = 'report-col';
+      rightCol.appendChild(buildClipCommentsCard());
 
       if (rep.overview) {
         const ov = document.createElement('p');

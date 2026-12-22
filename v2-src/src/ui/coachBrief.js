@@ -1,3 +1,5 @@
+import { renderCommentThread, createCommentId } from './commentThread.js';
+
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
   if (!k) return '';
@@ -519,7 +521,28 @@ export function renderCoachBrief(container, state, handlers) {
   const summarySessions = getSortedSummarySessions(state);
   const activeSession = findActiveCoachingSession(state, summarySessions);
 
-  // Header with Session Summary + Collapse/Show Brief toggles
+  // Session Notes target date & existing record lookup
+  const allNotesDates = Array.from(new Set([
+    ...(Array.isArray(state.availableDates) ? state.availableDates : []),
+    ...((state.workspace?.clips || []).map((c) => c.dateKey).filter((d) => d && d !== 'unknown')),
+    ...((state.workspace?.coachingSessions || []).map((s) => s.sessionMeta?.dateKey || s.dateKey).filter((d) => d && d !== 'unknown'))
+  ])).sort((a, b) => b.localeCompare(a));
+  const todayISO = new Date().toISOString().slice(0, 10);
+  if (!allNotesDates.length) allNotesDates.push(todayISO);
+  const activeClipDate = (state.workspace?.clips || []).find((c) => c.id === state.activeClipId)?.dateKey;
+  const targetNotesDate = state.selectedDate !== 'all'
+    ? state.selectedDate
+    : (state.selectedNotesDate && allNotesDates.includes(state.selectedNotesDate)
+        ? state.selectedNotesDate
+        : (activeClipDate && activeClipDate !== 'unknown' ? activeClipDate : allNotesDates[0]));
+  const notesSessionRec = (state.workspace?.coachingSessions || []).find(
+    (s) => (s.sessionMeta?.dateKey || s.dateKey) === targetNotesDate
+  ) || null;
+  const sessionComments = Array.isArray(notesSessionRec?.sessionMeta?.comments)
+    ? notesSessionRec.sessionMeta.comments
+    : [];
+
+  // Header with Session Summary + Session Notes + Collapse/Show Brief toggles
   const header = document.createElement('div');
   header.className = 'brief-header';
   const titleWrap = document.createElement('div');
@@ -542,6 +565,14 @@ export function renderCoachBrief(container, state, handlers) {
 
   const rightBtns = document.createElement('div');
   rightBtns.className = 'btn-group';
+  const notesBtn = document.createElement('button');
+  notesBtn.type = 'button';
+  notesBtn.className = `btn${state.expandSessionNotes ? ' btn-primary' : ''}`;
+  notesBtn.textContent = sessionComments.length
+    ? `Session Notes (${sessionComments.length})`
+    : 'Session Notes';
+  notesBtn.addEventListener('click', () => handlers.onToggleSessionNotes());
+  rightBtns.appendChild(notesBtn);
   if (activeSession) {
     const sumBtn = document.createElement('button');
     sumBtn.type = 'button';
@@ -941,6 +972,81 @@ export function renderCoachBrief(container, state, handlers) {
     if (sumPanel) section.appendChild(sumPanel);
   }
 
+  // Expandable Session Comments Panel (accessible even when KPI brief is collapsed)
+  if (state.expandSessionNotes) {
+    const nPanel = document.createElement('div');
+    nPanel.className = 'brief-expand-panel';
+
+    const nTop = document.createElement('div');
+    nTop.className = 'expand-top-row';
+    const nLeft = document.createElement('div');
+    nLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const nTitle = document.createElement('strong');
+    nTitle.textContent = 'Session Comments';
+    const dateSel = document.createElement('select');
+    dateSel.className = 'mini-select';
+    dateSel.setAttribute('aria-label', 'Session date for notes');
+    for (const dk of allNotesDates) {
+      const o = document.createElement('option');
+      o.value = dk;
+      o.textContent = dk;
+      if (dk === targetNotesDate) o.selected = true;
+      dateSel.appendChild(o);
+    }
+    dateSel.addEventListener('change', () => handlers.onSelectNotesDate(dateSel.value));
+    nLeft.append(nTitle, dateSel);
+
+    const nClose = document.createElement('button');
+    nClose.type = 'button';
+    nClose.className = 'link-btn';
+    nClose.textContent = 'Close';
+    nClose.addEventListener('click', () => handlers.onToggleSessionNotes());
+    nTop.append(nLeft, nClose);
+    nPanel.appendChild(nTop);
+
+    const legacySessionNotes = [];
+    const sMeta = notesSessionRec?.sessionMeta || {};
+    if (String(sMeta.plan || '').trim()) {
+      legacySessionNotes.push({ label: 'Session Plan', text: String(sMeta.plan).trim(), frameIdx: null });
+    }
+    if (String(sMeta.outcomes || '').trim()) {
+      legacySessionNotes.push({ label: 'Session Outcomes', text: String(sMeta.outcomes).trim(), frameIdx: null });
+    }
+
+    const thread = renderCommentThread({
+      comments: sessionComments,
+      legacyNotes: legacySessionNotes,
+      emptyText: `No session comments for ${targetNotesDate} yet.`,
+      placeholder: `Overall takeaway for session ${targetNotesDate}...`,
+      onAdd: async ({ author, text }) => {
+        const next = [
+          ...sessionComments,
+          {
+            id: createCommentId(),
+            author,
+            text,
+            frameIdx: null,
+            timestampSec: null,
+            createdAt: new Date().toISOString()
+          }
+        ];
+        await handlers.onSaveSessionComments(targetNotesDate, notesSessionRec, next);
+      },
+      onEdit: async (commentId, newText) => {
+        const next = sessionComments.map((c) => (c.id === commentId
+          ? { ...c, text: newText, editedAt: new Date().toISOString() }
+          : c));
+        await handlers.onSaveSessionComments(targetNotesDate, notesSessionRec, next);
+      },
+      onDelete: async (commentId) => {
+        const next = sessionComments.filter((c) => c.id !== commentId);
+        await handlers.onSaveSessionComments(targetNotesDate, notesSessionRec, next);
+      }
+    });
+    nPanel.appendChild(thread.element);
+    section.appendChild(nPanel);
+  }
+
   // Recent Clips Filmstrip (always visible even when brief is collapsed)
   const stripWrap = document.createElement('div');
   stripWrap.className = 'filmstrip-wrap';
@@ -987,6 +1093,14 @@ export function renderCoachBrief(container, state, handlers) {
       metaRow.className = 'clip-tile-meta';
       const dt = document.createElement('span');
       dt.textContent = clip.dateKey;
+      const rightGroup = document.createElement('span');
+      rightGroup.style.cssText = 'display:inline-flex; align-items:center; gap:4px;';
+      if (clip.commentCount > 0) {
+        const cBadge = document.createElement('span');
+        cBadge.className = 'pill pill-comment';
+        cBadge.textContent = `${clip.commentCount} ${clip.commentCount === 1 ? 'note' : 'notes'}`;
+        rightGroup.appendChild(cBadge);
+      }
       const rightMeta = document.createElement('span');
       if (clip.rating !== null) {
         rightMeta.className = 'pill';
@@ -997,7 +1111,8 @@ export function renderCoachBrief(container, state, handlers) {
       } else {
         rightMeta.textContent = clip.hasAnalysis ? 'Analyzed' : 'Frames';
       }
-      metaRow.append(dt, rightMeta);
+      rightGroup.appendChild(rightMeta);
+      metaRow.append(dt, rightGroup);
       body.append(ct, metaRow);
       btn.append(thumb, body);
       btn.addEventListener('click', () => handlers.onSelectClip(clip.id));

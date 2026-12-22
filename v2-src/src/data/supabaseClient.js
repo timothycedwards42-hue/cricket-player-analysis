@@ -6,6 +6,7 @@ import {
   setLocalJson
 } from '../config.js';
 import { getCachedFrames, setCachedFrames } from './localCache.js';
+import { buildCoachNotesMirror } from '../ui/commentThread.js';
 
 const { url: sbUrl, key: sbKey } = getSupabaseConfig();
 export const supabase = createClient(sbUrl, sbKey);
@@ -185,7 +186,14 @@ export async function fetchPlayerWorkspace(playerName) {
       footwork: rep.footwork && rep.footwork !== 'n/a' ? String(rep.footwork) : '',
       cameraAngle: String(rep.cameraAngle || '').trim(),
       hasCorrection: Boolean(rep._aiCorrection?.savedAt),
-      framesArchived: Boolean(rep._cloudFramesArchived)
+      framesArchived: Boolean(rep._cloudFramesArchived),
+      commentCount: (() => {
+        const cArr = Array.isArray(rep._comments) ? rep._comments : [];
+        if (cArr.length) return cArr.length;
+        const fCount = rep._frameNotes && typeof rep._frameNotes === 'object' ? Object.keys(rep._frameNotes).length : 0;
+        const hasLeg = Boolean(String(rep._meta?.coachNotes || rep._note || '').trim());
+        return fCount + (hasLeg ? 1 : 0);
+      })()
     });
   }
 
@@ -410,4 +418,83 @@ export async function removeModelClipFromLibrary(clipId, existingReport) {
 
   if (error) throw error;
   return nextReport;
+}
+
+export async function saveClipComments(sessionId, existingReport, nextComments) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const cleanComments = Array.isArray(nextComments) ? nextComments : [];
+  const mirror = buildCoachNotesMirror(cleanComments);
+  const nextReport = {
+    ...baseReport,
+    _comments: cleanComments,
+    _note: mirror,
+    _meta: {
+      ...(baseReport._meta && typeof baseReport._meta === 'object' ? baseReport._meta : {}),
+      coachNotes: mirror
+    }
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+  return nextReport;
+}
+
+export async function saveSessionComments(playerName, dateKey, existingSessionRecord, nextComments) {
+  const cleanName = String(playerName || '').trim();
+  const cleanDate = String(dateKey || '').trim();
+  if (!cleanName || !cleanDate || cleanDate === 'all') {
+    throw new Error('Select a valid player and session date first.');
+  }
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const recId = existingSessionRecord?.id || `session_${slug}_${cleanDate}`;
+  const cleanComments = Array.isArray(nextComments) ? nextComments : [];
+  const mergedMeta = {
+    dateKey: cleanDate,
+    title: '',
+    focusAreas: [],
+    plan: '',
+    outcomes: '',
+    aiSummary: null,
+    ...(existingSessionRecord?.sessionMeta || {}),
+    comments: cleanComments
+  };
+  const reportObj = { _coachingSession: true, sessionMeta: mergedMeta };
+  const savedAt = existingSessionRecord?.savedAt || `${cleanDate}T12:00:00.000Z`;
+
+  if (existingSessionRecord?.id) {
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .update({ report: reportObj })
+      .eq('id', recId);
+    if (error) throw error;
+  } else {
+    const payload = {
+      id: recId,
+      player_name: cleanName,
+      discipline: 'coaching_session',
+      session_tag: mergedMeta.title || `Session ${cleanDate}`,
+      file_stamp: `${cleanDate} 12:00`,
+      saved_at: savedAt,
+      handedness: '',
+      style: '',
+      thumbnail: null,
+      clips_meta: [],
+      report: reportObj
+    };
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+  }
+
+  return {
+    id: recId,
+    savedAt,
+    dateKey: cleanDate,
+    sessionMeta: mergedMeta
+  };
 }

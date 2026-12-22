@@ -5,7 +5,8 @@ import {
   fetchPlayerWorkspace,
   fetchClipFrames,
   fetchPlayerRecentMatches,
-  fetchModelClips
+  fetchModelClips,
+  saveSessionComments
 } from './data/supabaseClient.js';
 import { renderTopBar } from './ui/topBar.js';
 import { renderCoachBrief } from './ui/coachBrief.js';
@@ -55,6 +56,8 @@ const state = {
   expandFocus: false,
   expandMatches: false,
   expandSummary: false,
+  expandSessionNotes: false,
+  selectedNotesDate: '',
   selectedSummarySessionId: '',
   statsSeason: 'latest',
   loadingIndex: true,
@@ -132,6 +135,18 @@ const workbench = createVideoWorkbench(workbenchMount, {
       clip.hasCorrection = true;
     }
     recomputeFilters();
+    renderChromeAndBrief();
+    const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+    if (active && active.id === clipId) {
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+  },
+  onCommentsSaved: (clipId, updatedReport) => {
+    const clip = (state.workspace?.clips || []).find((c) => c.id === clipId);
+    if (clip) {
+      clip.report = updatedReport;
+      clip.commentCount = Array.isArray(updatedReport._comments) ? updatedReport._comments.length : 0;
+    }
     renderChromeAndBrief();
     const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
     if (active && active.id === clipId) {
@@ -223,6 +238,8 @@ const handlers = {
     state.expandFocus = false;
     state.expandMatches = false;
     state.expandSummary = false;
+    state.expandSessionNotes = false;
+    state.selectedNotesDate = '';
     state.selectedSummarySessionId = '';
     state.statsSeason = 'latest';
     setLocalItem('last_player', name);
@@ -303,6 +320,30 @@ const handlers = {
     state.selectedSummarySessionId = sessionId || '';
     state.expandSummary = true;
     renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleSessionNotes: () => {
+    state.expandSessionNotes = !state.expandSessionNotes;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectNotesDate: (dk) => {
+    state.selectedNotesDate = dk || '';
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSaveSessionComments: async (dateKey, existingRec, nextComments) => {
+    try {
+      const updated = await saveSessionComments(state.selectedPlayer, dateKey, existingRec, nextComments);
+      if (!state.workspace) return;
+      const list = Array.isArray(state.workspace.coachingSessions) ? [...state.workspace.coachingSessions] : [];
+      const idx = list.findIndex((s) => s.id === updated.id || (s.sessionMeta?.dateKey || s.dateKey) === dateKey);
+      if (idx >= 0) list[idx] = updated;
+      else list.unshift(updated);
+      state.workspace.coachingSessions = list;
+      renderCoachBrief(briefMount, state, handlers);
+      showToast('Session comment saved');
+    } catch (err) {
+      showToast(`Failed to save session comment: ${err.message}`);
+      throw err;
+    }
   },
   onCopyText: async (text, label = 'Copied') => {
     try {
