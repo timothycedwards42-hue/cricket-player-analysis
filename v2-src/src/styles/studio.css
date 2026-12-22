@@ -2438,3 +2438,222 @@ button {
   border-color: var(--danger);
   box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
 }
+
+/* Coloured Save & Marker Controls + Full-Video Timeline Overview */
+.btn-save-primary {
+  background: #059669;
+  border-color: #10b981;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.btn-save-primary:hover:not(:disabled) {
+  background: #10b981;
+  border-color: #34d399;
+}
+
+.btn-save-ai {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.btn-save-ai:hover:not(:disabled) {
+  background: #0ea5e9;
+  border-color: #7dd3fc;
+}
+
+.btn-save-model {
+  background: rgba(217, 119, 6, 0.24);
+  border-color: #f59e0b;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.btn-save-model:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.36);
+  border-color: #fbbf24;
+}
+
+.trim-markers-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.trim-marker-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.trim-marker-group.start {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.trim-marker-group.end {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.btn-start-marker {
+  background: #10b981;
+  border-color: #34d399;
+  color: #062118;
+  font-weight: 700;
+}
+
+.btn-start-marker:hover:not(:disabled) {
+  background: #34d399;
+  border-color: #6ee7b7;
+}
+
+.btn-end-marker {
+  background: #f59e0b;
+  border-color: #fbbf24;
+  color: #1f1402;
+  font-weight: 700;
+}
+
+.btn-end-marker:hover:not(:disabled) {
+  background: #fbbf24;
+  border-color: #fde68a;
+}
+
+.trim-shift-btn {
+  padding: 4px 7px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.timeline-overview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.timeline-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.timeline-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.69rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.legend-dot.saved {
+  background: #10b981;
+}
+
+.legend-dot.af {
+  background: #f59e0b;
+}
+
+.timeline-overview-bar {
+  position: relative;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.overview-saved-layer,
+.overview-af-layer,
+.trim-saved-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.overview-saved-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(16, 185, 129, 0.5);
+  border-left: 1px solid #34d399;
+  border-right: 1px solid #34d399;
+}
+
+.overview-af-seg {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  padding: 0;
+  border: 1px solid #fbbf24;
+  border-radius: 2px;
+  background: rgba(245, 158, 11, 0.58);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.overview-af-seg:hover {
+  background: rgba(251, 191, 36, 0.85);
+}
+
+.overview-af-seg.active {
+  top: 0;
+  bottom: 0;
+  background: #f59e0b;
+  border-color: #fef3c7;
+  z-index: 2;
+}
+
+.overview-zoom-box {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1.5px solid #e0f2fe;
+  background: rgba(56, 189, 248, 0.16);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.overview-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f8fafc;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.trim-saved-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(16, 185, 129, 0.25);
+  border-left: 1px dashed rgba(52, 211, 153, 0.7);
+  border-right: 1px dashed rgba(52, 211, 153, 0.7);
+}

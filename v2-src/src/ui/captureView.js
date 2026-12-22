@@ -47,6 +47,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   let defaultProfile = null;
   let contextSelectedPlayer = '';
   let hasInitializedDefaults = false;
+  const savedSegmentsBySource = new Map(); // sourceId -> Array<{ start, end }>
 
   const autoFind = {
     scanning: false,
@@ -164,9 +165,15 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const afBanner = el('div', 'autofind-banner');
   afBanner.style.display = 'none';
   const afBannerText = el('span', '');
-  const afDiscardBtn = el('button', 'btn', 'Discard');
+  const afBannerBtns = el('div', 'btn-group');
+  const afPrevBtn = el('button', 'btn', '← Prev');
+  afPrevBtn.type = 'button';
+  const afNextBtn = el('button', 'btn btn-primary', 'Next →');
+  afNextBtn.type = 'button';
+  const afDiscardBtn = el('button', 'btn', 'Delete / Skip');
   afDiscardBtn.type = 'button';
-  afBanner.append(afBannerText, afDiscardBtn);
+  afBannerBtns.append(afPrevBtn, afNextBtn, afDiscardBtn);
+  afBanner.append(afBannerText, afBannerBtns);
 
   const stage = el('div', 'capture-stage');
   const videoEl = document.createElement('video');
@@ -177,6 +184,33 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   videoEl.style.display = 'none';
   const stageEmpty = el('div', 'stage-empty', 'Load a video file or pull one from the YouTube Bridge above to start trimming.');
   stage.append(videoEl, stageEmpty);
+
+  // Full-video timeline overview (saved portions + Auto-Find clips + zoom viewport)
+  const overviewWrap = el('div', 'timeline-overview-wrap');
+  const overviewHead = el('div', 'timeline-overview-head');
+  overviewHead.appendChild(el('span', 'section-label', 'Full Video Timeline'));
+  const overviewLegend = el('div', 'timeline-legend');
+  const savedLegendItem = el('span', 'legend-item');
+  const savedLegendDot = el('span', 'legend-dot saved');
+  const savedLegendText = el('span', '', 'Saved (0)');
+  savedLegendItem.append(savedLegendDot, savedLegendText);
+  const afLegendItem = el('span', 'legend-item');
+  const afLegendDot = el('span', 'legend-dot af');
+  const afLegendText = el('span', '', 'Auto-Find (0)');
+  afLegendItem.append(afLegendDot, afLegendText);
+  overviewLegend.append(savedLegendItem, afLegendItem);
+  overviewHead.appendChild(overviewLegend);
+
+  const overviewBar = el('div', 'timeline-overview-bar');
+  overviewBar.title = 'Click anywhere to jump; click amber markers to edit Auto-Find clips';
+  const overviewSavedLayer = el('div', 'overview-saved-layer');
+  const overviewAfLayer = el('div', 'overview-af-layer');
+  const overviewZoomBox = el('div', 'overview-zoom-box');
+  overviewZoomBox.style.display = 'none';
+  const overviewPlayhead = el('div', 'overview-playhead');
+  overviewPlayhead.style.display = 'none';
+  overviewBar.append(overviewSavedLayer, overviewAfLayer, overviewZoomBox, overviewPlayhead);
+  overviewWrap.append(overviewHead, overviewBar);
 
   // Scrubber with trim highlight
   const scrubWrap = el('div', 'trim-track-wrap');
@@ -195,6 +229,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   // Interactive movable Start / End trim markers bar
   const trimHandlesBar = el('div', 'trim-handles-bar disabled');
+  const trimSavedLayer = el('div', 'trim-saved-layer');
   const trimRangeFill = el('div', 'trim-range-fill');
   trimRangeFill.title = 'Drag to slide clip window';
   const trimPlayheadLine = el('div', 'trim-playhead-line');
@@ -204,7 +239,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const endHandle = el('button', 'trim-handle end', ']');
   endHandle.type = 'button';
   endHandle.setAttribute('aria-label', 'Drag to adjust clip end');
-  trimHandlesBar.append(trimRangeFill, trimPlayheadLine, startHandle, endHandle);
+  trimHandlesBar.append(trimSavedLayer, trimRangeFill, trimPlayheadLine, startHandle, endHandle);
 
   const trimBoundsRow = el('div', 'trim-bounds-row');
   const trimBoundLeft = el('span', '', '');
@@ -251,13 +286,43 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   transportLeft.append(playBtn, ...skipBtns, speedSel);
 
-  const trimRight = el('div', 'btn-group');
-  const setStartBtn = el('button', 'btn', 'Set Start');
+  // Dedicated colour-matched Start / End marker row with independent shift buttons
+  const markersRow = el('div', 'trim-markers-row');
+  const startGroup = el('div', 'trim-marker-group start');
+  const setStartBtn = el('button', 'btn btn-start-marker', '[ Start');
   setStartBtn.type = 'button';
+  setStartBtn.title = 'Set Clip Start here (pulls End to +2.0s)';
   setStartBtn.disabled = true;
-  const setEndBtn = el('button', 'btn', 'Set End');
+  const startShiftBtns = [];
+  function makeShiftBtn(label, title, onClick) {
+    const b = el('button', 'btn trim-shift-btn', label);
+    b.type = 'button';
+    b.title = title;
+    b.disabled = true;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  const startSubHalf = makeShiftBtn('-0.5s', 'Shift Start back 0.5s (End follows +2.0s)', () => shiftStartBy(-0.5));
+  const startSubTenth = makeShiftBtn('-0.1s', 'Shift Start back 0.1s (End follows +2.0s)', () => shiftStartBy(-0.1));
+  const startAddTenth = makeShiftBtn('+0.1s', 'Shift Start forward 0.1s (End follows +2.0s)', () => shiftStartBy(0.1));
+  const startAddHalf = makeShiftBtn('+0.5s', 'Shift Start forward 0.5s (End follows +2.0s)', () => shiftStartBy(0.5));
+  startShiftBtns.push(startSubHalf, startSubTenth, startAddTenth, startAddHalf);
+  startGroup.append(startSubHalf, startSubTenth, setStartBtn, startAddTenth, startAddHalf);
+
+  const endGroup = el('div', 'trim-marker-group end');
+  const setEndBtn = el('button', 'btn btn-end-marker', 'End ]');
   setEndBtn.type = 'button';
+  setEndBtn.title = 'Set Clip End here (independent of Start)';
   setEndBtn.disabled = true;
+  const endShiftBtns = [];
+  const endSubHalf = makeShiftBtn('-0.5s', 'Shift End back 0.5s', () => shiftEndBy(-0.5));
+  const endSubTenth = makeShiftBtn('-0.1s', 'Shift End back 0.1s', () => shiftEndBy(-0.1));
+  const endAddTenth = makeShiftBtn('+0.1s', 'Shift End forward 0.1s', () => shiftEndBy(0.1));
+  const endAddHalf = makeShiftBtn('+0.5s', 'Shift End forward 0.5s', () => shiftEndBy(0.5));
+  endShiftBtns.push(endSubHalf, endSubTenth, endAddTenth, endAddHalf);
+  endGroup.append(endSubHalf, endSubTenth, setEndBtn, endAddTenth, endAddHalf);
+
+  const trimRight = el('div', 'btn-group');
   const previewTrimBtn = el('button', 'btn', 'Preview Trim');
   previewTrimBtn.type = 'button';
   previewTrimBtn.disabled = true;
@@ -275,8 +340,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   frameCountSel.addEventListener('change', () => {
     frameCount = Number(frameCountSel.value) || 30;
   });
-  trimRight.append(setStartBtn, setEndBtn, previewTrimBtn, resetTrimBtn, frameCountSel);
-  transportRow.append(transportLeft, trimRight);
+  trimRight.append(previewTrimBtn, resetTrimBtn, frameCountSel);
+  markersRow.append(startGroup, endGroup, trimRight);
+  transportRow.append(transportLeft);
 
   // Save form
   const saveDivider = el('div', 'capture-save-grid');
@@ -328,20 +394,20 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   const saveActionRow = el('div', 'toolbar-row');
   const saveBtns = el('div', 'btn-group');
-  const saveBtn = el('button', 'btn btn-primary', 'Save to Storage');
+  const saveBtn = el('button', 'btn btn-save-primary', 'Save to Storage');
   saveBtn.type = 'button';
   saveBtn.disabled = true;
-  const saveAiBtn = el('button', 'btn', 'Save & Run AI');
+  const saveAiBtn = el('button', 'btn btn-save-ai', 'Save & Run AI');
   saveAiBtn.type = 'button';
   saveAiBtn.disabled = true;
-  const saveModelBtn = el('button', 'btn', 'Save as Model / Reference');
+  const saveModelBtn = el('button', 'btn btn-save-model', 'Save as Model / Reference');
   saveModelBtn.type = 'button';
   saveModelBtn.disabled = true;
   saveBtns.append(saveBtn, saveAiBtn, saveModelBtn);
   const saveStatus = el('span', 'kpi-sub', '');
   saveActionRow.append(saveBtns, saveStatus);
 
-  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, saveDivider, saveActionRow);
+  cutterPanel.append(cutterHead, afBanner, stage, overviewWrap, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, markersRow, saveDivider, saveActionRow);
   root.appendChild(cutterPanel);
 
   // --- 3. AUTO-FIND TRIAGE PANEL ---
@@ -477,7 +543,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   afSelNoneBtn.type = 'button';
   const afDelSelBtn = el('button', 'btn', 'Delete Selected');
   afDelSelBtn.type = 'button';
-  const afSaveSelBtn = el('button', 'btn btn-primary', 'Save Selected');
+  const afSaveSelBtn = el('button', 'btn btn-save-primary', 'Save Selected');
   afSaveSelBtn.type = 'button';
   afQueueRight.append(afSelAllBtn, afSelNoneBtn, afDelSelBtn, afSaveSelBtn);
   afQueueBar.append(afQueueLeft, afQueueRight);
@@ -582,11 +648,16 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     for (const b of skipBtns) b.disabled = !ready || lock;
     setStartBtn.disabled = !ready || lock;
     setEndBtn.disabled = !ready || lock;
+    for (const b of startShiftBtns) b.disabled = !ready || lock;
+    for (const b of endShiftBtns) b.disabled = !ready || lock;
     previewTrimBtn.disabled = !ready || lock;
     resetTrimBtn.disabled = !ready || lock;
     saveBtn.disabled = !ready || lock;
     saveAiBtn.disabled = !ready || lock;
     saveModelBtn.disabled = !ready || lock;
+    afPrevBtn.disabled = !ready || lock;
+    afNextBtn.disabled = !ready || lock;
+    afDiscardBtn.disabled = !ready || lock || !autoFind.editingId;
     afScanBtn.disabled = !ready || busy;
     afScanBtn.style.display = autoFind.scanning ? 'none' : '';
     afCancelBtn.style.display = autoFind.scanning ? '' : 'none';
@@ -598,6 +669,97 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       b.disabled = !ready || lock;
     });
   }
+
+  function getVisibleAutoFindCandidates() {
+    if (!activeSourceId || autoFind.sourceId !== activeSourceId) return [];
+    return autoFind.candidates.filter((c) => c.confPct >= autoFind.minConf);
+  }
+
+  function renderTimelineOverview() {
+    overviewSavedLayer.innerHTML = '';
+    overviewAfLayer.innerHTML = '';
+    trimSavedLayer.innerHTML = '';
+
+    const savedList = activeSourceId ? (savedSegmentsBySource.get(activeSourceId) || []) : [];
+    const afList = getVisibleAutoFindCandidates();
+    savedLegendText.textContent = `Saved (${savedList.length})`;
+    afLegendText.textContent = `Auto-Find (${afList.length})`;
+
+    if (duration <= 0) {
+      overviewZoomBox.style.display = 'none';
+      overviewPlayhead.style.display = 'none';
+      return;
+    }
+
+    for (const seg of savedList) {
+      const lp = Math.max(0, Math.min(100, (seg.start / duration) * 100));
+      const wp = Math.max(0.6, Math.min(100 - lp, ((seg.end - seg.start) / duration) * 100));
+      const elSeg = el('div', 'overview-saved-seg');
+      elSeg.style.left = `${lp}%`;
+      elSeg.style.width = `${wp}%`;
+      elSeg.title = `Saved: ${fmtMinSec(seg.start)} - ${fmtMinSec(seg.end)}`;
+      overviewSavedLayer.appendChild(elSeg);
+    }
+
+    const viewMin = zoomActive ? zoomRangeStart : 0;
+    const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
+    const viewSpan = Math.max(0.1, viewMax - viewMin);
+    for (const seg of savedList) {
+      if (seg.end <= viewMin || seg.start >= viewMax) continue;
+      const cs = Math.max(viewMin, seg.start);
+      const ce = Math.min(viewMax, seg.end);
+      const lp = Math.max(0, Math.min(100, ((cs - viewMin) / viewSpan) * 100));
+      const wp = Math.max(0.8, Math.min(100 - lp, ((ce - cs) / viewSpan) * 100));
+      const zSeg = el('div', 'trim-saved-seg');
+      zSeg.style.left = `${lp}%`;
+      zSeg.style.width = `${wp}%`;
+      trimSavedLayer.appendChild(zSeg);
+    }
+
+    for (const c of afList) {
+      const lp = Math.max(0, Math.min(100, (c.start / duration) * 100));
+      const wp = Math.max(0.9, Math.min(100 - lp, ((c.end - c.start) / duration) * 100));
+      const btn = el('button', `overview-af-seg${c.id === autoFind.editingId ? ' active' : ''}`);
+      btn.type = 'button';
+      btn.style.left = `${lp}%`;
+      btn.style.width = `${wp}%`;
+      btn.title = `Auto-Find #${c.seqNum}: ${fmtMinSec(c.start)} - ${fmtMinSec(c.end)} (${c.confPct}%)`;
+      btn.setAttribute('aria-label', btn.title);
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        loadAutoFindCandidate(c.id, { scroll: false });
+      });
+      overviewAfLayer.appendChild(btn);
+    }
+
+    if (zoomActive) {
+      const zl = Math.max(0, Math.min(100, (zoomRangeStart / duration) * 100));
+      const zw = Math.max(1, Math.min(100 - zl, ((zoomRangeEnd - zoomRangeStart) / duration) * 100));
+      overviewZoomBox.style.display = '';
+      overviewZoomBox.style.left = `${zl}%`;
+      overviewZoomBox.style.width = `${zw}%`;
+    } else {
+      overviewZoomBox.style.display = 'none';
+    }
+
+    const cur = Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0));
+    overviewPlayhead.style.display = '';
+    overviewPlayhead.style.left = `${(cur / duration) * 100}%`;
+  }
+
+  overviewBar.addEventListener('click', (ev) => {
+    if (duration <= 0) return;
+    const rect = overviewBar.getBoundingClientRect();
+    if (!rect.width) return;
+    const pct = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const targetTime = pct * duration;
+    pauseVideo();
+    if (zoomActive && (targetTime < zoomRangeStart || targetTime > zoomRangeEnd)) {
+      exitClipZoom();
+    }
+    videoEl.currentTime = targetTime;
+    updateTrimUi();
+  });
 
   function enterClipZoom(startSec, endSec) {
     if (duration <= 0) return;
@@ -623,12 +785,13 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       endHandle.style.display = 'none';
       trimRangeFill.style.display = 'none';
       trimPlayheadLine.style.display = 'none';
-      setStartBtn.textContent = 'Set Start';
-      setEndBtn.textContent = 'Set End';
+      setStartBtn.textContent = '[ Start';
+      setEndBtn.textContent = 'End ]';
       resetTrimBtn.textContent = 'Reset Trim';
       trimBoundsRow.classList.remove('zoomed');
       trimBoundLeft.textContent = '';
       trimBoundRight.textContent = '';
+      renderTimelineOverview();
       return;
     }
     const cur = Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0));
@@ -659,29 +822,83 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimPlayheadLine.style.left = `${clampedCur}%`;
     const span = Math.max(0, trimEnd - trimStart);
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
-    setStartBtn.textContent = `Set Start (${fmtMinSec(trimStart)})`;
-    setEndBtn.textContent = `Set End (${fmtMinSec(trimEnd)})`;
+    setStartBtn.textContent = `[ Start (${fmtMinSec(trimStart)})`;
+    setEndBtn.textContent = `End (${fmtMinSec(trimEnd)}) ]`;
     resetTrimBtn.textContent = zoomActive ? 'Full Video' : 'Reset Trim';
     trimBoundsRow.classList.toggle('zoomed', zoomActive);
     trimBoundLeft.textContent = zoomActive ? `Zoomed: ${fmtMinSec(viewMin)}` : fmtMinSec(0);
     trimBoundRight.textContent = zoomActive ? fmtMinSec(viewMax) : fmtMinSec(duration);
+    renderTimelineOverview();
   }
 
   function updateActiveBanner() {
-    const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
-    if (!cand) {
+    const visible = getVisibleAutoFindCandidates();
+    const cand = autoFind.editingId
+      ? autoFind.candidates.find((c) => c.id === autoFind.editingId)
+      : null;
+
+    if (!cand && !visible.length) {
       afBanner.style.display = 'none';
       saveBtn.textContent = 'Save to Storage';
       saveAiBtn.textContent = 'Save & Run AI';
       saveModelBtn.textContent = 'Save as Model / Reference';
       return;
     }
-    const span = Math.max(0, trimEnd - trimStart);
+
     afBanner.style.display = '';
-    afBannerText.textContent = `Editing Auto-Find #${cand.seqNum} (${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} · ${span.toFixed(1)}s · ${cand.confPct}% confidence)`;
-    saveBtn.textContent = `Save #${cand.seqNum} to Storage`;
-    saveAiBtn.textContent = `Save #${cand.seqNum} & Run AI`;
-    saveModelBtn.textContent = `Save #${cand.seqNum} as Model`;
+    if (cand) {
+      const idx = visible.findIndex((c) => c.id === cand.id);
+      const posTxt = idx >= 0 ? ` (${idx + 1} of ${visible.length})` : '';
+      const span = Math.max(0, trimEnd - trimStart);
+      afBannerText.textContent = `Auto-Find #${cand.seqNum}${posTxt} · ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s · ${cand.confPct}%)`;
+      afPrevBtn.style.display = '';
+      afPrevBtn.disabled = busy || autoFind.scanning || visible.length <= 1 || idx <= 0;
+      afNextBtn.textContent = 'Next →';
+      afNextBtn.disabled = busy || autoFind.scanning || visible.length <= 1 || (idx >= 0 && idx >= visible.length - 1);
+      afDiscardBtn.style.display = '';
+      afDiscardBtn.disabled = busy || autoFind.scanning;
+      saveBtn.textContent = `Save #${cand.seqNum} to Storage`;
+      saveAiBtn.textContent = `Save #${cand.seqNum} & Run AI`;
+      saveModelBtn.textContent = `Save #${cand.seqNum} as Model`;
+    } else {
+      afBannerText.textContent = `${visible.length} Auto-Find clip${visible.length === 1 ? '' : 's'} marked on timeline — review right here`;
+      afPrevBtn.style.display = 'none';
+      afNextBtn.textContent = 'First Clip →';
+      afNextBtn.disabled = busy || autoFind.scanning;
+      afDiscardBtn.style.display = 'none';
+      saveBtn.textContent = 'Save to Storage';
+      saveAiBtn.textContent = 'Save & Run AI';
+      saveModelBtn.textContent = 'Save as Model / Reference';
+    }
+  }
+
+  async function loadAutoFindCandidate(candId, { scroll = false, skipPrevThumb = false } = {}) {
+    const c = autoFind.candidates.find((x) => x.id === candId);
+    if (!c) {
+      autoFind.editingId = '';
+      exitClipZoom();
+      updateActiveBanner();
+      updateTrimUi();
+      renderAutoFindQueue();
+      return;
+    }
+    pauseVideo();
+    if (!skipPrevThumb) {
+      const prevCand = autoFind.editingId
+        ? autoFind.candidates.find((x) => x.id === autoFind.editingId)
+        : null;
+      if (prevCand && prevCand.id !== c.id && prevCand.trimmed) {
+        await refreshCandidateThumb(prevCand);
+      }
+    }
+    enterClipZoom(c.start, c.end);
+    autoFind.editingId = c.id;
+    updateActiveBanner();
+    updateTrimUi();
+    renderAutoFindQueue();
+    if (scroll) cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await seekVideo(videoEl, c.start);
+    updateTrimUi();
   }
 
   function syncActiveCandidateTrim() {
@@ -757,6 +974,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       URL.revokeObjectURL(removed.url);
     } catch {}
     sources.splice(idx, 1);
+    savedSegmentsBySource.delete(removed.id);
     if (autoFind.sourceId === removed.id) {
       autoFind.candidates = [];
       autoFind.totalScanned = 0;
@@ -921,6 +1139,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       } catch {}
     }
     sources = [];
+    savedSegmentsBySource.clear();
     activeSourceId = '';
     duration = 0;
     trimStart = 0;
@@ -1088,8 +1307,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       const viewMin = zoomActive ? zoomRangeStart : 0;
       const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
       const t = viewMin + pct * (viewMax - viewMin);
-      trimStart = Number(Math.max(0, Math.min(trimEnd - 0.1, t)).toFixed(2));
-      if (previewStopTime !== null && previewStopTime < trimEnd) previewStopTime = trimEnd;
+      trimStart = Number(Math.max(0, Math.min(duration - 0.1, t)).toFixed(2));
+      trimEnd = Number(Math.min(duration, Math.max(trimStart + 0.1, trimStart + 2.0)).toFixed(2));
+      if (zoomActive && trimEnd > zoomRangeEnd) {
+        zoomRangeEnd = Math.min(duration, trimEnd + 0.5);
+      }
+      if (previewStopTime !== null) previewStopTime = trimEnd;
       videoEl.currentTime = trimStart;
     } else if (dragState.mode === 'end') {
       if (zoomActive && pct >= 0.98 && zoomRangeEnd < duration && now - dragState.lastExpandAt >= 350) {
@@ -1140,6 +1363,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         enterClipZoom(trimStart, trimEnd);
       } else if (mode === 'start') {
         zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
+        zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
       } else if (mode === 'end') {
         zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
       } else if (mode === 'move') {
@@ -1181,33 +1405,80 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     }
   });
 
+  function applyStartWithFollow(nextStart, { seek = true, renderQueue = true } = {}) {
+    if (duration <= 0) return;
+    const clampedStart = Number(Math.max(0, Math.min(duration - 0.1, nextStart)).toFixed(2));
+    const clampedEnd = Number(Math.min(duration, Math.max(clampedStart + 0.1, clampedStart + 2.0)).toFixed(2));
+    trimStart = clampedStart;
+    trimEnd = clampedEnd;
+    if (!zoomActive) {
+      enterClipZoom(trimStart, trimEnd);
+    } else {
+      zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
+      zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
+    }
+    if (previewStopTime !== null) previewStopTime = trimEnd;
+    if (seek) videoEl.currentTime = trimStart;
+    if (autoFind.editingId) {
+      const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+      if (cand) {
+        cand.start = Number(trimStart.toFixed(2));
+        cand.end = Number(trimEnd.toFixed(2));
+        cand.trimmed = true;
+      }
+      updateActiveBanner();
+      if (renderQueue) renderAutoFindQueue();
+    }
+    updateTrimUi();
+  }
+
+  function applyEndOnly(nextEnd, { seek = true, renderQueue = true } = {}) {
+    if (duration <= 0) return;
+    if (!zoomActive) {
+      const s = Math.max(0, nextEnd - 2.0);
+      enterClipZoom(s, nextEnd);
+    } else {
+      trimEnd = Number(Math.min(duration, Math.max(trimStart + 0.1, nextEnd)).toFixed(2));
+      zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
+    }
+    if (previewStopTime !== null) previewStopTime = trimEnd;
+    if (seek) videoEl.currentTime = trimEnd;
+    if (autoFind.editingId) {
+      const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+      if (cand) {
+        cand.start = Number(trimStart.toFixed(2));
+        cand.end = Number(trimEnd.toFixed(2));
+        cand.trimmed = true;
+      }
+      updateActiveBanner();
+      if (renderQueue) renderAutoFindQueue();
+    }
+    updateTrimUi();
+  }
+
+  function shiftStartBy(delta) {
+    if (duration <= 0) return;
+    pauseVideo();
+    const base = zoomActive ? trimStart : (videoEl.currentTime || 0);
+    applyStartWithFollow(base + delta, { seek: true });
+  }
+
+  function shiftEndBy(delta) {
+    if (duration <= 0) return;
+    pauseVideo();
+    const base = zoomActive ? trimEnd : (videoEl.currentTime || 0);
+    applyEndOnly(base + delta, { seek: true });
+  }
+
   setStartBtn.addEventListener('click', () => {
     if (duration <= 0) return;
-    const t = Number((videoEl.currentTime || 0).toFixed(2));
-    if (!zoomActive) {
-      enterClipZoom(t, Math.min(duration, t + 2.5));
-    } else {
-      trimStart = Number(Math.max(0, Math.min(t, Math.max(0, trimEnd - 0.1))).toFixed(2));
-      zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
-    }
-    if (previewStopTime !== null && previewStopTime < trimEnd) previewStopTime = trimEnd;
-    syncActiveCandidateTrim();
-    updateTrimUi();
-    notify(`Start set to ${fmtMinSec(trimStart)}`);
+    applyStartWithFollow(videoEl.currentTime || 0, { seek: false });
+    notify(`Start set to ${fmtMinSec(trimStart)} (End +2.0s)`);
   });
 
   setEndBtn.addEventListener('click', () => {
     if (duration <= 0) return;
-    const t = Number((videoEl.currentTime || 0).toFixed(2));
-    if (!zoomActive) {
-      enterClipZoom(Math.max(0, t - 2.5), t);
-    } else {
-      trimEnd = Number(Math.min(duration, Math.max(t, Math.min(duration, trimStart + 0.1))).toFixed(2));
-      zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
-    }
-    if (previewStopTime !== null) previewStopTime = trimEnd;
-    syncActiveCandidateTrim();
-    updateTrimUi();
+    applyEndOnly(videoEl.currentTime || 0, { seek: false });
     notify(`End set to ${fmtMinSec(trimEnd)}`);
   });
 
@@ -1233,19 +1504,43 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     updateTrimUi();
   });
 
-  afDiscardBtn.addEventListener('click', () => {
+  afPrevBtn.addEventListener('click', async () => {
+    const visible = getVisibleAutoFindCandidates();
+    if (!visible.length) return;
+    const idx = visible.findIndex((c) => c.id === autoFind.editingId);
+    const targetIdx = idx > 0 ? idx - 1 : 0;
+    await loadAutoFindCandidate(visible[targetIdx].id, { scroll: false });
+  });
+
+  afNextBtn.addEventListener('click', async () => {
+    const visible = getVisibleAutoFindCandidates();
+    if (!visible.length) return;
+    const idx = visible.findIndex((c) => c.id === autoFind.editingId);
+    const targetIdx = idx < 0 ? 0 : Math.min(visible.length - 1, idx + 1);
+    await loadAutoFindCandidate(visible[targetIdx].id, { scroll: false });
+  });
+
+  afDiscardBtn.addEventListener('click', async () => {
     const id = autoFind.editingId;
     if (!id) return;
+    const visibleBefore = getVisibleAutoFindCandidates();
+    const curIdx = visibleBefore.findIndex((c) => c.id === id);
     autoFind.candidates = autoFind.candidates.filter((c) => c.id !== id);
+    const visibleAfter = getVisibleAutoFindCandidates();
+    const nextCand = visibleAfter[curIdx] || visibleAfter[curIdx - 1] || null;
     autoFind.editingId = '';
-    if (duration > 0) {
-      trimStart = 0;
-      trimEnd = duration;
+    if (nextCand) {
+      await loadAutoFindCandidate(nextCand.id, { skipPrevThumb: true });
+    } else {
+      if (duration > 0) {
+        trimStart = 0;
+        trimEnd = duration;
+      }
+      exitClipZoom();
+      updateActiveBanner();
+      updateTrimUi();
+      renderAutoFindQueue();
     }
-    exitClipZoom();
-    updateActiveBanner();
-    updateTrimUi();
-    renderAutoFindQueue();
   });
 
   // Save routine (shared by manual cutter, Auto-Find Quick Save, and bulk Save Selected)
@@ -1292,9 +1587,28 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       saveAsModel
     });
 
+    // Record saved window on the full-video timeline for this source
+    if (activeSourceId) {
+      const segs = savedSegmentsBySource.get(activeSourceId) || [];
+      segs.push({
+        start: Number(Math.max(0, startSec).toFixed(2)),
+        end: Number(Math.min(duration, endSec).toFixed(2))
+      });
+      savedSegmentsBySource.set(activeSourceId, segs);
+    }
+
+    let nextCandidateId = '';
     if (candidateId) {
+      const wasEditing = autoFind.editingId === candidateId;
+      const visibleBefore = getVisibleAutoFindCandidates();
+      const curIdx = visibleBefore.findIndex((c) => c.id === candidateId);
       autoFind.candidates = autoFind.candidates.filter((c) => c.id !== candidateId);
-      if (autoFind.editingId === candidateId) {
+      if (wasEditing) {
+        const visibleAfter = getVisibleAutoFindCandidates();
+        const nextCand = visibleAfter[curIdx] || visibleAfter[curIdx - 1] || null;
+        if (!silentFinish && !runAi && nextCand) {
+          nextCandidateId = nextCand.id;
+        }
         autoFind.editingId = '';
         trimStart = 0;
         trimEnd = duration;
@@ -1309,9 +1623,16 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
     if (!silentFinish) {
       noteIn.value = '';
-      updateActiveBanner();
-      updateTrimUi();
-      renderAutoFindQueue();
+      if (nextCandidateId) {
+        await loadAutoFindCandidate(nextCandidateId, { skipPrevThumb: true });
+      } else {
+        updateActiveBanner();
+        updateTrimUi();
+        renderAutoFindQueue();
+        if (candidateId && !runAi && getVisibleAutoFindCandidates().length === 0) {
+          notify('All Auto-Find clips handled!');
+        }
+      }
     }
 
     if (result.isModel) {
@@ -1439,10 +1760,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       }
       autoFind.candidates = cands;
       autoFind.totalScanned = cands.length;
-      afStatus.textContent = `Found ${cands.length} candidate${cands.length === 1 ? '' : 's'}${driftNote}.`;
-      renderAutoFindQueue();
-      await seekVideo(videoEl, cands[0].peakTime);
-      updateTrimUi();
+      afStatus.textContent = `Found ${cands.length} candidate${cands.length === 1 ? '' : 's'}${driftNote}. Clip #1 loaded above for quick review.`;
+      await loadAutoFindCandidate(cands[0].id, { scroll: true, skipPrevThumb: true });
     } catch (err) {
       afStatus.textContent = `Scan failed: ${err.message}`;
       notify(`Auto-Find failed: ${err.message}`);
@@ -1459,6 +1778,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   function renderAutoFindQueue() {
     afGrid.innerHTML = '';
+    renderTimelineOverview();
+    updateActiveBanner();
     if (!autoFind.totalScanned && !autoFind.candidates.length) {
       afQueueBar.style.display = 'none';
       return;
@@ -1545,25 +1866,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       } else {
         const loadBtn = el('button', 'btn', 'Load & Trim');
         loadBtn.type = 'button';
-        loadBtn.addEventListener('click', async () => {
-          pauseVideo();
-          const prevCand = autoFind.editingId
-            ? autoFind.candidates.find((x) => x.id === autoFind.editingId)
-            : null;
-          if (prevCand && prevCand.id !== c.id && prevCand.trimmed) {
-            await refreshCandidateThumb(prevCand);
-          }
-          enterClipZoom(c.start, c.end);
-          autoFind.editingId = c.id;
-          updateActiveBanner();
-          updateTrimUi();
-          renderAutoFindQueue();
-          cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          await seekVideo(videoEl, c.start);
-          updateTrimUi();
-        });
+        loadBtn.addEventListener('click', () => loadAutoFindCandidate(c.id, { scroll: true }));
 
-        const qSaveBtn = el('button', 'btn btn-primary autofind-qsave-btn', c.trimmed ? 'Save Trimmed' : 'Quick Save');
+        const qSaveBtn = el('button', 'btn btn-save-primary autofind-qsave-btn', c.trimmed ? 'Save Trimmed' : 'Quick Save');
         qSaveBtn.type = 'button';
         qSaveBtn.disabled = busy;
         qSaveBtn.addEventListener('click', async () => {
