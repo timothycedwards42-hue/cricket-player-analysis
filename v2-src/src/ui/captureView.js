@@ -1860,13 +1860,27 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       const xBtn = el('button', 'flag-pill-x', '×');
       xBtn.type = 'button';
       xBtn.title = 'Remove candidate';
-      xBtn.addEventListener('click', () => {
+      xBtn.addEventListener('click', async () => {
+        const visibleBefore = getVisibleAutoFindCandidates();
+        const curIdx = visibleBefore.findIndex((x) => x.id === c.id);
+        const wasEditing = autoFind.editingId === c.id;
         autoFind.candidates = autoFind.candidates.filter((x) => x.id !== c.id);
-        if (autoFind.editingId === c.id) {
+        const visibleAfter = getVisibleAutoFindCandidates();
+        const nextCand = visibleAfter[curIdx] || visibleAfter[curIdx - 1] || null;
+        if (wasEditing) autoFind.editingId = '';
+        if (nextCand) {
+          await loadAutoFindCandidate(nextCand.id, { scroll: false, skipPrevThumb: wasEditing });
+        } else {
+          if (duration > 0) {
+            trimStart = 0;
+            trimEnd = duration;
+          }
+          exitClipZoom();
           autoFind.editingId = '';
           updateActiveBanner();
+          updateTrimUi();
+          renderAutoFindQueue();
         }
-        renderAutoFindQueue();
       });
       topRow.append(chkLabel, xBtn);
 
@@ -1931,12 +1945,28 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     renderAutoFindQueue();
   });
 
-  afDelSelBtn.addEventListener('click', () => {
+  afDelSelBtn.addEventListener('click', async () => {
+    const visibleBefore = getVisibleAutoFindCandidates();
+    const editingIdx = visibleBefore.findIndex((c) => c.id === autoFind.editingId);
     const removedEditing = autoFind.candidates.some((c) => c.checked && c.id === autoFind.editingId);
     autoFind.candidates = autoFind.candidates.filter((c) => !c.checked);
     if (removedEditing) {
       autoFind.editingId = '';
-      updateActiveBanner();
+      const visibleAfter = getVisibleAutoFindCandidates();
+      const nextCand = visibleAfter[editingIdx] || visibleAfter[editingIdx - 1] || visibleAfter[0] || null;
+      if (nextCand) {
+        await loadAutoFindCandidate(nextCand.id, { scroll: false, skipPrevThumb: true });
+      } else {
+        if (duration > 0) {
+          trimStart = 0;
+          trimEnd = duration;
+        }
+        exitClipZoom();
+        updateActiveBanner();
+        updateTrimUi();
+        renderAutoFindQueue();
+      }
+      return;
     }
     renderAutoFindQueue();
   });
