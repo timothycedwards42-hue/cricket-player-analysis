@@ -818,9 +818,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimRangeFill.style.left = `${clampedStart}%`;
     trimRangeFill.style.width = `${Math.max(0, clampedEnd - clampedStart)}%`;
     startHandle.style.left = `${clampedStart}%`;
-    startHandle.title = `Clip Start: ${fmtMinSec(trimStart)} (drag to move)`;
+    startHandle.title = `Clip Start: ${fmtMinSec(trimStart)} (click to jump, drag to move)`;
     endHandle.style.left = `${clampedEnd}%`;
-    endHandle.title = `Clip End: ${fmtMinSec(trimEnd)} (drag to move)`;
+    endHandle.title = `Clip End: ${fmtMinSec(trimEnd)} (click to jump, drag to move)`;
     trimPlayheadLine.style.left = `${clampedCur}%`;
     const span = Math.max(0, trimEnd - trimStart);
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
@@ -1290,12 +1290,24 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       startX: ev.clientX,
       origStart: trimStart,
       origEnd: trimEnd,
-      lastExpandAt: 0
+      lastExpandAt: 0,
+      moved: false
     };
+    if (mode === 'start') {
+      videoEl.currentTime = trimStart;
+      updateTrimUi();
+    } else if (mode === 'end') {
+      videoEl.currentTime = trimEnd;
+      updateTrimUi();
+    }
   }
 
   function handleTrimDragMove(ev) {
     if (!dragState || ev.pointerId !== dragState.pointerId || duration <= 0) return;
+    if (!dragState.moved) {
+      if (Math.abs(ev.clientX - dragState.startX) < 3) return;
+      dragState.moved = true;
+    }
     const rect = trimHandlesBar.getBoundingClientRect();
     if (!rect.width) return;
 
@@ -1355,14 +1367,14 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   function endTrimDrag(ev) {
     if (!dragState || ev.pointerId !== dragState.pointerId) return;
-    const { mode, targetEl } = dragState;
+    const { mode, targetEl, moved } = dragState;
     targetEl.classList.remove('dragging');
     try {
       targetEl.releasePointerCapture(ev.pointerId);
     } catch {}
     dragState = null;
 
-    if (duration > 0) {
+    if (moved && duration > 0) {
       if (!zoomActive) {
         enterClipZoom(trimStart, trimEnd);
       } else if (mode === 'start') {
@@ -1374,10 +1386,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
         zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
       }
-    }
-    if (autoFind.editingId) {
-      updateActiveBanner();
-      renderAutoFindQueue();
+      if (autoFind.editingId) {
+        updateActiveBanner();
+        renderAutoFindQueue();
+      }
     }
     updateTrimUi();
   }
