@@ -50,8 +50,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     mode: 'audio',
     sens: 'med',
     minGapSec: 4,
-    beforeSec: 1.5,
-    afterSec: 1.5,
+    beforeSec: 1.0,
+    afterSec: 1.0,
     minConf: 0,
     totalScanned: 0,
     sourceId: '',
@@ -355,7 +355,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   for (const v of padOptions) {
     const o = el('option', '', `${v}s`);
     o.value = v;
-    if (v === '1.5') o.selected = true;
+    if (v === '1.0') o.selected = true;
     afBeforeSel.appendChild(o);
   }
   afBeforeField.appendChild(afBeforeSel);
@@ -367,7 +367,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   for (const v of padOptions) {
     const o = el('option', '', `${v}s`);
     o.value = v;
-    if (v === '1.5') o.selected = true;
+    if (v === '1.0') o.selected = true;
     afAfterSel.appendChild(o);
   }
   afAfterField.appendChild(afAfterSel);
@@ -391,11 +391,11 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   }
 
   afBeforeSel.addEventListener('change', () => {
-    autoFind.beforeSec = parseFloat(afBeforeSel.value) || 1.5;
+    autoFind.beforeSec = parseFloat(afBeforeSel.value) || 1.0;
     applyAutoFindPadding();
   });
   afAfterSel.addEventListener('change', () => {
-    autoFind.afterSec = parseFloat(afAfterSel.value) || 1.5;
+    autoFind.afterSec = parseFloat(afAfterSel.value) || 1.0;
     applyAutoFindPadding();
   });
 
