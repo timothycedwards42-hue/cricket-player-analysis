@@ -458,6 +458,7 @@ async function runSingleClipAi(clip, frames) {
   state.aiBusyClipId = clip.id;
   state.aiClipStatus = 'Analyzing...';
   workbench.setAiBusy(true, state.aiClipStatus);
+  renderCoachBrief(briefMount, state, handlers);
   try {
     const aiReport = await analyzeSingleClip({
       clip,
@@ -495,6 +496,7 @@ async function runSingleClipAi(clip, frames) {
     state.aiBusyClipId = '';
     state.aiClipStatus = '';
     workbench.setAiBusy(false, '');
+    renderCoachBrief(briefMount, state, handlers);
   }
 }
 
