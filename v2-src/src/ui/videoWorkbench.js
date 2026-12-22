@@ -488,8 +488,8 @@ export function createVideoWorkbench(container, {
       const ts = parseTimestampSec(f.timestamp);
       if (ts === null) return;
       const fIdx = findClosestFrameIndex(frames, ts);
-      const start = Math.max(0, fIdx - 2);
-      const end = Math.min(frames.length - 1, fIdx + 2);
+      const start = Math.max(0, fIdx - 1);
+      const end = Math.min(frames.length - 1, fIdx + 1);
       for (let k = start; k <= end; k++) {
         pushFlag(k, {
           id: `ai_${idx}_${k}`,
