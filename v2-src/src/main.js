@@ -181,6 +181,16 @@ const workbench = createVideoWorkbench(workbenchMount, {
       workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
     }
   },
+  onFrameFlagsSaved: (clipId, updatedReport) => {
+    const clip = (state.workspace?.clips || []).find((c) => c.id === clipId);
+    if (clip) {
+      clip.report = updatedReport;
+    }
+    const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+    if (active && active.id === clipId) {
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+  },
   onLiveFrame: (data) => {
     if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendStudioFrame(data);
   },

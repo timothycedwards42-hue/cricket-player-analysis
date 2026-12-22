@@ -443,6 +443,23 @@ export async function saveClipComments(sessionId, existingReport, nextComments) 
   return nextReport;
 }
 
+export async function saveClipFrameFlags(sessionId, existingReport, nextFlags) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const cleanFlags = Array.isArray(nextFlags) ? nextFlags : [];
+  const nextReport = {
+    ...baseReport,
+    _frameFlags: cleanFlags
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+  return nextReport;
+}
+
 export async function saveSessionComments(playerName, dateKey, existingSessionRecord, nextComments) {
   const cleanName = String(playerName || '').trim();
   const cleanDate = String(dateKey || '').trim();

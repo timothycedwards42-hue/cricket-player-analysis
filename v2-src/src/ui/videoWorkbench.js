@@ -1,6 +1,41 @@
-import { saveClipCorrection, saveClipComments } from '../data/supabaseClient.js';
+import { getLocalItem, setLocalItem } from '../config.js';
+import { saveClipCorrection, saveClipComments, saveClipFrameFlags } from '../data/supabaseClient.js';
 import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
-import { renderCommentThread, createCommentId, extractLegacyClipNotes } from './commentThread.js';
+import { renderCommentThread, createCommentId, extractLegacyClipNotes, getCommentAuthor } from './commentThread.js';
+
+function shortenFlagLabel(raw) {
+  const cleaned = String(raw || '').replace(/[^\w\s/'’-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'Flag';
+  const words = cleaned.split(' ');
+  const short3 = words.slice(0, 3).join(' ');
+  if (short3.length <= 28) return short3;
+  return `${cleaned.slice(0, 25).trim()}...`;
+}
+
+function normalizeFlagTone(cat) {
+  const c = String(cat || '').toLowerCase();
+  if (c === 'strength' || c === 'positive') return 'positive';
+  if (c === 'risk') return 'risk';
+  return 'issue';
+}
+
+const BATTING_FLAG_PRESETS = [
+  ['Good eyes', 'positive'],
+  ['Still head', 'positive'],
+  ['High elbow', 'positive'],
+  ['Gully backlift', 'issue'],
+  ['Late back foot', 'issue'],
+  ['Falling off-side', 'issue']
+];
+
+const BOWLING_FLAG_PRESETS = [
+  ['Strong brace', 'positive'],
+  ['High arm', 'positive'],
+  ['Good seam', 'positive'],
+  ['Head falls', 'issue'],
+  ['Late release', 'issue'],
+  ['Mixed action', 'risk']
+];
 
 function parseTimestampSec(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -55,6 +90,7 @@ export function createVideoWorkbench(container, {
   onToast,
   onCorrectionSaved,
   onCommentsSaved,
+  onFrameFlagsSaved,
   onCompareSplit,
   onLiveFrame,
   onLiveDraw,
@@ -87,6 +123,10 @@ export function createVideoWorkbench(container, {
     markA: null,
     markB: null,
     highlightedFindingIdx: -1,
+    showFrameStrip: getLocalItem('show_frame_strip', '1') === '1',
+    frameStripFilter: 'all', // 'all' | 'flagged'
+    flagBarOpen: false,
+    flagTone: 'issue', // 'positive' | 'issue' | 'risk'
     laserMode: false,
     localLaser: null,
     remoteLaser: null,
@@ -99,6 +139,13 @@ export function createVideoWorkbench(container, {
   let drawBtnEl = null;
   let drawBtnTextEl = null;
   let drawSubbarEl = null;
+  let stageFlagsEl = null;
+  let frameCardEls = [];
+  let flagFrameTargetEl = null;
+  let flagInputEl = null;
+  let flagSubbarEl = null;
+  let flagBtnEl = null;
+  let currentFlagsMap = new Map();
 
   let stageWrapEl = null;
   let stageObserver = null;
@@ -425,6 +472,146 @@ export function createVideoWorkbench(container, {
     fitCanvasDisplaySize();
   }
 
+  function buildFrameFlagsData(clip, frames) {
+    const flagsMap = new Map();
+    const phaseByFrame = new Map();
+    if (!clip || !frames.length) return { flagsMap, phaseByFrame };
+
+    const pushFlag = (fIdx, flag) => {
+      const clamped = Math.max(0, Math.min(frames.length - 1, fIdx));
+      if (!flagsMap.has(clamped)) flagsMap.set(clamped, []);
+      flagsMap.get(clamped).push(flag);
+    };
+
+    const findingsList = Array.isArray(clip.report?.rankedFindings) ? clip.report.rankedFindings : [];
+    findingsList.forEach((f, idx) => {
+      const ts = parseTimestampSec(f.timestamp);
+      if (ts === null) return;
+      const fIdx = findClosestFrameIndex(frames, ts);
+      pushFlag(fIdx, {
+        id: `ai_${idx}`,
+        source: 'ai',
+        tone: normalizeFlagTone(f.category),
+        label: shortenFlagLabel(f.themeKey || f.title || 'Finding'),
+        tooltip: f.summary || f.themeKey || '',
+        findingIdx: idx
+      });
+    });
+
+    const phasesList = Array.isArray(clip.report?.phases) ? clip.report.phases : [];
+    phasesList.forEach((ph) => {
+      const ts = parseTimestampSec(ph.timestamp);
+      if (ts === null) return;
+      const fIdx = findClosestFrameIndex(frames, ts);
+      if (!phaseByFrame.has(fIdx) && ph.phase) {
+        phaseByFrame.set(fIdx, String(ph.phase).trim());
+      }
+    });
+
+    const coachFlags = Array.isArray(clip.report?._frameFlags) ? clip.report._frameFlags : [];
+    coachFlags.forEach((cf) => {
+      if (!cf || !String(cf.label || '').trim()) return;
+      const fIdx = Number(cf.frameIdx);
+      if (!Number.isFinite(fIdx)) return;
+      const lbl = String(cf.label).trim().slice(0, 28);
+      pushFlag(fIdx, {
+        id: cf.id || `flg_${fIdx}_${lbl}`,
+        source: 'coach',
+        tone: normalizeFlagTone(cf.tone),
+        label: lbl,
+        author: cf.author || '',
+        tooltip: cf.author ? `${cf.author}: ${lbl}` : lbl
+      });
+    });
+
+    return { flagsMap, phaseByFrame };
+  }
+
+  async function addCoachFlag(rawLabel, tone) {
+    if (!wb.clip || !wb.frames.length) return;
+    const label = String(rawLabel || '').trim().slice(0, 28);
+    if (!label) {
+      onToast?.('Enter a short 2–3 word flag first.');
+      return;
+    }
+    const existing = Array.isArray(wb.clip.report?._frameFlags) ? wb.clip.report._frameFlags : [];
+    const nextFlags = [
+      ...existing,
+      {
+        id: `flg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        frameIdx: wb.frameIdx,
+        timestampSec: wb.frames[wb.frameIdx]?.timestampSec ?? null,
+        tone: normalizeFlagTone(tone || wb.flagTone),
+        label,
+        author: getCommentAuthor(),
+        createdAt: new Date().toISOString()
+      }
+    ];
+    try {
+      const updatedReport = await saveClipFrameFlags(wb.clip.id, wb.clip.report || {}, nextFlags);
+      onFrameFlagsSaved?.(wb.clip.id, updatedReport);
+      onToast?.(`Flag added to F${wb.frameIdx + 1}`);
+    } catch (err) {
+      onToast?.(`Could not save flag: ${err.message}`);
+    }
+  }
+
+  async function deleteCoachFlag(flagId) {
+    if (!wb.clip || !flagId) return;
+    const existing = Array.isArray(wb.clip.report?._frameFlags) ? wb.clip.report._frameFlags : [];
+    const nextFlags = existing.filter((f) => f.id !== flagId);
+    try {
+      const updatedReport = await saveClipFrameFlags(wb.clip.id, wb.clip.report || {}, nextFlags);
+      onFrameFlagsSaved?.(wb.clip.id, updatedReport);
+      onToast?.('Flag removed');
+    } catch (err) {
+      onToast?.(`Could not remove flag: ${err.message}`);
+    }
+  }
+
+  function refreshActiveFrameOverlays() {
+    if (stageFlagsEl) {
+      stageFlagsEl.innerHTML = '';
+      const flags = currentFlagsMap.get(wb.frameIdx) || [];
+      for (const fl of flags) {
+        const pill = document.createElement('span');
+        pill.className = `flag-pill ${fl.tone}`;
+        pill.title = fl.tooltip || fl.label;
+        const txt = document.createElement('span');
+        txt.textContent = fl.source === 'ai' ? `AI · ${fl.label}` : fl.label;
+        pill.appendChild(txt);
+        if (fl.source === 'coach') {
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'flag-pill-x';
+          rm.textContent = '×';
+          rm.title = 'Remove flag';
+          rm.setAttribute('aria-label', `Remove flag ${fl.label}`);
+          rm.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            deleteCoachFlag(fl.id);
+          });
+          pill.appendChild(rm);
+        }
+        stageFlagsEl.appendChild(pill);
+      }
+    }
+    if (flagFrameTargetEl) {
+      const cur = wb.frames[wb.frameIdx];
+      const tsStr = cur?.timestampSec !== null && cur?.timestampSec !== undefined ? ` · ${cur.timestampSec.toFixed(2)}s` : '';
+      flagFrameTargetEl.textContent = `F${wb.frameIdx + 1}${tsStr}`;
+    }
+    let activeCard = null;
+    for (const el of frameCardEls) {
+      const isAct = el.dataset.fidx === String(wb.frameIdx);
+      el.classList.toggle('active', isAct);
+      if (isAct) activeCard = el;
+    }
+    if (activeCard && wb.showFrameStrip && !wb.playing) {
+      activeCard.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }
+
   function loadActiveFrame(idx) {
     if (!wb.frames.length) return;
     wb.frameIdx = Math.max(0, Math.min(wb.frames.length - 1, idx));
@@ -438,6 +625,7 @@ export function createVideoWorkbench(container, {
     };
     img.src = f.dataUrl;
     commentThreadHandle?.refreshFramePin?.();
+    refreshActiveFrameOverlays();
     if (!applyingRemote) {
       onLiveFrame?.({ clipId: wb.clip?.id || '', frameIdx: wb.frameIdx, zoom: wb.zoom });
     }
@@ -613,7 +801,10 @@ export function createVideoWorkbench(container, {
     badgeEl.className = 'stage-badge';
     badgeEl.textContent = wb.loadingFrames ? 'Loading frames...' : '—';
 
-    stageWrap.append(canvasEl, badgeEl);
+    stageFlagsEl = document.createElement('div');
+    stageFlagsEl.className = 'stage-flags';
+
+    stageWrap.append(canvasEl, badgeEl, stageFlagsEl);
     if (!wb.frames.length) {
       const ov = document.createElement('div');
       ov.className = 'stage-empty';
@@ -950,7 +1141,26 @@ export function createVideoWorkbench(container, {
       if (wb.clip) onCompareSplit?.(wb.clip.id, '');
     });
 
-    rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+    const { flagsMap, phaseByFrame } = buildFrameFlagsData(wb.clip, wb.frames);
+    currentFlagsMap = flagsMap;
+    frameCardEls = [];
+
+    const flagBtn = document.createElement('button');
+    flagBtn.type = 'button';
+    flagBtn.className = `btn${wb.flagBarOpen ? ' btn-primary' : ''}`;
+    flagBtn.textContent = '+ Flag';
+    flagBtn.title = 'Add a quick 2–3 word positive/issue/risk flag to the current frame';
+    flagBtn.disabled = !wb.frames.length;
+    flagBtnEl = flagBtn;
+
+    const framesToggleBtn = document.createElement('button');
+    framesToggleBtn.type = 'button';
+    framesToggleBtn.className = `btn${wb.showFrameStrip ? ' btn-primary' : ''}`;
+    framesToggleBtn.textContent = `Frames (${wb.frames.length})`;
+    framesToggleBtn.title = 'Show or hide the frame thumbnail strip below the video';
+    framesToggleBtn.disabled = !wb.frames.length;
+
+    rightBtns.append(flagBtn, framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
 
@@ -1074,6 +1284,219 @@ export function createVideoWorkbench(container, {
 
     drawSubbar.append(widthSel, scopeBtn, undoBtn);
     leftPanel.appendChild(drawSubbar);
+
+    // Expandable Quick Frame Flag Bar
+    const flagSubbar = document.createElement('div');
+    flagSubbar.className = `flag-subbar${wb.flagBarOpen ? ' open' : ''}`;
+    flagSubbarEl = flagSubbar;
+
+    const fRow1 = document.createElement('div');
+    fRow1.className = 'flag-subbar-row';
+
+    flagFrameTargetEl = document.createElement('span');
+    flagFrameTargetEl.className = 'pill pill-accent';
+    const curFrameObj = wb.frames[wb.frameIdx];
+    const curTs = curFrameObj?.timestampSec !== null && curFrameObj?.timestampSec !== undefined ? ` · ${curFrameObj.timestampSec.toFixed(2)}s` : '';
+    flagFrameTargetEl.textContent = `F${wb.frameIdx + 1}${curTs}`;
+
+    const toneSeg = document.createElement('div');
+    toneSeg.className = 'segmented';
+    const toneBtns = [];
+    for (const [val, lbl] of [['positive', 'Positive'], ['issue', 'Issue'], ['risk', 'Risk']]) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.className = `seg-btn${wb.flagTone === val ? ' active' : ''}`;
+      tb.textContent = lbl;
+      tb.addEventListener('click', () => {
+        wb.flagTone = val;
+        toneBtns.forEach((b) => b.classList.toggle('active', b.dataset.tone === val));
+      });
+      tb.dataset.tone = val;
+      toneBtns.push(tb);
+      toneSeg.appendChild(tb);
+    }
+
+    const flagInput = document.createElement('input');
+    flagInput.type = 'text';
+    flagInput.maxLength = 28;
+    flagInput.className = 'ctrl-input flag-input';
+    flagInput.placeholder = '2–3 words (e.g. Good eyes, Gully backlift)';
+    flagInputEl = flagInput;
+
+    const addFlagBtn = document.createElement('button');
+    addFlagBtn.type = 'button';
+    addFlagBtn.className = 'btn btn-primary';
+    addFlagBtn.textContent = 'Add Flag';
+
+    const submitFlag = async () => {
+      const val = flagInput.value.trim();
+      if (!val) return;
+      addFlagBtn.disabled = true;
+      await addCoachFlag(val, wb.flagTone);
+      flagInput.value = '';
+      addFlagBtn.disabled = false;
+    };
+    addFlagBtn.addEventListener('click', submitFlag);
+    flagInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        submitFlag();
+      }
+    });
+
+    fRow1.append(flagFrameTargetEl, toneSeg, flagInput, addFlagBtn);
+
+    const presetsRow = document.createElement('div');
+    presetsRow.className = 'flag-presets';
+    const presets = wb.clip.role === 'bowling' ? BOWLING_FLAG_PRESETS : BATTING_FLAG_PRESETS;
+    for (const [label, tone] of presets) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `flag-preset-chip ${tone}`;
+      chip.textContent = `+ ${label}`;
+      chip.addEventListener('click', () => addCoachFlag(label, tone));
+      presetsRow.appendChild(chip);
+    }
+    flagSubbar.append(fRow1, presetsRow);
+    leftPanel.appendChild(flagSubbar);
+
+    flagBtn.addEventListener('click', () => {
+      wb.flagBarOpen = !wb.flagBarOpen;
+      flagBtn.classList.toggle('btn-primary', wb.flagBarOpen);
+      flagSubbar.classList.toggle('open', wb.flagBarOpen);
+      if (wb.flagBarOpen) {
+        refreshActiveFrameOverlays();
+        setTimeout(() => flagInput.focus(), 20);
+      }
+    });
+
+    // Collapsible Frame Thumbnail Strip with AI & Coach Flags
+    const stripBox = document.createElement('div');
+    stripBox.className = `frame-strip-box${wb.showFrameStrip && wb.frames.length ? ' open' : ''}`;
+
+    const flaggedCount = Array.from(currentFlagsMap.keys()).length;
+    const stripHead = document.createElement('div');
+    stripHead.className = 'frame-strip-head';
+    const stripLeft = document.createElement('div');
+    stripLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const stripTitle = document.createElement('span');
+    stripTitle.className = 'section-label';
+    stripTitle.textContent = 'Frame Strip';
+
+    const stripSeg = document.createElement('div');
+    stripSeg.className = 'segmented';
+    for (const [val, lbl] of [['all', `All (${wb.frames.length})`], ['flagged', `Flagged (${flaggedCount})`]]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${wb.frameStripFilter === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        wb.frameStripFilter = val;
+        render();
+      });
+      stripSeg.appendChild(b);
+    }
+    stripLeft.append(stripTitle, stripSeg);
+
+    const quickOpenFlagLink = document.createElement('button');
+    quickOpenFlagLink.type = 'button';
+    quickOpenFlagLink.className = 'link-btn';
+    quickOpenFlagLink.textContent = '+ Flag this frame';
+    quickOpenFlagLink.addEventListener('click', () => {
+      wb.flagBarOpen = true;
+      flagBtn.classList.add('btn-primary');
+      flagSubbar.classList.add('open');
+      refreshActiveFrameOverlays();
+      setTimeout(() => flagInput.focus(), 20);
+    });
+    stripHead.append(stripLeft, quickOpenFlagLink);
+    stripBox.appendChild(stripHead);
+
+    const stripEl = document.createElement('div');
+    stripEl.className = 'frame-strip';
+    const visibleIndices = wb.frames
+      .map((_, i) => i)
+      .filter((i) => wb.frameStripFilter === 'all' || (currentFlagsMap.get(i)?.length || 0) > 0);
+
+    if (!visibleIndices.length) {
+      const emp = document.createElement('div');
+      emp.className = 'kpi-sub';
+      emp.style.padding = '8px 4px';
+      emp.textContent = 'No flagged frames yet — switch to All or add a flag with + Flag.';
+      stripEl.appendChild(emp);
+    } else {
+      for (const i of visibleIndices) {
+        const f = wb.frames[i];
+        const fFlags = currentFlagsMap.get(i) || [];
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.dataset.fidx = String(i);
+        card.className = `frame-thumb-card${i === wb.frameIdx ? ' active' : ''}${fFlags.length ? ' has-flags' : ''}`;
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'frame-thumb-img-wrap';
+        const img = document.createElement('img');
+        img.src = f.dataUrl;
+        img.alt = `Frame ${i + 1}`;
+        img.loading = 'lazy';
+        imgWrap.appendChild(img);
+
+        const phaseLbl = phaseByFrame.get(i);
+        if (phaseLbl) {
+          const pTag = document.createElement('span');
+          pTag.className = 'frame-phase-tag';
+          pTag.textContent = phaseLbl;
+          imgWrap.appendChild(pTag);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'frame-thumb-meta';
+        const tsStr = f.timestampSec !== null && f.timestampSec !== undefined ? ` · ${f.timestampSec.toFixed(2)}s` : '';
+        meta.textContent = `F${i + 1}${tsStr}`;
+
+        card.append(imgWrap, meta);
+
+        if (fFlags.length) {
+          const flWrap = document.createElement('div');
+          flWrap.className = 'frame-thumb-flags';
+          for (const fl of fFlags.slice(0, 2)) {
+            const chip = document.createElement('span');
+            chip.className = `frame-flag-chip ${fl.tone}`;
+            chip.textContent = fl.label;
+            chip.title = fl.tooltip || fl.label;
+            flWrap.appendChild(chip);
+          }
+          if (fFlags.length > 2) {
+            const more = document.createElement('span');
+            more.className = 'frame-flag-chip';
+            more.textContent = `+${fFlags.length - 2}`;
+            flWrap.appendChild(more);
+          }
+          card.appendChild(flWrap);
+        }
+
+        card.addEventListener('click', () => {
+          stopPlayback();
+          loadActiveFrame(i);
+          const aiHit = fFlags.find((fl) => fl.source === 'ai' && fl.findingIdx !== undefined);
+          if (aiHit) highlightFinding(aiHit.findingIdx);
+        });
+        frameCardEls.push(card);
+        stripEl.appendChild(card);
+      }
+    }
+    stripBox.appendChild(stripEl);
+    leftPanel.appendChild(stripBox);
+
+    framesToggleBtn.addEventListener('click', () => {
+      wb.showFrameStrip = !wb.showFrameStrip;
+      setLocalItem('show_frame_strip', wb.showFrameStrip ? '1' : '0');
+      framesToggleBtn.classList.toggle('btn-primary', wb.showFrameStrip);
+      stripBox.classList.toggle('open', wb.showFrameStrip && wb.frames.length > 0);
+      if (wb.showFrameStrip) refreshActiveFrameOverlays();
+    });
+
+    refreshActiveFrameOverlays();
 
     // Collapsible Biomechanics Lab Drawer (closed by default)
     const lab = document.createElement('details');
@@ -1579,6 +2002,8 @@ export function createVideoWorkbench(container, {
     wb.loadingFrames = loadingFrames;
     if (clipChanged) {
       wb.frameIdx = 0;
+      wb.frameStripFilter = 'all';
+      wb.flagBarOpen = false;
       wb.drawings = [];
       wb.draftShape = null;
       wb.pendingAngle = [];
