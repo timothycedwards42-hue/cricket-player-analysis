@@ -488,14 +488,18 @@ export function createVideoWorkbench(container, {
       const ts = parseTimestampSec(f.timestamp);
       if (ts === null) return;
       const fIdx = findClosestFrameIndex(frames, ts);
-      pushFlag(fIdx, {
-        id: `ai_${idx}`,
-        source: 'ai',
-        tone: normalizeFlagTone(f.category),
-        label: shortenFlagLabel(f.themeKey || f.title || 'Finding'),
-        tooltip: f.summary || f.themeKey || '',
-        findingIdx: idx
-      });
+      const start = Math.max(0, fIdx - 2);
+      const end = Math.min(frames.length - 1, fIdx + 2);
+      for (let k = start; k <= end; k++) {
+        pushFlag(k, {
+          id: `ai_${idx}_${k}`,
+          source: 'ai',
+          tone: normalizeFlagTone(f.category),
+          label: shortenFlagLabel(f.themeKey || f.title || 'Finding'),
+          tooltip: f.summary || f.themeKey || '',
+          findingIdx: idx
+        });
+      }
     });
 
     const phasesList = Array.isArray(clip.report?.phases) ? clip.report.phases : [];
