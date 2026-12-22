@@ -45,6 +45,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   let saveDateUserEdited = false;
   let playerNames = [];
   let defaultProfile = null;
+  let contextSelectedPlayer = '';
   let hasInitializedDefaults = false;
 
   const autoFind = {
@@ -495,6 +496,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   function syncPlayerOptions(preferred = '') {
     const prev = preferred || playerSel.value;
     playerSel.innerHTML = '';
+    const ph = el('option', '', '-- Select player --');
+    ph.value = '';
+    playerSel.appendChild(ph);
     const seen = new Set();
     for (const name of playerNames) {
       const clean = String(name || '').trim();
@@ -514,16 +518,15 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     } else if (prev && Array.from(playerSel.options).some((o) => o.value === prev)) {
       playerSel.value = prev;
       newPlayerInput.style.display = 'none';
-    } else if (playerNames.length) {
-      playerSel.value = playerNames[0];
-      newPlayerInput.style.display = 'none';
     } else {
-      playerSel.value = NEW_PLAYER_SENTINEL;
-      newPlayerInput.style.display = '';
+      playerSel.value = '';
+      newPlayerInput.style.display = 'none';
     }
   }
 
   playerSel.addEventListener('change', () => {
+    playerSel.classList.remove('field-alert');
+    newPlayerInput.classList.remove('field-alert');
     if (playerSel.value === NEW_PLAYER_SENTINEL) {
       newPlayerInput.style.display = '';
       newPlayerInput.focus();
@@ -532,11 +535,28 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     }
   });
 
+  newPlayerInput.addEventListener('input', () => {
+    newPlayerInput.classList.remove('field-alert');
+  });
+
   function resolvePlayerName() {
     if (playerSel.value === NEW_PLAYER_SENTINEL) {
       return newPlayerInput.value.trim();
     }
     return playerSel.value.trim();
+  }
+
+  function requirePlayerOrPrompt() {
+    const name = resolvePlayerName();
+    if (name) return name;
+    const focusEl = playerSel.value === NEW_PLAYER_SENTINEL ? newPlayerInput : playerSel;
+    focusEl.classList.add('field-alert');
+    playerField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => focusEl.focus(), 120);
+    const msg = 'Please select or enter a player before saving.';
+    saveStatus.textContent = msg;
+    notify(msg);
+    return '';
   }
 
   function updateControlsEnabled() {
@@ -1107,14 +1127,17 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       }
     });
     saveStatus.textContent = 'Saving to Supabase...';
+    const matchesContextPlayer = !saveAsModel
+      && contextSelectedPlayer
+      && targetPlayer.toLowerCase() === contextSelectedPlayer.toLowerCase();
     const result = await createStoredClip({
       playerName: targetPlayer,
       role: roleSel.value,
       dateKey: dateIn.value || new Date().toISOString().slice(0, 10),
       sessionTag: tagIn.value.trim(),
       note: noteIn.value.trim(),
-      handedness: defaultProfile?.handedness || '',
-      style: defaultProfile?.style || '',
+      handedness: matchesContextPlayer ? (defaultProfile?.handedness || '') : '',
+      style: matchesContextPlayer ? (defaultProfile?.style || '') : '',
       frames,
       thumbnail,
       duration: span,
@@ -1161,6 +1184,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   async function handleSaveClick({ saveAsModel = false, runAi = false }) {
     if (busy) return;
+    if (!saveAsModel && !requirePlayerOrPrompt()) return;
     busy = true;
     updateControlsEnabled();
     try {
@@ -1399,6 +1423,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         qSaveBtn.disabled = busy;
         qSaveBtn.addEventListener('click', async () => {
           if (busy) return;
+          if (!requirePlayerOrPrompt()) return;
           busy = true;
           updateControlsEnabled();
           try {
@@ -1453,11 +1478,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   afSaveSelBtn.addEventListener('click', async () => {
     const targets = autoFind.candidates.filter((c) => c.checked);
     if (!targets.length || busy) return;
-    const targetPlayer = resolvePlayerName();
-    if (!targetPlayer) {
-      notify('Choose or enter a player name first.');
-      return;
-    }
+    const targetPlayer = requirePlayerOrPrompt();
+    if (!targetPlayer) return;
     busy = true;
     updateControlsEnabled();
     let saved = 0;
@@ -1500,9 +1522,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     if (!state) return;
     playerNames = Array.isArray(state.players) ? state.players.map((p) => p.name).filter(Boolean) : [];
     defaultProfile = state.workspace?.profile || null;
+    contextSelectedPlayer = state.selectedPlayer || '';
     if (!hasInitializedDefaults && (state.selectedPlayer || playerNames.length)) {
       hasInitializedDefaults = true;
-      syncPlayerOptions(state.selectedPlayer || playerNames[0]);
+      syncPlayerOptions();
       if (state.discipline === 'bowling' || state.discipline === 'batting') {
         roleSel.value = state.discipline;
       }
@@ -1510,7 +1533,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         dateIn.value = state.selectedDate;
       }
     } else {
-      syncPlayerOptions(playerSel.value || state.selectedPlayer);
+      syncPlayerOptions();
     }
     updateControlsEnabled();
   }

@@ -2349,3 +2349,8 @@ button {
   justify-content: space-between;
   gap: 6px;
 }
+
+.field-alert {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
+}
