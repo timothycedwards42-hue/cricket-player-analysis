@@ -35,6 +35,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   let trimStart = 0;
   let trimEnd = 0;
   let duration = 0;
+  let zoomActive = false;
+  let zoomRangeStart = 0;
+  let zoomRangeEnd = 0;
   let frameCount = 30;
   let previewStopTime = null;
   let previewRaf = 0;
@@ -189,6 +192,11 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   scrubber.disabled = true;
   scrubWrap.append(scrubTrackBg, scrubber);
 
+  const trimBoundsRow = el('div', 'trim-bounds-row');
+  const trimBoundLeft = el('span', '', '');
+  const trimBoundRight = el('span', '', '');
+  trimBoundsRow.append(trimBoundLeft, trimBoundRight);
+
   // Transport controls
   const transportRow = el('div', 'toolbar-row');
   const transportLeft = el('div', 'btn-group');
@@ -318,7 +326,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const saveStatus = el('span', 'kpi-sub', '');
   saveActionRow.append(saveBtns, saveStatus);
 
-  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, transportRow, saveDivider, saveActionRow);
+  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, trimBoundsRow, transportRow, saveDivider, saveActionRow);
   root.appendChild(cutterPanel);
 
   // --- 3. AUTO-FIND TRIAGE PANEL ---
@@ -381,8 +389,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     if (autoFind.editingId) {
       const editing = autoFind.candidates.find((c) => c.id === autoFind.editingId);
       if (editing) {
-        trimStart = editing.start;
-        trimEnd = editing.end;
+        enterClipZoom(editing.start, editing.end);
         updateTrimUi();
         updateActiveBanner();
       }
@@ -551,6 +558,21 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     clearSourcesBtn.style.display = sources.length ? '' : 'none';
   }
 
+  function enterClipZoom(startSec, endSec) {
+    if (duration <= 0) return;
+    trimStart = Number(Math.max(0, Math.min(duration - 0.1, startSec)).toFixed(2));
+    trimEnd = Number(Math.max(trimStart + 0.1, Math.min(duration, endSec)).toFixed(2));
+    zoomActive = true;
+    zoomRangeStart = Math.max(0, trimStart - 0.5);
+    zoomRangeEnd = Math.min(duration, trimEnd + 0.5);
+  }
+
+  function exitClipZoom() {
+    zoomActive = false;
+    zoomRangeStart = 0;
+    zoomRangeEnd = duration;
+  }
+
   function updateTrimUi() {
     if (duration <= 0) {
       cutterMeta.textContent = 'No video loaded';
@@ -558,19 +580,31 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       trimHighlight.style.width = '0%';
       setStartBtn.textContent = 'Set Start';
       setEndBtn.textContent = 'Set End';
+      resetTrimBtn.textContent = 'Reset Trim';
+      trimBoundsRow.classList.remove('zoomed');
+      trimBoundLeft.textContent = '';
+      trimBoundRight.textContent = '';
       return;
     }
     const cur = Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0));
-    scrubber.max = String(duration.toFixed(3));
-    scrubber.value = String(cur.toFixed(3));
-    const sPct = (trimStart / duration) * 100;
-    const ePct = (trimEnd / duration) * 100;
+    const viewMin = zoomActive ? zoomRangeStart : 0;
+    const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
+    const viewSpan = Math.max(0.1, viewMax - viewMin);
+    scrubber.min = String(viewMin.toFixed(3));
+    scrubber.max = String(viewMax.toFixed(3));
+    scrubber.value = String(Math.max(viewMin, Math.min(viewMax, cur)).toFixed(3));
+    const sPct = ((trimStart - viewMin) / viewSpan) * 100;
+    const ePct = ((trimEnd - viewMin) / viewSpan) * 100;
     trimHighlight.style.left = `${Math.max(0, Math.min(100, sPct))}%`;
-    trimHighlight.style.width = `${Math.max(0, Math.min(100 - sPct, ePct - sPct))}%`;
+    trimHighlight.style.width = `${Math.max(0, Math.min(100 - Math.max(0, sPct), ePct - Math.max(0, sPct)))}%`;
     const span = Math.max(0, trimEnd - trimStart);
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
     setStartBtn.textContent = `Set Start (${fmtMinSec(trimStart)})`;
     setEndBtn.textContent = `Set End (${fmtMinSec(trimEnd)})`;
+    resetTrimBtn.textContent = zoomActive ? 'Full Video' : 'Reset Trim';
+    trimBoundsRow.classList.toggle('zoomed', zoomActive);
+    trimBoundLeft.textContent = zoomActive ? `Zoomed: ${fmtMinSec(viewMin)}` : fmtMinSec(0);
+    trimBoundRight.textContent = zoomActive ? fmtMinSec(viewMax) : fmtMinSec(duration);
   }
 
   function updateActiveBanner() {
@@ -621,6 +655,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     duration = 0;
     trimStart = 0;
     trimEnd = 0;
+    exitClipZoom();
     autoFind.editingId = '';
     updateActiveBanner();
     stageEmpty.style.display = 'none';
@@ -659,6 +694,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       duration = 0;
       trimStart = 0;
       trimEnd = 0;
+      exitClipZoom();
       if (sources.length) {
         activateSource(sources[Math.max(0, idx - 1)].id);
       } else {
@@ -757,6 +793,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     if (duration <= 0) return;
     pauseVideo();
     const next = Math.max(0, Math.min(duration, (videoEl.currentTime || 0) + delta));
+    if (zoomActive) {
+      if (next < zoomRangeStart) zoomRangeStart = Math.max(0, next - 0.5);
+      if (next > zoomRangeEnd) zoomRangeEnd = Math.min(duration, next + 0.5);
+    }
     videoEl.currentTime = next;
     updateTrimUi();
   }
@@ -808,6 +848,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     duration = 0;
     trimStart = 0;
     trimEnd = 0;
+    exitClipZoom();
     autoFind.candidates = [];
     autoFind.totalScanned = 0;
     autoFind.editingId = '';
@@ -952,8 +993,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   setStartBtn.addEventListener('click', () => {
     if (duration <= 0) return;
     const t = Number((videoEl.currentTime || 0).toFixed(2));
-    trimStart = Math.max(0, Math.min(duration - 0.1, t));
-    if (trimEnd <= trimStart + 0.1) trimEnd = Number(Math.min(duration, trimStart + 2).toFixed(2));
+    if (!zoomActive) {
+      enterClipZoom(t, Math.min(duration, t + 2.5));
+    } else {
+      trimStart = Number(Math.max(0, Math.min(t, Math.max(0, trimEnd - 0.1))).toFixed(2));
+      zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
+    }
     if (previewStopTime !== null && previewStopTime < trimEnd) previewStopTime = trimEnd;
     syncActiveCandidateTrim();
     updateTrimUi();
@@ -963,8 +1008,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   setEndBtn.addEventListener('click', () => {
     if (duration <= 0) return;
     const t = Number((videoEl.currentTime || 0).toFixed(2));
-    trimEnd = Math.max(0.1, Math.min(duration, t));
-    if (trimStart >= trimEnd - 0.1) trimStart = Number(Math.max(0, trimEnd - 2).toFixed(2));
+    if (!zoomActive) {
+      enterClipZoom(Math.max(0, t - 2.5), t);
+    } else {
+      trimEnd = Number(Math.min(duration, Math.max(t, Math.min(duration, trimStart + 0.1))).toFixed(2));
+      zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
+    }
     if (previewStopTime !== null) previewStopTime = trimEnd;
     syncActiveCandidateTrim();
     updateTrimUi();
@@ -977,6 +1026,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     if (duration <= 0) return;
     trimStart = 0;
     trimEnd = duration;
+    exitClipZoom();
     autoFind.editingId = '';
     updateActiveBanner();
     renderAutoFindQueue();
@@ -992,6 +1042,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       trimStart = 0;
       trimEnd = duration;
     }
+    exitClipZoom();
     updateActiveBanner();
     updateTrimUi();
     renderAutoFindQueue();
@@ -1044,10 +1095,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         autoFind.editingId = '';
         trimStart = 0;
         trimEnd = duration;
+        exitClipZoom();
       }
     } else if (!silentFinish) {
       trimStart = 0;
       trimEnd = duration;
+      exitClipZoom();
       autoFind.editingId = '';
     }
 
@@ -1281,8 +1334,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       loadBtn.type = 'button';
       loadBtn.addEventListener('click', async () => {
         pauseVideo();
-        trimStart = c.start;
-        trimEnd = c.end;
+        enterClipZoom(c.start, c.end);
         autoFind.editingId = c.id;
         updateActiveBanner();
         updateTrimUi();

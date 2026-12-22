@@ -2210,6 +2210,20 @@ button {
   margin: 0;
 }
 
+.trim-bounds-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: -6px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.trim-bounds-row.zoomed {
+  color: var(--accent);
+}
+
 .capture-save-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
