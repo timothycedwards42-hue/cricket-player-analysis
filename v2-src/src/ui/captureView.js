@@ -556,6 +556,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       cutterMeta.textContent = 'No video loaded';
       trimHighlight.style.left = '0%';
       trimHighlight.style.width = '0%';
+      setStartBtn.textContent = 'Set Start';
+      setEndBtn.textContent = 'Set End';
       return;
     }
     const cur = Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0));
@@ -567,6 +569,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimHighlight.style.width = `${Math.max(0, Math.min(100 - sPct, ePct - sPct))}%`;
     const span = Math.max(0, trimEnd - trimStart);
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
+    setStartBtn.textContent = `Set Start (${fmtMinSec(trimStart)})`;
+    setEndBtn.textContent = `Set End (${fmtMinSec(trimEnd)})`;
   }
 
   function updateActiveBanner() {
@@ -575,8 +579,19 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       afBanner.style.display = 'none';
       return;
     }
+    const span = Math.max(0, trimEnd - trimStart);
     afBanner.style.display = '';
-    afBannerText.textContent = `Editing Auto-Find #${cand.seqNum} (${fmtMinSec(cand.start)} - ${fmtMinSec(cand.end)}, ${cand.confPct}% confidence)`;
+    afBannerText.textContent = `Editing Auto-Find #${cand.seqNum} (${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} · ${span.toFixed(1)}s · ${cand.confPct}% confidence)`;
+  }
+
+  function syncActiveCandidateTrim() {
+    if (!autoFind.editingId) return;
+    const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+    if (!cand) return;
+    cand.start = Number(trimStart.toFixed(2));
+    cand.end = Number(trimEnd.toFixed(2));
+    updateActiveBanner();
+    renderAutoFindQueue();
   }
 
   function renderSourcePills() {
@@ -731,6 +746,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   videoEl.addEventListener('ended', () => {
     pauseVideo();
+    updateTrimUi();
+  });
+
+  videoEl.addEventListener('seeked', () => {
     updateTrimUi();
   });
 
@@ -932,16 +951,24 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   setStartBtn.addEventListener('click', () => {
     if (duration <= 0) return;
-    trimStart = Math.max(0, Math.min(duration - 0.1, videoEl.currentTime || 0));
-    if (trimEnd <= trimStart + 0.1) trimEnd = Math.min(duration, trimStart + 2);
+    const t = Number((videoEl.currentTime || 0).toFixed(2));
+    trimStart = Math.max(0, Math.min(duration - 0.1, t));
+    if (trimEnd <= trimStart + 0.1) trimEnd = Number(Math.min(duration, trimStart + 2).toFixed(2));
+    if (previewStopTime !== null && previewStopTime < trimEnd) previewStopTime = trimEnd;
+    syncActiveCandidateTrim();
     updateTrimUi();
+    notify(`Start set to ${fmtMinSec(trimStart)}`);
   });
 
   setEndBtn.addEventListener('click', () => {
     if (duration <= 0) return;
-    trimEnd = Math.max(0.1, Math.min(duration, videoEl.currentTime || 0));
-    if (trimStart >= trimEnd - 0.1) trimStart = Math.max(0, trimEnd - 2);
+    const t = Number((videoEl.currentTime || 0).toFixed(2));
+    trimEnd = Math.max(0.1, Math.min(duration, t));
+    if (trimStart >= trimEnd - 0.1) trimStart = Number(Math.max(0, trimEnd - 2).toFixed(2));
+    if (previewStopTime !== null) previewStopTime = trimEnd;
+    syncActiveCandidateTrim();
     updateTrimUi();
+    notify(`End set to ${fmtMinSec(trimEnd)}`);
   });
 
   previewTrimBtn.addEventListener('click', () => startTrimPreview(trimStart, trimEnd));
@@ -1257,11 +1284,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         trimStart = c.start;
         trimEnd = c.end;
         autoFind.editingId = c.id;
-        await seekVideo(videoEl, c.start);
-        updateTrimUi();
         updateActiveBanner();
+        updateTrimUi();
         renderAutoFindQueue();
         cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        await seekVideo(videoEl, c.start);
+        updateTrimUi();
       });
 
       const qSaveBtn = el('button', 'btn btn-primary', 'Quick Save');

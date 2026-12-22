@@ -2198,6 +2198,7 @@ button {
   position: absolute;
   top: 0;
   bottom: 0;
+  min-width: 6px;
   background: rgba(56, 189, 248, 0.42);
   border-left: 2px solid var(--accent);
   border-right: 2px solid var(--accent);
