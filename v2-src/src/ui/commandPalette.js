@@ -1,4 +1,5 @@
 import { V1_URL } from '../config.js';
+import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
 
 export function createCommandPalette({ getState, handlers }) {
   const dialog = document.createElement('dialog');
@@ -8,7 +9,7 @@ export function createCommandPalette({ getState, handlers }) {
   const input = document.createElement('input');
   input.type = 'search';
   input.className = 'cmd-input';
-  input.placeholder = 'Jump to a player, clip, or action...';
+  input.placeholder = 'Jump to a player, clip, model reference, or view...';
   input.setAttribute('aria-label', 'Command palette search');
 
   const listEl = document.createElement('div');
@@ -28,14 +29,21 @@ export function createCommandPalette({ getState, handlers }) {
   function buildItems(query) {
     const state = getState();
     const q = query.trim().toLowerCase();
-    const out = [];
+    const out = [
+      { label: 'Switch to Studio', sub: 'View', hay: 'switch studio home workbench brief', run: () => handlers.onSelectView('studio') },
+      { label: 'Switch to Split View', sub: 'View', hay: 'switch split view overlay compare side by side', run: () => handlers.onSelectView('split') },
+      { label: 'Switch to Ideal Library', sub: 'View', hay: 'switch ideal library model reference stills', run: () => handlers.onSelectView('ideal') }
+    ];
 
     for (const p of state.players) {
       out.push({
         label: p.name,
         sub: `Player · ${p.clipCount} clips`,
         hay: `${p.name} player`.toLowerCase(),
-        run: () => handlers.onSelectPlayer(p.name)
+        run: () => {
+          handlers.onSelectPlayer(p.name);
+          if (state.activeView === 'ideal') handlers.onSelectView('studio');
+        }
       });
     }
 
@@ -45,7 +53,23 @@ export function createCommandPalette({ getState, handlers }) {
         label: title,
         sub: `Clip · ${c.role} · ${c.dateKey}${c.footwork ? ` · ${c.footwork}` : ''}`,
         hay: `${title} ${c.role} ${c.dateKey} ${c.footwork} ${c.sessionTag}`.toLowerCase(),
-        run: () => handlers.onSelectClip(c.id)
+        run: () => {
+          handlers.onSelectClip(c.id);
+          handlers.onSelectView('studio');
+        }
+      });
+    }
+
+    const modelClips = Array.isArray(state.modelClips) ? state.modelClips : [];
+    for (const mc of modelClips) {
+      const label = getIdealClipAutoLabel(mc, modelClips);
+      const shotTxt = SHOT_LABELS[mc.idealShotKey] || '';
+      const angTxt = ANGLE_LABELS[mc.idealAngleKey] || '';
+      out.push({
+        label,
+        sub: 'Model / Reference · Open in Split View',
+        hay: `${label} ${shotTxt} ${angTxt} ${mc.idealShotKey} ${mc.idealAngleKey} model reference ideal`.toLowerCase(),
+        run: () => handlers.onCompareInSplit(state.activeClipId, mc.id)
       });
     }
 
@@ -58,9 +82,9 @@ export function createCommandPalette({ getState, handlers }) {
     ];
     out.push(...actions);
 
-    if (!q) return out.slice(0, 24);
+    if (!q) return out.slice(0, 28);
     const tokens = q.split(/\s+/);
-    return out.filter((it) => tokens.every((t) => it.hay.includes(t))).slice(0, 24);
+    return out.filter((it) => tokens.every((t) => it.hay.includes(t))).slice(0, 28);
   }
 
   function renderList() {
@@ -68,7 +92,7 @@ export function createCommandPalette({ getState, handlers }) {
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-box';
-      empty.textContent = 'No matching players, clips, or actions.';
+      empty.textContent = 'No matching players, clips, model references, or actions.';
       listEl.appendChild(empty);
       return;
     }

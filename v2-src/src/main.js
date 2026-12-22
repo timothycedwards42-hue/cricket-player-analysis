@@ -4,11 +4,14 @@ import {
   fetchDirectoryIndex,
   fetchPlayerWorkspace,
   fetchClipFrames,
-  fetchPlayerRecentMatches
+  fetchPlayerRecentMatches,
+  fetchModelClips
 } from './data/supabaseClient.js';
 import { renderTopBar } from './ui/topBar.js';
 import { renderCoachBrief } from './ui/coachBrief.js';
 import { createVideoWorkbench } from './ui/videoWorkbench.js';
+import { createSplitView } from './ui/splitView.js';
+import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 
 const app = document.getElementById('app');
@@ -18,7 +21,9 @@ const shell = document.createElement('main');
 shell.className = 'shell';
 const briefMount = document.createElement('div');
 const workbenchMount = document.createElement('div');
-shell.append(briefMount, workbenchMount);
+const splitMount = document.createElement('div');
+const idealMount = document.createElement('div');
+shell.append(briefMount, workbenchMount, splitMount, idealMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
@@ -33,6 +38,7 @@ function showToast(msg) {
 }
 
 const state = {
+  activeView: 'studio', // 'studio' | 'split' | 'ideal'
   players: [],
   selectedPlayer: '',
   discipline: 'all',
@@ -41,6 +47,8 @@ const state = {
   workspace: null,
   filteredClips: [],
   activeClipId: '',
+  modelClips: [],
+  loadingModels: false,
   matchStats: null,
   briefCollapsed: getLocalItem('brief_collapsed', '0') === '1',
   expandDrills: false,
@@ -56,11 +64,13 @@ const state = {
 };
 
 let pendingJumpTimestamp = '';
+let cachedActiveFrames = [];
 
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
   const params = new URLSearchParams(raw);
   return {
+    view: params.get('view') || '',
     player: params.get('player') || '',
     clip: params.get('clip') || ''
   };
@@ -68,6 +78,7 @@ function parseHash() {
 
 function updateHash() {
   const params = new URLSearchParams();
+  if (state.activeView && state.activeView !== 'studio') params.set('view', state.activeView);
   if (state.selectedPlayer) params.set('player', state.selectedPlayer);
   if (state.activeClipId) params.set('clip', state.activeClipId);
   const str = params.toString();
@@ -92,8 +103,26 @@ function recomputeFilters() {
   }
 }
 
+function syncViewVisibility() {
+  const isStudio = state.activeView === 'studio';
+  const isSplit = state.activeView === 'split';
+  const isIdeal = state.activeView === 'ideal';
+
+  briefMount.style.display = isStudio ? '' : 'none';
+  workbenchMount.style.display = isStudio ? '' : 'none';
+  splitMount.style.display = isSplit ? '' : 'none';
+  idealMount.style.display = isIdeal ? '' : 'none';
+
+  if (!isStudio) workbench.pause?.();
+  if (!isSplit) splitView.pause?.();
+  if (!isIdeal) idealLibrary.pause?.();
+}
+
 const workbench = createVideoWorkbench(workbenchMount, {
   onToast: showToast,
+  onCompareSplit: (leftClipId, rightClipId) => {
+    openSplitView(leftClipId, rightClipId);
+  },
   onCorrectionSaved: (clipId, updatedReport) => {
     const clip = (state.workspace?.clips || []).find((c) => c.id === clipId);
     if (clip) {
@@ -106,35 +135,84 @@ const workbench = createVideoWorkbench(workbenchMount, {
     renderChromeAndBrief();
     const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
     if (active && active.id === clipId) {
-      workbench.setClip({ clip: active, frames: cachedActiveFrames, loadingFrames: false });
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
     }
   }
 });
 
-let cachedActiveFrames = [];
+const splitView = createSplitView(splitMount, {
+  fetchFrames: fetchClipFrames,
+  onLeftClipChange: (clipId) => {
+    if (!clipId) return;
+    state.activeClipId = clipId;
+    updateHash();
+    renderCoachBrief(briefMount, state, handlers);
+    loadActiveClipFrames(clipId);
+  },
+  onToast: showToast
+});
+
+const idealLibrary = createIdealLibrary(idealMount, {
+  fetchFrames: fetchClipFrames,
+  onCompareInSplit: (modelClipId) => {
+    openSplitView(state.activeClipId, modelClipId);
+  },
+  onModelClipsMutated: (nextList) => {
+    state.modelClips = Array.isArray(nextList) ? nextList : [];
+    renderTopBar(topMount, state, handlers);
+    const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+    if (active) {
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+  },
+  onToast: showToast
+});
+
+function openSplitView(leftClipId = '', rightClipId = '') {
+  state.activeView = 'split';
+  syncViewVisibility();
+  updateHash();
+  renderTopBar(topMount, state, handlers);
+  splitView.setContext({ state, leftClipId: leftClipId || state.activeClipId, rightClipId });
+}
 
 async function loadActiveClipFrames(clipId, jumpTimestamp = '') {
   const clip = state.filteredClips.find((c) => c.id === clipId) || null;
   if (!clip) {
     cachedActiveFrames = [];
-    workbench.setClip({ clip: null, frames: [], loadingFrames: false });
+    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });
     return;
   }
   cachedActiveFrames = [];
-  workbench.setClip({ clip, frames: [], loadingFrames: true });
+  workbench.setClip({ clip, frames: [], modelClips: state.modelClips, loadingFrames: true });
   try {
     const frames = await fetchClipFrames(clip.id);
-    if (state.activeClipId !== clip.id) return; // stale fetch
+    if (state.activeClipId !== clip.id) return;
     cachedActiveFrames = frames;
-    workbench.setClip({ clip, frames, loadingFrames: false, jumpTimestamp });
+    workbench.setClip({ clip, frames, modelClips: state.modelClips, loadingFrames: false, jumpTimestamp });
   } catch (err) {
     if (state.activeClipId !== clip.id) return;
-    workbench.setClip({ clip, frames: [], loadingFrames: false });
+    workbench.setClip({ clip, frames: [], modelClips: state.modelClips, loadingFrames: false });
     showToast(`Could not load clip frames: ${err.message}`);
   }
 }
 
 const handlers = {
+  onSelectView: (view) => {
+    const next = ['studio', 'split', 'ideal'].includes(view) ? view : 'studio';
+    state.activeView = next;
+    syncViewVisibility();
+    updateHash();
+    renderTopBar(topMount, state, handlers);
+    if (next === 'split') {
+      splitView.setContext({ state, leftClipId: state.activeClipId });
+    } else if (next === 'ideal') {
+      idealLibrary.setModelClips(state.modelClips);
+    }
+  },
+  onCompareInSplit: (leftClipId, rightClipId) => {
+    openSplitView(leftClipId, rightClipId);
+  },
   onSelectPlayer: async (name) => {
     if (!name || name === state.selectedPlayer) return;
     state.selectedPlayer = name;
@@ -156,6 +234,7 @@ const handlers = {
     updateHash();
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
+    if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
   },
   onSelectDate: (dk) => {
     state.selectedDate = dk;
@@ -163,6 +242,7 @@ const handlers = {
     updateHash();
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
+    if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
   },
   onSelectClip: (clipId) => {
     if (!clipId) return;
@@ -183,6 +263,8 @@ const handlers = {
   },
   onJumpToClip: (clipId, timestamp) => {
     pendingJumpTimestamp = timestamp || '';
+    state.activeView = 'studio';
+    syncViewVisibility();
     handlers.onSelectClip(clipId);
     workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
@@ -277,40 +359,66 @@ async function loadPlayerData(playerName, preferredClipId = '') {
   updateHash();
   renderChromeAndBrief();
   await loadActiveClipFrames(state.activeClipId);
+  if (state.activeView === 'split') {
+    splitView.setContext({ state, leftClipId: state.activeClipId });
+  }
 }
 
 async function bootstrap(isRefresh = false) {
   state.loadingIndex = true;
+  state.loadingModels = true;
   state.syncError = '';
+  syncViewVisibility();
   renderChromeAndBrief();
-  try {
-    const { players } = await fetchDirectoryIndex();
-    state.players = players;
-    state.loadingIndex = false;
 
-    const hash = parseHash();
-    const savedPlayer = getLocalItem('last_player', '');
-    let target = state.selectedPlayer;
-    if (!isRefresh) {
-      if (hash.player && players.some((p) => p.name === hash.player)) target = hash.player;
-      else if (savedPlayer && players.some((p) => p.name === savedPlayer)) target = savedPlayer;
-    }
-    if (!target || !players.some((p) => p.name === target)) {
-      target = players[0]?.name || '';
-    }
-    state.selectedPlayer = target;
-    if (target) {
-      setLocalItem('last_player', target);
-      await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip);
-    } else {
-      renderChromeAndBrief();
-      workbench.setClip({ clip: null, frames: [], loadingFrames: false });
-    }
-  } catch (err) {
+  const [dirRes, modelsRes] = await Promise.allSettled([
+    fetchDirectoryIndex(),
+    fetchModelClips()
+  ]);
+
+  if (modelsRes.status === 'fulfilled') {
+    state.modelClips = modelsRes.value;
+  }
+  state.loadingModels = false;
+
+  if (dirRes.status === 'rejected') {
     state.loadingIndex = false;
-    state.syncError = err.message || 'Supabase connection failed';
+    state.syncError = dirRes.reason?.message || 'Supabase connection failed';
     renderChromeAndBrief();
     showToast(`Supabase error: ${state.syncError}`);
+    return;
+  }
+
+  const { players } = dirRes.value;
+  state.players = players;
+  state.loadingIndex = false;
+
+  const hash = parseHash();
+  if (!isRefresh && ['studio', 'split', 'ideal'].includes(hash.view)) {
+    state.activeView = hash.view;
+  }
+  syncViewVisibility();
+
+  const savedPlayer = getLocalItem('last_player', '');
+  let target = state.selectedPlayer;
+  if (!isRefresh) {
+    if (hash.player && players.some((p) => p.name === hash.player)) target = hash.player;
+    else if (savedPlayer && players.some((p) => p.name === savedPlayer)) target = savedPlayer;
+  }
+  if (!target || !players.some((p) => p.name === target)) {
+    target = players[0]?.name || '';
+  }
+  state.selectedPlayer = target;
+
+  if (state.activeView === 'ideal') {
+    await idealLibrary.setModelClips(state.modelClips);
+  }
+  if (target) {
+    setLocalItem('last_player', target);
+    await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip);
+  } else {
+    renderChromeAndBrief();
+    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });
   }
 }
 

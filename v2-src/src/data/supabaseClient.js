@@ -314,3 +314,74 @@ export async function saveClipCorrection(sessionId, existingReport, correction) 
 
   return nextReport;
 }
+
+export async function fetchModelClips() {
+  const { data, error } = await supabase
+    .from(SUPABASE_TABLE)
+    .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
+    .eq('report->_modelMeta->>isModelClip', 'true')
+    .order('saved_at', { ascending: false })
+    .limit(200);
+
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+
+  return rows.map((row) => {
+    const rep = row.report && typeof row.report === 'object' ? row.report : {};
+    const mm = rep._modelMeta && typeof rep._modelMeta === 'object' ? rep._modelMeta : {};
+    const disc = String(row.discipline || 'batting').toLowerCase();
+    return {
+      id: row.id,
+      savedAt: row.saved_at,
+      fileStamp: row.file_stamp || '',
+      dateKey: normalizeDateKey(row.file_stamp, row.saved_at),
+      role: disc.includes('bowl') ? 'bowling' : 'batting',
+      handedness: row.handedness || '',
+      style: row.style || '',
+      thumbnail: row.thumbnail || '',
+      report: rep,
+      idealShotKey: String(mm.idealShotKey || '').trim(),
+      idealAngleKey: String(mm.idealAngleKey || '').trim(),
+      modelNote: String(mm.modelNote || '').trim(),
+      modelPillars: Array.isArray(mm.modelPillars) ? mm.modelPillars : [],
+      isModelClip: true
+    };
+  });
+}
+
+export async function updateModelClipTags(clipId, existingReport, { idealShotKey = '', idealAngleKey = '', autoLabel = '' } = {}) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const prevMeta = baseReport._modelMeta && typeof baseReport._modelMeta === 'object' ? baseReport._modelMeta : {};
+  const nextReport = {
+    ...baseReport,
+    _modelMeta: {
+      ...prevMeta,
+      isModelClip: true,
+      idealShotKey: String(idealShotKey || '').trim(),
+      idealAngleKey: String(idealAngleKey || '').trim(),
+      modelShotType: String(autoLabel || '').trim()
+    }
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', clipId);
+
+  if (error) throw error;
+  return nextReport;
+}
+
+export async function removeModelClipFromLibrary(clipId, existingReport) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const nextReport = { ...baseReport };
+  delete nextReport._modelMeta;
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', clipId);
+
+  if (error) throw error;
+  return nextReport;
+}

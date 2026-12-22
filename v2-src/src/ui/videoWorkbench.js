@@ -1,4 +1,5 @@
 import { saveClipCorrection } from '../data/supabaseClient.js';
+import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
 
 function parseTimestampSec(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -49,10 +50,11 @@ function pickRecorderMime() {
   return { mimeType: '', ext: 'webm' };
 }
 
-export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) {
+export function createVideoWorkbench(container, { onToast, onCorrectionSaved, onCompareSplit }) {
   const wb = {
     clip: null,
     frames: [],
+    modelClips: [],
     frameIdx: 0,
     loadingFrames: false,
     playing: false,
@@ -549,7 +551,16 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
       }
     });
 
-    rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl, fsBtnEl);
+    const splitBtn = document.createElement('button');
+    splitBtn.type = 'button';
+    splitBtn.className = 'btn';
+    splitBtn.textContent = 'Split View';
+    splitBtn.disabled = !wb.clip;
+    splitBtn.addEventListener('click', () => {
+      if (wb.clip) onCompareSplit?.(wb.clip.id, '');
+    });
+
+    rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
 
@@ -861,6 +872,23 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
 
           body.append(top, sum);
           if (meta.textContent) body.appendChild(meta);
+          if (cat !== 'strength' && wb.modelClips.length) {
+            const bestMc = findBestModelClipForFinding(wb.modelClips, {
+              discipline: wb.clip.role,
+              clipType: wb.clip.clipType,
+              themeKey: f.themeKey || f.title || ''
+            });
+            if (bestMc) {
+              const mcLabel = getIdealClipAutoLabel(bestMc, wb.modelClips);
+              const mcBtn = document.createElement('button');
+              mcBtn.type = 'button';
+              mcBtn.className = 'model-ref-btn';
+              mcBtn.textContent = `Model / Reference: ${mcLabel}`;
+              mcBtn.title = 'Compare side-by-side against this Model / Reference clip in Split View';
+              mcBtn.addEventListener('click', () => onCompareSplit?.(wb.clip.id, bestMc.id));
+              body.appendChild(mcBtn);
+            }
+          }
           card.append(rank, body);
           fList.appendChild(card);
           findingCardEls.push(card);
@@ -944,10 +972,11 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     }
   }
 
-  function setClip({ clip, frames = [], loadingFrames = false, jumpTimestamp = '' }) {
+  function setClip({ clip, frames = [], modelClips = null, loadingFrames = false, jumpTimestamp = '' }) {
     const clipChanged = clip?.id !== wb.clip?.id;
     wb.clip = clip || null;
     wb.frames = Array.isArray(frames) ? frames : [];
+    if (Array.isArray(modelClips)) wb.modelClips = modelClips;
     wb.loadingFrames = loadingFrames;
     if (clipChanged) {
       wb.frameIdx = 0;
@@ -967,5 +996,5 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     render();
   }
 
-  return { setClip, render };
+  return { setClip, render, pause: stopPlayback };
 }

@@ -1203,3 +1203,220 @@ button {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* Split View & Onion-Skin Overlay */
+.split-shell,
+.ideal-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.split-bar,
+.ideal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.split-pane-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.split-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.split-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 290px);
+  min-height: 360px;
+  max-height: 70vh;
+  background: #05080d;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.split-stage.overlay-stage {
+  height: calc(100vh - 260px);
+  max-height: 76vh;
+}
+
+.split-scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Ideal Reference Library */
+.ideal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.ideal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ideal-media {
+  position: relative;
+  width: 100%;
+  height: 164px;
+  background: #05080d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--subtle);
+  font-size: 0.76rem;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.ideal-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.ideal-still-badge {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.88);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.ideal-phase-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(11, 15, 23, 0.82);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.ideal-card-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ideal-card-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.ideal-card-title.untagged {
+  color: #fcd34d;
+}
+
+.ideal-tag-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.extractor-box {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.extractor-stage {
+  position: relative;
+  width: 100%;
+  max-height: 520px;
+  background: #05080d;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.extractor-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  width: auto;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.extractor-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+
+.model-ref-btn {
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  background: var(--bowling-soft);
+  color: #fde68a;
+  font-size: 0.71rem;
+  font-weight: 600;
+}
+
+.model-ref-btn:hover {
+  background: rgba(245, 158, 11, 0.24);
+}

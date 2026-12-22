@@ -5,7 +5,7 @@ export function renderTopBar(container, state, handlers) {
   const bar = document.createElement('header');
   bar.className = 'topbar';
 
-  // Left: Brand + Preview badge + Open v1
+  // Left: Brand + Preview badge + View Switcher + Open v1
   const left = document.createElement('div');
   left.className = 'topbar-left';
   const brand = document.createElement('span');
@@ -14,15 +14,39 @@ export function renderTopBar(container, state, handlers) {
   const pill = document.createElement('span');
   pill.className = 'preview-pill';
   pill.textContent = 'v2 Preview';
+
+  const viewSeg = document.createElement('div');
+  viewSeg.className = 'segmented';
+  viewSeg.setAttribute('role', 'tablist');
+  viewSeg.setAttribute('aria-label', 'Workspace view');
+  const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
+  for (const [val, label] of [
+    ['studio', 'Studio'],
+    ['split', 'Split View'],
+    ['ideal', `Ideal Library (${modelCount})`]
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.role = 'tab';
+    b.setAttribute('aria-selected', String(state.activeView === val));
+    b.className = `seg-btn${state.activeView === val ? ' active' : ''}`;
+    b.textContent = label;
+    b.addEventListener('click', () => handlers.onSelectView(val));
+    viewSeg.appendChild(b);
+  }
+
   const v1Link = document.createElement('a');
   v1Link.className = 'v1-link';
   v1Link.href = V1_URL;
   v1Link.textContent = 'Open v1';
-  left.append(brand, pill, v1Link);
+  left.append(brand, pill, viewSeg, v1Link);
 
   // Center: Global context variables (Player | Discipline | Session Date)
   const center = document.createElement('div');
   center.className = 'topbar-center';
+  if (state.activeView === 'ideal') {
+    center.style.opacity = '0.55';
+  }
 
   const playerSel = document.createElement('select');
   playerSel.className = 'ctrl-select';
