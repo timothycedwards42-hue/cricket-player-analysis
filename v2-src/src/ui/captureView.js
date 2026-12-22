@@ -556,6 +556,12 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     afScanBtn.style.display = autoFind.scanning ? 'none' : '';
     afCancelBtn.style.display = autoFind.scanning ? '' : 'none';
     clearSourcesBtn.style.display = sources.length ? '' : 'none';
+    const checkedCount = autoFind.candidates.filter((c) => c.checked).length;
+    afDelSelBtn.disabled = checkedCount === 0 || lock;
+    afSaveSelBtn.disabled = checkedCount === 0 || lock;
+    afGrid.querySelectorAll('.autofind-qsave-btn').forEach((b) => {
+      b.disabled = !ready || lock;
+    });
   }
 
   function enterClipZoom(startSec, endSec) {
@@ -1172,6 +1178,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     } finally {
       busy = false;
       updateControlsEnabled();
+      renderAutoFindQueue();
     }
   }
 
@@ -1387,7 +1394,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
           updateTrimUi();
         });
 
-        const qSaveBtn = el('button', 'btn btn-primary', c.trimmed ? 'Save Trimmed' : 'Quick Save');
+        const qSaveBtn = el('button', 'btn btn-primary autofind-qsave-btn', c.trimmed ? 'Save Trimmed' : 'Quick Save');
         qSaveBtn.type = 'button';
         qSaveBtn.disabled = busy;
         qSaveBtn.addEventListener('click', async () => {
