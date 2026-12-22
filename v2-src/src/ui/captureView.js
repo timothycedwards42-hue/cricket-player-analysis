@@ -1534,9 +1534,6 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       topRow.append(chkLabel, xBtn);
 
       const actRow = el('div', 'btn-group');
-      const prevBtn = el('button', 'btn', 'Preview');
-      prevBtn.type = 'button';
-      prevBtn.addEventListener('click', () => startTrimPreview(c.start, c.end));
 
       if (c.id === autoFind.editingId) {
         const editingBtn = el('button', 'btn btn-primary', 'Editing Above ↑');
@@ -1544,7 +1541,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         editingBtn.addEventListener('click', () => {
           cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
-        actRow.append(prevBtn, editingBtn);
+        actRow.append(editingBtn);
       } else {
         const loadBtn = el('button', 'btn', 'Load & Trim');
         loadBtn.type = 'button';
@@ -1593,7 +1590,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
           }
         });
 
-        actRow.append(prevBtn, loadBtn, qSaveBtn);
+        actRow.append(loadBtn, qSaveBtn);
       }
       body.append(topRow, actRow);
       card.append(thumbWrap, body);
