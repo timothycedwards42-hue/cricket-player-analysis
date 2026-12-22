@@ -6785,13 +6785,12 @@
             <h2 id="reportTitle">Player Portal</h2>
           </div>
           <div class="btn-group" style="position:relative;">
-            <button type="button" class="btn-sm" id="portalMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="Player actions, Model Vault &amp; Progress Reports">More ▾</button>
+            <button type="button" class="btn-sm" id="portalMoreMenuBtn" aria-haspopup="true" aria-expanded="false" title="Player actions &amp; Progress Reports">More ▾</button>
             <button type="button" class="btn-sm btn-primary" id="sendReportToStagingBtn" disabled style="display:none;" title="Run AI biomechanical analysis on the currently loaded clip in the background">Run AI Analysis</button>
             <span class="badge badge-pitch" id="reportSourceBadge" style="display:none;">Ready</span>
             <div id="portalMoreMenuPopover" style="display:none; position:absolute; top:calc(100% + 6px); right:0; z-index:80; min-width:190px; background:var(--surface-elevated); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:6px; box-shadow:0 10px 28px rgba(0,0,0,0.45); flex-direction:column; gap:4px;">
               <button type="button" class="btn-sm btn-ghost" id="portalEditProfileBtn" style="justify-content:flex-start; width:100%;" title="Edit this player's profile">Edit Profile</button>
               <button type="button" class="btn-sm btn-ghost" id="portalNewPlayerBtn" style="justify-content:flex-start; width:100%;" title="Create a new player profile">+ New Player</button>
-              <button type="button" class="btn-sm btn-ghost" id="portalModelVaultBtn" style="justify-content:flex-start; width:100%;" title="Browse starred Club Model Clips &amp; curated Pro Reference Videos">Model Vault</button>
               <button type="button" class="btn-sm btn-ghost" id="portalProgressReportBtn" style="justify-content:flex-start; width:100%;" title="Generate or view a Cross-Session Progress Report">Progress Report</button>
               <div style="height:1px; background:var(--border); margin:2px 0;"></div>
               <button type="button" class="btn-sm btn-ghost" id="portalDeletePlayerBtn" style="justify-content:flex-start; width:100%; color:var(--danger);" title="Delete this player and all their saved clips">Delete Player</button>
@@ -31628,7 +31627,6 @@ Return STRICT JSON matching this exact schema:
         ]
       };
 
-      const portalModelVaultBtn = document.getElementById('portalModelVaultBtn');
       const modelClipDialog = document.getElementById('modelClipDialog');
       const modelClipSubtitle = document.getElementById('modelClipSubtitle');
       const modelClipEnabledChk = document.getElementById('modelClipEnabledChk');
@@ -32200,7 +32198,6 @@ Return STRICT JSON matching this exact schema:
       }
 
       vaultDisciplineSelect?.addEventListener('change', () => populateVaultPillarSelect(vaultDisciplineSelect.value));
-      portalModelVaultBtn?.addEventListener('click', openModelVaultDialog);
       document.getElementById('closeModelVaultDialogBtn')?.addEventListener('click', () => { resetVaultVideoForm(); modelVaultDialog?.close(); });
       document.getElementById('doneModelVaultBtn')?.addEventListener('click', () => { resetVaultVideoForm(); modelVaultDialog?.close(); });
       document.getElementById('cancelEditVaultVideoBtn')?.addEventListener('click', () => {
