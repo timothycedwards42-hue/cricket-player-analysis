@@ -91,6 +91,7 @@ export function createVideoWorkbench(container, {
   onCorrectionSaved,
   onCommentsSaved,
   onFrameFlagsSaved,
+  onRunClipAI,
   onCompareSplit,
   onLiveFrame,
   onLiveDraw,
@@ -130,8 +131,12 @@ export function createVideoWorkbench(container, {
     laserMode: false,
     localLaser: null,
     remoteLaser: null,
+    aiBusy: false,
+    aiStatus: '',
     rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, startMs: 0, withAudio: false }
   };
+
+  let runAiBtnEl = null;
 
   let applyingRemote = false;
   let remoteLaserTimer = null;
@@ -1620,9 +1625,23 @@ export function createVideoWorkbench(container, {
     const rep = wb.clip.report || {};
     const head = document.createElement('div');
     head.className = 'report-head';
+    const headTop = document.createElement('div');
+    headTop.className = 'report-head-top';
     const rTitle = document.createElement('h2');
     rTitle.className = 'report-title';
     rTitle.textContent = wb.clip.clipType || (wb.clip.role === 'bowling' ? 'Bowling Clip' : 'Batting Clip');
+
+    const runAiBtn = document.createElement('button');
+    runAiBtn.type = 'button';
+    runAiBtn.className = `btn${wb.clip.hasAnalysis ? '' : ' btn-primary'}`;
+    runAiBtn.textContent = wb.aiBusy
+      ? (wb.aiStatus || 'Analyzing...')
+      : (wb.clip.hasAnalysis ? 'Re-run AI' : 'Run AI');
+    runAiBtn.disabled = wb.aiBusy || !wb.frames.length;
+    runAiBtn.title = 'Analyze this clip with Gemini using its frames, Clip Notes, and Frame Flags';
+    runAiBtn.addEventListener('click', () => onRunClipAI?.(wb.clip, wb.frames));
+    runAiBtnEl = runAiBtn;
+    headTop.append(rTitle, runAiBtn);
 
     const pillRow = document.createElement('div');
     pillRow.className = 'pill-row';
@@ -1654,7 +1673,7 @@ export function createVideoWorkbench(container, {
     dtPill.className = 'pill';
     dtPill.textContent = wb.clip.dateKey;
     pillRow.appendChild(dtPill);
-    head.append(rTitle, pillRow);
+    head.append(headTop, pillRow);
 
     // Compact Correct AI strip (batting clips, safe report-only update)
     if (wb.clip.role === 'batting' && wb.clip.hasAnalysis) {
@@ -2102,6 +2121,17 @@ export function createVideoWorkbench(container, {
     drawCanvas();
   }
 
+  function setAiBusy(busy, status = '') {
+    wb.aiBusy = Boolean(busy);
+    wb.aiStatus = String(status || '');
+    if (runAiBtnEl) {
+      runAiBtnEl.disabled = wb.aiBusy || !wb.frames.length;
+      runAiBtnEl.textContent = wb.aiBusy
+        ? (wb.aiStatus || 'Analyzing...')
+        : (wb.clip?.hasAnalysis ? 'Re-run AI' : 'Run AI');
+    }
+  }
+
   return {
     setClip,
     render,
@@ -2110,6 +2140,7 @@ export function createVideoWorkbench(container, {
     applyRemoteFrame,
     applyRemoteDrawings,
     setRemoteLaser,
-    setLaserMode
+    setLaserMode,
+    setAiBusy
   };
 }

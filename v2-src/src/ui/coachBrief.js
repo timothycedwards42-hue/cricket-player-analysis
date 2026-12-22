@@ -257,12 +257,23 @@ function extractSessionFocusCues(state, activeSession) {
   return { items: ranked, sourceLabel: targetDate ? `Clips ${targetDate}` : 'Latest clips', fromSummary: false };
 }
 
-function renderSessionSummaryPanel(state, handlers, summarySessions, activeSession) {
-  const aiSummary = activeSession?.sessionMeta?.aiSummary;
-  if (!aiSummary) return null;
+function renderSessionSummaryPanel(state, handlers, summarySessions, activeSession, allNotesDates, fallbackDate) {
+  const selectedDate = state.selectedSummaryDate && allNotesDates.includes(state.selectedSummaryDate)
+    ? state.selectedSummaryDate
+    : (activeSession?.sessionDate || fallbackDate);
+  const matchingSession = (state.workspace?.coachingSessions || []).find(
+    (s) => (s.sessionMeta?.dateKey || s.dateKey) === selectedDate
+  ) || null;
+  const aiSummary = matchingSession?.sessionMeta?.aiSummary || null;
+  const summaryDateSet = new Set(summarySessions.map((s) => s.sessionDate).filter(Boolean));
 
   const allClips = state.workspace?.clips || [];
-  const sessionDate = activeSession.sessionDate || '';
+  const sessionClips = allClips.filter((c) => c.dateKey === selectedDate);
+  const analyzedInDate = sessionClips.filter((c) => c.hasAnalysis && c.report && !c.report._framesOnly).length;
+  const sessionNoteCount = Array.isArray(matchingSession?.sessionMeta?.comments)
+    ? matchingSession.sessionMeta.comments.length
+    : 0;
+
   const panel = document.createElement('div');
   panel.className = 'brief-expand-panel';
 
@@ -272,46 +283,67 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
   const leftHead = document.createElement('div');
   leftHead.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
   const pTitle = document.createElement('strong');
-  pTitle.textContent = activeSession.sessionMeta?.title || 'Session Summary';
+  pTitle.textContent = matchingSession?.sessionMeta?.title || 'Session Summary';
   leftHead.appendChild(pTitle);
 
-  if (summarySessions.length > 1) {
+  if (allNotesDates.length > 0) {
     const sessSel = document.createElement('select');
     sessSel.className = 'mini-select';
-    sessSel.setAttribute('aria-label', 'Choose saved session summary');
-    for (const s of summarySessions) {
+    sessSel.setAttribute('aria-label', 'Choose session date for summary');
+    for (const dk of allNotesDates) {
       const o = document.createElement('option');
-      o.value = s.id;
-      o.textContent = `${s.sessionDate || 'Session'}${s.sessionMeta?.title ? ` · ${s.sessionMeta.title}` : ''}`;
-      if (s.id === activeSession.id) o.selected = true;
+      o.value = dk;
+      o.textContent = `${dk}${summaryDateSet.has(dk) ? ' · Saved' : ''}`;
+      if (dk === selectedDate) o.selected = true;
       sessSel.appendChild(o);
     }
-    sessSel.addEventListener('change', () => handlers.onSelectSummarySession(sessSel.value));
+    sessSel.addEventListener('change', () => handlers.onSelectSummaryDate(sessSel.value));
     leftHead.appendChild(sessSel);
-  } else if (sessionDate) {
-    const dt = document.createElement('span');
-    dt.className = 'pill';
-    dt.textContent = sessionDate;
-    leftHead.appendChild(dt);
   }
 
-  for (const [disc, cls] of [['batting', 'pill-batting'], ['bowling', 'pill-bowling']]) {
-    const rating = aiSummary[disc]?.sessionRating;
-    if (rating !== undefined && rating !== null && Number.isFinite(Number(rating))) {
-      const rp = document.createElement('span');
-      rp.className = `pill ${cls}`;
-      rp.textContent = `${disc === 'batting' ? 'Batting' : 'Bowling'} ${Number(rating).toFixed(1)}/10`;
-      leftHead.appendChild(rp);
+  if (aiSummary) {
+    for (const [disc, cls] of [['batting', 'pill-batting'], ['bowling', 'pill-bowling']]) {
+      const rating = aiSummary[disc]?.sessionRating;
+      if (rating !== undefined && rating !== null && Number.isFinite(Number(rating))) {
+        const rp = document.createElement('span');
+        rp.className = `pill ${cls}`;
+        rp.textContent = `${disc === 'batting' ? 'Batting' : 'Bowling'} ${Number(rating).toFixed(1)}/10`;
+        leftHead.appendChild(rp);
+      }
     }
   }
+
+  const rightHead = document.createElement('div');
+  rightHead.className = 'btn-group';
+  const genBtn = document.createElement('button');
+  genBtn.type = 'button';
+  genBtn.className = `btn${aiSummary ? '' : ' btn-primary'}`;
+  genBtn.textContent = state.aiSessionBusy
+    ? (state.aiSessionStatus || 'Summarizing...')
+    : (aiSummary ? 'Regenerate Summary' : 'Generate Summary');
+  genBtn.disabled = Boolean(state.aiSessionBusy) || (!sessionClips.length && !sessionNoteCount && !matchingSession?.sessionMeta?.plan && !matchingSession?.sessionMeta?.outcomes);
+  genBtn.addEventListener('click', () => handlers.onGenerateSessionSummary(selectedDate));
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'link-btn';
   closeBtn.textContent = 'Close';
   closeBtn.addEventListener('click', () => handlers.onToggleSummary());
-  topRow.append(leftHead, closeBtn);
+  rightHead.append(genBtn, closeBtn);
+  topRow.append(leftHead, rightHead);
   panel.appendChild(topRow);
+
+  if (!aiSummary) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-box';
+    empty.textContent = sessionClips.length || sessionNoteCount
+      ? `No AI Session Summary saved for ${selectedDate} yet. Click "Generate Summary" to synthesize ${sessionClips.length} clip${sessionClips.length === 1 ? '' : 's'} (${analyzedInDate} analyzed) and ${sessionNoteCount} session note${sessionNoteCount === 1 ? '' : 's'}.`
+      : `No clips or session notes for ${selectedDate} yet.`;
+    panel.appendChild(empty);
+    return panel;
+  }
+
+  const sessionDate = selectedDate;
 
   if (aiSummary.verdict) {
     const v = document.createElement('p');
@@ -560,14 +592,13 @@ export function renderCoachBrief(container, state, handlers) {
   msgBtn.textContent = 'Message Player';
   msgBtn.addEventListener('click', () => handlers.onTogglePlayerMessage());
   rightBtns.appendChild(msgBtn);
-  if (activeSession) {
-    const sumBtn = document.createElement('button');
-    sumBtn.type = 'button';
-    sumBtn.className = `btn${state.expandSummary ? ' btn-primary' : ''}`;
-    sumBtn.textContent = state.expandSummary ? 'Hide Summary' : 'Session Summary';
-    sumBtn.addEventListener('click', () => handlers.onToggleSummary());
-    rightBtns.appendChild(sumBtn);
-  }
+
+  const sumBtn = document.createElement('button');
+  sumBtn.type = 'button';
+  sumBtn.className = `btn${state.expandSummary ? ' btn-primary' : ''}`;
+  sumBtn.textContent = state.expandSummary ? 'Hide Summary' : 'Session Summary';
+  sumBtn.addEventListener('click', () => handlers.onToggleSummary());
+  rightBtns.appendChild(sumBtn);
   const toggleBriefBtn = document.createElement('button');
   toggleBriefBtn.type = 'button';
   toggleBriefBtn.className = 'btn';
@@ -954,8 +985,8 @@ export function renderCoachBrief(container, state, handlers) {
   }
 
   // Expandable Session Summary Panel (accessible even when KPI brief is collapsed)
-  if (state.expandSummary && activeSession) {
-    const sumPanel = renderSessionSummaryPanel(state, handlers, summarySessions, activeSession);
+  if (state.expandSummary) {
+    const sumPanel = renderSessionSummaryPanel(state, handlers, summarySessions, activeSession, allNotesDates, targetNotesDate);
     if (sumPanel) section.appendChild(sumPanel);
   }
 

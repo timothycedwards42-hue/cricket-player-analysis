@@ -6,8 +6,15 @@ import {
   fetchClipFrames,
   fetchPlayerRecentMatches,
   fetchModelClips,
-  saveSessionComments
+  saveSessionComments,
+  saveClipAiReport,
+  saveSessionAiSummary
 } from './data/supabaseClient.js';
+import {
+  analyzeSingleClip,
+  generateSessionSummary,
+  hasGeminiApiKey
+} from './data/aiAnalysis.js';
 import { renderTopBar } from './ui/topBar.js';
 import { renderLiveBar } from './ui/liveBar.js';
 import { renderCoachBrief } from './ui/coachBrief.js';
@@ -15,6 +22,7 @@ import { createVideoWorkbench } from './ui/videoWorkbench.js';
 import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCommandPalette } from './ui/commandPalette.js';
+import { createAiSettingsDialog } from './ui/aiSettingsDialog.js';
 import { createLiveSession } from './data/liveSession.js';
 import {
   gatherSessionMessageContext,
@@ -64,6 +72,12 @@ const state = {
   expandFocus: false,
   expandMatches: false,
   expandSummary: false,
+  selectedSummaryDate: '',
+  aiBusyClipId: '',
+  aiClipStatus: '',
+  aiSessionBusy: false,
+  aiSessionStatus: '',
+  hasAiKey: hasGeminiApiKey(),
   expandSessionNotes: false,
   selectedNotesDate: '',
   expandPlayerMessage: false,
@@ -189,6 +203,59 @@ const workbench = createVideoWorkbench(workbenchMount, {
     const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
     if (active && active.id === clipId) {
       workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+  },
+  onRunClipAI: async (clip, frames) => {
+    if (!clip) return;
+    if (!hasGeminiApiKey()) {
+      aiSettings.open();
+      showToast('Add your Gemini API key to run AI analysis');
+      return;
+    }
+    if (!Array.isArray(frames) || !frames.length) {
+      showToast('This clip has no frames available to analyze.');
+      return;
+    }
+    state.aiBusyClipId = clip.id;
+    state.aiClipStatus = 'Analyzing...';
+    workbench.setAiBusy(true, state.aiClipStatus);
+    try {
+      const aiReport = await analyzeSingleClip({
+        clip,
+        frames,
+        profile: state.workspace?.profile || null,
+        workspaceClips: state.workspace?.clips || [],
+        onStatus: (msg) => {
+          state.aiClipStatus = msg;
+          workbench.setAiBusy(true, msg);
+        }
+      });
+      const updatedReport = await saveClipAiReport(clip.id, clip.report, aiReport);
+      const target = (state.workspace?.clips || []).find((c) => c.id === clip.id);
+      if (target) {
+        target.report = updatedReport;
+        target.hasAnalysis = true;
+        target.rating = typeof updatedReport.overallRating === 'number' && Number.isFinite(updatedReport.overallRating)
+          ? updatedReport.overallRating
+          : null;
+        if (updatedReport.clipType) target.clipType = String(updatedReport.clipType).trim();
+        target.footwork = updatedReport.footwork && updatedReport.footwork !== 'n/a' ? String(updatedReport.footwork) : '';
+        target.cameraAngle = String(updatedReport.cameraAngle || '').trim();
+      }
+      recomputeFilters();
+      renderChromeAndBrief();
+      const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+      if (active && active.id === clip.id) {
+        workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+      }
+      showToast('AI analysis saved to Supabase');
+    } catch (err) {
+      if (err?.code === 'MISSING_API_KEY') aiSettings.open();
+      showToast(`AI analysis failed: ${err.message}`);
+    } finally {
+      state.aiBusyClipId = '';
+      state.aiClipStatus = '';
+      workbench.setAiBusy(false, '');
     }
   },
   onLiveFrame: (data) => {
@@ -411,6 +478,7 @@ const handlers = {
     state.expandFocus = false;
     state.expandMatches = false;
     state.expandSummary = false;
+    state.selectedSummaryDate = '';
     state.expandSessionNotes = false;
     state.selectedNotesDate = '';
     state.expandPlayerMessage = false;
@@ -495,6 +563,17 @@ const handlers = {
   },
   onToggleSummary: () => {
     state.expandSummary = !state.expandSummary;
+    if (state.expandSummary && !state.selectedSummaryDate) {
+      const activeClipDate = (state.workspace?.clips || []).find((c) => c.id === state.activeClipId)?.dateKey;
+      state.selectedSummaryDate = state.selectedDate !== 'all'
+        ? state.selectedDate
+        : (activeClipDate && activeClipDate !== 'unknown' ? activeClipDate : (state.availableDates[0] || ''));
+    }
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectSummaryDate: (dk) => {
+    state.selectedSummaryDate = dk || '';
+    state.expandSummary = true;
     renderCoachBrief(briefMount, state, handlers);
   },
   onSelectSummarySession: (sessionId) => {
@@ -502,6 +581,52 @@ const handlers = {
     state.expandSummary = true;
     renderCoachBrief(briefMount, state, handlers);
   },
+  onGenerateSessionSummary: async (dateKey) => {
+    if (!hasGeminiApiKey()) {
+      aiSettings.open();
+      showToast('Add your Gemini API key to generate a Session Summary');
+      return;
+    }
+    const cleanDate = dateKey || state.selectedDate || state.availableDates[0] || new Date().toISOString().slice(0, 10);
+    state.aiSessionBusy = true;
+    state.aiSessionStatus = 'Summarizing...';
+    state.expandSummary = true;
+    state.selectedSummaryDate = cleanDate;
+    renderCoachBrief(briefMount, state, handlers);
+    try {
+      const existingRec = (state.workspace?.coachingSessions || []).find(
+        (s) => (s.sessionMeta?.dateKey || s.dateKey) === cleanDate
+      ) || null;
+      const aiSummary = await generateSessionSummary({
+        playerName: state.selectedPlayer,
+        dateKey: cleanDate,
+        sessionRec: existingRec,
+        clips: state.workspace?.clips || [],
+        profile: state.workspace?.profile || null,
+        activeDrills: state.workspace?.trainingPlan || [],
+        onStatus: (msg) => {
+          state.aiSessionStatus = msg;
+          renderCoachBrief(briefMount, state, handlers);
+        }
+      });
+      const updated = await saveSessionAiSummary(state.selectedPlayer, cleanDate, existingRec, aiSummary);
+      const list = Array.isArray(state.workspace?.coachingSessions) ? [...state.workspace.coachingSessions] : [];
+      const idx = list.findIndex((s) => s.id === updated.id || (s.sessionMeta?.dateKey || s.dateKey) === cleanDate);
+      if (idx >= 0) list[idx] = updated;
+      else list.unshift(updated);
+      if (state.workspace) state.workspace.coachingSessions = list;
+      state.selectedSummarySessionId = updated.id;
+      showToast(`Session Summary saved for ${cleanDate}`);
+    } catch (err) {
+      if (err?.code === 'MISSING_API_KEY') aiSettings.open();
+      showToast(`Summary failed: ${err.message}`);
+    } finally {
+      state.aiSessionBusy = false;
+      state.aiSessionStatus = '';
+      renderCoachBrief(briefMount, state, handlers);
+    }
+  },
+  onOpenAiSettings: () => aiSettings.open(),
   onToggleSessionNotes: () => {
     state.expandSessionNotes = !state.expandSessionNotes;
     renderCoachBrief(briefMount, state, handlers);
@@ -633,6 +758,14 @@ const handlers = {
 const palette = createCommandPalette({
   getState: () => state,
   handlers
+});
+
+const aiSettings = createAiSettingsDialog({
+  onSaved: () => {
+    state.hasAiKey = hasGeminiApiKey();
+    renderTopBar(topMount, state, handlers);
+  },
+  onToast: showToast
 });
 
 function resolveMessageContext() {

@@ -460,6 +460,93 @@ export async function saveClipFrameFlags(sessionId, existingReport, nextFlags) {
   return nextReport;
 }
 
+export async function saveClipAiReport(sessionId, existingReport, aiReport) {
+  const base = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const preservedMeta = base._meta && typeof base._meta === 'object' ? { ...base._meta } : {};
+  const nextReport = {
+    ...aiReport,
+    _meta: {
+      ...preservedMeta,
+      ...(aiReport?._meta && typeof aiReport._meta === 'object' ? aiReport._meta : {})
+    }
+  };
+  if (preservedMeta.coachNotes && !nextReport._meta.coachNotes) {
+    nextReport._meta.coachNotes = preservedMeta.coachNotes;
+  }
+  if (Array.isArray(base._comments)) nextReport._comments = base._comments;
+  if (Array.isArray(base._frameFlags)) nextReport._frameFlags = base._frameFlags;
+  if (base._aiCorrection) nextReport._aiCorrection = base._aiCorrection;
+  if (base._modelMeta) nextReport._modelMeta = base._modelMeta;
+  if (base._note !== undefined) nextReport._note = base._note;
+  if (base._cloudFramesArchived) nextReport._cloudFramesArchived = base._cloudFramesArchived;
+  if (base._archivedLocally) nextReport._archivedLocally = base._archivedLocally;
+  if (base._archiveFilePath) nextReport._archiveFilePath = base._archiveFilePath;
+  delete nextReport._framesOnly;
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+  return nextReport;
+}
+
+export async function saveSessionAiSummary(playerName, dateKey, existingSessionRecord, aiSummary) {
+  const cleanName = String(playerName || '').trim();
+  const cleanDate = String(dateKey || '').trim();
+  if (!cleanName || !cleanDate || cleanDate === 'all') {
+    throw new Error('Select a valid player and session date first.');
+  }
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const recId = existingSessionRecord?.id || `session_${slug}_${cleanDate}`;
+  const mergedMeta = {
+    dateKey: cleanDate,
+    title: '',
+    focusAreas: [],
+    plan: '',
+    outcomes: '',
+    comments: [],
+    ...(existingSessionRecord?.sessionMeta || {}),
+    aiSummary
+  };
+  const reportObj = { _coachingSession: true, sessionMeta: mergedMeta };
+  const savedAt = existingSessionRecord?.savedAt || `${cleanDate}T12:00:00.000Z`;
+
+  if (existingSessionRecord?.id) {
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .update({ report: reportObj })
+      .eq('id', recId);
+    if (error) throw error;
+  } else {
+    const payload = {
+      id: recId,
+      player_name: cleanName,
+      discipline: 'coaching_session',
+      session_tag: mergedMeta.title || `Session ${cleanDate}`,
+      file_stamp: `${cleanDate} 12:00`,
+      saved_at: savedAt,
+      handedness: '',
+      style: '',
+      thumbnail: null,
+      clips_meta: [],
+      report: reportObj
+    };
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+  }
+
+  return {
+    id: recId,
+    savedAt,
+    dateKey: cleanDate,
+    sessionMeta: mergedMeta
+  };
+}
+
 export async function saveSessionComments(playerName, dateKey, existingSessionRecord, nextComments) {
   const cleanName = String(playerName || '').trim();
   const cleanDate = String(dateKey || '').trim();

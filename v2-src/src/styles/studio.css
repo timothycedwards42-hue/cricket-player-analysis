@@ -2066,3 +2066,29 @@ button {
   border-color: rgba(239, 68, 68, 0.45);
   color: #fca5a5;
 }
+
+/* AI Settings Dialog & Report Header Action Row */
+.report-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-dialog {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.ai-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

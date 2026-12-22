@@ -124,6 +124,15 @@ export function renderTopBar(container, state, handlers) {
     else handlers.onStartLive?.();
   });
 
+  const aiBtn = document.createElement('button');
+  aiBtn.type = 'button';
+  aiBtn.className = 'btn';
+  aiBtn.title = state.hasAiKey ? 'Gemini API key configured — click to edit' : 'Add Gemini API key for AI analysis & summaries';
+  const aiDot = document.createElement('span');
+  aiDot.className = `status-dot ${state.hasAiKey ? 'ok' : ''}`;
+  aiBtn.append(aiDot, document.createTextNode('AI Key'));
+  aiBtn.addEventListener('click', () => handlers.onOpenAiSettings?.());
+
   const cmdBtn = document.createElement('button');
   cmdBtn.type = 'button';
   cmdBtn.className = 'btn';
@@ -141,7 +150,7 @@ export function renderTopBar(container, state, handlers) {
   refBtn.disabled = state.loadingWorkspace;
   refBtn.addEventListener('click', () => handlers.onRefresh());
 
-  right.append(liveBtn, cmdBtn, dot, refBtn);
+  right.append(liveBtn, aiBtn, cmdBtn, dot, refBtn);
 
   bar.append(left, center, right);
   container.appendChild(bar);
