@@ -468,14 +468,18 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved }) 
     const prevBtn = document.createElement('button');
     prevBtn.type = 'button';
     prevBtn.className = 'btn';
-    prevBtn.textContent = '-1f';
+    prevBtn.textContent = '←';
+    prevBtn.title = 'Previous frame';
+    prevBtn.setAttribute('aria-label', 'Previous frame');
     prevBtn.disabled = wb.frames.length < 2;
     prevBtn.addEventListener('click', () => { stopPlayback(); loadActiveFrame(wb.frameIdx - 1); });
 
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'btn';
-    nextBtn.textContent = '+1f';
+    nextBtn.textContent = '→';
+    nextBtn.title = 'Next frame';
+    nextBtn.setAttribute('aria-label', 'Next frame');
     nextBtn.disabled = wb.frames.length < 2;
     nextBtn.addEventListener('click', () => { stopPlayback(); loadActiveFrame(wb.frameIdx + 1); });
 
