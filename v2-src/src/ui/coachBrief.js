@@ -1189,10 +1189,60 @@ export function renderCoachBrief(container, state, handlers) {
   // Recent Clips Filmstrip (always visible even when brief is collapsed)
   const stripWrap = document.createElement('div');
   stripWrap.className = 'filmstrip-wrap';
+  const stripHead = document.createElement('div');
+  stripHead.className = 'filmstrip-head';
   const stripLbl = document.createElement('span');
   stripLbl.className = 'section-label';
   stripLbl.textContent = `Clips (${state.filteredClips.length})`;
-  stripWrap.appendChild(stripLbl);
+  stripHead.appendChild(stripLbl);
+
+  const batchControls = document.createElement('div');
+  batchControls.className = 'btn-group';
+  const batch = state.batchAi || {};
+  if (batch.active) {
+    const progPill = document.createElement('span');
+    progPill.className = 'pill pill-accent';
+    progPill.textContent = `AI Batch ${batch.current}/${batch.total}${batch.status ? ` · ${batch.status}` : ''}`;
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'btn btn-active';
+    stopBtn.textContent = batch.stopRequested ? 'Stopping...' : 'Stop';
+    stopBtn.disabled = Boolean(batch.stopRequested);
+    stopBtn.addEventListener('click', () => handlers.onStopBatchAI?.());
+    batchControls.append(progPill, stopBtn);
+  } else if (state.filteredClips.length > 0) {
+    const eligibleAll = state.filteredClips.filter((c) => !c.framesArchived);
+    const unanalyzedCount = eligibleAll.filter((c) => !c.hasAnalysis).length;
+    if (unanalyzedCount > 0) {
+      const runUnBtn = document.createElement('button');
+      runUnBtn.type = 'button';
+      runUnBtn.className = 'btn btn-primary';
+      runUnBtn.textContent = `Analyze Unanalyzed (${unanalyzedCount})`;
+      runUnBtn.disabled = Boolean(state.aiBusyClipId) || Boolean(state.aiSessionBusy);
+      runUnBtn.addEventListener('click', () => handlers.onRunBatchAI?.('unanalyzed'));
+      batchControls.appendChild(runUnBtn);
+    }
+    if (eligibleAll.length > 0) {
+      const rerunAllBtn = document.createElement('button');
+      rerunAllBtn.type = 'button';
+      rerunAllBtn.className = 'btn';
+      rerunAllBtn.textContent = `Re-run All (${eligibleAll.length})`;
+      rerunAllBtn.disabled = Boolean(state.aiBusyClipId) || Boolean(state.aiSessionBusy);
+      rerunAllBtn.addEventListener('click', () => handlers.onRunBatchAI?.('all'));
+      batchControls.appendChild(rerunAllBtn);
+
+      const autoLbl = document.createElement('label');
+      autoLbl.className = 'split-check-label';
+      const autoChk = document.createElement('input');
+      autoChk.type = 'checkbox';
+      autoChk.checked = state.batchAutoSummary !== false;
+      autoChk.addEventListener('change', () => handlers.onToggleBatchAutoSummary?.(autoChk.checked));
+      autoLbl.append(autoChk, document.createTextNode('Auto-update summary'));
+      batchControls.appendChild(autoLbl);
+    }
+  }
+  if (batchControls.children.length) stripHead.appendChild(batchControls);
+  stripWrap.appendChild(stripHead);
 
   if (!state.filteredClips.length) {
     const emp = document.createElement('div');
@@ -1208,7 +1258,8 @@ export function renderCoachBrief(container, state, handlers) {
       const btn = document.createElement('button');
       btn.type = 'button';
       const roleCls = clip.role === 'bowling' ? 'role-bowling' : 'role-batting';
-      btn.className = `clip-tile ${roleCls}${clip.id === state.activeClipId ? ' active' : ''}`;
+      const isBatchRunning = Boolean(batch.active && batch.currentClipId === clip.id);
+      btn.className = `clip-tile ${roleCls}${clip.id === state.activeClipId ? ' active' : ''}${isBatchRunning ? ' ai-running' : ''}`;
 
       const thumb = document.createElement('div');
       thumb.className = 'clip-thumb';
@@ -1234,6 +1285,12 @@ export function renderCoachBrief(container, state, handlers) {
       dt.textContent = clip.dateKey;
       const rightGroup = document.createElement('span');
       rightGroup.style.cssText = 'display:inline-flex; align-items:center; gap:4px;';
+      if (isBatchRunning) {
+        const aiRunBadge = document.createElement('span');
+        aiRunBadge.className = 'pill pill-accent';
+        aiRunBadge.textContent = 'AI...';
+        rightGroup.appendChild(aiRunBadge);
+      }
       if (clip.commentCount > 0) {
         const cBadge = document.createElement('span');
         cBadge.className = 'pill pill-comment';

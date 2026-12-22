@@ -77,6 +77,17 @@ const state = {
   aiClipStatus: '',
   aiSessionBusy: false,
   aiSessionStatus: '',
+  batchAutoSummary: true,
+  batchAi: {
+    active: false,
+    stopRequested: false,
+    current: 0,
+    total: 0,
+    currentClipId: '',
+    status: '',
+    done: 0,
+    failed: 0
+  },
   hasAiKey: hasGeminiApiKey(),
   expandSessionNotes: false,
   selectedNotesDate: '',
@@ -627,6 +638,139 @@ const handlers = {
     }
   },
   onOpenAiSettings: () => aiSettings.open(),
+  onToggleBatchAutoSummary: (val) => {
+    state.batchAutoSummary = Boolean(val);
+  },
+  onStopBatchAI: () => {
+    if (!state.batchAi.active) return;
+    state.batchAi.stopRequested = true;
+    state.batchAi.status = 'Stopping...';
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onRunBatchAI: async (mode = 'unanalyzed') => {
+    if (!hasGeminiApiKey()) {
+      aiSettings.open();
+      showToast('Add your Gemini API key to run batch AI');
+      return;
+    }
+    if (state.batchAi.active || state.aiBusyClipId || state.aiSessionBusy) {
+      showToast('Wait for the current AI task to finish first.');
+      return;
+    }
+    const targets = state.filteredClips.filter((c) => !c.framesArchived && (mode === 'all' || !c.hasAnalysis));
+    if (!targets.length) {
+      showToast(mode === 'all' ? 'No clips with stored frames in this view.' : 'All clips in this view are already analyzed.');
+      return;
+    }
+    if (mode === 'all' && (state.selectedDate === 'all' || targets.length > 15)) {
+      const scopeDesc = state.selectedDate === 'all' ? 'across ALL DATES' : `for ${state.selectedDate}`;
+      const ok = window.confirm(`Re-run AI analysis on ${targets.length} clips ${scopeDesc}? This will make ${targets.length} Gemini requests.`);
+      if (!ok) return;
+    }
+
+    state.batchAi = {
+      active: true,
+      stopRequested: false,
+      current: 0,
+      total: targets.length,
+      currentClipId: '',
+      status: 'Starting...',
+      done: 0,
+      failed: 0
+    };
+    renderCoachBrief(briefMount, state, handlers);
+
+    const touchedDates = new Set();
+    let abortedForKey = false;
+
+    for (let i = 0; i < targets.length; i++) {
+      if (state.batchAi.stopRequested) break;
+      const clip = targets[i];
+      state.batchAi.current = i + 1;
+      state.batchAi.currentClipId = clip.id;
+      state.batchAi.status = 'Loading frames...';
+      renderCoachBrief(briefMount, state, handlers);
+
+      try {
+        const frames = await fetchClipFrames(clip.id);
+        if (!frames.length) {
+          state.batchAi.failed += 1;
+          continue;
+        }
+        if (state.batchAi.stopRequested) break;
+        const aiReport = await analyzeSingleClip({
+          clip,
+          frames,
+          profile: state.workspace?.profile || null,
+          workspaceClips: state.workspace?.clips || [],
+          onStatus: (msg) => {
+            state.batchAi.status = msg;
+            renderCoachBrief(briefMount, state, handlers);
+          }
+        });
+        const updatedReport = await saveClipAiReport(clip.id, clip.report, aiReport);
+        const wsClip = (state.workspace?.clips || []).find((c) => c.id === clip.id);
+        if (wsClip) {
+          wsClip.report = updatedReport;
+          wsClip.hasAnalysis = true;
+          wsClip.rating = typeof updatedReport.overallRating === 'number' && Number.isFinite(updatedReport.overallRating)
+            ? updatedReport.overallRating
+            : null;
+          if (updatedReport.clipType) wsClip.clipType = String(updatedReport.clipType).trim();
+          wsClip.footwork = updatedReport.footwork && updatedReport.footwork !== 'n/a' ? String(updatedReport.footwork) : '';
+          wsClip.cameraAngle = String(updatedReport.cameraAngle || '').trim();
+        }
+        if (clip.dateKey && clip.dateKey !== 'unknown') touchedDates.add(clip.dateKey);
+        state.batchAi.done += 1;
+
+        if (clip.id === state.activeClipId && wsClip) {
+          cachedActiveFrames = frames;
+          workbench.setClip({ clip: wsClip, frames, modelClips: state.modelClips, loadingFrames: false });
+        }
+      } catch (err) {
+        if (err?.code === 'MISSING_API_KEY') {
+          abortedForKey = true;
+          aiSettings.open();
+          showToast('Add your Gemini API key to continue');
+          break;
+        }
+        state.batchAi.failed += 1;
+        console.warn(`Batch AI failed for ${clip.id}:`, err);
+      }
+    }
+
+    const { done, failed, stopRequested } = state.batchAi;
+    state.batchAi = {
+      active: false,
+      stopRequested: false,
+      current: 0,
+      total: 0,
+      currentClipId: '',
+      status: '',
+      done: 0,
+      failed: 0
+    };
+    recomputeFilters();
+    renderChromeAndBrief();
+
+    if (!abortedForKey) {
+      const msg = stopRequested
+        ? `Batch stopped: ${done} updated${failed ? `, ${failed} failed` : ''}`
+        : `Batch complete: ${done} clip${done === 1 ? '' : 's'} analyzed${failed ? ` (${failed} failed)` : ''}`;
+      showToast(msg);
+    }
+
+    if (state.batchAutoSummary && done > 0 && !stopRequested && !abortedForKey) {
+      const targetDate = state.selectedDate !== 'all'
+        ? state.selectedDate
+        : (touchedDates.size === 1 ? Array.from(touchedDates)[0] : '');
+      if (targetDate) {
+        await handlers.onGenerateSessionSummary(targetDate);
+      } else if (touchedDates.size > 1) {
+        showToast('Multiple session dates updated — open Session Summary to regenerate each date.');
+      }
+    }
+  },
   onToggleSessionNotes: () => {
     state.expandSessionNotes = !state.expandSessionNotes;
     renderCoachBrief(briefMount, state, handlers);

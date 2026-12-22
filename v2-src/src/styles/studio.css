@@ -611,6 +611,19 @@ button {
   gap: 6px;
 }
 
+.filmstrip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clip-tile.ai-running {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.7);
+}
+
 .filmstrip {
   display: flex;
   align-items: stretch;
