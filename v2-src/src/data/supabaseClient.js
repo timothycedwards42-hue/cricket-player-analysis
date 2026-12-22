@@ -229,6 +229,32 @@ export async function fetchClipFrames(sessionId) {
     }
   }
 
+  if (!frames.length) {
+    const refRes = await supabase
+      .from(SUPABASE_TABLE)
+      .select('report')
+      .eq('id', sessionId)
+      .single();
+    if (!refRes.error) {
+      const refFrames = Array.isArray(refRes.data?.report?._referenceFrames)
+        ? refRes.data.report._referenceFrames
+        : [];
+      for (let fIdx = 0; fIdx < refFrames.length; fIdx++) {
+        const f = refFrames[fIdx];
+        const dataUrl = typeof f === 'string' ? f : (f?.dataUrl || f?.url || '');
+        if (!dataUrl) continue;
+        let ts = parseTimestampSec(f?.timestampSec ?? f?.time ?? f?.ts ?? f?.timestamp);
+        if (ts === null && f?.label) ts = parseTimestampSec(f.label);
+        frames.push({
+          dataUrl,
+          timestampSec: ts,
+          label: f?.label || (ts !== null ? `${ts.toFixed(2)}s` : `F${frames.length + 1}`),
+          clipIndex: 1
+        });
+      }
+    }
+  }
+
   if (frames.length) {
     await setCachedFrames(sessionId, frames);
   }

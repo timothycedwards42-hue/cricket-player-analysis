@@ -62,9 +62,15 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     speed: 0.5,
     zoom: 1,
     drawMode: false,
+    drawTool: 'pen', // 'pen' | 'line' | 'arrow' | 'circle' | 'plumb' | 'angle'
+    drawColor: '#38bdf8',
+    drawWidth: 1.5, // 1 | 1.5 | 2.3
+    drawScope: 'all', // 'all' | 'frame'
     drawing: false,
-    strokes: [],
-    activeStroke: null,
+    drawings: [],
+    draftShape: null,
+    pendingAngle: [],
+    hoverPoint: null,
     ghostDataUrl: '',
     ghostOpacity: 0.35,
     ghostImg: null,
@@ -173,22 +179,183 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
       ctx.restore();
     }
 
-    // Drawn telestrator strokes
-    ctx.save();
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = Math.max(3, iw * 0.004);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const stroke of wb.strokes) {
-      if (stroke.length < 2) continue;
-      ctx.beginPath();
-      ctx.moveTo(stroke[0].x * iw, stroke[0].y * ih);
-      for (let i = 1; i < stroke.length; i++) {
-        ctx.lineTo(stroke[i].x * iw, stroke[i].y * ih);
+    // Telestrator drawings (persisted across frames or scoped per frame)
+    const drawShape = (d, isPreview = false) => {
+      if (!d) return;
+      const color = d.color || '#38bdf8';
+      const lw = Math.max(2, iw * 0.0032) * (d.widthMul || 1.5);
+      const haloLw = lw + 2.5;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (isPreview) ctx.globalAlpha = 0.85;
+
+      const strokeBoth = (buildPath) => {
+        ctx.beginPath();
+        buildPath();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = haloLw;
+        ctx.stroke();
+        ctx.beginPath();
+        buildPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      };
+
+      if (d.type === 'pen' && Array.isArray(d.points) && d.points.length >= 2) {
+        strokeBoth(() => {
+          ctx.moveTo(d.points[0].x * iw, d.points[0].y * ih);
+          for (let i = 1; i < d.points.length; i++) {
+            ctx.lineTo(d.points[i].x * iw, d.points[i].y * ih);
+          }
+        });
+      } else if (d.type === 'line') {
+        strokeBoth(() => {
+          ctx.moveTo(d.x1 * iw, d.y1 * ih);
+          ctx.lineTo(d.x2 * iw, d.y2 * ih);
+        });
+      } else if (d.type === 'arrow') {
+        const x1 = d.x1 * iw;
+        const y1 = d.y1 * ih;
+        const x2 = d.x2 * iw;
+        const y2 = d.y2 * ih;
+        strokeBoth(() => {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+        });
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = Math.max(12, lw * 4.5);
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(ang - 0.45), y2 - headLen * Math.sin(ang - 0.45));
+        ctx.lineTo(x2 - headLen * Math.cos(ang + 0.45), y2 - headLen * Math.sin(ang + 0.45));
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+      } else if (d.type === 'circle') {
+        const cx = d.x1 * iw;
+        const cy = d.y1 * ih;
+        const rad = Math.max(4, Math.hypot((d.x2 - d.x1) * iw, (d.y2 - d.y1) * ih));
+        strokeBoth(() => {
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        });
+      } else if (d.type === 'plumb') {
+        const px = d.x1 * iw;
+        const tick = Math.max(10, lw * 3.5);
+        ctx.setLineDash([Math.max(8, lw * 2.5), Math.max(5, lw * 1.6)]);
+        strokeBoth(() => {
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, ih);
+        });
+        ctx.setLineDash([]);
+        strokeBoth(() => {
+          ctx.moveTo(px - tick, lw * 1.5);
+          ctx.lineTo(px + tick, lw * 1.5);
+          ctx.moveTo(px - tick, ih - lw * 1.5);
+          ctx.lineTo(px + tick, ih - lw * 1.5);
+        });
+      } else if (d.type === 'angle' && Array.isArray(d.points) && d.points.length >= 2) {
+        const [p1, v, p3] = d.points;
+        strokeBoth(() => {
+          ctx.moveTo(p1.x * iw, p1.y * ih);
+          ctx.lineTo(v.x * iw, v.y * ih);
+          if (p3) ctx.lineTo(p3.x * iw, p3.y * ih);
+        });
+        const dotR = Math.max(3.5, lw * 1.2);
+        for (const pt of d.points) {
+          ctx.beginPath();
+          ctx.arc(pt.x * iw, pt.y * ih, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (p3) {
+          const v1x = (p1.x - v.x) * iw;
+          const v1y = (p1.y - v.y) * ih;
+          const v2x = (p3.x - v.x) * iw;
+          const v2y = (p3.y - v.y) * ih;
+          const m1 = Math.hypot(v1x, v1y);
+          const m2 = Math.hypot(v2x, v2y);
+          if (m1 > 1 && m2 > 1) {
+            const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+            const deg = (Math.acos(cos) * 180) / Math.PI;
+            let a1 = Math.atan2(v1y, v1x);
+            let a2 = Math.atan2(v2y, v2x);
+            let diff = a2 - a1;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const arcR = Math.max(16, Math.min(m1, m2) * 0.28, lw * 5);
+            ctx.beginPath();
+            ctx.arc(v.x * iw, v.y * ih, arcR, a1, a1 + diff, diff < 0);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = Math.max(1.5, lw * 0.7);
+            ctx.stroke();
+
+            const label = `${Math.round(deg)}°`;
+            const fontSize = Math.max(12, Math.round(iw * 0.017));
+            ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            const tw = ctx.measureText(label).width;
+            const padX = Math.round(fontSize * 0.45);
+            const padY = Math.round(fontSize * 0.28);
+            const bw = tw + padX * 2;
+            const bh = fontSize + padY * 2;
+            const midA = a1 + diff * 0.5;
+            const lx = Math.max(bw / 2 + 4, Math.min(iw - bw / 2 - 4, v.x * iw + Math.cos(midA) * (arcR + fontSize * 0.9)));
+            const ly = Math.max(bh / 2 + 4, Math.min(ih - bh / 2 - 4, v.y * ih + Math.sin(midA) * (arcR + fontSize * 0.9)));
+            const rx = lx - bw / 2;
+            const ry = ly - bh / 2;
+            const rr = 6;
+            ctx.beginPath();
+            ctx.moveTo(rx + rr, ry);
+            ctx.lineTo(rx + bw - rr, ry);
+            ctx.quadraticCurveTo(rx + bw, ry, rx + bw, ry + rr);
+            ctx.lineTo(rx + bw, ry + bh - rr);
+            ctx.quadraticCurveTo(rx + bw, ry + bh, rx + bw - rr, ry + bh);
+            ctx.lineTo(rx + rr, ry + bh);
+            ctx.quadraticCurveTo(rx, ry + bh, rx, ry + bh - rr);
+            ctx.lineTo(rx, ry + rr);
+            ctx.quadraticCurveTo(rx, ry, rx + rr, ry);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(11, 15, 23, 0.86)';
+            ctx.fill();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = '#f8fafc';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, lx, ly + 0.5);
+          }
+        }
       }
-      ctx.stroke();
+      ctx.restore();
+    };
+
+    for (const d of wb.drawings) {
+      if (d.frameIdx !== null && d.frameIdx !== undefined && d.frameIdx !== wb.frameIdx) continue;
+      drawShape(d, false);
     }
-    ctx.restore();
+    if (wb.draftShape) drawShape(wb.draftShape, true);
+    if (wb.pendingAngle.length > 0) {
+      const pts = wb.hoverPoint ? [...wb.pendingAngle, wb.hoverPoint] : [...wb.pendingAngle];
+      if (pts.length >= 2) {
+        drawShape({ type: 'angle', points: pts, color: wb.drawColor, widthMul: wb.drawWidth }, true);
+      } else {
+        const pt = pts[0];
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x * iw, pt.y * ih, Math.max(4, iw * 0.005), 0, Math.PI * 2);
+        ctx.fillStyle = wb.drawColor;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     if (badgeEl) {
       const f = wb.frames[wb.frameIdx];
@@ -402,22 +569,87 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
         y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height))
       };
     };
+    const commitDraft = () => {
+      if (!wb.draftShape) {
+        wb.drawing = false;
+        return;
+      }
+      const d = wb.draftShape;
+      const isValid = d.type === 'pen'
+        ? (Array.isArray(d.points) && d.points.length >= 2)
+        : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > 0.004);
+      if (isValid) wb.drawings.push(d);
+      wb.drawing = false;
+      wb.draftShape = null;
+      drawCanvas();
+    };
     canvasEl.addEventListener('pointerdown', (ev) => {
       if (!wb.drawMode || !wb.frames.length) return;
+      const p = getNormPos(ev);
+      const frameIdx = wb.drawScope === 'frame' ? wb.frameIdx : null;
+      if (wb.drawTool === 'plumb') {
+        wb.drawings.push({ type: 'plumb', x1: p.x, color: wb.drawColor, widthMul: wb.drawWidth, frameIdx });
+        drawCanvas();
+        return;
+      }
+      if (wb.drawTool === 'angle') {
+        wb.pendingAngle.push(p);
+        if (wb.pendingAngle.length === 3) {
+          wb.drawings.push({
+            type: 'angle',
+            points: [...wb.pendingAngle],
+            color: wb.drawColor,
+            widthMul: wb.drawWidth,
+            frameIdx
+          });
+          wb.pendingAngle = [];
+          wb.hoverPoint = null;
+        }
+        drawCanvas();
+        return;
+      }
       canvasEl.setPointerCapture(ev.pointerId);
       wb.drawing = true;
-      wb.activeStroke = [getNormPos(ev)];
-      wb.strokes.push(wb.activeStroke);
+      if (wb.drawTool === 'pen') {
+        wb.draftShape = { type: 'pen', points: [p], color: wb.drawColor, widthMul: wb.drawWidth, frameIdx };
+      } else {
+        wb.draftShape = {
+          type: wb.drawTool,
+          x1: p.x,
+          y1: p.y,
+          x2: p.x,
+          y2: p.y,
+          color: wb.drawColor,
+          widthMul: wb.drawWidth,
+          frameIdx
+        };
+      }
       drawCanvas();
     });
     canvasEl.addEventListener('pointermove', (ev) => {
-      if (!wb.drawing || !wb.activeStroke) return;
-      wb.activeStroke.push(getNormPos(ev));
+      if (!wb.drawMode) return;
+      if (wb.drawTool === 'angle' && wb.pendingAngle.length > 0) {
+        wb.hoverPoint = getNormPos(ev);
+        drawCanvas();
+        return;
+      }
+      if (!wb.drawing || !wb.draftShape) return;
+      const p = getNormPos(ev);
+      if (wb.draftShape.type === 'pen') {
+        wb.draftShape.points.push(p);
+      } else {
+        wb.draftShape.x2 = p.x;
+        wb.draftShape.y2 = p.y;
+      }
       drawCanvas();
     });
-    canvasEl.addEventListener('pointerup', () => {
-      wb.drawing = false;
-      wb.activeStroke = null;
+    canvasEl.addEventListener('pointerup', commitDraft);
+    canvasEl.addEventListener('pointercancel', commitDraft);
+    canvasEl.addEventListener('pointerleave', () => {
+      if (wb.hoverPoint) {
+        wb.hoverPoint = null;
+        drawCanvas();
+      }
     });
 
     leftPanel.appendChild(stageWrap);
@@ -516,12 +748,29 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     const drawBtn = document.createElement('button');
     drawBtn.type = 'button';
     drawBtn.className = `btn${wb.drawMode ? ' btn-primary' : ''}`;
-    drawBtn.textContent = wb.drawMode ? 'Draw: On' : 'Draw';
+    const drawColorDot = document.createElement('span');
+    drawColorDot.className = 'draw-color-dot';
+    drawColorDot.style.background = wb.drawColor;
+    const drawBtnText = document.createElement('span');
+    drawBtnText.textContent = wb.drawMode ? 'Draw: On' : 'Draw';
+    drawBtn.append(drawColorDot, drawBtnText);
+
+    const drawSubbar = document.createElement('div');
+    drawSubbar.className = `draw-subbar${wb.drawMode ? ' open' : ''}`;
+
     drawBtn.addEventListener('click', () => {
       wb.drawMode = !wb.drawMode;
       drawBtn.className = `btn${wb.drawMode ? ' btn-primary' : ''}`;
-      drawBtn.textContent = wb.drawMode ? 'Draw: On' : 'Draw';
+      drawBtnText.textContent = wb.drawMode ? 'Draw: On' : 'Draw';
+      drawSubbar.classList.toggle('open', wb.drawMode);
       canvasEl.classList.toggle('drawing', wb.drawMode);
+      if (!wb.drawMode) {
+        wb.pendingAngle = [];
+        wb.draftShape = null;
+        wb.hoverPoint = null;
+        wb.drawing = false;
+        drawCanvas();
+      }
     });
 
     const clearBtn = document.createElement('button');
@@ -529,7 +778,10 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     clearBtn.className = 'btn';
     clearBtn.textContent = 'Clear';
     clearBtn.addEventListener('click', () => {
-      wb.strokes = [];
+      wb.drawings = [];
+      wb.draftShape = null;
+      wb.pendingAngle = [];
+      wb.hoverPoint = null;
       drawCanvas();
     });
 
@@ -572,6 +824,124 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     rightBtns.append(drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
+
+    // Expandable Drawing Tools & Color Picker Sub-bar
+    const toolDefs = [
+      ['pen', 'Free', 'Freehand pen'],
+      ['line', 'Line', 'Straight reference line'],
+      ['arrow', 'Arrow', 'Directional arrow (bat path / momentum)'],
+      ['circle', 'Circle', 'Highlight circle (head / ball / front foot)'],
+      ['plumb', 'Plumb', 'Click frame to drop a vertical anchor line'],
+      ['angle', 'Angle', 'Click 3 points (leg, vertex, leg) to measure angle']
+    ];
+    const toolBtns = [];
+    for (const [id, label, title] of toolDefs) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.className = `btn${wb.drawTool === id ? ' btn-primary' : ''}`;
+      tb.textContent = label;
+      tb.title = title;
+      tb.addEventListener('click', () => {
+        wb.drawTool = id;
+        wb.pendingAngle = [];
+        wb.hoverPoint = null;
+        toolBtns.forEach((b) => b.classList.toggle('btn-primary', b.dataset.tool === id));
+        if (id === 'plumb') onToast?.('Click anywhere on the frame to place a vertical plumb line');
+        else if (id === 'angle') onToast?.('Click 3 points (leg, vertex, leg) to measure an angle');
+        drawCanvas();
+      });
+      tb.dataset.tool = id;
+      toolBtns.push(tb);
+      drawSubbar.appendChild(tb);
+    }
+
+    const sep1 = document.createElement('span');
+    sep1.className = 'draw-sep';
+    drawSubbar.appendChild(sep1);
+
+    const swatchColors = [
+      ['#38bdf8', 'Cyan'],
+      ['#ef4444', 'Red'],
+      ['#22c55e', 'Green'],
+      ['#f59e0b', 'Amber'],
+      ['#f8fafc', 'White'],
+      ['#e879f9', 'Magenta']
+    ];
+    const swatchBtns = [];
+    const customColor = document.createElement('input');
+    customColor.type = 'color';
+    customColor.className = 'draw-color-custom';
+    customColor.title = 'Custom draw color';
+    customColor.value = wb.drawColor;
+
+    const applyDrawColor = (hex) => {
+      wb.drawColor = hex;
+      drawColorDot.style.background = hex;
+      customColor.value = hex;
+      swatchBtns.forEach((b) => b.classList.toggle('active', b.dataset.color.toLowerCase() === hex.toLowerCase()));
+    };
+
+    for (const [hex, name] of swatchColors) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `draw-swatch${wb.drawColor.toLowerCase() === hex.toLowerCase() ? ' active' : ''}`;
+      sw.style.background = hex;
+      sw.dataset.color = hex;
+      sw.title = name;
+      sw.setAttribute('aria-label', `Draw color ${name}`);
+      sw.addEventListener('click', () => applyDrawColor(hex));
+      swatchBtns.push(sw);
+      drawSubbar.appendChild(sw);
+    }
+    customColor.addEventListener('input', () => applyDrawColor(customColor.value));
+    drawSubbar.appendChild(customColor);
+
+    const sep2 = document.createElement('span');
+    sep2.className = 'draw-sep';
+    drawSubbar.appendChild(sep2);
+
+    const widthSel = document.createElement('select');
+    widthSel.className = 'mini-select';
+    widthSel.setAttribute('aria-label', 'Stroke width');
+    for (const [val, txt] of [[1, 'Thin'], [1.5, 'Med'], [2.3, 'Thick']]) {
+      const o = document.createElement('option');
+      o.value = String(val);
+      o.textContent = txt;
+      if (Math.abs(wb.drawWidth - val) < 0.05) o.selected = true;
+      widthSel.appendChild(o);
+    }
+    widthSel.addEventListener('change', () => {
+      wb.drawWidth = Number(widthSel.value) || 1.5;
+    });
+
+    const scopeBtn = document.createElement('button');
+    scopeBtn.type = 'button';
+    scopeBtn.className = `btn${wb.drawScope === 'frame' ? ' btn-primary' : ''}`;
+    scopeBtn.textContent = wb.drawScope === 'frame' ? 'This Frame' : 'All Frames';
+    scopeBtn.title = 'Toggle whether new drawings appear across all frames or only this frame';
+    scopeBtn.addEventListener('click', () => {
+      wb.drawScope = wb.drawScope === 'all' ? 'frame' : 'all';
+      scopeBtn.textContent = wb.drawScope === 'frame' ? 'This Frame' : 'All Frames';
+      scopeBtn.classList.toggle('btn-primary', wb.drawScope === 'frame');
+    });
+
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn';
+    undoBtn.textContent = 'Undo';
+    undoBtn.title = 'Undo last drawing or pending angle point';
+    undoBtn.addEventListener('click', () => {
+      if (wb.pendingAngle.length > 0) {
+        wb.pendingAngle.pop();
+        if (!wb.pendingAngle.length) wb.hoverPoint = null;
+      } else if (wb.drawings.length > 0) {
+        wb.drawings.pop();
+      }
+      drawCanvas();
+    });
+
+    drawSubbar.append(widthSel, scopeBtn, undoBtn);
+    leftPanel.appendChild(drawSubbar);
 
     // Collapsible Biomechanics Lab Drawer (closed by default)
     const lab = document.createElement('details');
@@ -989,7 +1359,10 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     wb.loadingFrames = loadingFrames;
     if (clipChanged) {
       wb.frameIdx = 0;
-      wb.strokes = [];
+      wb.drawings = [];
+      wb.draftShape = null;
+      wb.pendingAngle = [];
+      wb.hoverPoint = null;
       wb.ghostImg = null;
       wb.activeImg = null;
       wb.markA = null;

@@ -1420,3 +1420,87 @@ button {
 .model-ref-btn:hover {
   background: rgba(245, 158, 11, 0.24);
 }
+
+/* Unified Split Sync Transport Panel */
+.split-sync-panel {
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.split-sync-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.split-sync-row .scrubber-range {
+  flex: 1;
+  min-width: 120px;
+}
+
+.split-sync-badge {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Expandable Studio Drawing Tools Sub-bar */
+.draw-subbar {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.draw-subbar.open {
+  display: flex;
+}
+
+.draw-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--border-strong);
+  margin: 0 2px;
+}
+
+.draw-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  flex: 0 0 8px;
+}
+
+.draw-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  padding: 0;
+  transition: transform 0.1s, border-color 0.1s, box-shadow 0.1s;
+}
+
+.draw-swatch:hover {
+  transform: scale(1.1);
+}
+
+.draw-swatch.active {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55);
+}
+
+.draw-color-custom {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
