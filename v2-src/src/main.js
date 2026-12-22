@@ -16,6 +16,11 @@ import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 import { createLiveSession } from './data/liveSession.js';
+import {
+  gatherSessionMessageContext,
+  buildDraftMessage,
+  generateAiPlayerMessage
+} from './data/playerMessage.js';
 
 const app = document.getElementById('app');
 
@@ -61,6 +66,11 @@ const state = {
   expandSummary: false,
   expandSessionNotes: false,
   selectedNotesDate: '',
+  expandPlayerMessage: false,
+  playerMessageStyle: 'short',
+  playerMessageDate: '',
+  playerMessageDraft: '',
+  playerMessageBusy: false,
   selectedSummarySessionId: '',
   statsSeason: 'latest',
   loadingIndex: true,
@@ -393,6 +403,10 @@ const handlers = {
     state.expandSummary = false;
     state.expandSessionNotes = false;
     state.selectedNotesDate = '';
+    state.expandPlayerMessage = false;
+    state.playerMessageDate = '';
+    state.playerMessageDraft = '';
+    state.playerMessageBusy = false;
     state.selectedSummarySessionId = '';
     state.statsSeason = 'latest';
     setLocalItem('last_player', name);
@@ -502,6 +516,58 @@ const handlers = {
       throw err;
     }
   },
+  onTogglePlayerMessage: () => {
+    state.expandPlayerMessage = !state.expandPlayerMessage;
+    if (state.expandPlayerMessage && !state.playerMessageDraft) {
+      const ctx = resolveMessageContext();
+      state.playerMessageDate = ctx.dateKey;
+      state.playerMessageDraft = buildDraftMessage(ctx, state.playerMessageStyle);
+    }
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectMessageDate: (dk) => {
+    state.playerMessageDate = dk || '';
+    state.playerMessageDraft = buildDraftMessage(resolveMessageContext(), state.playerMessageStyle);
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSelectMessageStyle: (style) => {
+    state.playerMessageStyle = style === 'full' ? 'full' : 'short';
+    state.playerMessageDraft = buildDraftMessage(resolveMessageContext(), state.playerMessageStyle);
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onEditPlayerMessage: (val) => {
+    state.playerMessageDraft = val;
+  },
+  onRebuildPlayerMessage: () => {
+    state.playerMessageDraft = buildDraftMessage(resolveMessageContext(), state.playerMessageStyle);
+    renderCoachBrief(briefMount, state, handlers);
+    showToast('Draft rebuilt from latest notes');
+  },
+  onRegeneratePlayerMessageAI: async () => {
+    state.playerMessageBusy = true;
+    renderCoachBrief(briefMount, state, handlers);
+    try {
+      const ctx = resolveMessageContext();
+      state.playerMessageDraft = await generateAiPlayerMessage(ctx, state.playerMessageStyle);
+      showToast('AI message ready');
+    } catch (err) {
+      showToast(err.message || 'AI message generation failed');
+    } finally {
+      state.playerMessageBusy = false;
+      renderCoachBrief(briefMount, state, handlers);
+    }
+  },
+  onSharePlayerMessage: async () => {
+    if (!navigator.share) return;
+    try {
+      await navigator.share({
+        title: `${state.selectedPlayer || 'Player'} — Session Recap`,
+        text: state.playerMessageDraft || ''
+      });
+    } catch (err) {
+      if (err?.name !== 'AbortError') showToast('Could not open share sheet');
+    }
+  },
   onStartLive: async () => {
     const code = await liveSession.startRoom();
     if (!code) return;
@@ -558,6 +624,26 @@ const palette = createCommandPalette({
   getState: () => state,
   handlers
 });
+
+function resolveMessageContext() {
+  const activeClipDate = (state.workspace?.clips || []).find((c) => c.id === state.activeClipId)?.dateKey;
+  const targetDate = state.playerMessageDate
+    || (state.selectedDate !== 'all' ? state.selectedDate : '')
+    || (activeClipDate && activeClipDate !== 'unknown' ? activeClipDate : '')
+    || state.availableDates[0]
+    || new Date().toISOString().slice(0, 10);
+  const sessionRec = (state.workspace?.coachingSessions || []).find(
+    (s) => (s.sessionMeta?.dateKey || s.dateKey) === targetDate
+  ) || null;
+  return gatherSessionMessageContext({
+    playerName: state.selectedPlayer,
+    dateKey: targetDate,
+    sessionRec,
+    clips: state.workspace?.clips || [],
+    activeDrills: state.workspace?.trainingPlan || [],
+    discipline: state.discipline
+  });
+}
 
 function renderChromeAndBrief() {
   renderTopBar(topMount, state, handlers);

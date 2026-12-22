@@ -1,4 +1,5 @@
 import { renderCommentThread, createCommentId } from './commentThread.js';
+import { gatherSessionMessageContext } from '../data/playerMessage.js';
 
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -489,27 +490,6 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
     }
   }
 
-  if (aiSummary.playerMessage) {
-    const msgBox = document.createElement('div');
-    msgBox.className = 'player-msg-box';
-    const msgHead = document.createElement('div');
-    msgHead.className = 'card-head-row';
-    const mLbl = document.createElement('span');
-    mLbl.className = 'section-label';
-    mLbl.textContent = 'Player Recap Message';
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'btn';
-    copyBtn.textContent = 'Copy Message';
-    copyBtn.addEventListener('click', () => handlers.onCopyText(aiSummary.playerMessage, 'Player message copied'));
-    msgHead.append(mLbl, copyBtn);
-    const msgTxt = document.createElement('p');
-    msgTxt.className = 'player-msg-text';
-    msgTxt.textContent = aiSummary.playerMessage;
-    msgBox.append(msgHead, msgTxt);
-    panel.appendChild(msgBox);
-  }
-
   return panel;
 }
 
@@ -573,6 +553,13 @@ export function renderCoachBrief(container, state, handlers) {
     : 'Session Notes';
   notesBtn.addEventListener('click', () => handlers.onToggleSessionNotes());
   rightBtns.appendChild(notesBtn);
+
+  const msgBtn = document.createElement('button');
+  msgBtn.type = 'button';
+  msgBtn.className = `btn${state.expandPlayerMessage ? ' btn-primary' : ''}`;
+  msgBtn.textContent = 'Message Player';
+  msgBtn.addEventListener('click', () => handlers.onTogglePlayerMessage());
+  rightBtns.appendChild(msgBtn);
   if (activeSession) {
     const sumBtn = document.createElement('button');
     sumBtn.type = 'button';
@@ -1045,6 +1032,127 @@ export function renderCoachBrief(container, state, handlers) {
     });
     nPanel.appendChild(thread.element);
     section.appendChild(nPanel);
+  }
+
+  // Expandable Message Player Panel (accessible even when KPI brief is collapsed)
+  if (state.expandPlayerMessage) {
+    const targetMsgDate = state.playerMessageDate && allNotesDates.includes(state.playerMessageDate)
+      ? state.playerMessageDate
+      : targetNotesDate;
+    const msgSessionRec = (state.workspace?.coachingSessions || []).find(
+      (s) => (s.sessionMeta?.dateKey || s.dateKey) === targetMsgDate
+    ) || null;
+    const msgCtx = gatherSessionMessageContext({
+      playerName: state.selectedPlayer,
+      dateKey: targetMsgDate,
+      sessionRec: msgSessionRec,
+      clips: state.workspace?.clips || [],
+      activeDrills: state.workspace?.trainingPlan || [],
+      discipline: state.discipline
+    });
+
+    const mPanel = document.createElement('div');
+    mPanel.className = 'brief-expand-panel';
+
+    const mTop = document.createElement('div');
+    mTop.className = 'expand-top-row';
+    const mLeft = document.createElement('div');
+    mLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const mTitle = document.createElement('strong');
+    mTitle.textContent = 'Message Player';
+
+    const mDateSel = document.createElement('select');
+    mDateSel.className = 'mini-select';
+    mDateSel.setAttribute('aria-label', 'Session date for player message');
+    for (const dk of allNotesDates) {
+      const o = document.createElement('option');
+      o.value = dk;
+      o.textContent = dk;
+      if (dk === targetMsgDate) o.selected = true;
+      mDateSel.appendChild(o);
+    }
+    mDateSel.addEventListener('change', () => handlers.onSelectMessageDate(mDateSel.value));
+
+    const styleSeg = document.createElement('div');
+    styleSeg.className = 'segmented';
+    for (const [val, lbl] of [['short', 'Short Text'], ['full', 'Full Recap']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${state.playerMessageStyle === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.addEventListener('click', () => handlers.onSelectMessageStyle(val));
+      styleSeg.appendChild(b);
+    }
+    mLeft.append(mTitle, mDateSel, styleSeg);
+
+    const mClose = document.createElement('button');
+    mClose.type = 'button';
+    mClose.className = 'link-btn';
+    mClose.textContent = 'Close';
+    mClose.addEventListener('click', () => handlers.onTogglePlayerMessage());
+    mTop.append(mLeft, mClose);
+    mPanel.appendChild(mTop);
+
+    const srcParts = [];
+    if (msgCtx.hasSummary) srcParts.push('Session Summary');
+    if (msgCtx.sessionNoteCount) srcParts.push(`${msgCtx.sessionNoteCount} session ${msgCtx.sessionNoteCount === 1 ? 'note' : 'notes'}`);
+    if (msgCtx.clipNoteCount) srcParts.push(`${msgCtx.clipNoteCount} clip ${msgCtx.clipNoteCount === 1 ? 'note' : 'notes'}`);
+    if (msgCtx.drillCount) srcParts.push(`${msgCtx.drillCount} ${msgCtx.drillCount === 1 ? 'drill' : 'drills'}`);
+    const srcLine = document.createElement('div');
+    srcLine.className = 'finding-meta';
+    srcLine.textContent = srcParts.length
+      ? `Sources: ${srcParts.join(' · ')}`
+      : 'Sources: None yet — add Clip Notes or Session Notes to personalize.';
+    mPanel.appendChild(srcLine);
+
+    const ta = document.createElement('textarea');
+    ta.className = 'player-msg-editor';
+    ta.rows = state.playerMessageStyle === 'full' ? 10 : 6;
+    ta.value = state.playerMessageDraft || '';
+    ta.placeholder = 'Draft message to copy or share with the player...';
+    ta.addEventListener('input', () => handlers.onEditPlayerMessage(ta.value));
+    mPanel.appendChild(ta);
+
+    const actRow = document.createElement('div');
+    actRow.className = 'player-msg-actions';
+
+    const leftActs = document.createElement('div');
+    leftActs.className = 'btn-group';
+    const rebuildBtn = document.createElement('button');
+    rebuildBtn.type = 'button';
+    rebuildBtn.className = 'btn';
+    rebuildBtn.textContent = 'Rebuild from Notes';
+    rebuildBtn.addEventListener('click', () => handlers.onRebuildPlayerMessage());
+
+    const aiBtn = document.createElement('button');
+    aiBtn.type = 'button';
+    aiBtn.className = 'btn';
+    aiBtn.textContent = state.playerMessageBusy ? 'Generating...' : 'Regenerate with AI';
+    aiBtn.disabled = Boolean(state.playerMessageBusy);
+    aiBtn.addEventListener('click', () => handlers.onRegeneratePlayerMessageAI());
+    leftActs.append(rebuildBtn, aiBtn);
+
+    const rightActs = document.createElement('div');
+    rightActs.className = 'btn-group';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-primary';
+    copyBtn.textContent = 'Copy Message';
+    copyBtn.addEventListener('click', () => handlers.onCopyText(state.playerMessageDraft, 'Player message copied'));
+    rightActs.appendChild(copyBtn);
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'btn';
+      shareBtn.textContent = 'Share';
+      shareBtn.addEventListener('click', () => handlers.onSharePlayerMessage());
+      rightActs.appendChild(shareBtn);
+    }
+
+    actRow.append(leftActs, rightActs);
+    mPanel.appendChild(actRow);
+    section.appendChild(mPanel);
   }
 
   // Recent Clips Filmstrip (always visible even when brief is collapsed)
