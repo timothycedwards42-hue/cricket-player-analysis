@@ -59,7 +59,7 @@ async function downscaleDataUrl(dataUrl, maxW = 560, quality = 0.7) {
   });
 }
 
-function selectFramesForAnalysis(frames, report, maxCount = 18) {
+function selectFramesForAnalysis(frames, report, maxCount = 60) {
   if (!Array.isArray(frames) || !frames.length) return [];
   if (frames.length <= maxCount) {
     return frames.map((f, idx) => ({ f, idx }));
@@ -264,7 +264,7 @@ export async function analyzeSingleClip({
     : '';
 
   const { notesText, flagsText } = collectClipCoachContext(clip.report, frames);
-  const selected = selectFramesForAnalysis(frames, clip.report, 18);
+  const selected = selectFramesForAnalysis(frames, clip.report, 60);
 
   const prompt = `You are an elite international cricket biomechanics coach analyzing a single ${activeRole.toUpperCase()} clip.
 ${correctionsBlock ? '\n' + correctionsBlock + '\n' : ''}
@@ -352,12 +352,15 @@ Return ONLY valid JSON matching this exact schema:
     parts.push({ inlineData: { mimeType, data: b64 } });
   }
 
-  // Downscale if payload exceeds ~4.2 MB
-  if (JSON.stringify(parts).length > 4200000) {
+  // Downscale if payload exceeds ~4.5 MB (matching v1 tiered JPEG downscaling)
+  const reqBytes = JSON.stringify(parts).length;
+  if (reqBytes > 4.5 * 1024 * 1024) {
+    const targetW = reqBytes > 10 * 1024 * 1024 ? 480 : 560;
+    const targetQ = reqBytes > 10 * 1024 * 1024 ? 0.65 : 0.72;
     onStatus?.('Optimizing frame size...');
     for (const p of parts) {
       if (p.inlineData && p.inlineData.data) {
-        const smaller = await downscaleDataUrl(`data:${p.inlineData.mimeType};base64,${p.inlineData.data}`, 560, 0.7);
+        const smaller = await downscaleDataUrl(`data:${p.inlineData.mimeType};base64,${p.inlineData.data}`, targetW, targetQ);
         const b64 = smaller.split(',')[1];
         if (b64) {
           p.inlineData.mimeType = 'image/jpeg';
