@@ -562,8 +562,8 @@ export function renderCoachBrief(container, state, handlers) {
   const title = document.createElement('h1');
   title.className = 'brief-title';
   title.textContent = state.selectedPlayer
-    ? `${state.selectedPlayer} — 60-Second Brief`
-    : '60-Second Coach Brief';
+    ? `${state.selectedPlayer} — Player Snapshot`
+    : 'Player Snapshot';
   const meta = document.createElement('span');
   meta.className = 'brief-meta';
   const prof = state.workspace?.profile;
@@ -602,7 +602,7 @@ export function renderCoachBrief(container, state, handlers) {
   const toggleBriefBtn = document.createElement('button');
   toggleBriefBtn.type = 'button';
   toggleBriefBtn.className = 'btn';
-  toggleBriefBtn.textContent = state.briefCollapsed ? 'Show Brief' : 'Collapse Brief';
+  toggleBriefBtn.textContent = state.briefCollapsed ? 'Player Snapshot' : 'Hide Snapshot';
   toggleBriefBtn.addEventListener('click', () => handlers.onToggleBrief());
   rightBtns.appendChild(toggleBriefBtn);
 
