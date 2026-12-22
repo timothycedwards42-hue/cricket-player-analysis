@@ -50,8 +50,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     mode: 'audio',
     sens: 'med',
     minGapSec: 4,
-    beforeSec: 1.8,
-    afterSec: 1.4,
+    beforeSec: 1.5,
+    afterSec: 1.5,
     minConf: 0,
     totalScanned: 0,
     sourceId: '',
@@ -346,8 +346,68 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   }
   afSensSel.addEventListener('change', () => { autoFind.sens = afSensSel.value; });
 
+  const padOptions = ['0.5', '1.0', '1.5', '2.0', '2.5', '3.0'];
+
+  const afBeforeField = el('label', 'lab-field');
+  afBeforeField.appendChild(el('span', '', 'Before:'));
+  const afBeforeSel = el('select', 'ctrl-select');
+  afBeforeSel.setAttribute('aria-label', 'Seconds before peak');
+  for (const v of padOptions) {
+    const o = el('option', '', `${v}s`);
+    o.value = v;
+    if (v === '1.5') o.selected = true;
+    afBeforeSel.appendChild(o);
+  }
+  afBeforeField.appendChild(afBeforeSel);
+
+  const afAfterField = el('label', 'lab-field');
+  afAfterField.appendChild(el('span', '', 'After:'));
+  const afAfterSel = el('select', 'ctrl-select');
+  afAfterSel.setAttribute('aria-label', 'Seconds after peak');
+  for (const v of padOptions) {
+    const o = el('option', '', `${v}s`);
+    o.value = v;
+    if (v === '1.5') o.selected = true;
+    afAfterSel.appendChild(o);
+  }
+  afAfterField.appendChild(afAfterSel);
+
+  function applyAutoFindPadding() {
+    if (!autoFind.candidates.length || duration <= 0) return;
+    for (const c of autoFind.candidates) {
+      c.start = Number(Math.max(0, c.peakTime - autoFind.beforeSec).toFixed(2));
+      c.end = Number(Math.min(duration, c.peakTime + autoFind.afterSec).toFixed(2));
+    }
+    if (autoFind.editingId) {
+      const editing = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+      if (editing) {
+        trimStart = editing.start;
+        trimEnd = editing.end;
+        updateTrimUi();
+        updateActiveBanner();
+      }
+    }
+    renderAutoFindQueue();
+  }
+
+  afBeforeSel.addEventListener('change', () => {
+    autoFind.beforeSec = parseFloat(afBeforeSel.value) || 1.5;
+    applyAutoFindPadding();
+  });
+  afAfterSel.addEventListener('change', () => {
+    autoFind.afterSec = parseFloat(afAfterSel.value) || 1.5;
+    applyAutoFindPadding();
+  });
+
   const afGapSel = el('select', 'ctrl-select');
-  for (const [v, l] of [['3', 'Min gap: 3s'], ['4', 'Min gap: 4s'], ['6', 'Min gap: 6s']]) {
+  for (const [v, l] of [
+    ['3', 'Min gap: 3s'],
+    ['4', 'Min gap: 4s'],
+    ['5', 'Min gap: 5s'],
+    ['8', 'Min gap: 8s'],
+    ['12', 'Min gap: 12s'],
+    ['15', 'Min gap: 15s']
+  ]) {
     const o = el('option', '', l);
     o.value = v;
     if (v === '4') o.selected = true;
@@ -362,7 +422,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   afCancelBtn.type = 'button';
   afCancelBtn.style.display = 'none';
 
-  afControls.append(afModeSel, afSensSel, afGapSel, afScanBtn, afCancelBtn);
+  afControls.append(afModeSel, afSensSel, afBeforeField, afAfterField, afGapSel, afScanBtn, afCancelBtn);
 
   const afQueueBar = el('div', 'toolbar-row');
   afQueueBar.style.display = 'none';
