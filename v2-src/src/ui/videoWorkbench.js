@@ -92,10 +92,12 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     if (!stageWrapEl || !canvasEl || !wb.activeImg || !wb.activeImg.naturalWidth) return;
     const iw = wb.activeImg.naturalWidth;
     const ih = wb.activeImg.naturalHeight;
-    const cw = stageWrapEl.clientWidth;
-    const ch = stageWrapEl.clientHeight;
-    if (!cw || !ch) return;
-    const scale = Math.min(cw / iw, ch / ih);
+    const maxW = stageWrapEl.clientWidth;
+    const maxH = document.fullscreenElement === stageWrapEl
+      ? window.innerHeight
+      : Math.max(300, Math.round(window.innerHeight * 0.82) - 2);
+    if (!maxW || !maxH) return;
+    const scale = Math.min(maxW / iw, maxH / ih);
     canvasEl.style.width = `${Math.floor(iw * scale)}px`;
     canvasEl.style.height = `${Math.floor(ih * scale)}px`;
   }
@@ -362,7 +364,14 @@ export function createVideoWorkbench(container, { onToast, onCorrectionSaved, on
     stageWrap.className = 'stage-wrap';
     stageWrapEl = stageWrap;
     if (typeof ResizeObserver !== 'undefined') {
-      stageObserver = new ResizeObserver(() => fitCanvasDisplaySize());
+      let lastWidth = 0;
+      stageObserver = new ResizeObserver(() => {
+        const w = stageWrap.clientWidth;
+        if (w && w !== lastWidth) {
+          lastWidth = w;
+          fitCanvasDisplaySize();
+        }
+      });
       stageObserver.observe(stageWrap);
     }
     canvasEl = document.createElement('canvas');

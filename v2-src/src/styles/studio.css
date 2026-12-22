@@ -783,8 +783,8 @@ button {
 .stage-wrap {
   position: relative;
   width: 100%;
-  height: calc(100vh - 210px);
-  min-height: 460px;
+  height: auto;
+  min-height: 200px;
   max-height: 82vh;
   background: #05080d;
   border-radius: var(--radius-sm);
@@ -1256,8 +1256,8 @@ button {
 .split-stage {
   position: relative;
   width: 100%;
-  height: calc(100vh - 290px);
-  min-height: 360px;
+  height: auto;
+  min-height: 200px;
   max-height: 70vh;
   background: #05080d;
   border-radius: var(--radius-sm);
@@ -1269,7 +1269,7 @@ button {
 }
 
 .split-stage.overlay-stage {
-  height: calc(100vh - 260px);
+  height: auto;
   max-height: 76vh;
 }
 

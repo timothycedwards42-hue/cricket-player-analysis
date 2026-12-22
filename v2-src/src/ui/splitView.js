@@ -1,11 +1,11 @@
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
 
-function fitCanvas(wrapEl, canvasEl, img) {
+function fitCanvas(wrapEl, canvasEl, img, isOverlay = false) {
   if (!wrapEl || !canvasEl || !img || !img.naturalWidth) return;
-  const cw = wrapEl.clientWidth;
-  const ch = wrapEl.clientHeight;
-  if (!cw || !ch) return;
-  const scale = Math.min(cw / img.naturalWidth, ch / img.naturalHeight);
+  const maxW = wrapEl.clientWidth;
+  const maxH = Math.max(260, Math.round(window.innerHeight * (isOverlay ? 0.76 : 0.70)) - 2);
+  if (!maxW || !maxH) return;
+  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
   canvasEl.style.width = `${Math.floor(img.naturalWidth * scale)}px`;
   canvasEl.style.height = `${Math.floor(img.naturalHeight * scale)}px`;
 }
@@ -186,7 +186,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
 
     drawContain(s.leftImg, 1);
     drawContain(s.rightImg, s.overlayOpacity);
-    fitCanvas(wrap, cv, baseImg);
+    fitCanvas(wrap, cv, baseImg, true);
   }
 
   function loadFrame(side, idx) {
@@ -615,7 +615,14 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       refs.overlayBadge = ovBadge;
 
       if (typeof ResizeObserver !== 'undefined') {
-        const obs = new ResizeObserver(() => drawOverlay());
+        let lastWidth = 0;
+        const obs = new ResizeObserver(() => {
+          const w = ovWrap.clientWidth;
+          if (w && w !== lastWidth) {
+            lastWidth = w;
+            drawOverlay();
+          }
+        });
         obs.observe(ovWrap);
         observers.push(obs);
       }
@@ -642,7 +649,14 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
         else { refs.rightWrap = stWrap; refs.rightCanvas = cv; refs.rightBadge = badge; }
 
         if (typeof ResizeObserver !== 'undefined') {
-          const obs = new ResizeObserver(() => drawPane(side));
+          let lastWidth = 0;
+          const obs = new ResizeObserver(() => {
+            const w = stWrap.clientWidth;
+            if (w && w !== lastWidth) {
+              lastWidth = w;
+              drawPane(side);
+            }
+          });
           obs.observe(stWrap);
           observers.push(obs);
         }
