@@ -193,6 +193,19 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   scrubber.disabled = true;
   scrubWrap.append(scrubTrackBg, scrubber);
 
+  // Interactive movable Start / End trim markers bar
+  const trimHandlesBar = el('div', 'trim-handles-bar disabled');
+  const trimRangeFill = el('div', 'trim-range-fill');
+  trimRangeFill.title = 'Drag to slide clip window';
+  const trimPlayheadLine = el('div', 'trim-playhead-line');
+  const startHandle = el('button', 'trim-handle start', '[');
+  startHandle.type = 'button';
+  startHandle.setAttribute('aria-label', 'Drag to adjust clip start');
+  const endHandle = el('button', 'trim-handle end', ']');
+  endHandle.type = 'button';
+  endHandle.setAttribute('aria-label', 'Drag to adjust clip end');
+  trimHandlesBar.append(trimRangeFill, trimPlayheadLine, startHandle, endHandle);
+
   const trimBoundsRow = el('div', 'trim-bounds-row');
   const trimBoundLeft = el('span', '', '');
   const trimBoundRight = el('span', '', '');
@@ -270,6 +283,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const playerField = el('label', 'ai-field');
   playerField.appendChild(el('span', 'section-label', 'Player'));
   const playerSel = el('select', 'ctrl-select');
+  playerSel.autocomplete = 'off';
   const newPlayerInput = el('input', 'ctrl-input');
   newPlayerInput.type = 'text';
   newPlayerInput.placeholder = 'Enter new player name';
@@ -327,7 +341,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const saveStatus = el('span', 'kpi-sub', '');
   saveActionRow.append(saveBtns, saveStatus);
 
-  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, trimBoundsRow, transportRow, saveDivider, saveActionRow);
+  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, saveDivider, saveActionRow);
   root.appendChild(cutterPanel);
 
   // --- 3. AUTO-FIND TRIAGE PANEL ---
@@ -563,6 +577,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     const ready = Boolean(getActiveSource() && duration > 0);
     const lock = busy || autoFind.scanning;
     scrubber.disabled = !ready || lock;
+    trimHandlesBar.classList.toggle('disabled', !ready || lock);
     playBtn.disabled = !ready || lock;
     for (const b of skipBtns) b.disabled = !ready || lock;
     setStartBtn.disabled = !ready || lock;
@@ -604,6 +619,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       cutterMeta.textContent = 'No video loaded';
       trimHighlight.style.left = '0%';
       trimHighlight.style.width = '0%';
+      startHandle.style.display = 'none';
+      endHandle.style.display = 'none';
+      trimRangeFill.style.display = 'none';
+      trimPlayheadLine.style.display = 'none';
       setStartBtn.textContent = 'Set Start';
       setEndBtn.textContent = 'Set End';
       resetTrimBtn.textContent = 'Reset Trim';
@@ -621,8 +640,23 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     scrubber.value = String(Math.max(viewMin, Math.min(viewMax, cur)).toFixed(3));
     const sPct = ((trimStart - viewMin) / viewSpan) * 100;
     const ePct = ((trimEnd - viewMin) / viewSpan) * 100;
-    trimHighlight.style.left = `${Math.max(0, Math.min(100, sPct))}%`;
-    trimHighlight.style.width = `${Math.max(0, Math.min(100 - Math.max(0, sPct), ePct - Math.max(0, sPct)))}%`;
+    const curPct = ((cur - viewMin) / viewSpan) * 100;
+    const clampedStart = Math.max(0, Math.min(100, sPct));
+    const clampedEnd = Math.max(0, Math.min(100, ePct));
+    const clampedCur = Math.max(0, Math.min(100, curPct));
+    trimHighlight.style.left = `${clampedStart}%`;
+    trimHighlight.style.width = `${Math.max(0, clampedEnd - clampedStart)}%`;
+    startHandle.style.display = '';
+    endHandle.style.display = '';
+    trimRangeFill.style.display = '';
+    trimPlayheadLine.style.display = '';
+    trimRangeFill.style.left = `${clampedStart}%`;
+    trimRangeFill.style.width = `${Math.max(0, clampedEnd - clampedStart)}%`;
+    startHandle.style.left = `${clampedStart}%`;
+    startHandle.title = `Clip Start: ${fmtMinSec(trimStart)} (drag to move)`;
+    endHandle.style.left = `${clampedEnd}%`;
+    endHandle.title = `Clip End: ${fmtMinSec(trimEnd)} (drag to move)`;
+    trimPlayheadLine.style.left = `${clampedCur}%`;
     const span = Math.max(0, trimEnd - trimStart);
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
     setStartBtn.textContent = `Set Start (${fmtMinSec(trimStart)})`;
@@ -1015,6 +1049,120 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   });
 
   // Transport listeners
+  let dragState = null;
+
+  function beginTrimDrag(ev, mode, targetEl) {
+    if (duration <= 0 || busy || autoFind.scanning) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    pauseVideo();
+    targetEl.classList.add('dragging');
+    try {
+      targetEl.setPointerCapture(ev.pointerId);
+    } catch {}
+    dragState = {
+      mode,
+      pointerId: ev.pointerId,
+      targetEl,
+      startX: ev.clientX,
+      origStart: trimStart,
+      origEnd: trimEnd,
+      lastExpandAt: 0
+    };
+  }
+
+  function handleTrimDragMove(ev) {
+    if (!dragState || ev.pointerId !== dragState.pointerId || duration <= 0) return;
+    const rect = trimHandlesBar.getBoundingClientRect();
+    if (!rect.width) return;
+
+    const now = performance.now();
+    const rawPct = (ev.clientX - rect.left) / rect.width;
+    const pct = Math.max(0, Math.min(1, rawPct));
+
+    if (dragState.mode === 'start') {
+      if (zoomActive && pct <= 0.02 && zoomRangeStart > 0 && now - dragState.lastExpandAt >= 350) {
+        zoomRangeStart = Math.max(0, zoomRangeStart - 0.5);
+        dragState.lastExpandAt = now;
+      }
+      const viewMin = zoomActive ? zoomRangeStart : 0;
+      const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
+      const t = viewMin + pct * (viewMax - viewMin);
+      trimStart = Number(Math.max(0, Math.min(trimEnd - 0.1, t)).toFixed(2));
+      if (previewStopTime !== null && previewStopTime < trimEnd) previewStopTime = trimEnd;
+      videoEl.currentTime = trimStart;
+    } else if (dragState.mode === 'end') {
+      if (zoomActive && pct >= 0.98 && zoomRangeEnd < duration && now - dragState.lastExpandAt >= 350) {
+        zoomRangeEnd = Math.min(duration, zoomRangeEnd + 0.5);
+        dragState.lastExpandAt = now;
+      }
+      const viewMin = zoomActive ? zoomRangeStart : 0;
+      const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
+      const t = viewMin + pct * (viewMax - viewMin);
+      trimEnd = Number(Math.min(duration, Math.max(trimStart + 0.1, t)).toFixed(2));
+      if (previewStopTime !== null) previewStopTime = trimEnd;
+      videoEl.currentTime = trimEnd;
+    } else if (dragState.mode === 'move') {
+      const viewMin = zoomActive ? zoomRangeStart : 0;
+      const viewMax = zoomActive ? Math.max(viewMin + 0.1, zoomRangeEnd) : duration;
+      const span = Math.max(0.1, dragState.origEnd - dragState.origStart);
+      const dt = ((ev.clientX - dragState.startX) / rect.width) * (viewMax - viewMin);
+      const nextStart = Math.max(0, Math.min(duration - span, dragState.origStart + dt));
+      trimStart = Number(nextStart.toFixed(2));
+      trimEnd = Number((nextStart + span).toFixed(2));
+      if (previewStopTime !== null) previewStopTime = trimEnd;
+      videoEl.currentTime = trimStart;
+    }
+
+    if (autoFind.editingId) {
+      const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+      if (cand) {
+        cand.start = Number(trimStart.toFixed(2));
+        cand.end = Number(trimEnd.toFixed(2));
+        cand.trimmed = true;
+      }
+      updateActiveBanner();
+    }
+    updateTrimUi();
+  }
+
+  function endTrimDrag(ev) {
+    if (!dragState || ev.pointerId !== dragState.pointerId) return;
+    const { mode, targetEl } = dragState;
+    targetEl.classList.remove('dragging');
+    try {
+      targetEl.releasePointerCapture(ev.pointerId);
+    } catch {}
+    dragState = null;
+
+    if (duration > 0) {
+      if (!zoomActive) {
+        enterClipZoom(trimStart, trimEnd);
+      } else if (mode === 'start') {
+        zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
+      } else if (mode === 'end') {
+        zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
+      } else if (mode === 'move') {
+        zoomRangeStart = Math.max(0, Math.min(zoomRangeStart, trimStart - 0.5));
+        zoomRangeEnd = Math.min(duration, Math.max(zoomRangeEnd, trimEnd + 0.5));
+      }
+    }
+    if (autoFind.editingId) {
+      updateActiveBanner();
+      renderAutoFindQueue();
+    }
+    updateTrimUi();
+  }
+
+  startHandle.addEventListener('pointerdown', (ev) => beginTrimDrag(ev, 'start', startHandle));
+  endHandle.addEventListener('pointerdown', (ev) => beginTrimDrag(ev, 'end', endHandle));
+  trimRangeFill.addEventListener('pointerdown', (ev) => beginTrimDrag(ev, 'move', trimRangeFill));
+  for (const h of [startHandle, endHandle, trimRangeFill]) {
+    h.addEventListener('pointermove', handleTrimDragMove);
+    h.addEventListener('pointerup', endTrimDrag);
+    h.addEventListener('pointercancel', endTrimDrag);
+  }
+
   scrubber.addEventListener('input', () => {
     if (duration <= 0) return;
     pauseVideo();
