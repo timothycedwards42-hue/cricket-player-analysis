@@ -1,27 +1,41 @@
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
 
-function fitCanvas(wrapEl, canvasEl, img, isOverlay = false) {
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function fitCanvas(wrapEl, canvasEl, img, layoutMode = 'side', pickersCollapsed = false) {
   if (!wrapEl || !canvasEl || !img || !img.naturalWidth) return;
   const maxW = wrapEl.clientWidth;
-  const maxH = Math.max(260, Math.round(window.innerHeight * (isOverlay ? 0.76 : 0.70)) - 2);
+  let vhFrac = pickersCollapsed ? 0.78 : 0.72;
+  if (layoutMode === 'overlay') vhFrac = pickersCollapsed ? 0.80 : 0.74;
+  else if (layoutMode === 'stack') vhFrac = pickersCollapsed ? 0.48 : 0.43;
+  const maxH = Math.max(220, Math.round(window.innerHeight * vhFrac) - 2);
   if (!maxW || !maxH) return;
   const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
   canvasEl.style.width = `${Math.floor(img.naturalWidth * scale)}px`;
   canvasEl.style.height = `${Math.floor(img.naturalHeight * scale)}px`;
 }
 
-function formatFrameBadge(frames, idx) {
+function formatFrameBadge(frames, idx, zoom = 1) {
   if (!frames.length) return 'No frames';
   const f = frames[idx];
   const ts = f?.timestampSec !== null && f?.timestampSec !== undefined ? `${f.timestampSec.toFixed(2)}s` : '';
-  return `F${idx + 1}/${frames.length}${ts ? ` · ${ts}` : ''}`;
+  const zTxt = zoom > 1 ? ` · ${zoom}x` : '';
+  return `F${idx + 1}/${frames.length}${ts ? ` · ${ts}` : ''}${zTxt}`;
 }
 
-export function createSplitView(container, { fetchFrames, onLeftClipChange, onToast }) {
+export function createSplitView(container, { fetchFrames, onLeftClipChange, onBackToStudio, onToast }) {
   const s = {
     appState: null,
-    mode: 'side', // 'side' | 'overlay'
+    mode: 'side', // 'side' | 'stack' | 'overlay'
+    pickersCollapsed: false,
+    overlayMode: 'blend', // 'blend' | 'curtain'
     overlayOpacity: 0.5,
+    overlayCurtain: 0.5,
+    overlayScale: 1,
+    overlayShiftX: 0,
+    overlayShiftY: 0,
     speed: 0.5,
     playing: false,
     playTimer: null,
@@ -36,17 +50,25 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
     leftSearch: '',
     leftSessionOnly: false,
     leftId: '',
+    leftLabel: '',
     leftFrames: [],
     leftIdx: 0,
     leftImg: null,
     leftLoading: false,
+    leftZoom: 1,
+    leftPanX: 0.5,
+    leftPanY: 0.5,
     rightSource: 'models', // 'models' | 'player' | 'all'
     rightSearch: '',
     rightId: '',
+    rightLabel: '',
     rightFrames: [],
     rightIdx: 0,
     rightImg: null,
-    rightLoading: false
+    rightLoading: false,
+    rightZoom: 1,
+    rightPanX: 0.5,
+    rightPanY: 0.5
   };
 
   const leftImgCache = new Map();
@@ -59,6 +81,31 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
   function clearObservers() {
     observers.forEach((o) => o.disconnect());
     observers = [];
+  }
+
+  function updatePaneTitle(side) {
+    if (side === 'left' && refs.leftTitle) {
+      refs.leftTitle.textContent = s.leftLabel
+        ? `Left · ${s.leftLabel}`
+        : `Left · ${s.appState?.selectedPlayer || 'Player Clip'}`;
+      refs.leftTitle.title = refs.leftTitle.textContent;
+    } else if (side === 'right' && refs.rightTitle) {
+      refs.rightTitle.textContent = s.rightLabel
+        ? `Right · ${s.rightLabel}`
+        : 'Right · Reference';
+      refs.rightTitle.title = refs.rightTitle.textContent;
+    }
+  }
+
+  function getCropRect(img, zoom, panX, panY) {
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const z = Math.max(1, zoom || 1);
+    const sw = iw / z;
+    const sh = ih / z;
+    const sx = clamp(panX * iw - sw / 2, 0, Math.max(0, iw - sw));
+    const sy = clamp(panY * ih - sh / 2, 0, Math.max(0, ih - sh));
+    return { iw, ih, z, sx, sy, sw, sh };
   }
 
   function getSyncBounds() {
@@ -100,7 +147,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
     if (refs.syncScrub) {
       if (s.syncLocked && s.leftFrames.length && s.rightFrames.length) {
         const { minOff, maxOff } = getSyncBounds();
-        const clamped = Math.max(minOff, Math.min(maxOff, s.syncPos));
+        const clamped = clamp(s.syncPos, minOff, maxOff);
         refs.syncScrub.min = String(minOff);
         refs.syncScrub.max = String(maxOff);
         refs.syncScrub.value = String(clamped);
@@ -234,24 +281,31 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       drawOverlay();
       return;
     }
-    const wrap = side === 'left' ? refs.leftWrap : refs.rightWrap;
-    const cv = side === 'left' ? refs.leftCanvas : refs.rightCanvas;
-    const img = side === 'left' ? s.leftImg : s.rightImg;
-    const badge = side === 'left' ? refs.leftBadge : refs.rightBadge;
-    const frames = side === 'left' ? s.leftFrames : s.rightFrames;
-    const idx = side === 'left' ? s.leftIdx : s.rightIdx;
-    const loading = side === 'left' ? s.leftLoading : s.rightLoading;
+    const isLeft = side === 'left';
+    const wrap = isLeft ? refs.leftWrap : refs.rightWrap;
+    const cv = isLeft ? refs.leftCanvas : refs.rightCanvas;
+    const img = isLeft ? s.leftImg : s.rightImg;
+    const badge = isLeft ? refs.leftBadge : refs.rightBadge;
+    const frames = isLeft ? s.leftFrames : s.rightFrames;
+    const idx = isLeft ? s.leftIdx : s.rightIdx;
+    const loading = isLeft ? s.leftLoading : s.rightLoading;
+    const zoom = isLeft ? s.leftZoom : s.rightZoom;
+    const panX = isLeft ? s.leftPanX : s.rightPanX;
+    const panY = isLeft ? s.leftPanY : s.rightPanY;
 
-    if (badge) badge.textContent = loading ? 'Loading...' : formatFrameBadge(frames, idx);
+    if (badge) badge.textContent = loading ? 'Loading...' : formatFrameBadge(frames, idx, zoom);
+    if (cv) cv.classList.toggle('pannable', zoom > 1);
     if (!cv || !img || !img.naturalWidth) return;
-    if (cv.width !== img.naturalWidth || cv.height !== img.naturalHeight) {
-      cv.width = img.naturalWidth;
-      cv.height = img.naturalHeight;
+
+    const { iw, ih, sx, sy, sw, sh } = getCropRect(img, zoom, panX, panY);
+    if (cv.width !== iw || cv.height !== ih) {
+      cv.width = iw;
+      cv.height = ih;
     }
     const ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(img, 0, 0);
-    fitCanvas(wrap, cv, img, false);
+    ctx.clearRect(0, 0, iw, ih);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, iw, ih);
+    fitCanvas(wrap, cv, img, s.mode, s.pickersCollapsed);
   }
 
   function drawOverlay() {
@@ -262,6 +316,9 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       badge.textContent = `L: ${formatFrameBadge(s.leftFrames, s.leftIdx)}  |  R: ${formatFrameBadge(s.rightFrames, s.rightIdx)}`;
     }
     if (!cv) return;
+    cv.classList.toggle('curtain', s.overlayMode === 'curtain');
+    cv.classList.toggle('pannable', s.overlayMode === 'blend');
+
     const baseImg = s.leftImg?.naturalWidth ? s.leftImg : s.rightImg;
     if (!baseImg || !baseImg.naturalWidth) return;
     const w = baseImg.naturalWidth;
@@ -273,26 +330,100 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, w, h);
 
-    const drawContain = (img, alpha) => {
+    const drawContain = (img, alpha, scaleMul = 1, dx = 0, dy = 0) => {
       if (!img || !img.naturalWidth) return;
       ctx.save();
       ctx.globalAlpha = alpha;
-      const scale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-      const dw = img.naturalWidth * scale;
-      const dh = img.naturalHeight * scale;
-      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      const baseScale = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+      const dw = img.naturalWidth * baseScale * scaleMul;
+      const dh = img.naturalHeight * baseScale * scaleMul;
+      ctx.drawImage(img, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
       ctx.restore();
     };
 
-    drawContain(s.leftImg, 1);
-    drawContain(s.rightImg, s.overlayOpacity);
-    fitCanvas(wrap, cv, baseImg, true);
+    const tx = s.overlayShiftX * w;
+    const ty = s.overlayShiftY * h;
+
+    if (s.overlayMode === 'curtain') {
+      const cutX = Math.round(clamp(s.overlayCurtain, 0.05, 0.95) * w);
+      drawContain(s.leftImg, 1, 1, 0, 0);
+      if (s.rightImg?.naturalWidth) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cutX, 0, w - cutX, h);
+        ctx.clip();
+        drawContain(s.rightImg, 1, s.overlayScale, tx, ty);
+        ctx.restore();
+      }
+      // Divider line & mid-height handle
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.lineWidth = Math.max(4, w * 0.0045);
+      ctx.beginPath();
+      ctx.moveTo(cutX, 0);
+      ctx.lineTo(cutX, h);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(2, w * 0.0022);
+      ctx.beginPath();
+      ctx.moveTo(cutX, 0);
+      ctx.lineTo(cutX, h);
+      ctx.stroke();
+
+      const hr = Math.max(11, Math.round(Math.min(w, h) * 0.025));
+      const hy = h / 2;
+      ctx.beginPath();
+      ctx.arc(cutX, hy, hr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Side indicator arrows inside handle
+      const aw = hr * 0.36;
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cutX - aw * 0.4, hy - aw * 0.65);
+      ctx.lineTo(cutX - aw * 1.15, hy);
+      ctx.lineTo(cutX - aw * 0.4, hy + aw * 0.65);
+      ctx.moveTo(cutX + aw * 0.4, hy - aw * 0.65);
+      ctx.lineTo(cutX + aw * 1.15, hy);
+      ctx.lineTo(cutX + aw * 0.4, hy + aw * 0.65);
+      ctx.stroke();
+
+      // Compact L / R corner tags
+      const fs = Math.max(12, Math.round(w * 0.015));
+      ctx.font = `700 ${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.textBaseline = 'top';
+      const drawTag = (txt, x, align) => {
+        ctx.textAlign = align;
+        const tw = ctx.measureText(txt).width;
+        const padX = 7;
+        const padY = 3;
+        const bx = align === 'right' ? x - tw - padX * 2 : x;
+        ctx.fillStyle = 'rgba(11, 15, 23, 0.78)';
+        ctx.fillRect(bx, 10, tw + padX * 2, fs + padY * 2);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(txt, align === 'right' ? x - padX : x + padX, 10 + padY);
+      };
+      if (cutX > 44) drawTag('L', cutX - 8, 'right');
+      if (w - cutX > 44) drawTag('R', cutX + 8, 'left');
+      ctx.restore();
+    } else {
+      drawContain(s.leftImg, 1, 1, 0, 0);
+      drawContain(s.rightImg, s.overlayOpacity, s.overlayScale, tx, ty);
+    }
+
+    fitCanvas(wrap, cv, baseImg, 'overlay', s.pickersCollapsed);
   }
 
   function loadFrame(side, idx) {
     const frames = side === 'left' ? s.leftFrames : s.rightFrames;
     if (!frames.length) return;
-    const clamped = Math.max(0, Math.min(frames.length - 1, idx));
+    const clamped = clamp(idx, 0, frames.length - 1);
     const cache = side === 'left' ? leftImgCache : rightImgCache;
     if (side === 'left') {
       s.leftIdx = clamped;
@@ -326,7 +457,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
   function applySyncPos(pos) {
     if (!s.leftFrames.length || !s.rightFrames.length) return;
     const { minOff, maxOff } = getSyncBounds();
-    const clamped = Math.max(minOff, Math.min(maxOff, pos));
+    const clamped = clamp(pos, minOff, maxOff);
     s.syncPos = clamped;
     loadFrame('left', s.syncA + clamped);
     loadFrame('right', s.syncB + clamped);
@@ -426,27 +557,39 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
   }
 
   async function loadClipFrames(side, clipId) {
-    const cache = side === 'left' ? leftImgCache : rightImgCache;
+    const isLeft = side === 'left';
+    const cache = isLeft ? leftImgCache : rightImgCache;
     cache.clear();
-    if (side === 'left') pauseLeft();
-    else pauseRight();
+    if (isLeft) {
+      pauseLeft();
+      s.leftZoom = 1;
+      s.leftPanX = 0.5;
+      s.leftPanY = 0.5;
+      if (refs.leftZoomSel) refs.leftZoomSel.value = '1';
+    } else {
+      pauseRight();
+      s.rightZoom = 1;
+      s.rightPanX = 0.5;
+      s.rightPanY = 0.5;
+      if (refs.rightZoomSel) refs.rightZoomSel.value = '1';
+    }
     if (s.syncLocked) s.syncLocked = false;
 
     if (!clipId) {
-      if (side === 'left') { s.leftFrames = []; s.leftImg = null; s.leftIdx = 0; s.leftLoading = false; }
+      if (isLeft) { s.leftFrames = []; s.leftImg = null; s.leftIdx = 0; s.leftLoading = false; }
       else { s.rightFrames = []; s.rightImg = null; s.rightIdx = 0; s.rightLoading = false; }
       drawPane(side);
       updateSyncTimelineUI();
       return;
     }
-    if (side === 'left') { s.leftLoading = true; s.leftFrames = []; s.leftImg = null; }
+    if (isLeft) { s.leftLoading = true; s.leftFrames = []; s.leftImg = null; }
     else { s.rightLoading = true; s.rightFrames = []; s.rightImg = null; }
     drawPane(side);
     updateSyncTimelineUI();
     try {
       const frames = await fetchFrames(clipId);
-      if ((side === 'left' ? s.leftId : s.rightId) !== clipId) return;
-      if (side === 'left') {
+      if ((isLeft ? s.leftId : s.rightId) !== clipId) return;
+      if (isLeft) {
         s.leftLoading = false;
         s.leftFrames = frames;
         s.leftIdx = 0;
@@ -469,8 +612,8 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       else drawPane(side);
       updateSyncTimelineUI();
     } catch (err) {
-      if ((side === 'left' ? s.leftId : s.rightId) !== clipId) return;
-      if (side === 'left') s.leftLoading = false;
+      if ((isLeft ? s.leftId : s.rightId) !== clipId) return;
+      if (isLeft) s.leftLoading = false;
       else s.rightLoading = false;
       drawPane(side);
       updateSyncTimelineUI();
@@ -479,27 +622,27 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
   }
 
   function renderSelectOptions(selectEl, items, selectedId, emptyText) {
-    if (!selectEl) return '';
+    if (!selectEl) return { id: '', label: '' };
     selectEl.innerHTML = '';
     if (!items.length) {
       const o = document.createElement('option');
       o.value = '';
       o.textContent = emptyText;
       selectEl.appendChild(o);
-      return '';
+      return { id: '', label: '' };
     }
-    let matched = false;
+    let matched = null;
     for (const it of items) {
       const o = document.createElement('option');
       o.value = it.id;
       o.textContent = it.label;
       if (it.id === selectedId) {
         o.selected = true;
-        matched = true;
+        matched = it;
       }
       selectEl.appendChild(o);
     }
-    return matched ? selectedId : items[0].id;
+    return matched || items[0];
   }
 
   function refreshLeftSelect(triggerLoad = true, autoLoadIfEmpty = false) {
@@ -507,28 +650,137 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       const base = c.clipType || (c.role === 'bowling' ? 'Bowling Clip' : 'Batting Clip');
       return { id: c.id, label: `${base} · ${c.dateKey}${c.rating !== null ? ` (${c.rating.toFixed(1)})` : ''}` };
     });
-    const nextId = renderSelectOptions(refs.leftSel, items, s.leftId, 'No matching player clips');
-    if (triggerLoad && nextId !== s.leftId) {
-      s.leftId = nextId;
-      loadClipFrames('left', nextId);
-      if (nextId) onLeftClipChange?.(nextId);
-    } else if (autoLoadIfEmpty && !s.leftFrames.length && nextId) {
-      s.leftId = nextId;
-      loadClipFrames('left', nextId);
+    const picked = renderSelectOptions(refs.leftSel, items, s.leftId, 'No matching player clips');
+    s.leftLabel = picked.label || '';
+    updatePaneTitle('left');
+    if (triggerLoad && picked.id !== s.leftId) {
+      s.leftId = picked.id;
+      loadClipFrames('left', picked.id);
+      if (picked.id) onLeftClipChange?.(picked.id);
+    } else if (autoLoadIfEmpty && !s.leftFrames.length && picked.id) {
+      s.leftId = picked.id;
+      loadClipFrames('left', picked.id);
     }
   }
 
   function refreshRightSelect(triggerLoad = true, autoLoadIfEmpty = false) {
     const items = getRightCandidates();
     const emptyMsg = s.rightSource === 'models' ? 'No matching Model / Reference clips' : 'No matching clips';
-    const nextId = renderSelectOptions(refs.rightSel, items, s.rightId, emptyMsg);
-    if (triggerLoad && nextId !== s.rightId) {
-      s.rightId = nextId;
-      loadClipFrames('right', nextId);
-    } else if (autoLoadIfEmpty && !s.rightFrames.length && nextId) {
-      s.rightId = nextId;
-      loadClipFrames('right', nextId);
+    const picked = renderSelectOptions(refs.rightSel, items, s.rightId, emptyMsg);
+    s.rightLabel = picked.label || '';
+    updatePaneTitle('right');
+    if (triggerLoad && picked.id !== s.rightId) {
+      s.rightId = picked.id;
+      loadClipFrames('right', picked.id);
+    } else if (autoLoadIfEmpty && !s.rightFrames.length && picked.id) {
+      s.rightId = picked.id;
+      loadClipFrames('right', picked.id);
     }
+  }
+
+  function bindPaneZoomPan(cv, side) {
+    let drag = null;
+    cv.addEventListener('pointerdown', (ev) => {
+      const isLeft = side === 'left';
+      const zoom = isLeft ? s.leftZoom : s.rightZoom;
+      if (zoom <= 1) return;
+      cv.setPointerCapture(ev.pointerId);
+      drag = {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        startPanX: isLeft ? s.leftPanX : s.rightPanX,
+        startPanY: isLeft ? s.leftPanY : s.rightPanY,
+        moved: false
+      };
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      const isLeft = side === 'left';
+      const zoom = isLeft ? s.leftZoom : s.rightZoom;
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = ev.clientX - drag.startX;
+      const dy = ev.clientY - drag.startY;
+      if (Math.hypot(dx, dy) >= 4) drag.moved = true;
+      if (!drag.moved) return;
+      const halfSpan = 0.5 / zoom;
+      const nextX = clamp(drag.startPanX - dx / (rect.width * zoom), halfSpan, 1 - halfSpan);
+      const nextY = clamp(drag.startPanY - dy / (rect.height * zoom), halfSpan, 1 - halfSpan);
+      if (isLeft) { s.leftPanX = nextX; s.leftPanY = nextY; }
+      else { s.rightPanX = nextX; s.rightPanY = nextY; }
+      drawPane(side);
+    });
+    const endDrag = (ev) => {
+      if (!drag) return;
+      const wasClick = !drag.moved;
+      drag = null;
+      if (!wasClick) return;
+      const isLeft = side === 'left';
+      const img = isLeft ? s.leftImg : s.rightImg;
+      const zoom = isLeft ? s.leftZoom : s.rightZoom;
+      if (!img || !img.naturalWidth || zoom <= 1) return;
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const u = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+      const v = clamp((ev.clientY - rect.top) / rect.height, 0, 1);
+      const panX = isLeft ? s.leftPanX : s.rightPanX;
+      const panY = isLeft ? s.leftPanY : s.rightPanY;
+      const { iw, ih, sx, sy, sw, sh } = getCropRect(img, zoom, panX, panY);
+      const halfSpan = 0.5 / zoom;
+      const nextX = clamp((sx + u * sw) / iw, halfSpan, 1 - halfSpan);
+      const nextY = clamp((sy + v * sh) / ih, halfSpan, 1 - halfSpan);
+      if (isLeft) { s.leftPanX = nextX; s.leftPanY = nextY; }
+      else { s.rightPanX = nextX; s.rightPanY = nextY; }
+      drawPane(side);
+    };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', () => { drag = null; });
+  }
+
+  function bindOverlayDrag(cv) {
+    let drag = null;
+    const applyCurtainFromEvent = (ev) => {
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width) return;
+      s.overlayCurtain = clamp((ev.clientX - rect.left) / rect.width, 0.05, 0.95);
+      if (refs.curtainRange) refs.curtainRange.value = String(Math.round(s.overlayCurtain * 100));
+      if (refs.curtainVal) refs.curtainVal.textContent = `${Math.round(s.overlayCurtain * 100)}%`;
+      drawOverlay();
+    };
+    cv.addEventListener('pointerdown', (ev) => {
+      cv.setPointerCapture(ev.pointerId);
+      if (s.overlayMode === 'curtain') {
+        drag = { mode: 'curtain' };
+        applyCurtainFromEvent(ev);
+      } else {
+        drag = {
+          mode: 'blend',
+          startX: ev.clientX,
+          startY: ev.clientY,
+          baseX: s.overlayShiftX,
+          baseY: s.overlayShiftY
+        };
+      }
+    });
+    cv.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      if (drag.mode === 'curtain') {
+        applyCurtainFromEvent(ev);
+        return;
+      }
+      const rect = cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      s.overlayShiftX = clamp(drag.baseX + (ev.clientX - drag.startX) / rect.width, -0.25, 0.25);
+      s.overlayShiftY = clamp(drag.baseY + (ev.clientY - drag.startY) / rect.height, -0.25, 0.25);
+      if (refs.shiftXRange) refs.shiftXRange.value = String(Math.round(s.overlayShiftX * 100));
+      if (refs.shiftYRange) refs.shiftYRange.value = String(Math.round(s.overlayShiftY * 100));
+      if (refs.shiftXVal) refs.shiftXVal.textContent = `${Math.round(s.overlayShiftX * 100)}%`;
+      if (refs.shiftYVal) refs.shiftYVal.textContent = `${Math.round(s.overlayShiftY * 100)}%`;
+      drawOverlay();
+    });
+    const stop = () => { drag = null; };
+    cv.addEventListener('pointerup', stop);
+    cv.addEventListener('pointercancel', stop);
   }
 
   // Spacebar toggles Play Both when Split View is visible and no form element has focus
@@ -541,6 +793,13 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
     togglePlayBoth();
   });
 
+  // Re-fit active panes / overlay on viewport resize
+  window.addEventListener('resize', () => {
+    if (!container.offsetParent) return;
+    if (s.mode === 'overlay') drawOverlay();
+    else { drawPane('left'); drawPane('right'); }
+  });
+
   function render() {
     pause();
     clearObservers();
@@ -548,15 +807,29 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
     refs = {};
 
     const wrap = document.createElement('section');
-    wrap.className = 'split-shell';
+    wrap.className = `split-shell${s.pickersCollapsed ? ' pickers-collapsed' : ''}`;
+    refs.shell = wrap;
 
     // Top Split Mode & Quick Play Bar
     const bar = document.createElement('div');
     bar.className = 'split-bar';
 
+    const topLeftGroup = document.createElement('div');
+    topLeftGroup.className = 'btn-group';
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn';
+    backBtn.textContent = '← Studio';
+    backBtn.title = 'Return to Studio view';
+    backBtn.addEventListener('click', () => {
+      pause();
+      onBackToStudio?.();
+    });
+
     const modeSeg = document.createElement('div');
     modeSeg.className = 'segmented';
-    for (const [val, lbl] of [['side', 'Side-by-Side'], ['overlay', 'Overlay']]) {
+    for (const [val, lbl] of [['side', 'Side-by-Side'], ['stack', 'Stacked'], ['overlay', 'Overlay']]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `seg-btn${s.mode === val ? ' active' : ''}`;
@@ -567,49 +840,252 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       });
       modeSeg.appendChild(b);
     }
+    topLeftGroup.append(backBtn, modeSeg);
 
     const topRightGroup = document.createElement('div');
     topRightGroup.className = 'btn-group';
+
+    const pickersBtn = document.createElement('button');
+    pickersBtn.type = 'button';
+    pickersBtn.className = `btn${s.pickersCollapsed ? ' btn-primary' : ''}`;
+    pickersBtn.textContent = s.pickersCollapsed ? 'Show Pickers' : 'Hide Pickers';
+    pickersBtn.title = 'Collapse clip search and dropdowns to maximize video height';
+    pickersBtn.addEventListener('click', () => {
+      s.pickersCollapsed = !s.pickersCollapsed;
+      wrap.classList.toggle('pickers-collapsed', s.pickersCollapsed);
+      pickersBtn.textContent = s.pickersCollapsed ? 'Show Pickers' : 'Hide Pickers';
+      pickersBtn.classList.toggle('btn-primary', s.pickersCollapsed);
+      if (s.mode === 'overlay') drawOverlay();
+      else { drawPane('left'); drawPane('right'); }
+    });
+
     const playBtn = document.createElement('button');
     playBtn.type = 'button';
     playBtn.className = 'btn btn-primary';
     playBtn.textContent = 'Play Both';
     playBtn.addEventListener('click', togglePlayBoth);
     refs.playBtn = playBtn;
-    topRightGroup.appendChild(playBtn);
 
-    if (s.mode === 'overlay') {
-      const opLbl = document.createElement('label');
-      opLbl.className = 'lab-field';
-      opLbl.textContent = 'Overlay';
-      const opRange = document.createElement('input');
-      opRange.type = 'range';
-      opRange.min = '0';
-      opRange.max = '1';
-      opRange.step = '0.05';
-      opRange.value = String(s.overlayOpacity);
-      opRange.style.width = '110px';
-      opRange.addEventListener('input', () => {
-        s.overlayOpacity = Number(opRange.value);
-        drawOverlay();
-      });
-      opLbl.appendChild(opRange);
-      topRightGroup.appendChild(opLbl);
-    }
-
-    bar.append(modeSeg, topRightGroup);
+    topRightGroup.append(pickersBtn, playBtn);
+    bar.append(topLeftGroup, topRightGroup);
     wrap.appendChild(bar);
 
+    // Overlay alignment & mode bar (only shown in Overlay mode)
+    if (s.mode === 'overlay') {
+      const ovBar = document.createElement('div');
+      ovBar.className = 'split-overlay-bar';
+
+      const ovSeg = document.createElement('div');
+      ovSeg.className = 'segmented';
+      for (const [val, lbl] of [['blend', 'Blend'], ['curtain', 'Curtain Wipe']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `seg-btn${s.overlayMode === val ? ' active' : ''}`;
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          s.overlayMode = val;
+          render();
+        });
+        ovSeg.appendChild(b);
+      }
+      ovBar.appendChild(ovSeg);
+
+      if (s.overlayMode === 'blend') {
+        const opLbl = document.createElement('label');
+        opLbl.className = 'lab-field';
+        const opVal = document.createElement('span');
+        opVal.style.fontFamily = 'var(--mono)';
+        opVal.textContent = `${Math.round(s.overlayOpacity * 100)}%`;
+        const opRange = document.createElement('input');
+        opRange.type = 'range';
+        opRange.min = '0';
+        opRange.max = '1';
+        opRange.step = '0.05';
+        opRange.value = String(s.overlayOpacity);
+        opRange.style.width = '96px';
+        opRange.addEventListener('input', () => {
+          s.overlayOpacity = Number(opRange.value);
+          opVal.textContent = `${Math.round(s.overlayOpacity * 100)}%`;
+          drawOverlay();
+        });
+        refs.opacityRange = opRange;
+        refs.opacityVal = opVal;
+        opLbl.append(document.createTextNode('Opacity'), opRange, opVal);
+        ovBar.appendChild(opLbl);
+      } else {
+        const ctLbl = document.createElement('label');
+        ctLbl.className = 'lab-field';
+        const ctVal = document.createElement('span');
+        ctVal.style.fontFamily = 'var(--mono)';
+        ctVal.textContent = `${Math.round(s.overlayCurtain * 100)}%`;
+        const ctRange = document.createElement('input');
+        ctRange.type = 'range';
+        ctRange.min = '5';
+        ctRange.max = '95';
+        ctRange.step = '1';
+        ctRange.value = String(Math.round(s.overlayCurtain * 100));
+        ctRange.style.width = '96px';
+        ctRange.addEventListener('input', () => {
+          s.overlayCurtain = Number(ctRange.value) / 100;
+          ctVal.textContent = `${ctRange.value}%`;
+          drawOverlay();
+        });
+        refs.curtainRange = ctRange;
+        refs.curtainVal = ctVal;
+        ctLbl.append(document.createTextNode('Wipe'), ctRange, ctVal);
+        ovBar.appendChild(ctLbl);
+      }
+
+      const scLbl = document.createElement('label');
+      scLbl.className = 'lab-field';
+      const scVal = document.createElement('span');
+      scVal.style.fontFamily = 'var(--mono)';
+      scVal.textContent = `${Math.round(s.overlayScale * 100)}%`;
+      const scRange = document.createElement('input');
+      scRange.type = 'range';
+      scRange.min = '60';
+      scRange.max = '150';
+      scRange.step = '1';
+      scRange.value = String(Math.round(s.overlayScale * 100));
+      scRange.style.width = '84px';
+      scRange.addEventListener('input', () => {
+        s.overlayScale = Number(scRange.value) / 100;
+        scVal.textContent = `${scRange.value}%`;
+        drawOverlay();
+      });
+      scLbl.append(document.createTextNode('Scale'), scRange, scVal);
+
+      const xLbl = document.createElement('label');
+      xLbl.className = 'lab-field';
+      const xVal = document.createElement('span');
+      xVal.style.fontFamily = 'var(--mono)';
+      xVal.textContent = `${Math.round(s.overlayShiftX * 100)}%`;
+      const xRange = document.createElement('input');
+      xRange.type = 'range';
+      xRange.min = '-25';
+      xRange.max = '25';
+      xRange.step = '1';
+      xRange.value = String(Math.round(s.overlayShiftX * 100));
+      xRange.style.width = '76px';
+      xRange.addEventListener('input', () => {
+        s.overlayShiftX = Number(xRange.value) / 100;
+        xVal.textContent = `${xRange.value}%`;
+        drawOverlay();
+      });
+      refs.shiftXRange = xRange;
+      refs.shiftXVal = xVal;
+      xLbl.append(document.createTextNode('X'), xRange, xVal);
+
+      const yLbl = document.createElement('label');
+      yLbl.className = 'lab-field';
+      const yVal = document.createElement('span');
+      yVal.style.fontFamily = 'var(--mono)';
+      yVal.textContent = `${Math.round(s.overlayShiftY * 100)}%`;
+      const yRange = document.createElement('input');
+      yRange.type = 'range';
+      yRange.min = '-25';
+      yRange.max = '25';
+      yRange.step = '1';
+      yRange.value = String(Math.round(s.overlayShiftY * 100));
+      yRange.style.width = '76px';
+      yRange.addEventListener('input', () => {
+        s.overlayShiftY = Number(yRange.value) / 100;
+        yVal.textContent = `${yRange.value}%`;
+        drawOverlay();
+      });
+      refs.shiftYRange = yRange;
+      refs.shiftYVal = yVal;
+      yLbl.append(document.createTextNode('Y'), yRange, yVal);
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn';
+      resetBtn.textContent = 'Reset';
+      resetBtn.addEventListener('click', () => {
+        s.overlayScale = 1;
+        s.overlayShiftX = 0;
+        s.overlayShiftY = 0;
+        s.overlayOpacity = 0.5;
+        s.overlayCurtain = 0.5;
+        scRange.value = '100';
+        scVal.textContent = '100%';
+        xRange.value = '0';
+        xVal.textContent = '0%';
+        yRange.value = '0';
+        yVal.textContent = '0%';
+        if (refs.opacityRange) refs.opacityRange.value = '0.5';
+        if (refs.opacityVal) refs.opacityVal.textContent = '50%';
+        if (refs.curtainRange) refs.curtainRange.value = '50';
+        if (refs.curtainVal) refs.curtainVal.textContent = '50%';
+        drawOverlay();
+      });
+
+      ovBar.append(scLbl, xLbl, yLbl, resetBtn);
+      wrap.appendChild(ovBar);
+    }
+
+    // Zoom selector helper for Side-by-Side & Stacked panes
+    const buildZoomSelect = (side) => {
+      const isLeft = side === 'left';
+      const zSel = document.createElement('select');
+      zSel.className = 'mini-select';
+      zSel.setAttribute('aria-label', `${side} zoom`);
+      zSel.title = `Zoom ${side} clip (drag or click to pan)`;
+      for (const [val, txt] of [[1, '1x'], [1.5, '1.5x'], [2, '2x'], [2.5, '2.5x']]) {
+        const o = document.createElement('option');
+        o.value = String(val);
+        o.textContent = txt;
+        if (Math.abs((isLeft ? s.leftZoom : s.rightZoom) - val) < 0.05) o.selected = true;
+        zSel.appendChild(o);
+      }
+      zSel.addEventListener('change', () => {
+        const nextZ = Number(zSel.value) || 1;
+        if (isLeft) {
+          s.leftZoom = nextZ;
+          if (nextZ <= 1) { s.leftPanX = 0.5; s.leftPanY = 0.5; }
+        } else {
+          s.rightZoom = nextZ;
+          if (nextZ <= 1) { s.rightPanX = 0.5; s.rightPanY = 0.5; }
+        }
+        drawPane(side);
+      });
+      if (isLeft) refs.leftZoomSel = zSel;
+      else refs.rightZoomSel = zSel;
+      return zSel;
+    };
+
     // Controls helper for Left & Right pickers
-    const buildLeftControls = () => {
+    const buildLeftControls = (showZoom = true) => {
       const ctrl = document.createElement('div');
       ctrl.className = 'split-pane-controls';
 
       const head = document.createElement('div');
       head.className = 'card-head-row';
-      const lbl = document.createElement('span');
-      lbl.className = 'section-label';
-      lbl.textContent = `Left · ${s.appState?.selectedPlayer || 'Player Clip'}`;
+      const title = document.createElement('span');
+      title.className = 'split-pane-title';
+      refs.leftTitle = title;
+      updatePaneTitle('left');
+      head.appendChild(title);
+      if (showZoom) head.appendChild(buildZoomSelect('left'));
+
+      const fields = document.createElement('div');
+      fields.className = 'split-picker-fields';
+
+      const subRow = document.createElement('div');
+      subRow.className = 'card-head-row';
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.className = 'ctrl-input';
+      search.style.flex = '1';
+      search.placeholder = 'Search left clips...';
+      search.value = s.leftSearch;
+      search.addEventListener('input', () => {
+        s.leftSearch = search.value;
+        if (leftSearchTimer) clearTimeout(leftSearchTimer);
+        leftSearchTimer = setTimeout(() => {
+          refreshLeftSelect(true);
+        }, 220);
+      });
 
       const sessChkWrap = document.createElement('label');
       sessChkWrap.className = 'split-check-label';
@@ -623,51 +1099,63 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
         refreshLeftSelect(true);
       });
       sessChkWrap.append(sessChk, document.createTextNode('This session'));
-      head.append(lbl, sessChkWrap);
-
-      const search = document.createElement('input');
-      search.type = 'search';
-      search.className = 'ctrl-input';
-      search.placeholder = 'Search left clips...';
-      search.value = s.leftSearch;
-      search.addEventListener('input', () => {
-        s.leftSearch = search.value;
-        if (leftSearchTimer) clearTimeout(leftSearchTimer);
-        leftSearchTimer = setTimeout(() => {
-          refreshLeftSelect(true);
-        }, 220);
-      });
+      subRow.append(search, sessChkWrap);
 
       const sel = document.createElement('select');
       sel.className = 'ctrl-select';
       sel.setAttribute('aria-label', 'Select left clip');
       sel.addEventListener('change', () => {
         s.leftId = sel.value;
+        s.leftLabel = sel.options[sel.selectedIndex]?.textContent || '';
+        updatePaneTitle('left');
         loadClipFrames('left', s.leftId);
         if (s.leftId) onLeftClipChange?.(s.leftId);
       });
       refs.leftSel = sel;
 
-      ctrl.append(head, search, sel);
+      fields.append(subRow, sel);
+      ctrl.append(head, fields);
       return ctrl;
     };
 
-    const buildRightControls = () => {
+    const buildRightControls = (showZoom = true) => {
       const ctrl = document.createElement('div');
       ctrl.className = 'split-pane-controls';
 
       const head = document.createElement('div');
       head.className = 'card-head-row';
-      const lbl = document.createElement('span');
-      lbl.className = 'section-label';
-      lbl.textContent = 'Right · Reference';
+      const title = document.createElement('span');
+      title.className = 'split-pane-title';
+      refs.rightTitle = title;
+      updatePaneTitle('right');
+      head.appendChild(title);
+      if (showZoom) head.appendChild(buildZoomSelect('right'));
+
+      const fields = document.createElement('div');
+      fields.className = 'split-picker-fields';
+
+      const subRow = document.createElement('div');
+      subRow.className = 'card-head-row';
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.className = 'ctrl-input';
+      search.style.flex = '1';
+      search.placeholder = 'Search by shot, angle...';
+      search.value = s.rightSearch;
+      search.addEventListener('input', () => {
+        s.rightSearch = search.value;
+        if (rightSearchTimer) clearTimeout(rightSearchTimer);
+        rightSearchTimer = setTimeout(() => {
+          refreshRightSelect(true);
+        }, 220);
+      });
 
       const modelCount = (s.appState?.modelClips || []).length;
       const srcSel = document.createElement('select');
       srcSel.className = 'mini-select';
       srcSel.setAttribute('aria-label', 'Right clip source');
       for (const [val, txt] of [
-        ['models', `Model / Reference (${modelCount})`],
+        ['models', `Model / Ref (${modelCount})`],
         ['player', 'Current Player'],
         ['all', 'All Clips']
       ]) {
@@ -681,31 +1169,21 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
         s.rightSource = srcSel.value;
         refreshRightSelect(true);
       });
-      head.append(lbl, srcSel);
-
-      const search = document.createElement('input');
-      search.type = 'search';
-      search.className = 'ctrl-input';
-      search.placeholder = 'Search by shot, angle...';
-      search.value = s.rightSearch;
-      search.addEventListener('input', () => {
-        s.rightSearch = search.value;
-        if (rightSearchTimer) clearTimeout(rightSearchTimer);
-        rightSearchTimer = setTimeout(() => {
-          refreshRightSelect(true);
-        }, 220);
-      });
+      subRow.append(search, srcSel);
 
       const sel = document.createElement('select');
       sel.className = 'ctrl-select';
       sel.setAttribute('aria-label', 'Select right reference clip');
       sel.addEventListener('change', () => {
         s.rightId = sel.value;
+        s.rightLabel = sel.options[sel.selectedIndex]?.textContent || '';
+        updatePaneTitle('right');
         loadClipFrames('right', s.rightId);
       });
       refs.rightSel = sel;
 
-      ctrl.append(head, search, sel);
+      fields.append(subRow, sel);
+      ctrl.append(head, fields);
       return ctrl;
     };
 
@@ -876,6 +1354,7 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       ovWrap.className = 'split-stage overlay-stage';
       const ovCv = document.createElement('canvas');
       ovCv.className = 'stage-canvas';
+      bindOverlayDrag(ovCv);
       const ovBadge = document.createElement('div');
       ovBadge.className = 'stage-badge';
       ovWrap.append(ovCv, ovBadge);
@@ -903,26 +1382,28 @@ export function createSplitView(container, { fetchFrames, onLeftClipChange, onTo
       pickers.className = 'split-grid';
       const lBox = document.createElement('div');
       lBox.className = 'panel';
-      lBox.append(buildLeftControls(), buildScrubRow('left'));
+      lBox.append(buildLeftControls(false), buildScrubRow('left'));
       const rBox = document.createElement('div');
       rBox.className = 'panel';
-      rBox.append(buildRightControls(), buildScrubRow('right'));
+      rBox.append(buildRightControls(false), buildScrubRow('right'));
       pickers.append(lBox, rBox);
 
       wrap.append(ovPanel, syncPanel, pickers);
     } else {
+      const isStack = s.mode === 'stack';
       const grid = document.createElement('div');
-      grid.className = 'split-grid';
+      grid.className = `split-grid${isStack ? ' stacked' : ''}`;
 
       const makePane = (side) => {
         const pane = document.createElement('div');
         pane.className = 'panel split-pane';
-        pane.appendChild(side === 'left' ? buildLeftControls() : buildRightControls());
+        pane.appendChild(side === 'left' ? buildLeftControls(true) : buildRightControls(true));
 
         const stWrap = document.createElement('div');
-        stWrap.className = 'split-stage';
+        stWrap.className = `split-stage${isStack ? ' stack-stage' : ''}`;
         const cv = document.createElement('canvas');
         cv.className = 'stage-canvas';
+        bindPaneZoomPan(cv, side);
         const badge = document.createElement('div');
         badge.className = 'stage-badge';
         stWrap.append(cv, badge);

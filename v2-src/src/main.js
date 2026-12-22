@@ -149,6 +149,7 @@ const splitView = createSplitView(splitMount, {
     renderCoachBrief(briefMount, state, handlers);
     loadActiveClipFrames(clipId);
   },
+  onBackToStudio: () => handlers.onSelectView('studio'),
   onToast: showToast
 });
 

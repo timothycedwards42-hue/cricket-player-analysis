@@ -1504,3 +1504,69 @@ button {
   background: transparent;
   cursor: pointer;
 }
+
+/* Split View Layouts, Collapsible Pickers, Zoom/Pan & Overlay Controls */
+.split-grid.stacked {
+  grid-template-columns: 1fr;
+}
+
+.split-stage.stack-stage {
+  max-height: 43vh;
+}
+
+.split-picker-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.split-shell.pickers-collapsed .split-picker-fields {
+  display: none;
+}
+
+.split-shell.pickers-collapsed .split-stage {
+  max-height: 78vh;
+}
+
+.split-shell.pickers-collapsed .split-stage.stack-stage {
+  max-height: 48vh;
+}
+
+.split-shell.pickers-collapsed .split-stage.overlay-stage {
+  max-height: 80vh;
+}
+
+.split-pane-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.split-overlay-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.stage-canvas.pannable {
+  cursor: grab;
+}
+
+.stage-canvas.pannable:active {
+  cursor: grabbing;
+}
+
+.stage-canvas.curtain {
+  cursor: ew-resize;
+}
