@@ -849,3 +849,15 @@ export async function deleteStoredClip(sessionId) {
 
   if (error) throw error;
 }
+
+export async function fetchClipRowForBatch(sessionId) {
+  if (!sessionId) throw new Error('Missing clip ID.');
+  const { data, error } = await supabase
+    .from(SUPABASE_TABLE)
+    .select('id, discipline, report')
+    .eq('id', sessionId)
+    .single();
+
+  if (error) throw error;
+  return data;
+}

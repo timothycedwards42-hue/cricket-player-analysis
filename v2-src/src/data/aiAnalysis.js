@@ -1,7 +1,29 @@
-import { getLocalJson, setLocalItem } from '../config.js';
+import { getLocalItem, getLocalJson, setLocalItem } from '../config.js';
 import { getGeminiConfig } from './playerMessage.js';
 
-export function saveGeminiConfig({ apiKey, model } = {}) {
+export const GEMINI_BATCH_JOBS_KEY = 'cpa_gemini_batch_jobs';
+
+export function getBatchConcurrency() {
+  try {
+    const v2 = getLocalItem('batch_concurrency', '');
+    if (v2) return Math.min(5, Math.max(1, parseInt(v2, 10) || 3));
+    const v1 = localStorage.getItem('cpa_batch_concurrency');
+    if (v1) return Math.min(5, Math.max(1, parseInt(v1, 10) || 3));
+  } catch {}
+  return 3;
+}
+
+export function getThinkingLevel() {
+  try {
+    const v2 = getLocalItem('thinking_level', '');
+    if (v2) return String(v2).trim().toLowerCase();
+    const v1 = localStorage.getItem('cpa_thinking_level');
+    if (v1) return String(v1).trim().toLowerCase();
+  } catch {}
+  return 'medium';
+}
+
+export function saveGeminiConfig({ apiKey, model, batchConcurrency, thinkingLevel } = {}) {
   if (apiKey !== undefined) {
     setLocalItem('gemini_api_key', String(apiKey || '').trim());
   }
@@ -9,6 +31,33 @@ export function saveGeminiConfig({ apiKey, model } = {}) {
     const cleanModel = String(model || '').trim() || 'gemini-2.5-flash';
     setLocalItem('gemini_model', cleanModel);
   }
+  if (batchConcurrency !== undefined) {
+    const clamped = Math.min(5, Math.max(1, parseInt(batchConcurrency, 10) || 3));
+    setLocalItem('batch_concurrency', String(clamped));
+  }
+  if (thinkingLevel !== undefined) {
+    const cleanLvl = String(thinkingLevel || 'medium').trim().toLowerCase() || 'medium';
+    setLocalItem('thinking_level', cleanLvl);
+  }
+}
+
+export function buildGenerationConfig(baseConfig = {}, modelName = '', thinkingOverride = '') {
+  const cfg = { ...baseConfig };
+  const lvl = String(thinkingOverride || getThinkingLevel() || 'medium').trim().toLowerCase();
+  if (!lvl || lvl === 'default') return cfg;
+  const m = String(modelName || getGeminiConfig().model || '').toLowerCase();
+  if (/gemini-[34]/.test(m)) {
+    if (['minimal', 'low', 'medium', 'high'].includes(lvl)) {
+      cfg.thinkingConfig = { thinkingLevel: lvl };
+    }
+  } else if (/gemini-2\.5/.test(m)) {
+    const isPro = /pro/.test(m);
+    const budgetMap = { minimal: isPro ? 512 : 0, low: 1024, medium: 4096, high: 16384 };
+    if (budgetMap[lvl] !== undefined) {
+      cfg.thinkingConfig = { thinkingBudget: budgetMap[lvl] };
+    }
+  }
+  return cfg;
 }
 
 export function hasGeminiApiKey() {
@@ -86,7 +135,7 @@ function selectFramesForAnalysis(frames, report, maxCount = 60) {
   return indices.slice(0, maxCount).map((idx) => ({ f: frames[idx], idx }));
 }
 
-async function callGeminiJson({ parts, temperature = 0.3, onRetry = null }) {
+async function callGeminiJson({ parts, temperature = 0.3, thinkingLevel = '', onRetry = null }) {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) {
     const err = new Error('No Gemini API key configured.');
@@ -96,14 +145,14 @@ async function callGeminiJson({ parts, temperature = 0.3, onRetry = null }) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const body = JSON.stringify({
     contents: [{ role: 'user', parts }],
-    generationConfig: {
+    generationConfig: buildGenerationConfig({
       temperature,
       responseMimeType: 'application/json'
-    }
+    }, model, thinkingLevel)
   });
 
-  const maxRetries = 2;
-  for (let att = 0; att <= maxRetries; att++) {
+  const retryDelays = [2000, 4000, 8000];
+  for (let att = 0; att <= retryDelays.length; att++) {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -112,15 +161,17 @@ async function callGeminiJson({ parts, temperature = 0.3, onRetry = null }) {
     if (res.ok) {
       const data = await res.json();
       const text = (data?.candidates?.[0]?.content?.parts || [])
+        .filter((p) => !p?.thought)
         .map((p) => p?.text || '')
         .join('')
         .trim();
       return parseJsonLenient(text);
     }
     const retryable = res.status === 429 || res.status === 500 || res.status === 503;
-    if (retryable && att < maxRetries) {
-      onRetry?.(att + 1, maxRetries);
-      await new Promise((r) => setTimeout(r, (att + 1) * 1500));
+    if (retryable && att < retryDelays.length) {
+      onRetry?.(att + 1, retryDelays.length, res.status);
+      const jitter = Math.floor(Math.random() * 400);
+      await new Promise((r) => setTimeout(r, retryDelays[att] + jitter));
       continue;
     }
     const errData = await res.json().catch(() => ({}));
@@ -229,11 +280,12 @@ function collectClipCoachContext(report, frames = []) {
   };
 }
 
-export async function analyzeSingleClip({
+export async function buildSingleClipRequest({
   clip,
   frames,
   profile = null,
   workspaceClips = [],
+  thinkingLevel = '',
   onStatus = null
 }) {
   if (!clip) throw new Error('No clip selected.');
@@ -370,11 +422,44 @@ Return ONLY valid JSON matching this exact schema:
     }
   }
 
+  const { model } = getGeminiConfig();
+  return {
+    activeRole,
+    model,
+    parts,
+    requestBody: {
+      contents: [{ role: 'user', parts }],
+      generationConfig: buildGenerationConfig({
+        temperature: 0.35,
+        responseMimeType: 'application/json'
+      }, model, thinkingLevel)
+    }
+  };
+}
+
+export async function analyzeSingleClip({
+  clip,
+  frames,
+  profile = null,
+  workspaceClips = [],
+  thinkingLevel = '',
+  onStatus = null
+}) {
+  const { activeRole, model, parts } = await buildSingleClipRequest({
+    clip,
+    frames,
+    profile,
+    workspaceClips,
+    thinkingLevel,
+    onStatus
+  });
+
   onStatus?.('Analyzing...');
   const parsed = await callGeminiJson({
     parts,
     temperature: 0.35,
-    onRetry: (att, max) => onStatus?.(`Retry ${att}/${max}...`)
+    thinkingLevel,
+    onRetry: (att, max, status) => onStatus?.(`Rate limit (${status}) — retry ${att}/${max}...`)
   });
 
   const ratingNum = Number(parsed?.overallRating);
@@ -383,7 +468,7 @@ Return ONLY valid JSON matching this exact schema:
     overallRating: Number.isFinite(ratingNum) ? ratingNum : null,
     _meta: {
       timestamp: new Date().toISOString(),
-      model: getGeminiConfig().model,
+      model,
       role: activeRole
     }
   };
@@ -535,4 +620,346 @@ Return STRICT JSON matching this exact schema:
       bowling: bowlingClips.map((c, i) => ({ index: i + 1, id: c.id, label: c.clipType || c.sessionTag || c.dateKey || `Clip ${i + 1}` }))
     }
   };
+}
+
+// --- GEMINI BATCH API (50% OFF ASYNC) — SHARED WITH V1 STORAGE KEY ---
+export function loadSavedBatchJobs() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(GEMINI_BATCH_JOBS_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBatchJobs(jobs) {
+  try {
+    localStorage.setItem(GEMINI_BATCH_JOBS_KEY, JSON.stringify((jobs || []).slice(0, 30)));
+  } catch {}
+}
+
+export function upsertBatchJobRecord(rec) {
+  const jobs = loadSavedBatchJobs();
+  const idx = jobs.findIndex((j) => j.id === rec.id || (rec.jobName && j.jobName === rec.jobName));
+  if (idx >= 0) jobs[idx] = { ...jobs[idx], ...rec };
+  else jobs.unshift(rec);
+  saveBatchJobs(jobs);
+  return jobs;
+}
+
+export function removeBatchJobRecord(jobId) {
+  const jobs = loadSavedBatchJobs().filter((j) => j.id !== jobId);
+  saveBatchJobs(jobs);
+  return jobs;
+}
+
+export function clearFinishedBatchJobs() {
+  const jobs = loadSavedBatchJobs().filter((j) => {
+    const done = Boolean(j.importedAt)
+      || j.state === 'JOB_STATE_FAILED'
+      || j.state === 'JOB_STATE_CANCELLED'
+      || j.state === 'JOB_STATE_EXPIRED';
+    return !done;
+  });
+  saveBatchJobs(jobs);
+  return jobs;
+}
+
+export function countPendingBatchJobs() {
+  return loadSavedBatchJobs().filter((j) => {
+    return !j.importedAt
+      && j.state !== 'JOB_STATE_FAILED'
+      && j.state !== 'JOB_STATE_CANCELLED'
+      && j.state !== 'JOB_STATE_EXPIRED';
+  }).length;
+}
+
+export async function submitGeminiBatchJob({
+  clips = [],
+  fetchFrames,
+  profile = null,
+  workspaceClips = [],
+  playerName = '',
+  dateKey = '',
+  autoSummarize = false,
+  thinkingLevel = '',
+  onProgress = null
+}) {
+  const { apiKey, model } = getGeminiConfig();
+  if (!apiKey) {
+    const err = new Error('No Gemini API key configured.');
+    err.code = 'MISSING_API_KEY';
+    throw err;
+  }
+  const list = (Array.isArray(clips) ? clips : []).filter(Boolean);
+  if (!list.length) throw new Error('No clips selected for batch submission.');
+
+  const effectiveThinking = String(thinkingLevel || getThinkingLevel() || 'medium').trim().toLowerCase();
+  const jsonlLines = [];
+  const inlineRequests = [];
+  const clipIds = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const clip = list[i];
+    onProgress?.({
+      title: `Packaging Batch API payload (${i + 1}/${list.length})...`,
+      subtitle: `${clip.clipType || clip.sessionTag || clip.id} · ${model} · ${effectiveThinking} thinking · 50% off`,
+      pct: Math.round(((i + 1) / (list.length + 1)) * 80)
+    });
+    const frames = await fetchFrames(clip.id);
+    if (!Array.isArray(frames) || !frames.length) continue;
+    const { requestBody } = await buildSingleClipRequest({
+      clip,
+      frames,
+      profile,
+      workspaceClips,
+      thinkingLevel: effectiveThinking
+    });
+    jsonlLines.push(JSON.stringify({ key: clip.id, request: requestBody }));
+    if (list.length <= 12) {
+      inlineRequests.push({ request: requestBody, metadata: { key: clip.id } });
+    }
+    clipIds.push(clip.id);
+  }
+
+  if (!jsonlLines.length) {
+    throw new Error('No clips with readable frames could be packaged for the batch.');
+  }
+
+  const jsonlBlob = new Blob([jsonlLines.join('\n')], { type: 'application/jsonl' });
+  const sizeMb = (jsonlBlob.size / (1024 * 1024)).toFixed(1);
+  const displayName = `Cricket Batch — ${playerName || 'Player'} ${dateKey && dateKey !== 'all' ? dateKey : ''} (${clipIds.length} clips)`.trim();
+
+  onProgress?.({
+    title: `Uploading ${sizeMb} MB batch file to Gemini...`,
+    subtitle: `${clipIds.length} clips packaged for ${model} at 50% off`,
+    pct: 85
+  });
+
+  let batchInputConfig = null;
+  const startRes = await fetch(`https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: {
+      'X-Goog-Upload-Protocol': 'resumable',
+      'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(jsonlBlob.size),
+      'X-Goog-Upload-Header-Content-Type': 'application/jsonl',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ file: { display_name: displayName } })
+  });
+
+  const uploadUrl = startRes.ok ? startRes.headers.get('x-goog-upload-url') : null;
+  if (uploadUrl) {
+    const upRes = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Offset': '0',
+        'X-Goog-Upload-Command': 'upload, finalize',
+        'Content-Type': 'application/jsonl'
+      },
+      body: jsonlBlob
+    });
+    if (!upRes.ok) {
+      const errJson = await upRes.json().catch(() => ({}));
+      throw new Error(errJson?.error?.message || `Gemini File Upload failed (${upRes.status})`);
+    }
+    const upData = await upRes.json();
+    const uploadedFileName = upData?.file?.name || upData?.name || '';
+    if (!uploadedFileName) throw new Error('Gemini File Upload succeeded but returned no file name.');
+    batchInputConfig = { file_name: uploadedFileName };
+  } else if (inlineRequests.length === clipIds.length && jsonlBlob.size < 18 * 1024 * 1024) {
+    batchInputConfig = { requests: { requests: inlineRequests } };
+  } else {
+    const errTxt = await startRes.text().catch(() => '');
+    throw new Error(`Could not initiate Gemini Files API upload (${startRes.status}): ${errTxt.slice(0, 180) || 'x-goog-upload-url unavailable'}`);
+  }
+
+  onProgress?.({
+    title: `Submitting Gemini Batch Job (${clipIds.length} clips)...`,
+    subtitle: `${model} · ${effectiveThinking} thinking · 50% Batch discount`,
+    pct: 95
+  });
+
+  const batchRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchGenerateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        batch: {
+          display_name: displayName,
+          input_config: batchInputConfig
+        }
+      })
+    }
+  );
+  if (!batchRes.ok) {
+    const errJson = await batchRes.json().catch(() => ({}));
+    throw new Error(errJson?.error?.message || `Gemini Batch API submission failed (${batchRes.status})`);
+  }
+  const batchData = await batchRes.json();
+  const jobName = batchData?.name || '';
+  if (!jobName) throw new Error('Gemini Batch API returned no job name.');
+
+  const jobRecord = {
+    id: `bjob_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    jobName,
+    displayName,
+    model,
+    thinkingLevel: effectiveThinking,
+    playerName: playerName || '',
+    dateKey: dateKey || '',
+    clipIds,
+    clipCount: clipIds.length,
+    autoSummarizePlayer: autoSummarize ? (playerName || '') : '',
+    autoSummarizeDate: autoSummarize && dateKey && dateKey !== 'all' ? dateKey : '',
+    state: batchData?.metadata?.state || batchData?.state || 'JOB_STATE_PENDING',
+    statsText: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    importedAt: null,
+    errorMessage: ''
+  };
+  upsertBatchJobRecord(jobRecord);
+  return jobRecord;
+}
+
+export async function checkAndImportGeminiBatchJob({
+  jobId,
+  fetchClipMeta,
+  saveReport,
+  onProgress = null
+}) {
+  const job = loadSavedBatchJobs().find((j) => j.id === jobId);
+  if (!job) throw new Error('Batch job record not found.');
+  const { apiKey } = getGeminiConfig();
+  if (!apiKey) {
+    const err = new Error('No Gemini API key configured.');
+    err.code = 'MISSING_API_KEY';
+    throw err;
+  }
+
+  onProgress?.({
+    title: `Checking Batch Job (${job.playerName || 'Clips'})...`,
+    subtitle: job.displayName || job.jobName,
+    pct: null
+  });
+
+  const statusRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/${job.jobName}?key=${encodeURIComponent(apiKey)}`);
+  if (!statusRes.ok) {
+    const errJson = await statusRes.json().catch(() => ({}));
+    throw new Error(errJson?.error?.message || `Failed to check batch status (${statusRes.status})`);
+  }
+  const data = await statusRes.json();
+  const jobState = data?.metadata?.state || data?.state || (data?.done ? (data?.error ? 'JOB_STATE_FAILED' : 'JOB_STATE_SUCCEEDED') : 'JOB_STATE_RUNNING');
+  const bs = data?.metadata?.batchStats || data?.batchStats || null;
+  let statsText = '';
+  if (bs) {
+    const doneCnt = Number(bs.succeededRequestCount || 0) + Number(bs.failedRequestCount || 0);
+    const totCnt = Number(bs.requestCount || job.clipCount || 0);
+    if (totCnt > 0) statsText = `${doneCnt}/${totCnt} processed`;
+  }
+
+  if (jobState === 'JOB_STATE_FAILED' || jobState === 'JOB_STATE_CANCELLED' || jobState === 'JOB_STATE_EXPIRED' || data?.error) {
+    const errMsg = data?.error?.message || `Batch ended with state: ${jobState}`;
+    const updated = { ...job, state: jobState, statsText, errorMessage: errMsg, updatedAt: new Date().toISOString() };
+    upsertBatchJobRecord(updated);
+    return { status: 'failed', errorMessage: errMsg, job: updated };
+  }
+
+  if (jobState !== 'JOB_STATE_SUCCEEDED' && !data?.done) {
+    const updated = { ...job, state: jobState, statsText, updatedAt: new Date().toISOString() };
+    upsertBatchJobRecord(updated);
+    return { status: 'pending', job: updated };
+  }
+
+  // Succeeded — download and import results
+  onProgress?.({
+    title: `Importing Batch results (${job.clipCount} clips)...`,
+    subtitle: job.displayName || job.jobName,
+    pct: 20
+  });
+
+  const entries = [];
+  const responsesFile = data?.response?.responsesFile || data?.metadata?.output?.responsesFile || data?.dest?.fileName || data?.dest?.file_name || '';
+  const inlinedList = data?.response?.inlinedResponses?.inlinedResponses || data?.dest?.inlinedResponses?.inlinedResponses || null;
+
+  if (responsesFile) {
+    const dlRes = await fetch(`https://generativelanguage.googleapis.com/download/v1beta/${responsesFile}:download?alt=media&key=${encodeURIComponent(apiKey)}`);
+    if (!dlRes.ok) throw new Error(`Failed to download batch results file (${dlRes.status})`);
+    const text = await dlRes.text();
+    text.split('\n').forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      try { entries.push(JSON.parse(trimmed)); } catch {}
+    });
+  } else if (Array.isArray(inlinedList)) {
+    inlinedList.forEach((item, idx) => {
+      entries.push({
+        key: item?.metadata?.key || job.clipIds?.[idx] || '',
+        response: item?.response,
+        error: item?.error
+      });
+    });
+  } else {
+    throw new Error('Batch job succeeded but no output file or inline responses were found.');
+  }
+
+  let okCount = 0;
+  let failCount = 0;
+  const errors = [];
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const clipId = entry?.key || entry?.metadata?.key || job.clipIds?.[i] || '';
+    onProgress?.({
+      title: `Importing Batch results (${i + 1}/${entries.length})...`,
+      subtitle: `${okCount} imported${failCount ? ` · ${failCount} failed` : ''}`,
+      pct: Math.round(((i + 1) / Math.max(1, entries.length)) * 100)
+    });
+
+    if (!clipId || entry?.error || !entry?.response) {
+      failCount += 1;
+      errors.push({ label: clipId || `Item ${i + 1}`, message: entry?.error?.message || 'Empty response' });
+      continue;
+    }
+    try {
+      const candParts = entry.response?.candidates?.[0]?.content?.parts || [];
+      const rawText = candParts
+        .filter((p) => !p?.thought && typeof p?.text === 'string')
+        .map((p) => p.text)
+        .join('');
+      const parsed = parseJsonLenient(rawText);
+      const row = await fetchClipMeta(clipId);
+      const role = String(row?.discipline || 'batting').toLowerCase().includes('bowl') ? 'bowling' : 'batting';
+      const ratingNum = Number(parsed?.overallRating);
+      const normalized = {
+        ...parsed,
+        overallRating: Number.isFinite(ratingNum) ? ratingNum : null,
+        _meta: {
+          timestamp: new Date().toISOString(),
+          model: job.model || getGeminiConfig().model,
+          role,
+          batchDiscount: true
+        }
+      };
+      await saveReport(clipId, row?.report || {}, normalized);
+      okCount += 1;
+    } catch (err) {
+      failCount += 1;
+      errors.push({ label: clipId, message: err.message || 'Import error' });
+    }
+  }
+
+  const updated = {
+    ...job,
+    state: 'JOB_STATE_SUCCEEDED',
+    statsText: `${okCount} imported${failCount ? `, ${failCount} failed` : ''}`,
+    errorMessage: errors.length ? `${failCount} clip(s) failed to import` : '',
+    importedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  upsertBatchJobRecord(updated);
+  return { status: 'imported', okCount, failCount, errors, job: updated };
 }

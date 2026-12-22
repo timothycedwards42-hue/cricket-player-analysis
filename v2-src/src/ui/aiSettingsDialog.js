@@ -1,5 +1,5 @@
 import { getGeminiConfig } from '../data/playerMessage.js';
-import { saveGeminiConfig } from '../data/aiAnalysis.js';
+import { saveGeminiConfig, getBatchConcurrency, getThinkingLevel } from '../data/aiAnalysis.js';
 
 const PRESET_MODELS = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.8-flash'];
 
@@ -83,6 +83,50 @@ export function createAiSettingsDialog({ onSaved, onToast } = {}) {
   });
   modelField.append(modelLbl, modelSel, customModelIn);
 
+  // Batch Parallel Speed
+  const concField = document.createElement('label');
+  concField.className = 'ai-field';
+  const concLbl = document.createElement('span');
+  concLbl.className = 'section-label';
+  concLbl.textContent = 'Batch Parallel Speed (Live API)';
+  const concSel = document.createElement('select');
+  concSel.className = 'ctrl-select';
+  for (const [val, txt] of [
+    ['1', '1x Sequential (Safest for Free Tier)'],
+    ['2', '2x Parallel'],
+    ['3', '3x Parallel (Recommended — Default)'],
+    ['4', '4x Parallel (Fast — Paid API key)'],
+    ['5', '5x Parallel (Turbo — High quota)']
+  ]) {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = txt;
+    concSel.appendChild(o);
+  }
+  concField.append(concLbl, concSel);
+
+  // AI Thinking Depth
+  const thinkField = document.createElement('label');
+  thinkField.className = 'ai-field';
+  const thinkLbl = document.createElement('span');
+  thinkLbl.className = 'section-label';
+  thinkLbl.textContent = 'AI Thinking Depth';
+  const thinkSel = document.createElement('select');
+  thinkSel.className = 'ctrl-select';
+  for (const [val, txt] of [
+    ['minimal', 'Minimal (Fastest & lowest cost)'],
+    ['low', 'Low (Routine net clips)'],
+    ['medium', 'Medium (Recommended — Default)'],
+    ['high', 'High (Deepest reasoning)'],
+    ['default', 'Model Default (omit thinkingConfig)']
+  ]) {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = txt;
+    thinkSel.appendChild(o);
+  }
+  thinkField.append(thinkLbl, thinkSel);
+
   // Actions
   const foot = document.createElement('div');
   foot.className = 'player-msg-actions';
@@ -99,14 +143,19 @@ export function createAiSettingsDialog({ onSaved, onToast } = {}) {
     const nextModel = modelSel.value === '__custom__'
       ? (customModelIn.value.trim() || 'gemini-2.5-flash')
       : modelSel.value;
-    saveGeminiConfig({ apiKey: keyIn.value.trim(), model: nextModel });
+    saveGeminiConfig({
+      apiKey: keyIn.value.trim(),
+      model: nextModel,
+      batchConcurrency: concSel.value,
+      thinkingLevel: thinkSel.value
+    });
     onSaved?.();
-    onToast?.(keyIn.value.trim() ? `AI settings saved (${nextModel})` : 'Gemini API key cleared');
+    onToast?.(keyIn.value.trim() ? `AI settings saved (${nextModel} · ${concSel.value}x · ${thinkSel.value})` : 'Gemini API key cleared');
     dialog.close();
   });
   foot.append(cancelBtn, saveBtn);
 
-  body.append(head, hint, keyField, modelField, foot);
+  body.append(head, hint, keyField, modelField, concField, thinkField, foot);
   dialog.appendChild(body);
   dialog.addEventListener('click', (ev) => {
     if (ev.target === dialog) dialog.close();
@@ -127,6 +176,8 @@ export function createAiSettingsDialog({ onSaved, onToast } = {}) {
       customModelIn.style.display = '';
       customModelIn.value = cfg.model || '';
     }
+    concSel.value = String(getBatchConcurrency());
+    thinkSel.value = getThinkingLevel() || 'medium';
     if (!dialog.open) dialog.showModal();
     keyIn.focus();
   }

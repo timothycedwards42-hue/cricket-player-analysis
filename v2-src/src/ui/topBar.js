@@ -134,6 +134,14 @@ export function renderTopBar(container, state, handlers) {
   aiBtn.append(aiDot, document.createTextNode('AI Key'));
   aiBtn.addEventListener('click', () => handlers.onOpenAiSettings?.());
 
+  const pendingJobs = Number(state.pendingBatchJobs || 0);
+  const jobsBtn = document.createElement('button');
+  jobsBtn.type = 'button';
+  jobsBtn.className = `btn${pendingJobs > 0 ? ' btn-primary' : ''}`;
+  jobsBtn.textContent = pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs';
+  jobsBtn.title = 'Manage Gemini Batch API (50% Off) jobs shared with v1';
+  jobsBtn.addEventListener('click', () => handlers.onOpenBatchJobs?.());
+
   const cmdBtn = document.createElement('button');
   cmdBtn.type = 'button';
   cmdBtn.className = 'btn';
@@ -151,7 +159,7 @@ export function renderTopBar(container, state, handlers) {
   refBtn.disabled = state.loadingWorkspace;
   refBtn.addEventListener('click', () => handlers.onRefresh());
 
-  right.append(liveBtn, aiBtn, cmdBtn, dot, refBtn);
+  right.append(liveBtn, aiBtn, jobsBtn, cmdBtn, dot, refBtn);
 
   bar.append(left, center, right);
   container.appendChild(bar);
