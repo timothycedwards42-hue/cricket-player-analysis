@@ -23,6 +23,7 @@ export function renderTopBar(container, state, handlers) {
   for (const [val, label] of [
     ['studio', 'Studio'],
     ['split', 'Split View'],
+    ['capture', 'Capture & Cut'],
     ['ideal', `Ideal Library (${modelCount})`]
   ]) {
     const b = document.createElement('button');
@@ -44,7 +45,7 @@ export function renderTopBar(container, state, handlers) {
   // Center: Global context variables (Player | Discipline | Session Date)
   const center = document.createElement('div');
   center.className = 'topbar-center';
-  if (state.activeView === 'ideal') {
+  if (state.activeView === 'ideal' || state.activeView === 'capture') {
     center.style.opacity = '0.55';
   }
 

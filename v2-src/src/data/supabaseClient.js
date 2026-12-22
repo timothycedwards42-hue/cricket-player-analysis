@@ -6,7 +6,11 @@ import {
   setLocalJson
 } from '../config.js';
 import { getCachedFrames, setCachedFrames } from './localCache.js';
-import { buildCoachNotesMirror } from '../ui/commentThread.js';
+import {
+  buildCoachNotesMirror,
+  getCommentAuthor,
+  createCommentId
+} from '../ui/commentThread.js';
 
 const { url: sbUrl, key: sbKey } = getSupabaseConfig();
 export const supabase = createClient(sbUrl, sbKey);
@@ -600,5 +604,183 @@ export async function saveSessionComments(playerName, dateKey, existingSessionRe
     savedAt,
     dateKey: cleanDate,
     sessionMeta: mergedMeta
+  };
+}
+
+export async function createStoredClip({
+  playerName = '',
+  role = 'batting',
+  dateKey = '',
+  sessionTag = '',
+  note = '',
+  handedness = '',
+  style = '',
+  frames = [],
+  thumbnail = '',
+  duration = 0,
+  saveAsModel = false
+} = {}) {
+  if (!Array.isArray(frames) || !frames.length) {
+    throw new Error('No frames extracted for this clip.');
+  }
+  const cleanRole = String(role || 'batting').toLowerCase().includes('bowl') ? 'bowling' : 'batting';
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || '').trim())
+    ? String(dateKey).trim()
+    : new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const fileStamp = `${cleanDate} ${hh}:${mm}`;
+  const savedAt = now.toISOString();
+  const id = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanNote = String(note || '').trim();
+  const cleanTag = String(sessionTag || '').trim();
+  const cleanPlayer = saveAsModel
+    ? 'Model / Reference'
+    : String(playerName || '').trim();
+
+  if (!saveAsModel && !cleanPlayer) {
+    throw new Error('Choose or enter a player name first.');
+  }
+
+  const normalizedFrames = frames.map((f, idx) => {
+    const t = Number.isFinite(Number(f.timestampSec ?? f.time))
+      ? Number(Number(f.timestampSec ?? f.time).toFixed(2))
+      : idx;
+    return {
+      dataUrl: f.dataUrl,
+      time: t,
+      timestampSec: t,
+      label: f.label || `${t.toFixed(2)}s`
+    };
+  });
+
+  const clipTitle = cleanTag || (saveAsModel ? 'Model Reference Clip' : `${cleanRole === 'bowling' ? 'Bowling' : 'Batting'} Clip`);
+  const clipsMeta = [
+    {
+      name: clipTitle,
+      angle: 'Auto-detect',
+      duration: Number(Number(duration || 0).toFixed(2)),
+      notes: cleanNote,
+      frames: normalizedFrames
+    }
+  ];
+
+  let report;
+  if (saveAsModel) {
+    report = {
+      _framesOnly: true,
+      _modelMeta: {
+        isModelClip: true,
+        idealShotKey: '',
+        idealAngleKey: '',
+        modelShotType: '',
+        modelNote: cleanNote,
+        modelPillars: []
+      }
+    };
+  } else {
+    const comments = cleanNote
+      ? [
+          {
+            id: createCommentId(),
+            author: getCommentAuthor(),
+            text: cleanNote,
+            createdAt: savedAt,
+            frameIdx: null,
+            timestampSec: null
+          }
+        ]
+      : [];
+    const mirror = buildCoachNotesMirror(comments);
+    report = {
+      _framesOnly: true,
+      _meta: {
+        role: cleanRole,
+        ...(mirror ? { coachNotes: mirror } : {})
+      },
+      ...(mirror ? { _note: mirror } : {}),
+      ...(comments.length ? { _comments: comments } : {})
+    };
+  }
+
+  const thumb = thumbnail || normalizedFrames[0]?.dataUrl || '';
+  const payload = {
+    id,
+    player_name: cleanPlayer,
+    discipline: cleanRole,
+    session_tag: saveAsModel ? '' : cleanTag,
+    file_stamp: fileStamp,
+    saved_at: savedAt,
+    handedness: String(handedness || '').trim(),
+    style: String(style || '').trim(),
+    thumbnail: thumb,
+    clips_meta: clipsMeta,
+    report
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .insert(payload);
+
+  if (error) throw error;
+
+  await setCachedFrames(
+    id,
+    normalizedFrames.map((f) => ({
+      dataUrl: f.dataUrl,
+      timestampSec: f.timestampSec,
+      label: f.label,
+      clipIndex: 1
+    }))
+  );
+
+  if (saveAsModel) {
+    return {
+      isModel: true,
+      clip: null,
+      modelClip: {
+        id,
+        savedAt,
+        fileStamp,
+        dateKey: cleanDate,
+        role: cleanRole,
+        handedness: payload.handedness,
+        style: payload.style,
+        thumbnail: thumb,
+        report,
+        idealShotKey: '',
+        idealAngleKey: '',
+        modelNote: cleanNote,
+        modelPillars: [],
+        isModelClip: true
+      }
+    };
+  }
+
+  return {
+    isModel: false,
+    modelClip: null,
+    clip: {
+      id,
+      savedAt,
+      fileStamp,
+      dateKey: cleanDate,
+      playerName: cleanPlayer,
+      role: cleanRole,
+      sessionTag: cleanTag,
+      handedness: payload.handedness,
+      style: payload.style,
+      thumbnail: thumb,
+      hasAnalysis: false,
+      report,
+      rating: null,
+      clipType: cleanTag,
+      footwork: '',
+      cameraAngle: '',
+      hasCorrection: false,
+      framesArchived: false,
+      commentCount: Array.isArray(report._comments) ? report._comments.length : 0
+    }
   };
 }

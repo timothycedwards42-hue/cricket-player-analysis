@@ -21,6 +21,7 @@ import { renderCoachBrief } from './ui/coachBrief.js';
 import { createVideoWorkbench } from './ui/videoWorkbench.js';
 import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
+import { createCaptureView } from './ui/captureView.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 import { createAiSettingsDialog } from './ui/aiSettingsDialog.js';
 import { createLiveSession } from './data/liveSession.js';
@@ -40,7 +41,8 @@ const briefMount = document.createElement('div');
 const workbenchMount = document.createElement('div');
 const splitMount = document.createElement('div');
 const idealMount = document.createElement('div');
-shell.append(briefMount, workbenchMount, splitMount, idealMount);
+const captureMount = document.createElement('div');
+shell.append(briefMount, workbenchMount, splitMount, idealMount, captureMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
@@ -55,7 +57,7 @@ function showToast(msg) {
 }
 
 const state = {
-  activeView: 'studio', // 'studio' | 'split' | 'ideal'
+  activeView: 'studio', // 'studio' | 'split' | 'capture' | 'ideal'
   players: [],
   selectedPlayer: '',
   discipline: 'all',
@@ -162,15 +164,18 @@ function recomputeFilters() {
 function syncViewVisibility() {
   const isStudio = state.activeView === 'studio';
   const isSplit = state.activeView === 'split';
+  const isCapture = state.activeView === 'capture';
   const isIdeal = state.activeView === 'ideal';
 
   briefMount.style.display = isStudio ? '' : 'none';
   workbenchMount.style.display = isStudio ? '' : 'none';
   splitMount.style.display = isSplit ? '' : 'none';
+  captureMount.style.display = isCapture ? '' : 'none';
   idealMount.style.display = isIdeal ? '' : 'none';
 
   if (!isStudio) workbench.pause?.();
   if (!isSplit) splitView.pause?.();
+  if (!isCapture) captureView.pause?.();
   if (!isIdeal) idealLibrary.pause?.();
 }
 
@@ -217,57 +222,7 @@ const workbench = createVideoWorkbench(workbenchMount, {
     }
   },
   onRunClipAI: async (clip, frames) => {
-    if (!clip) return;
-    if (!hasGeminiApiKey()) {
-      aiSettings.open();
-      showToast('Add your Gemini API key to run AI analysis');
-      return;
-    }
-    if (!Array.isArray(frames) || !frames.length) {
-      showToast('This clip has no frames available to analyze.');
-      return;
-    }
-    state.aiBusyClipId = clip.id;
-    state.aiClipStatus = 'Analyzing...';
-    workbench.setAiBusy(true, state.aiClipStatus);
-    try {
-      const aiReport = await analyzeSingleClip({
-        clip,
-        frames,
-        profile: state.workspace?.profile || null,
-        workspaceClips: state.workspace?.clips || [],
-        onStatus: (msg) => {
-          state.aiClipStatus = msg;
-          workbench.setAiBusy(true, msg);
-        }
-      });
-      const updatedReport = await saveClipAiReport(clip.id, clip.report, aiReport);
-      const target = (state.workspace?.clips || []).find((c) => c.id === clip.id);
-      if (target) {
-        target.report = updatedReport;
-        target.hasAnalysis = true;
-        target.rating = typeof updatedReport.overallRating === 'number' && Number.isFinite(updatedReport.overallRating)
-          ? updatedReport.overallRating
-          : null;
-        if (updatedReport.clipType) target.clipType = String(updatedReport.clipType).trim();
-        target.footwork = updatedReport.footwork && updatedReport.footwork !== 'n/a' ? String(updatedReport.footwork) : '';
-        target.cameraAngle = String(updatedReport.cameraAngle || '').trim();
-      }
-      recomputeFilters();
-      renderChromeAndBrief();
-      const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
-      if (active && active.id === clip.id) {
-        workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
-      }
-      showToast('AI analysis saved to Supabase');
-    } catch (err) {
-      if (err?.code === 'MISSING_API_KEY') aiSettings.open();
-      showToast(`AI analysis failed: ${err.message}`);
-    } finally {
-      state.aiBusyClipId = '';
-      state.aiClipStatus = '';
-      workbench.setAiBusy(false, '');
-    }
+    await runSingleClipAi(clip, frames);
   },
   onLiveFrame: (data) => {
     if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendStudioFrame(data);
@@ -433,6 +388,133 @@ const idealLibrary = createIdealLibrary(idealMount, {
   onToast: showToast
 });
 
+async function runSingleClipAi(clip, frames) {
+  if (!clip) return;
+  if (!hasGeminiApiKey()) {
+    aiSettings.open();
+    showToast('Add your Gemini API key to run AI analysis');
+    return;
+  }
+  if (!Array.isArray(frames) || !frames.length) {
+    showToast('This clip has no frames available to analyze.');
+    return;
+  }
+  state.aiBusyClipId = clip.id;
+  state.aiClipStatus = 'Analyzing...';
+  workbench.setAiBusy(true, state.aiClipStatus);
+  try {
+    const aiReport = await analyzeSingleClip({
+      clip,
+      frames,
+      profile: state.workspace?.profile || null,
+      workspaceClips: state.workspace?.clips || [],
+      onStatus: (msg) => {
+        state.aiClipStatus = msg;
+        workbench.setAiBusy(true, msg);
+      }
+    });
+    const updatedReport = await saveClipAiReport(clip.id, clip.report, aiReport);
+    const target = (state.workspace?.clips || []).find((c) => c.id === clip.id);
+    if (target) {
+      target.report = updatedReport;
+      target.hasAnalysis = true;
+      target.rating = typeof updatedReport.overallRating === 'number' && Number.isFinite(updatedReport.overallRating)
+        ? updatedReport.overallRating
+        : null;
+      if (updatedReport.clipType) target.clipType = String(updatedReport.clipType).trim();
+      target.footwork = updatedReport.footwork && updatedReport.footwork !== 'n/a' ? String(updatedReport.footwork) : '';
+      target.cameraAngle = String(updatedReport.cameraAngle || '').trim();
+    }
+    recomputeFilters();
+    renderChromeAndBrief();
+    const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+    if (active && active.id === clip.id) {
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+    showToast('AI analysis saved to Supabase');
+  } catch (err) {
+    if (err?.code === 'MISSING_API_KEY') aiSettings.open();
+    showToast(`AI analysis failed: ${err.message}`);
+  } finally {
+    state.aiBusyClipId = '';
+    state.aiClipStatus = '';
+    workbench.setAiBusy(false, '');
+  }
+}
+
+const captureView = createCaptureView(captureMount, {
+  onClipSaved: async (clip, frames, { runAi = false, silent = false } = {}) => {
+    const existingPlayer = state.players.find(
+      (p) => p.name.toLowerCase() === String(clip.playerName || '').toLowerCase()
+    );
+    if (existingPlayer) {
+      existingPlayer.clipCount += 1;
+      existingPlayer.lastSavedAt = clip.savedAt;
+    } else if (clip.playerName) {
+      state.players.push({ name: clip.playerName, clipCount: 1, lastSavedAt: clip.savedAt });
+      state.players.sort((a, b) => (b.clipCount !== a.clipCount ? b.clipCount - a.clipCount : a.name.localeCompare(b.name)));
+    }
+
+    const isCurrentPlayer = clip.playerName === state.selectedPlayer;
+    if (isCurrentPlayer && state.workspace) {
+      const list = Array.isArray(state.workspace.clips) ? state.workspace.clips : [];
+      if (!list.some((c) => c.id === clip.id)) {
+        list.unshift(clip);
+        state.workspace.clips = list;
+      }
+      if (!silent || runAi) {
+        if (state.discipline !== 'all' && state.discipline !== clip.role) state.discipline = 'all';
+        if (state.selectedDate !== 'all' && state.selectedDate !== clip.dateKey) state.selectedDate = 'all';
+        state.activeClipId = clip.id;
+        cachedActiveFrames = frames.map((f, idx) => ({
+          dataUrl: f.dataUrl,
+          timestampSec: Number.isFinite(Number(f.timestampSec ?? f.time)) ? Number(f.timestampSec ?? f.time) : idx,
+          label: f.label || `F${idx + 1}`,
+          clipIndex: 1
+        }));
+      }
+      recomputeFilters();
+      renderChromeAndBrief();
+      if (!silent || runAi) {
+        workbench.setClip({ clip, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+      }
+    } else {
+      renderTopBar(topMount, state, handlers);
+    }
+
+    if (runAi) {
+      state.activeView = 'studio';
+      syncViewVisibility();
+      if (!isCurrentPlayer) {
+        state.selectedPlayer = clip.playerName;
+        state.selectedDate = 'all';
+        state.discipline = 'all';
+        setLocalItem('last_player', clip.playerName);
+        await loadPlayerData(clip.playerName, clip.id);
+      }
+      updateHash();
+      renderChromeAndBrief();
+      const targetClip = (state.workspace?.clips || []).find((c) => c.id === clip.id) || clip;
+      await runSingleClipAi(targetClip, cachedActiveFrames.length ? cachedActiveFrames : frames);
+    }
+  },
+  onModelClipSaved: (modelClip) => {
+    if (!modelClip) return;
+    if (!state.modelClips.some((m) => m.id === modelClip.id)) {
+      state.modelClips.unshift(modelClip);
+    }
+    renderTopBar(topMount, state, handlers);
+    if (state.activeView === 'ideal') {
+      idealLibrary.setModelClips(state.modelClips);
+    }
+    const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+    if (active) {
+      workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, loadingFrames: false });
+    }
+  },
+  onToast: showToast
+});
+
 function openSplitView(leftClipId = '', rightClipId = '') {
   state.activeView = 'split';
   syncViewVisibility();
@@ -465,13 +547,15 @@ async function loadActiveClipFrames(clipId, jumpTimestamp = '') {
 
 const handlers = {
   onSelectView: (view) => {
-    const next = ['studio', 'split', 'ideal'].includes(view) ? view : 'studio';
+    const next = ['studio', 'split', 'capture', 'ideal'].includes(view) ? view : 'studio';
     state.activeView = next;
     syncViewVisibility();
     updateHash();
     renderTopBar(topMount, state, handlers);
     if (next === 'split') {
       splitView.setContext({ state, leftClipId: state.activeClipId });
+    } else if (next === 'capture') {
+      captureView.setContext({ state });
     } else if (next === 'ideal') {
       idealLibrary.setModelClips(state.modelClips);
     }
@@ -976,6 +1060,7 @@ async function loadPlayerData(playerName, preferredClipId = '') {
   if (state.activeView === 'split') {
     splitView.setContext({ state, leftClipId: state.activeClipId });
   }
+  captureView.setContext({ state });
 }
 
 async function bootstrap(isRefresh = false) {
@@ -1008,7 +1093,7 @@ async function bootstrap(isRefresh = false) {
   state.loadingIndex = false;
 
   const hash = parseHash();
-  if (!isRefresh && ['studio', 'split', 'ideal'].includes(hash.view)) {
+  if (!isRefresh && ['studio', 'split', 'capture', 'ideal'].includes(hash.view)) {
     state.activeView = hash.view;
   }
   syncViewVisibility();
@@ -1027,6 +1112,7 @@ async function bootstrap(isRefresh = false) {
   if (state.activeView === 'ideal') {
     await idealLibrary.setModelClips(state.modelClips);
   }
+  captureView.setContext({ state });
   if (target) {
     setLocalItem('last_player', target);
     await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip);

@@ -1,0 +1,1336 @@
+import { getLocalItem, setLocalItem } from '../config.js';
+import { createStoredClip } from '../data/supabaseClient.js';
+import {
+  fmtMinSec,
+  fmtMinSecShort,
+  inferDateFromFile,
+  checkYtBridgeHealth,
+  listSavedYtFiles,
+  fetchSavedYtFile,
+  downloadYouTubeViaBridge,
+  captureFrameThumb,
+  extractFramesFromWindow,
+  detectAudioSpikesFromFile,
+  detectMotionBurstsFromVideo,
+  seekVideo
+} from '../data/videoCapture.js';
+
+const NEW_PLAYER_SENTINEL = '__new_player__';
+const FRAME_STEP = 1 / 30;
+
+function el(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== '') node.textContent = text;
+  return node;
+}
+
+export function createCaptureView(container, { onClipSaved, onModelClipSaved, onToast } = {}) {
+  const notify = (msg) => {
+    if (typeof onToast === 'function') onToast(msg);
+  };
+
+  let sources = []; // { id, file, url, name, duration, dateKey }
+  let activeSourceId = '';
+  let trimStart = 0;
+  let trimEnd = 0;
+  let duration = 0;
+  let frameCount = 30;
+  let previewStopTime = null;
+  let previewRaf = 0;
+  let busy = false;
+  let saveDateUserEdited = false;
+  let playerNames = [];
+  let defaultProfile = null;
+  let hasInitializedDefaults = false;
+
+  const autoFind = {
+    scanning: false,
+    cancelled: false,
+    mode: 'audio',
+    sens: 'med',
+    minGapSec: 4,
+    beforeSec: 1.8,
+    afterSec: 1.4,
+    minConf: 0,
+    totalScanned: 0,
+    sourceId: '',
+    candidates: [], // { id, seqNum, peakTime, start, end, score, confPct, mode, thumb, checked }
+    editingId: ''
+  };
+
+  // Root layout
+  const root = el('div', 'capture-shell');
+  container.appendChild(root);
+
+  // --- 1. IMPORT & YOUTUBE BRIDGE PANEL ---
+  const importPanel = el('section', 'panel');
+  const importHead = el('div', 'toolbar-row');
+  importHead.append(el('span', 'section-label', '1. Import Video'));
+  const clearSourcesBtn = el('button', 'btn', 'Clear Videos');
+  clearSourcesBtn.type = 'button';
+  clearSourcesBtn.style.display = 'none';
+  importHead.appendChild(clearSourcesBtn);
+
+  const dropzone = el('div', 'capture-dropzone');
+  dropzone.tabIndex = 0;
+  dropzone.setAttribute('role', 'button');
+  dropzone.setAttribute('aria-label', 'Upload or drop video files');
+  const dropTitle = el('strong', '', 'Drop video file(s) here or click to browse');
+  const dropSub = el('span', 'kpi-sub', 'MP4, MOV, or WebM. Processed locally in your browser.');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'video/*';
+  fileInput.multiple = true;
+  fileInput.style.display = 'none';
+  dropzone.append(dropTitle, dropSub, fileInput);
+
+  const sourcePills = el('div', 'pill-row');
+  sourcePills.style.display = 'none';
+
+  // YouTube Bridge drawer
+  const ytDrawer = el('details', 'lab-drawer');
+  const ytSummary = el('summary');
+  const ytSummaryLeft = el('span', '', 'YouTube Bridge (Local Mac Helper)');
+  const ytBadge = el('span', 'pill', 'Offline');
+  ytSummary.append(ytSummaryLeft, ytBadge);
+  ytDrawer.appendChild(ytSummary);
+
+  const ytBody = el('div', 'capture-yt-body');
+  const ytStatusText = el(
+    'div',
+    'kpi-sub',
+    'Start start_yt_bridge.command on your Mac to download YouTube clips or load saved YT videos.'
+  );
+
+  const ytRow1 = el('div', 'lab-grid');
+  const ytUrlIn = el('input', 'ctrl-input capture-yt-url');
+  ytUrlIn.type = 'url';
+  ytUrlIn.placeholder = 'https://www.youtube.com/watch?v=...';
+  const ytRangesIn = el('input', 'ctrl-input');
+  ytRangesIn.type = 'text';
+  ytRangesIn.placeholder = 'Ranges e.g. 0:12-0:20, 1:05-1:12';
+  ytRangesIn.style.width = '200px';
+  const ytQualitySel = el('select', 'ctrl-select');
+  for (const [val, label] of [['720', '720p'], ['1080', '1080p'], ['best', 'Best']]) {
+    const o = el('option', '', label);
+    o.value = val;
+    ytQualitySel.appendChild(o);
+  }
+  const savedQ = getLocalItem('yt_quality', '1080');
+  if (['720', '1080', 'best'].includes(savedQ)) ytQualitySel.value = savedQ;
+  ytQualitySel.addEventListener('change', () => setLocalItem('yt_quality', ytQualitySel.value));
+
+  const ytNameIn = el('input', 'ctrl-input');
+  ytNameIn.type = 'text';
+  ytNameIn.placeholder = 'Optional filename';
+  ytNameIn.style.width = '150px';
+
+  const ytDownloadBtn = el('button', 'btn btn-primary', 'Download');
+  ytDownloadBtn.type = 'button';
+  const ytCheckBtn = el('button', 'btn', 'Check Bridge');
+  ytCheckBtn.type = 'button';
+  ytRow1.append(ytUrlIn, ytRangesIn, ytQualitySel, ytNameIn, ytDownloadBtn, ytCheckBtn);
+
+  const ytRow2 = el('div', 'lab-grid');
+  const ytSavedSel = el('select', 'ctrl-select');
+  ytSavedSel.style.minWidth = '240px';
+  const ytSavedPh = el('option', '', 'Saved YT Clips (expand or click Refresh)');
+  ytSavedPh.value = '';
+  ytSavedSel.appendChild(ytSavedPh);
+  const ytRefreshSavedBtn = el('button', 'btn', 'Refresh');
+  ytRefreshSavedBtn.type = 'button';
+  const ytLoadSavedBtn = el('button', 'btn', 'Load Clip');
+  ytLoadSavedBtn.type = 'button';
+  ytRow2.append(el('span', 'kpi-sub', 'Saved YT Clips:'), ytSavedSel, ytRefreshSavedBtn, ytLoadSavedBtn);
+
+  ytBody.append(ytRow1, ytRow2, ytStatusText);
+  ytDrawer.appendChild(ytBody);
+
+  importPanel.append(importHead, dropzone, sourcePills, ytDrawer);
+  root.appendChild(importPanel);
+
+  // --- 2. VIDEO CUTTER PANEL ---
+  const cutterPanel = el('section', 'panel');
+  const cutterHead = el('div', 'toolbar-row');
+  cutterHead.append(el('span', 'section-label', '2. Trim & Cut Window'));
+  const cutterMeta = el('span', 'split-sync-badge', 'No video loaded');
+  cutterHead.appendChild(cutterMeta);
+
+  const afBanner = el('div', 'autofind-banner');
+  afBanner.style.display = 'none';
+  const afBannerText = el('span', '');
+  const afDiscardBtn = el('button', 'btn', 'Discard');
+  afDiscardBtn.type = 'button';
+  afBanner.append(afBannerText, afDiscardBtn);
+
+  const stage = el('div', 'capture-stage');
+  const videoEl = document.createElement('video');
+  videoEl.className = 'capture-video';
+  videoEl.playsInline = true;
+  videoEl.preload = 'auto';
+  videoEl.muted = false;
+  videoEl.style.display = 'none';
+  const stageEmpty = el('div', 'stage-empty', 'Load a video file or pull one from the YouTube Bridge above to start trimming.');
+  stage.append(videoEl, stageEmpty);
+
+  // Scrubber with trim highlight
+  const scrubWrap = el('div', 'trim-track-wrap');
+  const scrubTrackBg = el('div', 'trim-track-bg');
+  const trimHighlight = el('div', 'trim-highlight');
+  scrubTrackBg.appendChild(trimHighlight);
+  const scrubber = document.createElement('input');
+  scrubber.type = 'range';
+  scrubber.className = 'scrubber-range trim-scrubber';
+  scrubber.min = '0';
+  scrubber.max = '100';
+  scrubber.step = '0.01';
+  scrubber.value = '0';
+  scrubber.disabled = true;
+  scrubWrap.append(scrubTrackBg, scrubber);
+
+  // Transport controls
+  const transportRow = el('div', 'toolbar-row');
+  const transportLeft = el('div', 'btn-group');
+  const playBtn = el('button', 'btn btn-primary', 'Play');
+  playBtn.type = 'button';
+  playBtn.disabled = true;
+
+  const skipDefs = [
+    [-5, '-5s', 'Back 5 seconds'],
+    [-1, '-1s', 'Back 1 second'],
+    [-0.5, '-0.5s', 'Back 0.5 seconds'],
+    [-FRAME_STEP, '←', 'Back 1 frame'],
+    [FRAME_STEP, '→', 'Forward 1 frame'],
+    [0.5, '+0.5s', 'Forward 0.5 seconds'],
+    [1, '+1s', 'Forward 1 second'],
+    [5, '+5s', 'Forward 5 seconds']
+  ];
+  const skipBtns = skipDefs.map(([delta, label, title]) => {
+    const b = el('button', 'btn', label);
+    b.type = 'button';
+    b.title = title;
+    b.disabled = true;
+    b.addEventListener('click', () => nudgeTime(delta));
+    return b;
+  });
+
+  const speedSel = el('select', 'ctrl-select');
+  speedSel.setAttribute('aria-label', 'Playback speed');
+  for (const [val, label] of [['0.25', '0.25x'], ['0.5', '0.5x'], ['1', '1x']]) {
+    const o = el('option', '', label);
+    o.value = val;
+    if (val === '1') o.selected = true;
+    speedSel.appendChild(o);
+  }
+  speedSel.addEventListener('change', () => {
+    videoEl.playbackRate = Number(speedSel.value) || 1;
+  });
+
+  transportLeft.append(playBtn, ...skipBtns, speedSel);
+
+  const trimRight = el('div', 'btn-group');
+  const setStartBtn = el('button', 'btn', 'Set Start');
+  setStartBtn.type = 'button';
+  setStartBtn.disabled = true;
+  const setEndBtn = el('button', 'btn', 'Set End');
+  setEndBtn.type = 'button';
+  setEndBtn.disabled = true;
+  const previewTrimBtn = el('button', 'btn', 'Preview Trim');
+  previewTrimBtn.type = 'button';
+  previewTrimBtn.disabled = true;
+  const resetTrimBtn = el('button', 'btn', 'Reset Trim');
+  resetTrimBtn.type = 'button';
+  resetTrimBtn.disabled = true;
+  const frameCountSel = el('select', 'ctrl-select');
+  frameCountSel.setAttribute('aria-label', 'Extracted frame count');
+  for (const [val, label] of [['24', '24f'], ['30', '30f'], ['40', '40f']]) {
+    const o = el('option', '', label);
+    o.value = val;
+    if (val === '30') o.selected = true;
+    frameCountSel.appendChild(o);
+  }
+  frameCountSel.addEventListener('change', () => {
+    frameCount = Number(frameCountSel.value) || 30;
+  });
+  trimRight.append(setStartBtn, setEndBtn, previewTrimBtn, resetTrimBtn, frameCountSel);
+  transportRow.append(transportLeft, trimRight);
+
+  // Save form
+  const saveDivider = el('div', 'capture-save-grid');
+  const playerField = el('label', 'ai-field');
+  playerField.appendChild(el('span', 'section-label', 'Player'));
+  const playerSel = el('select', 'ctrl-select');
+  const newPlayerInput = el('input', 'ctrl-input');
+  newPlayerInput.type = 'text';
+  newPlayerInput.placeholder = 'Enter new player name';
+  newPlayerInput.style.display = 'none';
+  playerField.append(playerSel, newPlayerInput);
+
+  const roleField = el('label', 'ai-field');
+  roleField.appendChild(el('span', 'section-label', 'Discipline'));
+  const roleSel = el('select', 'ctrl-select');
+  for (const [v, l] of [['batting', 'Batting'], ['bowling', 'Bowling']]) {
+    const o = el('option', '', l);
+    o.value = v;
+    roleSel.appendChild(o);
+  }
+  roleField.appendChild(roleSel);
+
+  const dateField = el('label', 'ai-field');
+  dateField.appendChild(el('span', 'section-label', 'Session Date'));
+  const dateIn = el('input', 'ctrl-input');
+  dateIn.type = 'date';
+  dateIn.value = new Date().toISOString().slice(0, 10);
+  dateIn.addEventListener('input', () => {
+    saveDateUserEdited = true;
+  });
+  dateField.appendChild(dateIn);
+
+  const tagField = el('label', 'ai-field');
+  tagField.appendChild(el('span', 'section-label', 'Tag / Shot (optional)'));
+  const tagIn = el('input', 'ctrl-input');
+  tagIn.type = 'text';
+  tagIn.placeholder = 'e.g. Cover Drive, Pull, Yorkers';
+  tagField.appendChild(tagIn);
+
+  const noteField = el('label', 'ai-field capture-note-field');
+  noteField.appendChild(el('span', 'section-label', 'Coach Note (optional)'));
+  const noteIn = el('input', 'ctrl-input');
+  noteIn.type = 'text';
+  noteIn.placeholder = 'Quick note attached to clip';
+  noteField.appendChild(noteIn);
+
+  saveDivider.append(playerField, roleField, dateField, tagField, noteField);
+
+  const saveActionRow = el('div', 'toolbar-row');
+  const saveBtns = el('div', 'btn-group');
+  const saveBtn = el('button', 'btn btn-primary', 'Save to Storage');
+  saveBtn.type = 'button';
+  saveBtn.disabled = true;
+  const saveAiBtn = el('button', 'btn', 'Save & Run AI');
+  saveAiBtn.type = 'button';
+  saveAiBtn.disabled = true;
+  const saveModelBtn = el('button', 'btn', 'Save as Model / Reference');
+  saveModelBtn.type = 'button';
+  saveModelBtn.disabled = true;
+  saveBtns.append(saveBtn, saveAiBtn, saveModelBtn);
+  const saveStatus = el('span', 'kpi-sub', '');
+  saveActionRow.append(saveBtns, saveStatus);
+
+  cutterPanel.append(cutterHead, afBanner, stage, scrubWrap, transportRow, saveDivider, saveActionRow);
+  root.appendChild(cutterPanel);
+
+  // --- 3. AUTO-FIND TRIAGE PANEL ---
+  const afPanel = el('section', 'panel');
+  const afHead = el('div', 'toolbar-row');
+  afHead.append(el('span', 'section-label', '3. Auto-Find Deliveries'));
+  const afStatus = el('span', 'kpi-sub', 'Load a video to scan for bat-on-ball cracks or motion bursts.');
+  afHead.appendChild(afStatus);
+
+  const afControls = el('div', 'lab-grid');
+  const afModeSel = el('select', 'ctrl-select');
+  for (const [v, l] of [['audio', 'Audio Cracks'], ['motion', 'Visual Motion']]) {
+    const o = el('option', '', l);
+    o.value = v;
+    afModeSel.appendChild(o);
+  }
+  afModeSel.addEventListener('change', () => { autoFind.mode = afModeSel.value; });
+
+  const afSensSel = el('select', 'ctrl-select');
+  for (const [v, l] of [['low', 'Sensitivity: Low'], ['med', 'Sensitivity: Med'], ['high', 'Sensitivity: High']]) {
+    const o = el('option', '', l);
+    o.value = v;
+    if (v === 'med') o.selected = true;
+    afSensSel.appendChild(o);
+  }
+  afSensSel.addEventListener('change', () => { autoFind.sens = afSensSel.value; });
+
+  const afGapSel = el('select', 'ctrl-select');
+  for (const [v, l] of [['3', 'Min gap: 3s'], ['4', 'Min gap: 4s'], ['6', 'Min gap: 6s']]) {
+    const o = el('option', '', l);
+    o.value = v;
+    if (v === '4') o.selected = true;
+    afGapSel.appendChild(o);
+  }
+  afGapSel.addEventListener('change', () => { autoFind.minGapSec = Number(afGapSel.value) || 4; });
+
+  const afScanBtn = el('button', 'btn btn-primary', 'Auto-Find Clips');
+  afScanBtn.type = 'button';
+  afScanBtn.disabled = true;
+  const afCancelBtn = el('button', 'btn btn-active', 'Cancel');
+  afCancelBtn.type = 'button';
+  afCancelBtn.style.display = 'none';
+
+  afControls.append(afModeSel, afSensSel, afGapSel, afScanBtn, afCancelBtn);
+
+  const afQueueBar = el('div', 'toolbar-row');
+  afQueueBar.style.display = 'none';
+  const afQueueLeft = el('div', 'btn-group');
+  const afQueueCount = el('span', 'split-sync-badge', '');
+  const afConfSel = el('select', 'ctrl-select');
+  for (const [v, l] of [['0', 'Confidence: All'], ['40', '≥40%'], ['60', '≥60%'], ['80', '≥80%']]) {
+    const o = el('option', '', l);
+    o.value = v;
+    afConfSel.appendChild(o);
+  }
+  afConfSel.addEventListener('change', () => {
+    autoFind.minConf = Number(afConfSel.value) || 0;
+    renderAutoFindQueue();
+  });
+  const afShowAllBtn = el('button', 'btn', 'Show All');
+  afShowAllBtn.type = 'button';
+  afShowAllBtn.style.display = 'none';
+  afShowAllBtn.addEventListener('click', () => {
+    autoFind.minConf = 0;
+    afConfSel.value = '0';
+    renderAutoFindQueue();
+  });
+  afQueueLeft.append(afQueueCount, afConfSel, afShowAllBtn);
+
+  const afQueueRight = el('div', 'btn-group');
+  const afSelAllBtn = el('button', 'btn', 'Select All');
+  afSelAllBtn.type = 'button';
+  const afSelNoneBtn = el('button', 'btn', 'None');
+  afSelNoneBtn.type = 'button';
+  const afDelSelBtn = el('button', 'btn', 'Delete Selected');
+  afDelSelBtn.type = 'button';
+  const afSaveSelBtn = el('button', 'btn btn-primary', 'Save Selected');
+  afSaveSelBtn.type = 'button';
+  afQueueRight.append(afSelAllBtn, afSelNoneBtn, afDelSelBtn, afSaveSelBtn);
+  afQueueBar.append(afQueueLeft, afQueueRight);
+
+  const afGrid = el('div', 'autofind-grid');
+  afPanel.append(afHead, afControls, afQueueBar, afGrid);
+  root.appendChild(afPanel);
+
+  // --- HELPERS ---
+  function getActiveSource() {
+    return sources.find((s) => s.id === activeSourceId) || null;
+  }
+
+  function clearPreviewTimer() {
+    previewStopTime = null;
+    if (previewRaf) {
+      cancelAnimationFrame(previewRaf);
+      previewRaf = 0;
+    }
+  }
+
+  function pauseVideo() {
+    clearPreviewTimer();
+    try {
+      videoEl.pause();
+    } catch {}
+    playBtn.textContent = 'Play';
+  }
+
+  function syncPlayerOptions(preferred = '') {
+    const prev = preferred || playerSel.value;
+    playerSel.innerHTML = '';
+    const seen = new Set();
+    for (const name of playerNames) {
+      const clean = String(name || '').trim();
+      if (!clean || seen.has(clean.toLowerCase())) continue;
+      seen.add(clean.toLowerCase());
+      const o = el('option', '', clean);
+      o.value = clean;
+      playerSel.appendChild(o);
+    }
+    const addOpt = el('option', '', '+ New player...');
+    addOpt.value = NEW_PLAYER_SENTINEL;
+    playerSel.appendChild(addOpt);
+
+    if (prev === NEW_PLAYER_SENTINEL) {
+      playerSel.value = NEW_PLAYER_SENTINEL;
+      newPlayerInput.style.display = '';
+    } else if (prev && Array.from(playerSel.options).some((o) => o.value === prev)) {
+      playerSel.value = prev;
+      newPlayerInput.style.display = 'none';
+    } else if (playerNames.length) {
+      playerSel.value = playerNames[0];
+      newPlayerInput.style.display = 'none';
+    } else {
+      playerSel.value = NEW_PLAYER_SENTINEL;
+      newPlayerInput.style.display = '';
+    }
+  }
+
+  playerSel.addEventListener('change', () => {
+    if (playerSel.value === NEW_PLAYER_SENTINEL) {
+      newPlayerInput.style.display = '';
+      newPlayerInput.focus();
+    } else {
+      newPlayerInput.style.display = 'none';
+    }
+  });
+
+  function resolvePlayerName() {
+    if (playerSel.value === NEW_PLAYER_SENTINEL) {
+      return newPlayerInput.value.trim();
+    }
+    return playerSel.value.trim();
+  }
+
+  function updateControlsEnabled() {
+    const ready = Boolean(getActiveSource() && duration > 0);
+    const lock = busy || autoFind.scanning;
+    scrubber.disabled = !ready || lock;
+    playBtn.disabled = !ready || lock;
+    for (const b of skipBtns) b.disabled = !ready || lock;
+    setStartBtn.disabled = !ready || lock;
+    setEndBtn.disabled = !ready || lock;
+    previewTrimBtn.disabled = !ready || lock;
+    resetTrimBtn.disabled = !ready || lock;
+    saveBtn.disabled = !ready || lock;
+    saveAiBtn.disabled = !ready || lock;
+    saveModelBtn.disabled = !ready || lock;
+    afScanBtn.disabled = !ready || busy;
+    afScanBtn.style.display = autoFind.scanning ? 'none' : '';
+    afCancelBtn.style.display = autoFind.scanning ? '' : 'none';
+    clearSourcesBtn.style.display = sources.length ? '' : 'none';
+  }
+
+  function updateTrimUi() {
+    if (duration <= 0) {
+      cutterMeta.textContent = 'No video loaded';
+      trimHighlight.style.left = '0%';
+      trimHighlight.style.width = '0%';
+      return;
+    }
+    const cur = Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0));
+    scrubber.max = String(duration.toFixed(3));
+    scrubber.value = String(cur.toFixed(3));
+    const sPct = (trimStart / duration) * 100;
+    const ePct = (trimEnd / duration) * 100;
+    trimHighlight.style.left = `${Math.max(0, Math.min(100, sPct))}%`;
+    trimHighlight.style.width = `${Math.max(0, Math.min(100 - sPct, ePct - sPct))}%`;
+    const span = Math.max(0, trimEnd - trimStart);
+    cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
+  }
+
+  function updateActiveBanner() {
+    const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
+    if (!cand) {
+      afBanner.style.display = 'none';
+      return;
+    }
+    afBanner.style.display = '';
+    afBannerText.textContent = `Editing Auto-Find #${cand.seqNum} (${fmtMinSec(cand.start)} - ${fmtMinSec(cand.end)}, ${cand.confPct}% confidence)`;
+  }
+
+  function renderSourcePills() {
+    sourcePills.innerHTML = '';
+    sourcePills.style.display = sources.length ? '' : 'none';
+    for (const s of sources) {
+      const chip = el('span', `pill${s.id === activeSourceId ? ' pill-accent' : ''}`);
+      chip.style.gap = '6px';
+      const labelBtn = el('button', 'capture-pill-btn', s.duration ? `${s.name} (${fmtMinSecShort(s.duration)})` : s.name);
+      labelBtn.type = 'button';
+      labelBtn.addEventListener('click', () => activateSource(s.id));
+      const xBtn = el('button', 'flag-pill-x', '×');
+      xBtn.type = 'button';
+      xBtn.title = 'Remove video';
+      xBtn.addEventListener('click', () => removeSource(s.id));
+      chip.append(labelBtn, xBtn);
+      sourcePills.appendChild(chip);
+    }
+  }
+
+  function activateSource(sourceId) {
+    const src = sources.find((s) => s.id === sourceId);
+    if (!src) return;
+    if (activeSourceId === src.id && videoEl.src === src.url) return;
+    pauseVideo();
+    activeSourceId = src.id;
+    duration = 0;
+    trimStart = 0;
+    trimEnd = 0;
+    autoFind.editingId = '';
+    updateActiveBanner();
+    stageEmpty.style.display = 'none';
+    videoEl.style.display = '';
+    videoEl.src = src.url;
+    videoEl.playbackRate = Number(speedSel.value) || 1;
+    videoEl.load();
+    if (!saveDateUserEdited && src.dateKey) {
+      dateIn.value = src.dateKey;
+    }
+    renderSourcePills();
+    updateTrimUi();
+    updateControlsEnabled();
+    renderAutoFindQueue();
+  }
+
+  function removeSource(sourceId) {
+    const idx = sources.findIndex((s) => s.id === sourceId);
+    if (idx < 0) return;
+    const removed = sources[idx];
+    try {
+      URL.revokeObjectURL(removed.url);
+    } catch {}
+    sources.splice(idx, 1);
+    if (autoFind.sourceId === removed.id) {
+      autoFind.candidates = [];
+      autoFind.totalScanned = 0;
+      autoFind.editingId = '';
+      autoFind.sourceId = '';
+      updateActiveBanner();
+      renderAutoFindQueue();
+    }
+    if (activeSourceId === removed.id) {
+      pauseVideo();
+      activeSourceId = '';
+      duration = 0;
+      trimStart = 0;
+      trimEnd = 0;
+      if (sources.length) {
+        activateSource(sources[Math.max(0, idx - 1)].id);
+      } else {
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        videoEl.style.display = 'none';
+        stageEmpty.style.display = '';
+      }
+    }
+    renderSourcePills();
+    updateTrimUi();
+    updateControlsEnabled();
+  }
+
+  function addVideoFiles(fileList) {
+    const incoming = Array.from(fileList || []).filter((f) => f && f.size > 0);
+    if (!incoming.length) return;
+    let firstAddedId = '';
+    for (const file of incoming) {
+      const id = `src_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const url = URL.createObjectURL(file);
+      const src = {
+        id,
+        file,
+        url,
+        name: file.name || 'video.mp4',
+        duration: 0,
+        dateKey: inferDateFromFile(file)
+      };
+      sources.push(src);
+      if (!firstAddedId) firstAddedId = id;
+    }
+    renderSourcePills();
+    if (firstAddedId) activateSource(firstAddedId);
+    notify(`Loaded ${incoming.length} video${incoming.length === 1 ? '' : 's'}`);
+  }
+
+  // Video events
+  videoEl.addEventListener('loadedmetadata', () => {
+    const d = Number(videoEl.duration);
+    if (!Number.isFinite(d) || d <= 0) return;
+    duration = d;
+    trimStart = 0;
+    trimEnd = d;
+    const src = getActiveSource();
+    if (src) src.duration = d;
+    renderSourcePills();
+    updateTrimUi();
+    updateControlsEnabled();
+    afStatus.textContent = `Ready to scan ${fmtMinSec(d)} video.`;
+  });
+
+  videoEl.addEventListener('timeupdate', () => {
+    if (previewStopTime !== null && videoEl.currentTime >= previewStopTime) {
+      pauseVideo();
+      videoEl.currentTime = previewStopTime;
+    }
+    updateTrimUi();
+  });
+
+  videoEl.addEventListener('play', () => {
+    playBtn.textContent = 'Pause';
+    if (previewStopTime !== null) {
+      const tick = () => {
+        if (previewStopTime === null) return;
+        if (videoEl.currentTime >= previewStopTime || videoEl.paused) {
+          if (videoEl.currentTime >= previewStopTime) {
+            videoEl.currentTime = previewStopTime;
+          }
+          pauseVideo();
+          updateTrimUi();
+          return;
+        }
+        updateTrimUi();
+        previewRaf = requestAnimationFrame(tick);
+      };
+      if (previewRaf) cancelAnimationFrame(previewRaf);
+      previewRaf = requestAnimationFrame(tick);
+    }
+  });
+
+  videoEl.addEventListener('pause', () => {
+    playBtn.textContent = 'Play';
+  });
+
+  videoEl.addEventListener('ended', () => {
+    pauseVideo();
+    updateTrimUi();
+  });
+
+  function nudgeTime(delta) {
+    if (duration <= 0) return;
+    pauseVideo();
+    const next = Math.max(0, Math.min(duration, (videoEl.currentTime || 0) + delta));
+    videoEl.currentTime = next;
+    updateTrimUi();
+  }
+
+  function startTrimPreview(startSec, endSec) {
+    if (duration <= 0) return;
+    clearPreviewTimer();
+    const s = Math.max(0, Math.min(duration, startSec));
+    const e = Math.max(s + 0.1, Math.min(duration, endSec));
+    previewStopTime = e;
+    videoEl.currentTime = s;
+    videoEl.playbackRate = Number(speedSel.value) || 1;
+    videoEl.play().catch(() => {
+      clearPreviewTimer();
+    });
+  }
+
+  // Import listeners
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      fileInput.click();
+    }
+  });
+  dropzone.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    dropzone.classList.remove('dragover');
+    addVideoFiles(ev.dataTransfer?.files);
+  });
+  fileInput.addEventListener('change', () => {
+    addVideoFiles(fileInput.files);
+    fileInput.value = '';
+  });
+  clearSourcesBtn.addEventListener('click', () => {
+    pauseVideo();
+    for (const s of sources) {
+      try {
+        URL.revokeObjectURL(s.url);
+      } catch {}
+    }
+    sources = [];
+    activeSourceId = '';
+    duration = 0;
+    trimStart = 0;
+    trimEnd = 0;
+    autoFind.candidates = [];
+    autoFind.totalScanned = 0;
+    autoFind.editingId = '';
+    autoFind.sourceId = '';
+    videoEl.removeAttribute('src');
+    videoEl.load();
+    videoEl.style.display = 'none';
+    stageEmpty.style.display = '';
+    updateActiveBanner();
+    renderSourcePills();
+    updateTrimUi();
+    updateControlsEnabled();
+    renderAutoFindQueue();
+  });
+
+  // YouTube Bridge listeners
+  async function refreshBridgeStatus() {
+    const res = await checkYtBridgeHealth();
+    if (res.ok) {
+      ytBadge.className = 'pill pill-batting';
+      ytBadge.textContent = 'Connected';
+      ytStatusText.textContent = 'Mac Bridge connected — paste a YouTube URL or load a saved clip.';
+    } else if (res.missing) {
+      ytBadge.className = 'pill pill-bowling';
+      ytBadge.textContent = `Missing ${res.missing}`;
+      ytStatusText.textContent = res.error;
+    } else {
+      ytBadge.className = 'pill';
+      ytBadge.textContent = 'Offline';
+      ytStatusText.textContent = res.error;
+    }
+    return res;
+  }
+
+  async function refreshSavedYtList() {
+    try {
+      const files = await listSavedYtFiles();
+      const prev = ytSavedSel.value;
+      ytSavedSel.innerHTML = '';
+      const ph = el(
+        'option',
+        '',
+        files.length ? `Choose saved YT clip (${files.length})...` : 'No saved YT clips yet'
+      );
+      ph.value = '';
+      ytSavedSel.appendChild(ph);
+      for (const f of files) {
+        const mb = f.size ? ` (${(f.size / (1024 * 1024)).toFixed(1)} MB)` : '';
+        const o = el('option', '', `${f.name}${mb}`);
+        o.value = f.name;
+        ytSavedSel.appendChild(o);
+      }
+      if (prev && files.some((f) => f.name === prev)) ytSavedSel.value = prev;
+    } catch {
+      ytSavedSel.innerHTML = '<option value="">Saved YT Clips (start or restart Mac Bridge)</option>';
+    }
+  }
+
+  ytDrawer.addEventListener('toggle', () => {
+    if (ytDrawer.open) {
+      refreshBridgeStatus();
+      refreshSavedYtList();
+    }
+  });
+  ytCheckBtn.addEventListener('click', () => {
+    refreshBridgeStatus();
+    refreshSavedYtList();
+  });
+  ytRefreshSavedBtn.addEventListener('click', () => refreshSavedYtList());
+
+  ytLoadSavedBtn.addEventListener('click', async () => {
+    const fileName = ytSavedSel.value;
+    if (!fileName) {
+      notify('Choose a saved YT clip first.');
+      return;
+    }
+    ytLoadSavedBtn.disabled = true;
+    ytLoadSavedBtn.textContent = 'Loading...';
+    ytStatusText.textContent = `Loading ${fileName}...`;
+    try {
+      const file = await fetchSavedYtFile(fileName);
+      addVideoFiles([file]);
+      ytStatusText.textContent = `Loaded ${fileName}. Ready to trim or Auto-Find.`;
+    } catch (err) {
+      ytStatusText.textContent = err.message || 'Could not load saved clip';
+      notify(`Could not load saved clip: ${err.message}`);
+    } finally {
+      ytLoadSavedBtn.disabled = false;
+      ytLoadSavedBtn.textContent = 'Load Clip';
+    }
+  });
+
+  ytDownloadBtn.addEventListener('click', async () => {
+    const url = ytUrlIn.value.trim();
+    if (!url) {
+      notify('Paste a YouTube URL first.');
+      return;
+    }
+    ytDownloadBtn.disabled = true;
+    ytDownloadBtn.textContent = 'Downloading...';
+    try {
+      const files = await downloadYouTubeViaBridge({
+        url,
+        ranges: ytRangesIn.value.trim(),
+        name: ytNameIn.value.trim(),
+        quality: ytQualitySel.value,
+        onProgress: (msg) => {
+          ytStatusText.textContent = msg;
+        }
+      });
+      addVideoFiles(files);
+      ytStatusText.textContent = `Downloaded & loaded ${files.length} clip${files.length === 1 ? '' : 's'}.`;
+      refreshSavedYtList();
+    } catch (err) {
+      ytStatusText.textContent = err.message || 'Download failed';
+      notify(`YouTube download failed: ${err.message}`);
+    } finally {
+      ytDownloadBtn.disabled = false;
+      ytDownloadBtn.textContent = 'Download';
+    }
+  });
+
+  // Transport listeners
+  scrubber.addEventListener('input', () => {
+    if (duration <= 0) return;
+    pauseVideo();
+    videoEl.currentTime = Number(scrubber.value) || 0;
+    updateTrimUi();
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (duration <= 0) return;
+    if (videoEl.paused) {
+      clearPreviewTimer();
+      videoEl.playbackRate = Number(speedSel.value) || 1;
+      videoEl.play().catch(() => {});
+    } else {
+      pauseVideo();
+    }
+  });
+
+  setStartBtn.addEventListener('click', () => {
+    if (duration <= 0) return;
+    trimStart = Math.max(0, Math.min(duration - 0.1, videoEl.currentTime || 0));
+    if (trimEnd <= trimStart + 0.1) trimEnd = Math.min(duration, trimStart + 2);
+    updateTrimUi();
+  });
+
+  setEndBtn.addEventListener('click', () => {
+    if (duration <= 0) return;
+    trimEnd = Math.max(0.1, Math.min(duration, videoEl.currentTime || 0));
+    if (trimStart >= trimEnd - 0.1) trimStart = Math.max(0, trimEnd - 2);
+    updateTrimUi();
+  });
+
+  previewTrimBtn.addEventListener('click', () => startTrimPreview(trimStart, trimEnd));
+
+  resetTrimBtn.addEventListener('click', () => {
+    if (duration <= 0) return;
+    trimStart = 0;
+    trimEnd = duration;
+    autoFind.editingId = '';
+    updateActiveBanner();
+    renderAutoFindQueue();
+    updateTrimUi();
+  });
+
+  afDiscardBtn.addEventListener('click', () => {
+    const id = autoFind.editingId;
+    if (!id) return;
+    autoFind.candidates = autoFind.candidates.filter((c) => c.id !== id);
+    autoFind.editingId = '';
+    if (duration > 0) {
+      trimStart = 0;
+      trimEnd = duration;
+    }
+    updateActiveBanner();
+    updateTrimUi();
+    renderAutoFindQueue();
+  });
+
+  // Save routine (shared by manual cutter, Auto-Find Quick Save, and bulk Save Selected)
+  async function saveWindow({
+    startSec,
+    endSec,
+    saveAsModel = false,
+    runAi = false,
+    candidateId = '',
+    silentFinish = false
+  }) {
+    if (duration <= 0 || !getActiveSource()) {
+      throw new Error('Load a video first.');
+    }
+    const targetPlayer = saveAsModel ? 'Model / Reference' : resolvePlayerName();
+    if (!saveAsModel && !targetPlayer) {
+      throw new Error('Choose or enter a player name first.');
+    }
+    pauseVideo();
+    saveStatus.textContent = 'Extracting frames...';
+    const { frames, thumbnail, duration: span } = await extractFramesFromWindow(videoEl, startSec, endSec, {
+      frameCount,
+      maxW: 760,
+      quality: 0.74,
+      onProgress: (i, total) => {
+        saveStatus.textContent = `Extracting frame ${i}/${total}...`;
+      }
+    });
+    saveStatus.textContent = 'Saving to Supabase...';
+    const result = await createStoredClip({
+      playerName: targetPlayer,
+      role: roleSel.value,
+      dateKey: dateIn.value || new Date().toISOString().slice(0, 10),
+      sessionTag: tagIn.value.trim(),
+      note: noteIn.value.trim(),
+      handedness: defaultProfile?.handedness || '',
+      style: defaultProfile?.style || '',
+      frames,
+      thumbnail,
+      duration: span,
+      saveAsModel
+    });
+
+    if (candidateId) {
+      autoFind.candidates = autoFind.candidates.filter((c) => c.id !== candidateId);
+      if (autoFind.editingId === candidateId) {
+        autoFind.editingId = '';
+        trimStart = 0;
+        trimEnd = duration;
+      }
+    } else if (!silentFinish) {
+      trimStart = 0;
+      trimEnd = duration;
+      autoFind.editingId = '';
+    }
+
+    if (!silentFinish) {
+      noteIn.value = '';
+      updateActiveBanner();
+      updateTrimUi();
+      renderAutoFindQueue();
+    }
+
+    if (result.isModel) {
+      if (typeof onModelClipSaved === 'function') onModelClipSaved(result.modelClip);
+      if (!silentFinish) notify('Saved to Ideal Reference Library (untagged)');
+    } else {
+      if (!playerNames.some((n) => n.toLowerCase() === targetPlayer.toLowerCase())) {
+        playerNames = [...playerNames, targetPlayer];
+        syncPlayerOptions(targetPlayer);
+      }
+      if (typeof onClipSaved === 'function') {
+        await onClipSaved(result.clip, frames, { runAi, silent: silentFinish });
+      }
+      if (!silentFinish && !runAi) notify(`Saved clip for ${targetPlayer}`);
+    }
+    return result;
+  }
+
+  async function handleSaveClick({ saveAsModel = false, runAi = false }) {
+    if (busy) return;
+    busy = true;
+    updateControlsEnabled();
+    try {
+      await saveWindow({
+        startSec: trimStart,
+        endSec: trimEnd,
+        saveAsModel,
+        runAi,
+        candidateId: autoFind.editingId
+      });
+      saveStatus.textContent = saveAsModel ? 'Saved to Ideal Library.' : 'Saved to Storage.';
+    } catch (err) {
+      saveStatus.textContent = `Save failed: ${err.message}`;
+      notify(`Save failed: ${err.message}`);
+    } finally {
+      busy = false;
+      updateControlsEnabled();
+    }
+  }
+
+  saveBtn.addEventListener('click', () => handleSaveClick({ saveAsModel: false, runAi: false }));
+  saveAiBtn.addEventListener('click', () => handleSaveClick({ saveAsModel: false, runAi: true }));
+  saveModelBtn.addEventListener('click', () => handleSaveClick({ saveAsModel: true, runAi: false }));
+
+  // Auto-Find scanning
+  afScanBtn.addEventListener('click', async () => {
+    const src = getActiveSource();
+    if (!src || duration <= 0 || autoFind.scanning || busy) return;
+    pauseVideo();
+    autoFind.scanning = true;
+    autoFind.cancelled = false;
+    autoFind.candidates = [];
+    autoFind.totalScanned = 0;
+    autoFind.editingId = '';
+    autoFind.sourceId = src.id;
+    updateActiveBanner();
+    renderAutoFindQueue();
+    updateControlsEnabled();
+
+    try {
+      let peaks = [];
+      let driftNote = '';
+      if (autoFind.mode === 'audio') {
+        const res = await detectAudioSpikesFromFile(src.file, duration, {
+          sens: autoFind.sens,
+          minGapSec: autoFind.minGapSec,
+          onStatus: (msg) => { afStatus.textContent = msg; }
+        });
+        peaks = res.peaks;
+        driftNote = res.driftNote || '';
+      } else {
+        peaks = await detectMotionBurstsFromVideo(videoEl, duration, {
+          sens: autoFind.sens,
+          minGapSec: autoFind.minGapSec,
+          isCancelled: () => autoFind.cancelled,
+          onStatus: (msg) => { afStatus.textContent = msg; }
+        });
+      }
+
+      if (autoFind.cancelled) {
+        afStatus.textContent = 'Scan cancelled.';
+        return;
+      }
+      if (!peaks.length) {
+        afStatus.textContent = `No candidates found${driftNote}. Try higher sensitivity or switch detection mode.`;
+        return;
+      }
+
+      // Compute frozen confidence percentage relative to peak score at scan time
+      const maxScore = Math.max(...peaks.map((p) => p.score), 0.0001);
+      const minScore = Math.min(...peaks.map((p) => p.score));
+      const scoreSpan = maxScore - minScore;
+
+      const cands = [];
+      for (let i = 0; i < peaks.length; i++) {
+        if (autoFind.cancelled) break;
+        const p = peaks[i];
+        const s = Math.max(0, p.time - autoFind.beforeSec);
+        const e = Math.min(duration, p.time + autoFind.afterSec);
+        const confPct = scoreSpan > 0.0001
+          ? Math.round(35 + ((p.score - minScore) / scoreSpan) * 64)
+          : 80;
+        afStatus.textContent = `Capturing thumbnails ${i + 1}/${peaks.length}...`;
+        const thumb = await captureFrameThumb(videoEl, p.time, { maxW: 240, quality: 0.68 });
+        cands.push({
+          id: `af_${Date.now()}_${i}`,
+          seqNum: i + 1,
+          peakTime: p.time,
+          start: Number(s.toFixed(2)),
+          end: Number(e.toFixed(2)),
+          score: p.score,
+          confPct,
+          mode: autoFind.mode,
+          thumb,
+          checked: false
+        });
+      }
+
+      if (autoFind.cancelled) {
+        afStatus.textContent = 'Scan cancelled.';
+        return;
+      }
+      autoFind.candidates = cands;
+      autoFind.totalScanned = cands.length;
+      afStatus.textContent = `Found ${cands.length} candidate${cands.length === 1 ? '' : 's'}${driftNote}.`;
+      renderAutoFindQueue();
+      await seekVideo(videoEl, cands[0].peakTime);
+      updateTrimUi();
+    } catch (err) {
+      afStatus.textContent = `Scan failed: ${err.message}`;
+      notify(`Auto-Find failed: ${err.message}`);
+    } finally {
+      autoFind.scanning = false;
+      updateControlsEnabled();
+    }
+  });
+
+  afCancelBtn.addEventListener('click', () => {
+    autoFind.cancelled = true;
+    afStatus.textContent = 'Cancelling scan...';
+  });
+
+  function renderAutoFindQueue() {
+    afGrid.innerHTML = '';
+    if (!autoFind.totalScanned && !autoFind.candidates.length) {
+      afQueueBar.style.display = 'none';
+      return;
+    }
+    afQueueBar.style.display = '';
+    const visible = autoFind.candidates.filter((c) => c.confPct >= autoFind.minConf);
+    const hiddenCount = autoFind.candidates.length - visible.length;
+    afQueueCount.textContent = hiddenCount > 0
+      ? `${autoFind.candidates.length} remaining · ${autoFind.totalScanned} found (${hiddenCount} hidden)`
+      : `${autoFind.candidates.length} remaining · ${autoFind.totalScanned} found`;
+    afShowAllBtn.style.display = hiddenCount > 0 ? '' : 'none';
+
+    const checkedCount = autoFind.candidates.filter((c) => c.checked).length;
+    afDelSelBtn.disabled = checkedCount === 0 || busy;
+    afSaveSelBtn.disabled = checkedCount === 0 || busy;
+    afSaveSelBtn.textContent = checkedCount > 0 ? `Save Selected (${checkedCount})` : 'Save Selected';
+
+    if (!visible.length) {
+      afGrid.appendChild(
+        el(
+          'div',
+          'empty-box',
+          autoFind.candidates.length
+            ? 'All remaining clips are hidden by the confidence filter. Click Show All to view them.'
+            : 'All Auto-Find candidates have been handled.'
+        )
+      );
+      return;
+    }
+
+    for (const c of visible) {
+      const card = el('article', `autofind-card${c.id === autoFind.editingId ? ' editing' : ''}`);
+      const thumbWrap = el('div', 'autofind-thumb');
+      if (c.thumb) {
+        const img = document.createElement('img');
+        img.src = c.thumb;
+        img.alt = `Candidate #${c.seqNum}`;
+        thumbWrap.appendChild(img);
+      }
+      const badge = el('span', 'autofind-badge', `#${c.seqNum} · ${c.confPct}%`);
+      thumbWrap.appendChild(badge);
+      if (c.id === autoFind.editingId) {
+        thumbWrap.appendChild(el('span', 'autofind-editing-pill', 'EDITING'));
+      }
+
+      const body = el('div', 'autofind-body');
+      const topRow = el('div', 'autofind-top');
+      const chkLabel = el('label', 'split-check-label');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = c.checked;
+      chk.addEventListener('change', () => {
+        c.checked = chk.checked;
+        const cnt = autoFind.candidates.filter((x) => x.checked).length;
+        afDelSelBtn.disabled = cnt === 0 || busy;
+        afSaveSelBtn.disabled = cnt === 0 || busy;
+        afSaveSelBtn.textContent = cnt > 0 ? `Save Selected (${cnt})` : 'Save Selected';
+      });
+      chkLabel.append(chk, el('span', 'split-sync-badge', `${fmtMinSec(c.start)} - ${fmtMinSec(c.end)}`));
+      const xBtn = el('button', 'flag-pill-x', '×');
+      xBtn.type = 'button';
+      xBtn.title = 'Remove candidate';
+      xBtn.addEventListener('click', () => {
+        autoFind.candidates = autoFind.candidates.filter((x) => x.id !== c.id);
+        if (autoFind.editingId === c.id) {
+          autoFind.editingId = '';
+          updateActiveBanner();
+        }
+        renderAutoFindQueue();
+      });
+      topRow.append(chkLabel, xBtn);
+
+      const actRow = el('div', 'btn-group');
+      const prevBtn = el('button', 'btn', 'Preview');
+      prevBtn.type = 'button';
+      prevBtn.addEventListener('click', () => startTrimPreview(c.start, c.end));
+
+      const loadBtn = el('button', 'btn', 'Load & Trim');
+      loadBtn.type = 'button';
+      loadBtn.addEventListener('click', async () => {
+        pauseVideo();
+        trimStart = c.start;
+        trimEnd = c.end;
+        autoFind.editingId = c.id;
+        await seekVideo(videoEl, c.start);
+        updateTrimUi();
+        updateActiveBanner();
+        renderAutoFindQueue();
+        cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      const qSaveBtn = el('button', 'btn btn-primary', 'Quick Save');
+      qSaveBtn.type = 'button';
+      qSaveBtn.disabled = busy;
+      qSaveBtn.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        updateControlsEnabled();
+        try {
+          await saveWindow({
+            startSec: c.start,
+            endSec: c.end,
+            saveAsModel: false,
+            runAi: false,
+            candidateId: c.id
+          });
+          saveStatus.textContent = `Saved Auto-Find #${c.seqNum}.`;
+        } catch (err) {
+          saveStatus.textContent = `Save failed: ${err.message}`;
+          notify(`Quick Save failed: ${err.message}`);
+        } finally {
+          busy = false;
+          updateControlsEnabled();
+          renderAutoFindQueue();
+        }
+      });
+
+      actRow.append(prevBtn, loadBtn, qSaveBtn);
+      body.append(topRow, actRow);
+      card.append(thumbWrap, body);
+      afGrid.appendChild(card);
+    }
+  }
+
+  afSelAllBtn.addEventListener('click', () => {
+    for (const c of autoFind.candidates) {
+      if (c.confPct >= autoFind.minConf) c.checked = true;
+    }
+    renderAutoFindQueue();
+  });
+
+  afSelNoneBtn.addEventListener('click', () => {
+    for (const c of autoFind.candidates) c.checked = false;
+    renderAutoFindQueue();
+  });
+
+  afDelSelBtn.addEventListener('click', () => {
+    const removedEditing = autoFind.candidates.some((c) => c.checked && c.id === autoFind.editingId);
+    autoFind.candidates = autoFind.candidates.filter((c) => !c.checked);
+    if (removedEditing) {
+      autoFind.editingId = '';
+      updateActiveBanner();
+    }
+    renderAutoFindQueue();
+  });
+
+  afSaveSelBtn.addEventListener('click', async () => {
+    const targets = autoFind.candidates.filter((c) => c.checked);
+    if (!targets.length || busy) return;
+    const targetPlayer = resolvePlayerName();
+    if (!targetPlayer) {
+      notify('Choose or enter a player name first.');
+      return;
+    }
+    busy = true;
+    updateControlsEnabled();
+    let saved = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const c = targets[i];
+        afStatus.textContent = `Saving selected ${i + 1}/${targets.length} (#${c.seqNum})...`;
+        try {
+          await saveWindow({
+            startSec: c.start,
+            endSec: c.end,
+            saveAsModel: false,
+            runAi: false,
+            candidateId: c.id,
+            silentFinish: true
+          });
+          saved += 1;
+        } catch (err) {
+          failed += 1;
+          notify(`Failed #${c.seqNum}: ${err.message}`);
+        }
+        renderAutoFindQueue();
+      }
+      updateActiveBanner();
+      updateTrimUi();
+      const msg = `Saved ${saved} clip${saved === 1 ? '' : 's'} for ${targetPlayer}${failed ? ` (${failed} failed)` : ''}.`;
+      saveStatus.textContent = msg;
+      afStatus.textContent = msg;
+      notify(msg);
+    } finally {
+      busy = false;
+      updateControlsEnabled();
+      renderAutoFindQueue();
+    }
+  });
+
+  // Public API
+  function setContext({ state } = {}) {
+    if (!state) return;
+    playerNames = Array.isArray(state.players) ? state.players.map((p) => p.name).filter(Boolean) : [];
+    defaultProfile = state.workspace?.profile || null;
+    if (!hasInitializedDefaults && (state.selectedPlayer || playerNames.length)) {
+      hasInitializedDefaults = true;
+      syncPlayerOptions(state.selectedPlayer || playerNames[0]);
+      if (state.discipline === 'bowling' || state.discipline === 'batting') {
+        roleSel.value = state.discipline;
+      }
+      if (state.selectedDate && state.selectedDate !== 'all' && !saveDateUserEdited) {
+        dateIn.value = state.selectedDate;
+      }
+    } else {
+      syncPlayerOptions(playerSel.value || state.selectedPlayer);
+    }
+    updateControlsEnabled();
+  }
+
+  // Initial sync
+  syncPlayerOptions();
+  updateTrimUi();
+  updateControlsEnabled();
+
+  return {
+    setContext,
+    pause: pauseVideo
+  };
+}
