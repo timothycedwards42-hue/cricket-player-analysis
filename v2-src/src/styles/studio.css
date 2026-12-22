@@ -2323,6 +2323,19 @@ button {
   letter-spacing: 0.04em;
 }
 
+.autofind-trimmed-pill {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.92);
+  color: #0b0f17;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
 .autofind-body {
   padding: 8px 9px;
   display: flex;

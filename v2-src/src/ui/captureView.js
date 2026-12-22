@@ -611,11 +611,17 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     const cand = autoFind.candidates.find((c) => c.id === autoFind.editingId);
     if (!cand) {
       afBanner.style.display = 'none';
+      saveBtn.textContent = 'Save to Storage';
+      saveAiBtn.textContent = 'Save & Run AI';
+      saveModelBtn.textContent = 'Save as Model / Reference';
       return;
     }
     const span = Math.max(0, trimEnd - trimStart);
     afBanner.style.display = '';
     afBannerText.textContent = `Editing Auto-Find #${cand.seqNum} (${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} · ${span.toFixed(1)}s · ${cand.confPct}% confidence)`;
+    saveBtn.textContent = `Save #${cand.seqNum} to Storage`;
+    saveAiBtn.textContent = `Save #${cand.seqNum} & Run AI`;
+    saveModelBtn.textContent = `Save #${cand.seqNum} as Model`;
   }
 
   function syncActiveCandidateTrim() {
@@ -624,8 +630,19 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     if (!cand) return;
     cand.start = Number(trimStart.toFixed(2));
     cand.end = Number(trimEnd.toFixed(2));
+    cand.trimmed = true;
     updateActiveBanner();
     renderAutoFindQueue();
+  }
+
+  async function refreshCandidateThumb(cand) {
+    if (!cand || !cand.trimmed || duration <= 0 || !videoEl.videoWidth) return;
+    const mid = (cand.start + cand.end) / 2;
+    const thumb = await captureFrameThumb(videoEl, mid, { maxW: 240, quality: 0.68 });
+    if (thumb) {
+      cand.thumb = thumb;
+      renderAutoFindQueue();
+    }
   }
 
   function renderSourcePills() {
@@ -1022,8 +1039,17 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
   previewTrimBtn.addEventListener('click', () => startTrimPreview(trimStart, trimEnd));
 
-  resetTrimBtn.addEventListener('click', () => {
+  resetTrimBtn.addEventListener('click', async () => {
     if (duration <= 0) return;
+    const prevCand = autoFind.editingId
+      ? autoFind.candidates.find((c) => c.id === autoFind.editingId)
+      : null;
+    if (prevCand && prevCand.trimmed) {
+      pauseVideo();
+      const prevTime = videoEl.currentTime || 0;
+      await refreshCandidateThumb(prevCand);
+      await seekVideo(videoEl, prevTime);
+    }
     trimStart = 0;
     trimEnd = duration;
     exitClipZoom();
@@ -1223,7 +1249,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
           confPct,
           mode: autoFind.mode,
           thumb,
-          checked: false
+          checked: false,
+          trimmed: false
         });
       }
 
@@ -1295,7 +1322,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       const badge = el('span', 'autofind-badge', `#${c.seqNum} · ${c.confPct}%`);
       thumbWrap.appendChild(badge);
       if (c.id === autoFind.editingId) {
-        thumbWrap.appendChild(el('span', 'autofind-editing-pill', 'EDITING'));
+        thumbWrap.appendChild(el('span', 'autofind-editing-pill', c.trimmed ? 'EDITING · TRIMMED' : 'EDITING'));
+      } else if (c.trimmed) {
+        thumbWrap.appendChild(el('span', 'autofind-trimmed-pill', 'TRIMMED'));
       }
 
       const body = el('div', 'autofind-body');
@@ -1330,47 +1359,62 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       prevBtn.type = 'button';
       prevBtn.addEventListener('click', () => startTrimPreview(c.start, c.end));
 
-      const loadBtn = el('button', 'btn', 'Load & Trim');
-      loadBtn.type = 'button';
-      loadBtn.addEventListener('click', async () => {
-        pauseVideo();
-        enterClipZoom(c.start, c.end);
-        autoFind.editingId = c.id;
-        updateActiveBanner();
-        updateTrimUi();
-        renderAutoFindQueue();
-        cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        await seekVideo(videoEl, c.start);
-        updateTrimUi();
-      });
-
-      const qSaveBtn = el('button', 'btn btn-primary', 'Quick Save');
-      qSaveBtn.type = 'button';
-      qSaveBtn.disabled = busy;
-      qSaveBtn.addEventListener('click', async () => {
-        if (busy) return;
-        busy = true;
-        updateControlsEnabled();
-        try {
-          await saveWindow({
-            startSec: c.start,
-            endSec: c.end,
-            saveAsModel: false,
-            runAi: false,
-            candidateId: c.id
-          });
-          saveStatus.textContent = `Saved Auto-Find #${c.seqNum}.`;
-        } catch (err) {
-          saveStatus.textContent = `Save failed: ${err.message}`;
-          notify(`Quick Save failed: ${err.message}`);
-        } finally {
-          busy = false;
-          updateControlsEnabled();
+      if (c.id === autoFind.editingId) {
+        const editingBtn = el('button', 'btn btn-primary', 'Editing Above ↑');
+        editingBtn.type = 'button';
+        editingBtn.addEventListener('click', () => {
+          cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        actRow.append(prevBtn, editingBtn);
+      } else {
+        const loadBtn = el('button', 'btn', 'Load & Trim');
+        loadBtn.type = 'button';
+        loadBtn.addEventListener('click', async () => {
+          pauseVideo();
+          const prevCand = autoFind.editingId
+            ? autoFind.candidates.find((x) => x.id === autoFind.editingId)
+            : null;
+          if (prevCand && prevCand.id !== c.id && prevCand.trimmed) {
+            await refreshCandidateThumb(prevCand);
+          }
+          enterClipZoom(c.start, c.end);
+          autoFind.editingId = c.id;
+          updateActiveBanner();
+          updateTrimUi();
           renderAutoFindQueue();
-        }
-      });
+          cutterPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          await seekVideo(videoEl, c.start);
+          updateTrimUi();
+        });
 
-      actRow.append(prevBtn, loadBtn, qSaveBtn);
+        const qSaveBtn = el('button', 'btn btn-primary', c.trimmed ? 'Save Trimmed' : 'Quick Save');
+        qSaveBtn.type = 'button';
+        qSaveBtn.disabled = busy;
+        qSaveBtn.addEventListener('click', async () => {
+          if (busy) return;
+          busy = true;
+          updateControlsEnabled();
+          try {
+            await saveWindow({
+              startSec: c.start,
+              endSec: c.end,
+              saveAsModel: false,
+              runAi: false,
+              candidateId: c.id
+            });
+            saveStatus.textContent = `Saved Auto-Find #${c.seqNum}.`;
+          } catch (err) {
+            saveStatus.textContent = `Save failed: ${err.message}`;
+            notify(`Quick Save failed: ${err.message}`);
+          } finally {
+            busy = false;
+            updateControlsEnabled();
+            renderAutoFindQueue();
+          }
+        });
+
+        actRow.append(prevBtn, loadBtn, qSaveBtn);
+      }
       body.append(topRow, actRow);
       card.append(thumbWrap, body);
       afGrid.appendChild(card);
