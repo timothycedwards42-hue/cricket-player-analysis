@@ -165,15 +165,17 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const afBanner = el('div', 'autofind-banner');
   afBanner.style.display = 'none';
   const afBannerText = el('span', '');
+  afBanner.appendChild(afBannerText);
+
   const afBannerBtns = el('div', 'btn-group');
+  afBannerBtns.style.display = 'none';
   const afPrevBtn = el('button', 'btn', '← Prev');
   afPrevBtn.type = 'button';
   const afNextBtn = el('button', 'btn btn-primary', 'Next →');
   afNextBtn.type = 'button';
-  const afDiscardBtn = el('button', 'btn', 'Delete / Skip');
+  const afDiscardBtn = el('button', 'btn btn-danger-soft', 'Delete / Skip');
   afDiscardBtn.type = 'button';
   afBannerBtns.append(afPrevBtn, afNextBtn, afDiscardBtn);
-  afBanner.append(afBannerText, afBannerBtns);
 
   const stage = el('div', 'capture-stage');
   const videoEl = document.createElement('video');
@@ -405,7 +407,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   saveModelBtn.disabled = true;
   saveBtns.append(saveBtn, saveAiBtn, saveModelBtn);
   const saveStatus = el('span', 'kpi-sub', '');
-  saveActionRow.append(saveBtns, saveStatus);
+  saveActionRow.append(saveBtns, afBannerBtns, saveStatus);
 
   cutterPanel.append(cutterHead, afBanner, stage, overviewWrap, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, markersRow, saveDivider, saveActionRow);
   root.appendChild(cutterPanel);
@@ -839,6 +841,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
     if (!cand && !visible.length) {
       afBanner.style.display = 'none';
+      afBannerBtns.style.display = 'none';
       saveBtn.textContent = 'Save to Storage';
       saveAiBtn.textContent = 'Save & Run AI';
       saveModelBtn.textContent = 'Save as Model / Reference';
@@ -846,6 +849,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     }
 
     afBanner.style.display = '';
+    afBannerBtns.style.display = '';
     if (cand) {
       const idx = visible.findIndex((c) => c.id === cand.id);
       const posTxt = idx >= 0 ? ` (${idx + 1} of ${visible.length})` : '';

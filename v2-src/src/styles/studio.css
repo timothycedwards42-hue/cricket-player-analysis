@@ -2476,6 +2476,19 @@ button {
   border-color: #fbbf24;
 }
 
+.btn-danger-soft {
+  background: var(--danger-soft);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.btn-danger-soft:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fee2e2;
+}
+
 .trim-markers-row {
   display: flex;
   align-items: center;
