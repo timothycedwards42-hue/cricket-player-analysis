@@ -127,6 +127,11 @@ export function createSplitView(container, {
   let applyingRemote = false;
   let pendingLeftIdx = null;
   let pendingRightIdx = null;
+  let leftClipToken = 0;
+  let rightClipToken = 0;
+  let leftFrameToken = 0;
+  let rightFrameToken = 0;
+  let lastPlayerName = '';
 
   function drawLaserOnCtx(ctx, w, h, laser, surface) {
     if (!laser || !laser.active || laser.surface !== surface) return;
@@ -781,7 +786,13 @@ export function createSplitView(container, {
       cv.classList.toggle('pannable', !laserMode && !s.drawMode && zoom > 1);
       cv.classList.toggle('laser', laserMode);
     }
-    if (!cv || !img || !img.naturalWidth) return;
+    if (!cv || !img || !img.naturalWidth) {
+      if (cv) {
+        const emptyCtx = cv.getContext('2d');
+        if (emptyCtx && cv.width && cv.height) emptyCtx.clearRect(0, 0, cv.width, cv.height);
+      }
+      return;
+    }
 
     const { iw, ih, sx, sy, sw, sh } = getCropRect(img, zoom, panX, panY);
     if (cv.width !== iw || cv.height !== ih) {
@@ -812,7 +823,11 @@ export function createSplitView(container, {
     cv.classList.toggle('laser', laserMode);
 
     const baseImg = s.leftImg?.naturalWidth ? s.leftImg : s.rightImg;
-    if (!baseImg || !baseImg.naturalWidth) return;
+    if (!baseImg || !baseImg.naturalWidth) {
+      const emptyCtx = cv.getContext('2d');
+      if (emptyCtx && cv.width && cv.height) emptyCtx.clearRect(0, 0, cv.width, cv.height);
+      return;
+    }
     const w = baseImg.naturalWidth;
     const h = baseImg.naturalHeight;
     if (cv.width !== w || cv.height !== h) {
@@ -920,6 +935,8 @@ export function createSplitView(container, {
     if (!frames.length) return;
     const clamped = clamp(idx, 0, frames.length - 1);
     const cache = side === 'left' ? leftImgCache : rightImgCache;
+    const expectedClipId = side === 'left' ? s.leftId : s.rightId;
+    const token = side === 'left' ? ++leftFrameToken : ++rightFrameToken;
     if (side === 'left') {
       s.leftIdx = clamped;
       if (refs.leftScrub) refs.leftScrub.value = String(clamped);
@@ -940,8 +957,12 @@ export function createSplitView(container, {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      const currentToken = side === 'left' ? leftFrameToken : rightFrameToken;
+      const currentClipId = side === 'left' ? s.leftId : s.rightId;
+      const currentIdx = side === 'left' ? s.leftIdx : s.rightIdx;
+      if (currentClipId !== expectedClipId) return;
       cache.set(url, img);
-      if ((side === 'left' ? s.leftIdx : s.rightIdx) !== clamped) return;
+      if (currentToken !== token || currentIdx !== clamped) return;
       if (side === 'left') s.leftImg = img;
       else s.rightImg = img;
       drawPane(side);
@@ -1055,6 +1076,9 @@ export function createSplitView(container, {
 
   async function loadClipFrames(side, clipId) {
     const isLeft = side === 'left';
+    const clipToken = isLeft ? ++leftClipToken : ++rightClipToken;
+    if (isLeft) leftFrameToken += 1;
+    else rightFrameToken += 1;
     const cache = isLeft ? leftImgCache : rightImgCache;
     cache.clear();
     if (isLeft) {
@@ -1073,8 +1097,30 @@ export function createSplitView(container, {
     if (s.syncLocked) s.syncLocked = false;
 
     if (!clipId) {
-      if (isLeft) { s.leftFrames = []; s.leftImg = null; s.leftIdx = 0; s.leftLoading = false; }
-      else { s.rightFrames = []; s.rightImg = null; s.rightIdx = 0; s.rightLoading = false; }
+      if (isLeft) {
+        s.leftFrames = [];
+        s.leftImg = null;
+        s.leftIdx = 0;
+        s.leftLoading = false;
+        s.leftLabel = '';
+        if (refs.leftScrub) {
+          refs.leftScrub.max = '0';
+          refs.leftScrub.value = '0';
+          refs.leftScrub.disabled = true;
+        }
+      } else {
+        s.rightFrames = [];
+        s.rightImg = null;
+        s.rightIdx = 0;
+        s.rightLoading = false;
+        s.rightLabel = '';
+        if (refs.rightScrub) {
+          refs.rightScrub.max = '0';
+          refs.rightScrub.value = '0';
+          refs.rightScrub.disabled = true;
+        }
+      }
+      updatePaneTitle(side);
       drawPane(side);
       updateSyncTimelineUI();
       return;
@@ -1085,7 +1131,7 @@ export function createSplitView(container, {
     updateSyncTimelineUI();
     try {
       const frames = await fetchFrames(clipId);
-      if ((isLeft ? s.leftId : s.rightId) !== clipId) return;
+      if (clipToken !== (isLeft ? leftClipToken : rightClipToken) || (isLeft ? s.leftId : s.rightId) !== clipId) return;
       if (isLeft) {
         s.leftLoading = false;
         s.leftFrames = frames;
@@ -1114,7 +1160,7 @@ export function createSplitView(container, {
       } else drawPane(side);
       updateSyncTimelineUI();
     } catch (err) {
-      if ((isLeft ? s.leftId : s.rightId) !== clipId) return;
+      if (clipToken !== (isLeft ? leftClipToken : rightClipToken) || (isLeft ? s.leftId : s.rightId) !== clipId) return;
       if (isLeft) s.leftLoading = false;
       else s.rightLoading = false;
       drawPane(side);
@@ -2332,11 +2378,15 @@ export function createSplitView(container, {
 
   function setContext({ state, leftClipId = '', rightClipId = '' } = {}) {
     s.appState = state;
+    const nextPlayer = String(state?.selectedPlayer || '').trim();
+    const playerChanged = nextPlayer !== lastPlayerName;
+    lastPlayerName = nextPlayer;
     const prevLeft = s.leftId;
     const prevRight = s.rightId;
 
-    if (leftClipId) s.leftId = leftClipId;
-    else if (!s.leftId || !(state?.workspace?.clips || []).some((c) => c.id === s.leftId)) {
+    if (leftClipId) {
+      s.leftId = leftClipId;
+    } else if (playerChanged || !s.leftId || !(state?.workspace?.clips || []).some((c) => c.id === s.leftId)) {
       s.leftId = state?.activeClipId || state?.filteredClips?.[0]?.id || '';
     }
 
@@ -2345,8 +2395,38 @@ export function createSplitView(container, {
       if ((state?.modelClips || []).some((m) => m.id === rightClipId)) {
         s.rightSource = 'models';
       }
+    } else if (playerChanged) {
+      const modelList = state?.modelClips || [];
+      const playerList = state?.workspace?.clips || [];
+      const keepRightModel = s.rightSource !== 'player' && modelList.some((m) => m.id === s.rightId);
+      if (!keepRightModel) {
+        s.rightId = s.rightSource === 'player'
+          ? (playerList[0]?.id || '')
+          : (modelList[0]?.id || playerList[0]?.id || '');
+      }
     } else if (!s.rightId) {
       s.rightId = (state?.modelClips || [])[0]?.id || '';
+    }
+
+    if (s.leftId !== prevLeft || (playerChanged && !s.leftId)) {
+      leftClipToken += 1;
+      leftFrameToken += 1;
+      leftImgCache.clear();
+      s.leftFrames = [];
+      s.leftImg = null;
+      s.leftIdx = 0;
+      s.leftLoading = Boolean(s.leftId);
+      s.syncLocked = false;
+    }
+    if (s.rightId !== prevRight || (playerChanged && !s.rightId)) {
+      rightClipToken += 1;
+      rightFrameToken += 1;
+      rightImgCache.clear();
+      s.rightFrames = [];
+      s.rightImg = null;
+      s.rightIdx = 0;
+      s.rightLoading = Boolean(s.rightId);
+      s.syncLocked = false;
     }
 
     render();

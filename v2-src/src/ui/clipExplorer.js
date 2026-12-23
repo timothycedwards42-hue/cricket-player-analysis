@@ -564,7 +564,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
       emp.className = 'empty-box';
       emp.textContent = discClips.length
         ? 'No clips match your active filters. Try clearing a flag or search term.'
-        : 'No clips loaded for this player yet.';
+        : (st.loadingWorkspace ? 'Loading player clips...' : 'No clips loaded for this player yet.');
       shell.appendChild(emp);
     } else {
       const grid = document.createElement('div');

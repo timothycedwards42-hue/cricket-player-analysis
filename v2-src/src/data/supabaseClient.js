@@ -47,7 +47,8 @@ import {
   createAuthorizedFetch,
   getActiveShareToken,
   getCurrentAccess,
-  initAuthClient
+  initAuthClient,
+  isMissingRpcError
 } from './authSession.js';
 
 const { url: sbUrl, key: sbKey } = getSupabaseConfig();
@@ -67,6 +68,44 @@ function shouldUsePlayerRpc() {
   const acc = getCurrentAccess();
   return Boolean(acc && acc.role === 'player' && acc.backendMode !== 'legacy');
 }
+
+function shouldUseWorkspaceRpc() {
+  const acc = getCurrentAccess();
+  return Boolean(acc && acc.backendMode !== 'legacy' && (acc.role === 'player' || acc.source === 'auth' || acc.source === 'token'));
+}
+
+export function normalizePlayerKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+export function escapeLikePattern(val) {
+  return String(val || '').replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+export function buildMatchNameVariants(playerName) {
+  const parts = String(playerName || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return [];
+  const full = parts.join(' ');
+  const out = [full];
+  if (parts.length >= 2) {
+    const firstInit = parts[0][0];
+    const last = parts[parts.length - 1];
+    if (firstInit && last) {
+      out.push(`${firstInit} ${last}`, `${firstInit}. ${last}`);
+    }
+  }
+  const seen = new Set();
+  const deduped = [];
+  for (const v of out) {
+    const k = v.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    deduped.push(v);
+  }
+  return deduped;
+}
+
+const playerRawVariants = new Map();
 
 const EXCLUDED_ROLES = new Set([
   'live_training',
@@ -141,19 +180,28 @@ export async function fetchDirectoryIndex() {
     if (batch.length < PAGE_SIZE) break;
   }
 
+  playerRawVariants.clear();
   const playerMap = new Map();
   let totalClips = 0;
 
   for (const r of rows) {
-    const name = String(r.player_name || '').trim();
-    const low = name.toLowerCase();
+    const rawName = String(r.player_name || '');
+    const name = rawName.trim();
+    const low = normalizePlayerKey(name);
     if (GENERIC_PLAYER_NAMES.has(low)) continue;
+    if (!playerRawVariants.has(low)) playerRawVariants.set(low, new Set());
+    const variantSet = playerRawVariants.get(low);
+    if (rawName) variantSet.add(rawName);
+    variantSet.add(name);
     const disc = String(r.discipline || 'batting').toLowerCase();
     const isClip = disc === 'batting' || disc === 'bowling' || disc === 'lbw' || disc === 'fielding';
-    if (!playerMap.has(name)) {
-      playerMap.set(name, { name, clipCount: 0, lastSavedAt: r.saved_at || '' });
+    if (!playerMap.has(low)) {
+      playerMap.set(low, { name, clipCount: 0, lastSavedAt: r.saved_at || '' });
     }
-    const entry = playerMap.get(name);
+    const entry = playerMap.get(low);
+    if (entry.name === entry.name.toLowerCase() && name !== name.toLowerCase()) {
+      entry.name = name;
+    }
     if (isClip) {
       entry.clipCount += 1;
       totalClips += 1;
@@ -231,24 +279,40 @@ export async function logDrillPractice(playerName, drillId, dateStr = '') {
 
 export async function fetchPlayerWorkspace(playerName) {
   const clean = String(playerName || '').trim();
+  const low = normalizePlayerKey(clean);
   if (!clean) {
     return { profile: null, trainingPlan: [], coachingSessions: [], clips: [], modelClipCount: 0 };
   }
 
   let data;
   let error;
-  if (shouldUsePlayerRpc()) {
+  let useDirect = !shouldUseWorkspaceRpc();
+
+  if (!useDirect) {
     const res = await supabase.rpc('cpa_player_workspace', {
       p_player_name: clean,
       p_token: getActiveShareToken() || null
     });
-    data = res.data;
-    error = res.error;
-  } else {
-    const res = await supabase
+    if (res.error && !shouldUsePlayerRpc() && isMissingRpcError(res.error)) {
+      useDirect = true;
+    } else {
+      data = res.data;
+      error = res.error;
+    }
+  }
+
+  if (useDirect) {
+    const rawSet = playerRawVariants.get(low);
+    const variants = Array.from(new Set([...(rawSet ? Array.from(rawSet) : []), clean].filter(Boolean)));
+    let query = supabase
       .from(SUPABASE_TABLE)
-      .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
-      .eq('player_name', clean)
+      .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report');
+    if (variants.length > 1 || (variants.length === 1 && variants[0] !== clean)) {
+      query = query.in('player_name', variants);
+    } else {
+      query = query.ilike('player_name', escapeLikePattern(clean));
+    }
+    const res = await query
       .order('saved_at', { ascending: false })
       .limit(400);
     data = res.data;
@@ -256,7 +320,7 @@ export async function fetchPlayerWorkspace(playerName) {
   }
 
   if (error) throw error;
-  const rows = Array.isArray(data) ? data : [];
+  const rows = (Array.isArray(data) ? data : []).filter((row) => !low || normalizePlayerKey(row?.player_name) === low);
 
   const canonicalPlanId = getTrainingPlanRecordId(clean);
   let profile = null;
@@ -452,7 +516,7 @@ export async function fetchPlayerRecentMatches(playerName) {
   const clean = String(playerName || '').trim();
   if (!clean) return { matches: [], error: null };
 
-  const { full, firstInit, last } = buildNameTokens(clean);
+  const variants = buildMatchNameVariants(clean);
   const selectCols = 'match_key, season, team, opponent, round, match_date, player_name, batted, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, overs, balls_bowled, maidens, runs_conceded, wickets, wides, no_balls';
 
   try {
@@ -466,27 +530,22 @@ export async function fetchPlayerRecentMatches(playerName) {
       data = res.data;
       error = res.error;
     } else {
-      const res = await supabase
+      let query = supabase
         .from('player_match_stats')
-        .select(selectCols)
-        .ilike('player_name', full)
+        .select(selectCols);
+      if (variants.length > 1) {
+        const orFilter = variants
+          .map((v) => `player_name.ilike."${escapeLikePattern(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+          .join(',');
+        query = query.or(orFilter);
+      } else {
+        query = query.ilike('player_name', escapeLikePattern(variants[0] || clean));
+      }
+      const res = await query
         .order('match_date', { ascending: false })
         .limit(300);
       data = res.data;
       error = res.error;
-
-      if (!error && (!data || !data.length) && last && firstInit) {
-        const initPattern = `${firstInit}% ${last}`;
-        const res2 = await supabase
-          .from('player_match_stats')
-          .select(selectCols)
-          .ilike('player_name', initPattern)
-          .order('match_date', { ascending: false })
-          .limit(300);
-        if (!res2.error && Array.isArray(res2.data)) {
-          data = res2.data;
-        }
-      }
     }
 
     if (error) return { matches: [], error: error.message };

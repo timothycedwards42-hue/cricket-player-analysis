@@ -106,13 +106,19 @@ export function renderTopBar(container, state, handlers) {
         o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
         playerSel.appendChild(o);
       } else {
+        const selLow = String(state.selectedPlayer || '').trim().toLowerCase();
+        let matchedName = '';
         for (const p of state.players) {
           const o = document.createElement('option');
           o.value = p.name;
           o.textContent = `${p.name} (${p.clipCount})`;
-          if (p.name === state.selectedPlayer) o.selected = true;
+          if (!matchedName && (p.name === state.selectedPlayer || p.name.toLowerCase() === selLow)) {
+            o.selected = true;
+            matchedName = p.name;
+          }
           playerSel.appendChild(o);
         }
+        if (matchedName) playerSel.value = matchedName;
       }
       playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
       center.appendChild(playerSel);
@@ -142,6 +148,7 @@ export function renderTopBar(container, state, handlers) {
       b.type = 'button';
       b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
       b.textContent = label;
+      b.disabled = Boolean(state.loadingWorkspace);
       b.addEventListener('click', () => handlers.onSelectDiscipline(val));
       seg.appendChild(b);
     }
@@ -150,6 +157,7 @@ export function renderTopBar(container, state, handlers) {
     const dateSel = document.createElement('select');
     dateSel.className = 'ctrl-select';
     dateSel.setAttribute('aria-label', 'Filter session date');
+    dateSel.disabled = Boolean(state.loadingWorkspace);
     const allOpt = document.createElement('option');
     allOpt.value = 'all';
     allOpt.textContent = `All Dates (${disciplineClips.length})`;

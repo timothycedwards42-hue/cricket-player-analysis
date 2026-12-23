@@ -120,6 +120,7 @@ export function createVideoWorkbench(container, {
     audience: getAudienceCapabilities('owner'),
     frameIdx: 0,
     loadingFrames: false,
+    loadingMessage: '',
     playing: false,
     playTimer: null,
     speed: 0.5,
@@ -154,6 +155,7 @@ export function createVideoWorkbench(container, {
     rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, heartbeatTimer: null, startMs: 0, withAudio: false }
   };
 
+  let frameLoadToken = 0;
   let runAiBtnEl = null;
 
   let applyingRemote = false;
@@ -648,9 +650,12 @@ export function createVideoWorkbench(container, {
     wb.frameIdx = Math.max(0, Math.min(wb.frames.length - 1, idx));
     if (scrubberEl) scrubberEl.value = String(wb.frameIdx);
     const f = wb.frames[wb.frameIdx];
+    const token = ++frameLoadToken;
+    const expectedClipId = wb.clip?.id || '';
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (token !== frameLoadToken || (wb.clip?.id || '') !== expectedClipId) return;
       wb.activeImg = img;
       drawCanvas();
     };
@@ -819,7 +824,9 @@ export function createVideoWorkbench(container, {
     if (!wb.clip) {
       const empty = document.createElement('div');
       empty.className = 'empty-box';
-      empty.textContent = 'Select a clip from the filmstrip above to inspect frames and AI findings.';
+      empty.textContent = wb.loadingFrames
+        ? (wb.loadingMessage || 'Loading player clips...')
+        : 'Select a clip from the filmstrip above to inspect frames and AI findings.';
       container.appendChild(empty);
       return;
     }
@@ -2437,14 +2444,20 @@ export function createVideoWorkbench(container, {
     }
   }
 
-  function setClip({ clip, frames = [], modelClips = null, sessionRecordings = null, audience = null, loadingFrames = false, jumpTimestamp = '', jumpFrameIdx = null }) {
+  function setClip({ clip, frames = [], modelClips = null, sessionRecordings = null, audience = null, loadingFrames = false, loadingMessage = '', jumpTimestamp = '', jumpFrameIdx = null }) {
     const clipChanged = clip?.id !== wb.clip?.id;
+    frameLoadToken += 1;
     wb.clip = clip || null;
-    wb.frames = Array.isArray(frames) ? frames : [];
+    wb.frames = wb.clip && Array.isArray(frames) ? frames : [];
     if (Array.isArray(modelClips)) wb.modelClips = modelClips;
     if (Array.isArray(sessionRecordings)) wb.sessionRecordings = sessionRecordings;
     if (audience) wb.audience = audience;
     wb.loadingFrames = loadingFrames;
+    wb.loadingMessage = String(loadingMessage || '');
+    if (!wb.clip) {
+      wb.activeImg = null;
+      wb.frames = [];
+    }
     if (clipChanged) {
       if (wb.pendingRec?.url) {
         try { URL.revokeObjectURL(wb.pendingRec.url); } catch {}

@@ -611,7 +611,7 @@ export function renderCoachBrief(container, state, handlers) {
   if (prof?.battingHand) profParts.push(`${prof.battingHand} Bat`);
   if (prof?.bowlingStyle) profParts.push(prof.bowlingStyle);
   if (state.selectedDate !== 'all') profParts.push(`Session ${state.selectedDate}`);
-  meta.textContent = profParts.join(' · ') || 'High-altitude snapshot from live Supabase data';
+  meta.textContent = profParts.join(' · ') || (state.loadingWorkspace ? 'Loading player workspace...' : 'High-altitude snapshot from live Supabase data');
   titleWrap.append(title, meta);
 
   const allDrillsForCounts = Array.isArray(state.workspace?.trainingPlan) ? state.workspace.trainingPlan : [];
