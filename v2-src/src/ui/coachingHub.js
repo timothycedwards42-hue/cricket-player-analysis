@@ -107,7 +107,8 @@ export function createCoachingHub(container, {
     selectedSeasonByTeam: new Map(),
     teamDetails: new Map(),
     loadingDetailKey: '',
-    rosterSort: 'runs', // 'runs' | 'wickets' | 'sr' | 'econ' | 'name'
+    rosterSort: 'runs', // legacy unused
+    statsView: 'batting', // 'batting' | 'bowling'
     selectedStatsPlayer: '',
     selectedMatchKey: '',
     showResults: true,
@@ -1318,13 +1319,13 @@ export function createCoachingHub(container, {
     if (ch.showSeasonStats && detail?.playersStats?.length) {
       const sortSeg = document.createElement('div');
       sortSeg.className = 'segmented';
-      for (const [val, lbl] of [['runs', 'Runs'], ['wickets', 'Wickets'], ['sr', 'SR'], ['econ', 'Econ'], ['name', 'Name']]) {
+      for (const [val, lbl] of [['batting', 'Batting'], ['bowling', 'Bowling']]) {
         const sb = document.createElement('button');
         sb.type = 'button';
-        sb.className = `seg-btn${ch.rosterSort === val ? ' active' : ''}`;
+        sb.className = `seg-btn${ch.statsView === val ? ' active' : ''}`;
         sb.textContent = lbl;
         sb.addEventListener('click', () => {
-          ch.rosterSort = val;
+          ch.statsView = val;
           render();
         });
         sortSeg.appendChild(sb);
@@ -1402,41 +1403,39 @@ export function createCoachingHub(container, {
     );
     card.appendChild(kpiStrip);
 
-    // Sort stats table
-    const sortKey = ch.rosterSort || 'runs';
-    stats.sort((a, b) => {
-      if (sortKey === 'name') return a.name.localeCompare(b.name);
-      if (sortKey === 'wickets') {
-        return (b.wickets - a.wickets)
-          || ((a.economy ?? 999) - (b.economy ?? 999))
-          || ((a.bowlAvg ?? 999) - (b.bowlAvg ?? 999))
-          || a.name.localeCompare(b.name);
-      }
-      if (sortKey === 'sr') {
-        const srA = a.ballsFaced > 0 ? a.strikeRate : -1;
-        const srB = b.ballsFaced > 0 ? b.strikeRate : -1;
-        return (srB - srA) || (b.runs - a.runs) || a.name.localeCompare(b.name);
-      }
-      if (sortKey === 'econ') {
-        const eA = a.ballsBowled > 0 ? a.economy : 9999;
-        const eB = b.ballsBowled > 0 ? b.economy : 9999;
-        return (eA - eB) || (b.wickets - a.wickets) || a.name.localeCompare(b.name);
-      }
-      // default 'runs'
-      return (b.runs - a.runs)
+    // Filter & sort for dedicated Batting / Bowling view
+    const isBowlingView = ch.statsView === 'bowling';
+    let rowsToShow = stats;
+    if (isBowlingView) {
+      const bowlers = stats.filter((p) => p.inningsBowled > 0 || p.ballsBowled > 0 || p.wickets > 0);
+      rowsToShow = bowlers.length ? bowlers : stats;
+      rowsToShow.sort((a, b) => (
+        (b.wickets - a.wickets)
+        || ((a.economy ?? 999) - (b.economy ?? 999))
+        || ((a.bowlAvg ?? 999) - (b.bowlAvg ?? 999))
+        || a.name.localeCompare(b.name)
+      ));
+    } else {
+      const batters = stats.filter((p) => p.inningsBatted > 0);
+      rowsToShow = batters.length ? batters : stats;
+      rowsToShow.sort((a, b) => (
+        (b.runs - a.runs)
         || ((b.batAvg ?? -1) - (a.batAvg ?? -1))
         || ((b.strikeRate ?? -1) - (a.strikeRate ?? -1))
-        || a.name.localeCompare(b.name);
-    });
+        || a.name.localeCompare(b.name)
+      ));
+    }
 
     const wrap = document.createElement('div');
     wrap.className = 'coaching-stats-wrap';
     const tbl = document.createElement('table');
     tbl.className = 'coaching-stats-table';
-    tbl.innerHTML = '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">HS</th><th class="num">Wkts</th><th class="num">Ov</th><th class="num">BAvg</th><th class="num">Econ</th><th class="num">Fld</th><th></th></tr></thead>';
+    tbl.innerHTML = isBowlingView
+      ? '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">Overs</th><th class="num">M</th><th class="num">Runs</th><th class="num">Wkts</th><th class="num">Avg</th><th class="num">Econ</th><th class="num">Best</th><th></th></tr></thead>'
+      : '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">NO</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">HS</th><th class="num">4s</th><th class="num">6s</th><th></th></tr></thead>';
     const tbody = document.createElement('tbody');
 
-    stats.forEach((p, idx) => {
+    rowsToShow.forEach((p, idx) => {
       const isSel = ch.selectedStatsPlayer && ch.selectedStatsPlayer.toLowerCase() === p.name.toLowerCase();
       const hasClips = playerNameSet.has(p.name.toLowerCase());
       const tr = document.createElement('tr');
@@ -1444,21 +1443,33 @@ export function createCoachingHub(container, {
       tr.title = `Click to inspect ${p.name}'s full season stats & match log`;
       tr.addEventListener('click', () => focusPlayerStats(p.name, true));
 
-      const cells = [
-        { cls: 'num', text: String(idx + 1) },
-        { cls: '', text: p.name },
-        { cls: 'num', text: String(p.matchesCount) },
-        { cls: 'num', text: String(p.inningsBatted) },
-        { cls: 'num', text: String(p.runs) },
-        { cls: 'num', text: p.batAvg != null ? p.batAvg.toFixed(1) : (p.inningsBatted > 0 && p.notOuts === p.inningsBatted ? `${p.runs}*` : '—') },
-        { cls: 'num', text: p.strikeRate != null ? p.strikeRate.toFixed(1) : '—' },
-        { cls: 'num', text: p.highScore != null ? `${p.highScore}${p.highScoreNotOut ? '*' : ''}` : '—' },
-        { cls: 'num', text: String(p.wickets) },
-        { cls: 'num', text: p.inningsBowled > 0 ? p.oversText : '—' },
-        { cls: 'num', text: p.bowlAvg != null ? p.bowlAvg.toFixed(1) : '—' },
-        { cls: 'num', text: p.economy != null ? p.economy.toFixed(2) : '—' },
-        { cls: 'num', text: String(p.totalFielding) }
-      ];
+      const cells = isBowlingView
+        ? [
+          { cls: 'num', text: String(idx + 1) },
+          { cls: '', text: p.name },
+          { cls: 'num', text: String(p.matchesCount) },
+          { cls: 'num', text: String(p.inningsBowled) },
+          { cls: 'num', text: p.inningsBowled > 0 || p.ballsBowled > 0 ? p.oversText : '—' },
+          { cls: 'num', text: String(p.maidens) },
+          { cls: 'num', text: String(p.runsConceded) },
+          { cls: 'num', text: String(p.wickets) },
+          { cls: 'num', text: p.bowlAvg != null ? p.bowlAvg.toFixed(1) : '—' },
+          { cls: 'num', text: p.economy != null ? p.economy.toFixed(2) : '—' },
+          { cls: 'num', text: p.bestFigures }
+        ]
+        : [
+          { cls: 'num', text: String(idx + 1) },
+          { cls: '', text: p.name },
+          { cls: 'num', text: String(p.matchesCount) },
+          { cls: 'num', text: String(p.inningsBatted) },
+          { cls: 'num', text: String(p.notOuts) },
+          { cls: 'num', text: String(p.runs) },
+          { cls: 'num', text: p.batAvg != null ? p.batAvg.toFixed(1) : (p.inningsBatted > 0 && p.notOuts === p.inningsBatted ? `${p.runs}*` : '—') },
+          { cls: 'num', text: p.strikeRate != null ? p.strikeRate.toFixed(1) : '—' },
+          { cls: 'num', text: p.highScore != null ? `${p.highScore}${p.highScoreNotOut ? '*' : ''}` : '—' },
+          { cls: 'num', text: String(p.fours) },
+          { cls: 'num', text: String(p.sixes) }
+        ];
       cells.forEach((c, ci) => {
         const td = document.createElement('td');
         if (c.cls) td.className = c.cls;
@@ -1466,7 +1477,7 @@ export function createCoachingHub(container, {
           const strong = document.createElement('strong');
           strong.textContent = c.text;
           td.appendChild(strong);
-          if (p.bowlingType) {
+          if (isBowlingView && p.bowlingType) {
             const bt = document.createElement('span');
             bt.className = 'kpi-sub';
             bt.style.marginLeft = '6px';
