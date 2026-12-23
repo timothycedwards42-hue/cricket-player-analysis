@@ -121,9 +121,10 @@ export function createCoachingHub(container, {
     statsView: 'batting', // 'batting' | 'bowling'
     selectedStatsPlayer: '',
     selectedMatchKey: '',
-    showResults: true,
-    showSeasonStats: true,
-    showPrepNotes: true,
+    showResults: false,
+    showSeasonStats: false,
+    showPrepNotes: false,
+    showSessions: false,
     scratchpadDrafts: new Map(),
     moveNotesOnCreate: true,
     aiDraftDate: getTodayISO()
@@ -1993,7 +1994,10 @@ export function createCoachingHub(container, {
     aiBtn.textContent = 'AI Draft Session';
     aiBtn.addEventListener('click', () => {
       ch.aiDraftOpen = !ch.aiDraftOpen;
-      if (ch.aiDraftOpen) ch.addingSession = false;
+      if (ch.aiDraftOpen) {
+        ch.addingSession = false;
+        ch.showSessions = true;
+      }
       render();
     });
     const newSessBtn = document.createElement('button');
@@ -2002,15 +2006,26 @@ export function createCoachingHub(container, {
     newSessBtn.textContent = ch.addingSession ? 'Cancel' : '+ New Session';
     newSessBtn.addEventListener('click', () => {
       ch.addingSession = !ch.addingSession;
-      if (ch.addingSession) ch.aiDraftOpen = false;
+      if (ch.addingSession) {
+        ch.aiDraftOpen = false;
+        ch.showSessions = true;
+      }
       render();
     });
-    sActs.append(aiBtn, newSessBtn);
+    const sessToggleBtn = document.createElement('button');
+    sessToggleBtn.type = 'button';
+    sessToggleBtn.className = 'btn';
+    sessToggleBtn.textContent = ch.showSessions ? 'Hide' : 'Show';
+    sessToggleBtn.addEventListener('click', () => {
+      ch.showSessions = !ch.showSessions;
+      render();
+    });
+    sActs.append(aiBtn, newSessBtn, sessToggleBtn);
     sHead.append(sLbl, sActs);
     sessCard.appendChild(sHead);
 
     const activeSess = getSelectedSession(activeTeam);
-    if (activeTeam.trainingSessions.length) {
+    if (ch.showSessions && activeTeam.trainingSessions.length) {
       const pillRow = document.createElement('div');
       pillRow.className = 'coaching-session-pills';
       for (const sess of activeTeam.trainingSessions) {
@@ -2031,7 +2046,7 @@ export function createCoachingHub(container, {
     }
 
     // Inline + New Session Form
-    if (ch.addingSession) {
+    if (ch.showSessions && ch.addingSession) {
       const form = document.createElement('form');
       form.className = 'plan-form';
       const fGrid = document.createElement('div');
@@ -2164,7 +2179,7 @@ export function createCoachingHub(container, {
     }
 
     // Collapsible AI Draft Session Drawer
-    if (ch.aiDraftOpen) {
+    if (ch.showSessions && ch.aiDraftOpen) {
       const box = document.createElement('div');
       box.className = 'plan-form';
       const g = document.createElement('div');
@@ -2449,7 +2464,7 @@ export function createCoachingHub(container, {
     main.appendChild(sessCard);
 
     // Active Session Run-Sheet Editor
-    if (activeSess) {
+    if (ch.showSessions && activeSess) {
       const sheet = document.createElement('div');
       sheet.className = 'brief-expand-panel';
 
@@ -2947,7 +2962,7 @@ export function createCoachingHub(container, {
       notesGrid.append(prepBox, revBox);
       sheet.appendChild(notesGrid);
       main.appendChild(sheet);
-    } else {
+    } else if (ch.showSessions) {
       const emp = document.createElement('div');
       emp.className = 'empty-box';
       emp.textContent = 'No training sessions planned for this team yet. Click "+ New Session" or "AI Draft Session" above.';

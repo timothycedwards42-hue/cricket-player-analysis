@@ -97,7 +97,7 @@ const state = {
   modelClips: [],
   loadingModels: false,
   matchStats: null,
-  briefCollapsed: getLocalItem('brief_collapsed', '0') === '1',
+  briefCollapsed: true,
   expandDrills: false,
   expandTrainingPlan: false,
   expandRecordings: false,
@@ -1344,7 +1344,6 @@ const handlers = {
   onOpenPalette: () => palette.open(),
   onToggleBrief: () => {
     state.briefCollapsed = !state.briefCollapsed;
-    setLocalItem('brief_collapsed', state.briefCollapsed ? '1' : '0');
     renderCoachBrief(briefMount, state, handlers);
   },
   onToggleDrills: () => {
