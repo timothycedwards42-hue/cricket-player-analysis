@@ -12,6 +12,7 @@ import {
   fetchCoachingWorkspace,
   fetchPlayCricketTeamRoster,
   fetchCoachTeamDetail,
+  clearCoachTeamDetailCache,
   classifyMatchResult,
   toggleFavoriteTeam,
   saveCoachTeam,
@@ -3544,5 +3545,25 @@ export function createCoachingHub(container, {
     }
   }
 
-  return { setContext, refresh, render };
+  function reset() {
+    ch.loaded = false;
+    ch.loading = false;
+    ch.teams = [];
+    ch.seasons = [];
+    ch.customDrills = [];
+    ch.philosophy = { ...DEFAULT_COACHING_PHILOSOPHY };
+    ch.philDraft = { ...DEFAULT_COACHING_PHILOSOPHY };
+    ch.teamDetails.clear();
+    ch.selectedTeamKey = '';
+    ch.selectedSessionId = '';
+    ch.editingTeam = null;
+    ch.addingSession = false;
+    ch.aiDraftOpen = false;
+    ch.aiDraftResult = null;
+    ch.loadingDetailKey = '';
+    clearCoachTeamDetailCache();
+    container.innerHTML = '';
+  }
+
+  return { setContext, refresh, render, reset };
 }

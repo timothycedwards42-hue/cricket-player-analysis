@@ -244,8 +244,33 @@ export function renderTopBar(container, state, handlers) {
   cmdBtn.addEventListener('click', () => handlers.onOpenPalette());
 
   const dot = document.createElement('span');
-  dot.className = `status-dot ${state.syncError ? 'err' : (state.players.length ? 'ok' : '')}`;
-  dot.title = state.syncError ? `Supabase error: ${state.syncError}` : 'Connected to Supabase (read-compatible)';
+  const backendMode = state.access?.backendMode || 'legacy';
+  const modeLabel = backendMode === 'hardened'
+    ? 'Hardened RLS'
+    : (backendMode === 'phase1' ? 'Phase 1 (Open)' : 'Legacy');
+  dot.className = `status-dot ${state.syncError ? 'err' : (state.players.length || state.access?.status === 'ready' ? 'ok' : '')}`;
+  dot.title = state.syncError ? `Supabase error: ${state.syncError}` : `Connected to Supabase (${modeLabel})`;
+
+  if (state.access?.source === 'auth') {
+    const accPill = document.createElement('span');
+    accPill.className = 'pill account-pill';
+    accPill.textContent = audience.label;
+    accPill.title = state.access.user?.email || 'Signed in';
+    const outBtn = document.createElement('button');
+    outBtn.type = 'button';
+    outBtn.className = 'btn';
+    outBtn.textContent = 'Sign Out';
+    outBtn.addEventListener('click', () => handlers.onSignOut?.());
+    right.append(accPill, outBtn);
+  } else if (state.access?.source === 'legacy_open' && !state.lockedShareMode) {
+    const inBtn = document.createElement('button');
+    inBtn.type = 'button';
+    inBtn.className = 'btn';
+    inBtn.textContent = 'Sign In';
+    inBtn.title = 'Sign in as Owner or Coach';
+    inBtn.addEventListener('click', () => handlers.onOpenSignIn?.());
+    right.appendChild(inBtn);
+  }
 
   const refBtn = document.createElement('button');
   refBtn.type = 'button';

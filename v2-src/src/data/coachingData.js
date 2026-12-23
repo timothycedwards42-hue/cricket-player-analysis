@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient.js';
+import { isMissingRpcError } from './authSession.js';
 import { SUPABASE_TABLE } from '../config.js';
 import { DEFAULT_COACHING_PHILOSOPHY } from './teamDrillLibrary.js';
 
@@ -137,6 +138,21 @@ export async function fetchPlayCricketTeamRoster(teamName, season = '') {
 export async function fetchCoachingWorkspace() {
   const catalogSql = "select season, team, count(distinct match_key)::int as match_count, count(distinct lower(left(trim(player_name), 1) || ' ' || split_part(trim(player_name), ' ', array_length(string_to_array(trim(player_name), ' '), 1))))::int as player_count from player_match_stats where team is not null and season is not null group by season, team order by season desc, team asc limit 500";
 
+  const runCatalogQuery = async () => {
+    const primary = await supabase.rpc('cpa_coach_readonly_query', {
+      query_sql: catalogSql,
+      max_rows: 500
+    });
+    if (!primary.error) return primary;
+    if (isMissingRpcError(primary.error)) {
+      return supabase.rpc('run_readonly_query', {
+        query_sql: catalogSql,
+        max_rows: 500
+      });
+    }
+    return primary;
+  };
+
   const [rowsRes, rpcRes] = await Promise.allSettled([
     supabase
       .from(SUPABASE_TABLE)
@@ -144,10 +160,7 @@ export async function fetchCoachingWorkspace() {
       .in('discipline', ['coach_team', 'custom_drills', 'coach_philosophy'])
       .order('saved_at', { ascending: false })
       .limit(200),
-    supabase.rpc('run_readonly_query', {
-      query_sql: catalogSql,
-      max_rows: 500
-    })
+    runCatalogQuery()
   ]);
 
   const rows = rowsRes.status === 'fulfilled' && !rowsRes.value.error && Array.isArray(rowsRes.value.data)
@@ -453,6 +466,10 @@ export async function saveCoachingPhilosophy(philObj) {
 }
 
 const teamDetailCache = new Map();
+
+export function clearCoachTeamDetailCache() {
+  teamDetailCache.clear();
+}
 
 export function ballsToOversText(balls) {
   const b = Math.max(0, Number(balls) || 0);

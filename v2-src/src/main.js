@@ -13,8 +13,17 @@ import {
   saveClipAiReport,
   saveSessionAiSummary,
   savePlayerTrainingPlan,
+  logDrillPractice,
   fetchClipRowForBatch
 } from './data/supabaseClient.js';
+import {
+  resolveAccessSession,
+  setCurrentAccess,
+  clearActiveShareToken,
+  isSupabaseAuthCallbackHash,
+  signOut as authSignOut,
+  subscribeAuthChanges
+} from './data/authSession.js';
 import {
   analyzeSingleClip,
   generateSessionSummary,
@@ -40,6 +49,7 @@ import { createCaptureView } from './ui/captureView.js';
 import { createClipExplorer } from './ui/clipExplorer.js';
 import { createCoachingHub } from './ui/coachingHub.js';
 import { createShareDialog } from './ui/shareDialog.js';
+import { createAuthUi } from './ui/authGate.js';
 import { buildDrillFromSuggested } from './ui/trainingPlanPanel.js';
 import { getAudienceCapabilities } from './data/audience.js';
 import { createCommandPalette } from './ui/commandPalette.js';
@@ -53,6 +63,7 @@ import {
 
 const app = document.getElementById('app');
 
+const authGateMount = document.createElement('div');
 const topMount = document.createElement('div');
 const audienceBannerMount = document.createElement('div');
 const liveMount = document.createElement('div');
@@ -70,7 +81,7 @@ shell.append(briefMount, workbenchMount, explorerMount, coachingMount, splitMoun
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
-app.append(topMount, audienceBannerMount, liveMount, aiBarMount, shell, toastEl);
+app.append(authGateMount, topMount, audienceBannerMount, liveMount, aiBarMount, shell, toastEl);
 
 let toastTimer = null;
 function showToast(msg) {
@@ -83,7 +94,18 @@ function showToast(msg) {
 const state = {
   activeView: 'studio', // 'studio' | 'explorer' | 'coaching' | 'split' | 'capture' | 'ideal'
   lastPlayerView: 'studio',
-  lockedShareMode: '', // '' | 'player' | 'coach' (from URL #share=)
+  activeShareToken: '',
+  access: {
+    status: 'loading',
+    backendMode: 'legacy',
+    source: 'legacy_open',
+    role: 'owner',
+    user: null,
+    tokenInfo: null,
+    hasOwnerSession: false,
+    errorMessage: ''
+  },
+  lockedShareMode: '', // '' | 'player' | 'coach' (from server role or legacy URL #share=)
   previewAudienceMode: '', // '' | 'player' | 'coach' (temporary owner preview)
   audience: getAudienceCapabilities('owner'),
   players: [],
@@ -172,22 +194,34 @@ let applyingRemoteNav = false;
 
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
+  if (isSupabaseAuthCallbackHash(raw)) {
+    return { isAuthCallback: true, view: '', player: '', clip: '', room: '', share: '', token: '' };
+  }
   const params = new URLSearchParams(raw);
   const rawShare = (params.get('share') || '').toLowerCase();
   return {
+    isAuthCallback: false,
     view: params.get('view') || '',
     player: params.get('player') || '',
     clip: params.get('clip') || '',
     room: params.get('room') || '',
-    share: rawShare === 'player' || rawShare === 'coach' ? rawShare : ''
+    share: rawShare === 'player' || rawShare === 'coach' ? rawShare : '',
+    token: (params.get('token') || '').trim()
   };
 }
 
 function updateHash() {
+  if (isSupabaseAuthCallbackHash(window.location.hash || '')) return;
   const params = new URLSearchParams();
-  if (state.lockedShareMode) params.set('share', state.lockedShareMode);
+  if (state.activeShareToken) {
+    params.set('token', state.activeShareToken);
+  } else if (state.lockedShareMode && state.access?.source === 'legacy_open') {
+    params.set('share', state.lockedShareMode);
+  }
   if (state.activeView && state.activeView !== 'studio') params.set('view', state.activeView);
-  if (state.selectedPlayer) params.set('player', state.selectedPlayer);
+  if (state.selectedPlayer && !(state.activeShareToken && state.access?.role === 'player')) {
+    params.set('player', state.selectedPlayer);
+  }
   if (state.activeClipId) params.set('clip', state.activeClipId);
   if (state.live.active && state.live.roomCode) params.set('room', state.live.roomCode);
   const str = params.toString();
@@ -196,6 +230,35 @@ function updateHash() {
 
 function renderAudienceBanner() {
   audienceBannerMount.innerHTML = '';
+
+  if (state.access?.source === 'token' && state.access?.hasOwnerSession) {
+    const isPlayer = state.access.role === 'player';
+    const banner = document.createElement('div');
+    banner.className = `audience-banner${isPlayer ? ' player' : ''}`;
+    const msg = document.createElement('span');
+    msg.textContent = isPlayer
+      ? `Viewing via Share Token (Player View${state.access.tokenInfo?.playerName ? ` — ${state.access.tokenInfo.playerName}` : ''}) — server-side redaction is active.`
+      : 'Viewing via Share Token (Coach View) — owner controls are hidden.';
+    const acts = document.createElement('div');
+    acts.className = 'btn-group';
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.className = 'btn btn-primary';
+    exitBtn.textContent = 'Exit to Owner Session';
+    exitBtn.addEventListener('click', async () => {
+      clearActiveShareToken();
+      state.activeShareToken = '';
+      state.lockedShareMode = '';
+      state.previewAudienceMode = '';
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      await bootstrap(false);
+    });
+    acts.appendChild(exitBtn);
+    banner.append(msg, acts);
+    audienceBannerMount.appendChild(banner);
+    return;
+  }
+
   if (!state.previewAudienceMode || state.lockedShareMode) return;
   const isPlayer = state.previewAudienceMode === 'player';
   const banner = document.createElement('div');
@@ -222,7 +285,14 @@ function renderAudienceBanner() {
 }
 
 function syncAudience() {
-  const mode = state.lockedShareMode || state.previewAudienceMode || 'owner';
+  const accessRole = state.access?.role;
+  let mode = 'owner';
+  if (accessRole === 'player' || accessRole === 'coach') {
+    mode = accessRole;
+    state.previewAudienceMode = '';
+  } else {
+    mode = state.lockedShareMode || state.previewAudienceMode || 'owner';
+  }
   state.audience = getAudienceCapabilities(mode);
   if (!state.audience.canUseCapture && state.activeView === 'capture') {
     state.activeView = 'studio';
@@ -258,6 +328,7 @@ function getAllWorkspaceRecordings() {
 }
 
 function setPreviewAudienceMode(mode) {
+  if (state.access?.role === 'player' || state.access?.role === 'coach') return;
   state.previewAudienceMode = mode === 'player' || mode === 'coach' ? mode : '';
   syncAudience();
   syncViewVisibility();
@@ -273,6 +344,7 @@ function setPreviewAudienceMode(mode) {
   });
   if (state.activeView === 'explorer') clipExplorer.setContext({ state });
   if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
+  if (state.activeView === 'ideal') idealLibrary.setModelClips(state.modelClips, state.audience);
 }
 
 function recomputeFilters() {
@@ -1175,7 +1247,7 @@ const captureView = createCaptureView(captureMount, {
     }
     renderTopBar(topMount, state, handlers);
     if (state.activeView === 'ideal') {
-      idealLibrary.setModelClips(state.modelClips);
+      idealLibrary.setModelClips(state.modelClips, state.audience);
     }
     const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
     if (active) {
@@ -1253,7 +1325,7 @@ const handlers = {
     } else if (next === 'capture') {
       captureView.setContext({ state });
     } else if (next === 'ideal') {
-      idealLibrary.setModelClips(state.modelClips);
+      idealLibrary.setModelClips(state.modelClips, state.audience);
     }
     broadcastSnapshotIfHost();
   },
@@ -1479,6 +1551,51 @@ const handlers = {
       state.workspace.trainingPlan = prev;
       renderCoachBrief(briefMount, state, handlers);
       showToast(`Could not save training plan: ${err.message}`);
+    }
+  },
+  onLogDrillPractice: async (drill, rawIdx, today) => {
+    if (!state.selectedPlayer || !state.workspace || !drill) return;
+    const isPlayerRpc = state.access?.role === 'player' && state.access?.backendMode !== 'legacy';
+    const current = Array.isArray(state.workspace.trainingPlan) ? state.workspace.trainingPlan : [];
+    const label = drill.name || drill.title || 'drill';
+    if (!isPlayerRpc) {
+      const nextDrills = current.map((item, i) => (
+        i === rawIdx
+          ? {
+              ...item,
+              practiceCount: Number(item.practiceCount || 0) + 1,
+              lastPracticedAt: today
+            }
+          : item
+      ));
+      await handlers.onSaveTrainingPlan(nextDrills, `Logged practice for ${label}`);
+      return;
+    }
+
+    const drillKey = drill.id || `${drill.title || drill.name || ''}|${drill.addedAt || ''}`;
+    const prev = current;
+    const optimistic = current.map((item, i) => (
+      i === rawIdx
+        ? {
+            ...item,
+            practiceCount: Number(item.practiceCount || 0) + 1,
+            lastPracticedAt: today
+          }
+        : item
+    ));
+    state.workspace.trainingPlan = optimistic;
+    renderCoachBrief(briefMount, state, handlers);
+    try {
+      const updatedDrill = await logDrillPractice(state.selectedPlayer, drillKey, today);
+      if (updatedDrill && typeof updatedDrill === 'object') {
+        state.workspace.trainingPlan = current.map((item, i) => (i === rawIdx ? updatedDrill : item));
+        renderCoachBrief(briefMount, state, handlers);
+      }
+      showToast(`Logged practice for ${label}`);
+    } catch (err) {
+      state.workspace.trainingPlan = prev;
+      renderCoachBrief(briefMount, state, handlers);
+      showToast(`Could not log practice: ${err.message}`);
     }
   },
   onAddSuggestedDrill: async (drillObj, discipline = '') => {
@@ -1729,7 +1846,10 @@ const handlers = {
     const code = await liveSession.startRoom();
     if (!code) return;
     updateHash();
-    const inviteUrl = `${window.location.origin}${window.location.pathname}#room=${code}`;
+    const params = new URLSearchParams();
+    if (state.activeShareToken) params.set('token', state.activeShareToken);
+    params.set('room', code);
+    const inviteUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`;
     try {
       await navigator.clipboard.writeText(inviteUrl);
       showToast(`Live room ${code.toUpperCase()} started — invite link copied!`);
@@ -1739,13 +1859,22 @@ const handlers = {
   },
   onCopyLiveLink: async () => {
     if (!state.live.roomCode) return;
-    const inviteUrl = `${window.location.origin}${window.location.pathname}#room=${state.live.roomCode}`;
+    const params = new URLSearchParams();
+    if (state.activeShareToken) params.set('token', state.activeShareToken);
+    params.set('room', state.live.roomCode);
+    const inviteUrl = `${window.location.origin}${window.location.pathname}#${params.toString()}`;
     try {
       await navigator.clipboard.writeText(inviteUrl);
       showToast('Live invite link copied');
     } catch {
       showToast(inviteUrl);
     }
+  },
+  onOpenSignIn: () => {
+    authUi.openSignInModal();
+  },
+  onSignOut: async () => {
+    await handleSignOut();
   },
   onToggleLaser: () => {
     liveSession.setLaserMode(!state.live.laserMode);
@@ -1785,6 +1914,87 @@ const palette = createCommandPalette({
 const shareDialog = createShareDialog({
   getState: () => state,
   onPreviewMode: (mode) => setPreviewAudienceMode(mode),
+  onOpenSignIn: () => authUi.openSignInModal(),
+  onRefreshAccess: async () => {
+    await bootstrap(false);
+    shareDialog.refresh();
+  },
+  onToast: showToast
+});
+
+let lastAuthUserId = '';
+let bootstrapping = false;
+let pendingRebootstrap = false;
+
+function clearSensitiveClientState() {
+  state.players = [];
+  state.selectedPlayer = '';
+  state.discipline = 'all';
+  state.selectedDate = 'all';
+  state.availableDates = [];
+  state.workspace = null;
+  state.filteredClips = [];
+  state.activeClipId = '';
+  state.modelClips = [];
+  state.matchStats = null;
+  state.lockedShareMode = '';
+  state.previewAudienceMode = '';
+  state.activeShareToken = '';
+  state.briefCollapsed = true;
+  state.expandDrills = false;
+  state.expandTrainingPlan = false;
+  state.expandRecordings = false;
+  state.expandFocus = false;
+  state.expandMatches = false;
+  state.expandSummary = false;
+  state.expandSessionNotes = false;
+  state.expandPlayerMessage = false;
+  state.playerMessageDraft = '';
+  cachedActiveFrames = [];
+  workbench.pause?.();
+  splitView.pause?.();
+  splitView.stopRecording?.();
+  captureView.pause?.();
+  idealLibrary.pause?.();
+  coachingHub.reset?.();
+  workbench.setClip({ clip: null, frames: [], modelClips: [], sessionRecordings: [], audience: state.audience, loadingFrames: false });
+}
+
+function setAppChromeVisible(visible) {
+  const disp = visible ? '' : 'none';
+  topMount.style.display = disp;
+  audienceBannerMount.style.display = disp;
+  liveMount.style.display = disp;
+  aiBarMount.style.display = disp;
+  shell.style.display = disp;
+  authGateMount.style.display = visible ? 'none' : '';
+  if (visible) authGateMount.innerHTML = '';
+}
+
+async function handleSignOut() {
+  try {
+    if (state.live.active) await liveSession.leaveRoom();
+  } catch {}
+  try {
+    await authSignOut();
+  } catch (err) {
+    showToast(`Sign out issue: ${err.message}`);
+  }
+  clearSensitiveClientState();
+  lastAuthUserId = '';
+  authUi.closeModals();
+  showToast('Signed out');
+  await bootstrap(false);
+}
+
+const authUi = createAuthUi({
+  onAuthSuccess: async () => {
+    await bootstrap(false);
+  },
+  onSignOut: handleSignOut,
+  onRetry: async () => {
+    await bootstrap(false);
+  },
   onToast: showToast
 });
 
@@ -1836,6 +2046,10 @@ async function loadPlayerData(playerName, preferredClipId = '', { defaultToLates
 
   if (wsRes.status === 'fulfilled') {
     state.workspace = wsRes.value;
+    if (state.access?.role === 'player') {
+      const pEntry = state.players.find((p) => p.name === playerName);
+      if (pEntry) pEntry.clipCount = (wsRes.value?.clips || []).length;
+    }
   } else {
     state.syncError = wsRes.reason?.message || 'Workspace load failed';
     state.workspace = { profile: null, trainingPlan: [], coachingSessions: [], clips: [], modelClipCount: 0 };
@@ -1883,74 +2097,143 @@ async function loadPlayerData(playerName, preferredClipId = '', { defaultToLates
 }
 
 async function bootstrap(isRefresh = false) {
-  state.loadingIndex = true;
-  state.loadingModels = true;
-  state.syncError = '';
-  syncViewVisibility();
-  renderChromeAndBrief();
-
-  const [dirRes, modelsRes] = await Promise.allSettled([
-    fetchDirectoryIndex(),
-    fetchModelClips()
-  ]);
-
-  if (modelsRes.status === 'fulfilled') {
-    state.modelClips = modelsRes.value;
-  }
-  state.loadingModels = false;
-
-  if (dirRes.status === 'rejected') {
-    state.loadingIndex = false;
-    state.syncError = dirRes.reason?.message || 'Supabase connection failed';
-    renderChromeAndBrief();
-    showToast(`Supabase error: ${state.syncError}`);
+  if (bootstrapping) {
+    pendingRebootstrap = true;
     return;
   }
+  bootstrapping = true;
+  try {
+    const hash = parseHash();
+    const access = await resolveAccessSession({
+      hashToken: hash.token,
+      hashShare: hash.share
+    });
+    state.access = access;
+    setCurrentAccess(access);
+    lastAuthUserId = access.user?.id || '';
+    state.activeShareToken = access.source === 'token' ? hash.token : '';
 
-  const { players } = dirRes.value;
-  state.players = players;
-  state.loadingIndex = false;
+    if (access.status !== 'ready') {
+      clearSensitiveClientState();
+      state.access = access;
+      setAppChromeVisible(false);
+      authUi.renderGate(authGateMount, access);
+      return;
+    }
 
-  const hash = parseHash();
-  if (!isRefresh && hash.share) {
-    state.lockedShareMode = hash.share;
-    state.previewAudienceMode = '';
-  }
-  syncAudience();
-  if (!isRefresh && ['studio', 'explorer', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
-    if (hash.view === 'capture' && !state.audience.canUseCapture) state.activeView = 'studio';
-    else if (hash.view === 'coaching' && !state.audience.canSeeCoachingHub) state.activeView = 'studio';
-    else state.activeView = hash.view;
-  }
-  syncViewVisibility();
-  if (state.activeView === 'coaching') coachingHub.setContext({ state });
+    setAppChromeVisible(true);
 
-  const savedPlayer = getLocalItem('last_player', '');
-  let target = state.selectedPlayer;
-  if (!isRefresh) {
-    if (hash.player && players.some((p) => p.name === hash.player)) target = hash.player;
-    else if (savedPlayer && players.some((p) => p.name === savedPlayer)) target = savedPlayer;
-  }
-  if (!target || !players.some((p) => p.name === target)) {
-    target = players[0]?.name || '';
-  }
-  state.selectedPlayer = target;
+    if (access.role === 'player') {
+      state.lockedShareMode = 'player';
+      state.previewAudienceMode = '';
+    } else if (access.role === 'coach') {
+      state.lockedShareMode = 'coach';
+      state.previewAudienceMode = '';
+    } else if (!isRefresh && hash.share && access.source === 'legacy_open') {
+      state.lockedShareMode = hash.share;
+      state.previewAudienceMode = '';
+    } else if (!isRefresh && access.source === 'auth' && access.role === 'owner') {
+      state.lockedShareMode = '';
+    }
+    syncAudience();
 
-  if (state.activeView === 'ideal') {
-    await idealLibrary.setModelClips(state.modelClips);
-  }
-  captureView.setContext({ state });
-  if (target) {
-    setLocalItem('last_player', target);
-    await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip, { defaultToLatestDate: !isRefresh });
-  } else {
+    state.loadingIndex = true;
+    state.loadingModels = true;
+    state.syncError = '';
+    syncViewVisibility();
     renderChromeAndBrief();
-    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
-  }
-  if (!isRefresh && hash.room && !state.live.active) {
-    showToast(`Joining live room ${hash.room.toUpperCase()}...`);
-    await liveSession.joinRoom(hash.room);
+
+    const [dirRes, modelsRes] = await Promise.allSettled([
+      fetchDirectoryIndex(),
+      fetchModelClips()
+    ]);
+
+    if (modelsRes.status === 'fulfilled') {
+      state.modelClips = modelsRes.value;
+    }
+    state.loadingModels = false;
+
+    if (dirRes.status === 'rejected') {
+      state.loadingIndex = false;
+      state.syncError = dirRes.reason?.message || 'Supabase connection failed';
+      renderChromeAndBrief();
+      showToast(`Supabase error: ${state.syncError}`);
+      return;
+    }
+
+    const { players } = dirRes.value;
+    state.players = players;
+    state.loadingIndex = false;
+
+    if (!isRefresh && ['studio', 'explorer', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
+      if (hash.view === 'capture' && !state.audience.canUseCapture) state.activeView = 'studio';
+      else if (hash.view === 'coaching' && !state.audience.canSeeCoachingHub) state.activeView = 'studio';
+      else state.activeView = hash.view;
+    }
+    syncViewVisibility();
+    if (state.activeView === 'coaching') coachingHub.setContext({ state });
+
+    let target = '';
+    if (access.role === 'player') {
+      target = access.tokenInfo?.playerName || access.user?.allowedPlayers?.[0] || players[0]?.name || '';
+    } else {
+      const savedPlayer = getLocalItem('last_player', '');
+      target = state.selectedPlayer;
+      if (!isRefresh) {
+        if (hash.player && players.some((p) => p.name === hash.player)) target = hash.player;
+        else if (savedPlayer && players.some((p) => p.name === savedPlayer)) target = savedPlayer;
+      }
+      if (!target || !players.some((p) => p.name === target)) {
+        target = players[0]?.name || '';
+      }
+    }
+    state.selectedPlayer = target;
+
+    if (state.activeView === 'ideal') {
+      await idealLibrary.setModelClips(state.modelClips, state.audience);
+    }
+    captureView.setContext({ state });
+    if (target) {
+      if (access.role !== 'player') setLocalItem('last_player', target);
+      await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip, { defaultToLatestDate: !isRefresh });
+    } else {
+      renderChromeAndBrief();
+      workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
+    }
+    if (!isRefresh && hash.room && !state.live.active) {
+      showToast(`Joining live room ${hash.room.toUpperCase()}...`);
+      await liveSession.joinRoom(hash.room);
+    }
+  } finally {
+    bootstrapping = false;
+    if (pendingRebootstrap) {
+      pendingRebootstrap = false;
+      bootstrap(false);
+    }
   }
 }
+
+subscribeAuthChanges((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    authUi.openSetPasswordModal();
+    return;
+  }
+  if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+    return;
+  }
+  if (event === 'SIGNED_OUT') {
+    if (!lastAuthUserId && state.access?.source !== 'auth') return;
+    clearSensitiveClientState();
+    lastAuthUserId = '';
+    bootstrap(false);
+    return;
+  }
+  if (event === 'SIGNED_IN') {
+    const nextUid = session?.user?.id || '';
+    if (nextUid && nextUid === lastAuthUserId) return;
+    lastAuthUserId = nextUid;
+    bootstrap(false);
+  }
+});
 
 bootstrap(false);

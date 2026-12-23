@@ -22,7 +22,9 @@ export function getAudienceCapabilities(rawMode) {
     canSwitchPlayers: mode === 'owner' || mode === 'coach',
     canShare: mode === 'owner',
     canGoLive: mode === 'owner' || mode === 'coach',
-    canOpenV1: mode === 'owner'
+    canOpenV1: mode === 'owner',
+    canManageModels: mode === 'owner' || mode === 'coach',
+    canManageAccess: mode === 'owner'
   };
 }
 
@@ -38,14 +40,24 @@ export function isRecordingVisibleToAudience(rec, audience) {
   return String(rec.visibility || 'player').toLowerCase() !== 'coach';
 }
 
-export function buildShareUrl({ shareMode, playerName = '', view = 'studio', clipId = '' } = {}) {
+export function buildShareUrl({ shareMode, token = '', playerName = '', view = 'studio', clipId = '', room = '' } = {}) {
   const params = new URLSearchParams();
-  if (shareMode === 'player' || shareMode === 'coach') {
-    params.set('share', shareMode);
+  const cleanToken = String(token || '').trim();
+  if (cleanToken) {
+    params.set('token', cleanToken);
+    if (view && view !== 'studio') params.set('view', view);
+    if (shareMode === 'coach' && playerName) params.set('player', playerName);
+    if (clipId) params.set('clip', clipId);
+    if (room) params.set('room', room);
+  } else {
+    if (shareMode === 'player' || shareMode === 'coach') {
+      params.set('share', shareMode);
+    }
+    if (view && view !== 'studio') params.set('view', view);
+    if (playerName) params.set('player', playerName);
+    if (clipId) params.set('clip', clipId);
+    if (room) params.set('room', room);
   }
-  if (view && view !== 'studio') params.set('view', view);
-  if (playerName) params.set('player', playerName);
-  if (clipId) params.set('clip', clipId);
   const hash = params.toString();
   return `${window.location.origin}${window.location.pathname}${hash ? `#${hash}` : ''}`;
 }

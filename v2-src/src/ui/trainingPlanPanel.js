@@ -557,6 +557,10 @@ export function renderTrainingPlanPanel(state, audience, handlers) {
         const today = new Date().toISOString().slice(0, 10);
         pracBtn.textContent = d.lastPracticedAt === today ? 'Practiced Again' : 'Practiced Today';
         pracBtn.addEventListener('click', () => {
+          if (typeof handlers.onLogDrillPractice === 'function') {
+            handlers.onLogDrillPractice(d, rawIdx, today);
+            return;
+          }
           const nextDrills = allDrills.map((item, i) => (
             i === rawIdx
               ? {

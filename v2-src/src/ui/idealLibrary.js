@@ -19,12 +19,14 @@ import {
   updateModelClipTags,
   removeModelClipFromLibrary
 } from '../data/supabaseClient.js';
+import { getAudienceCapabilities } from '../data/audience.js';
 
 export function createIdealLibrary(container, { fetchFrames, onCompareInSplit, onModelClipsMutated, onToast }) {
   const s = {
     subTab: 'clips', // 'clips' | 'stills'
     modelClips: [],
     userStills: [],
+    audience: getAudienceCapabilities('owner'),
     filterShot: 'all',
     filterAngle: 'all',
     loadingStills: false,
@@ -481,42 +483,53 @@ export function createIdealLibrary(container, { fetchFrames, onCompareInSplit, o
       title.className = `ideal-card-title${(clip.idealShotKey || clip.idealAngleKey) ? '' : ' untagged'}`;
       title.textContent = autoLabel;
 
+      const canManage = Boolean(s.audience?.canManageModels);
       const tagGrid = document.createElement('div');
       tagGrid.className = 'ideal-tag-grid';
 
-      const shotSel = document.createElement('select');
-      shotSel.className = 'mini-select';
-      shotSel.setAttribute('aria-label', 'Tag shot');
-      shotSel.appendChild(buildShotOptions(clip.idealShotKey, '— Shot —'));
+      if (canManage) {
+        const shotSel = document.createElement('select');
+        shotSel.className = 'mini-select';
+        shotSel.setAttribute('aria-label', 'Tag shot');
+        shotSel.appendChild(buildShotOptions(clip.idealShotKey, '— Shot —'));
 
-      const angSel = document.createElement('select');
-      angSel.className = 'mini-select';
-      angSel.setAttribute('aria-label', 'Tag angle');
-      angSel.appendChild(buildAngleOptions(clip.idealAngleKey, '— Angle —'));
+        const angSel = document.createElement('select');
+        angSel.className = 'mini-select';
+        angSel.setAttribute('aria-label', 'Tag angle');
+        angSel.appendChild(buildAngleOptions(clip.idealAngleKey, '— Angle —'));
 
-      const persistTags = async () => {
-        const nextShot = shotSel.value || '';
-        const nextAng = angSel.value || '';
-        clip.idealShotKey = nextShot;
-        clip.idealAngleKey = nextAng;
-        const computedLabel = getIdealClipAutoLabel(clip, s.modelClips);
-        try {
-          const nextReport = await updateModelClipTags(clip.id, clip.report, {
-            idealShotKey: nextShot,
-            idealAngleKey: nextAng,
-            autoLabel: computedLabel
-          });
-          clip.report = nextReport;
-          onModelClipsMutated?.(s.modelClips);
-          render();
-          onToast?.(`Tagged as ${computedLabel}`);
-        } catch (err) {
-          onToast?.(`Failed to save tags: ${err.message}`);
-        }
-      };
-      shotSel.addEventListener('change', persistTags);
-      angSel.addEventListener('change', persistTags);
-      tagGrid.append(shotSel, angSel);
+        const persistTags = async () => {
+          const nextShot = shotSel.value || '';
+          const nextAng = angSel.value || '';
+          clip.idealShotKey = nextShot;
+          clip.idealAngleKey = nextAng;
+          const computedLabel = getIdealClipAutoLabel(clip, s.modelClips);
+          try {
+            const nextReport = await updateModelClipTags(clip.id, clip.report, {
+              idealShotKey: nextShot,
+              idealAngleKey: nextAng,
+              autoLabel: computedLabel
+            });
+            clip.report = nextReport;
+            onModelClipsMutated?.(s.modelClips);
+            render();
+            onToast?.(`Tagged as ${computedLabel}`);
+          } catch (err) {
+            onToast?.(`Failed to save tags: ${err.message}`);
+          }
+        };
+        shotSel.addEventListener('change', persistTags);
+        angSel.addEventListener('change', persistTags);
+        tagGrid.append(shotSel, angSel);
+      } else {
+        const shotPill = document.createElement('span');
+        shotPill.className = 'pill';
+        shotPill.textContent = SHOT_LABELS[clip.idealShotKey] || 'Untagged shot';
+        const angPill = document.createElement('span');
+        angPill.className = 'pill';
+        angPill.textContent = ANGLE_LABELS[clip.idealAngleKey] || 'Any angle';
+        tagGrid.append(shotPill, angPill);
+      }
 
       const actions = document.createElement('div');
       actions.className = 'btn-group';
@@ -533,27 +546,30 @@ export function createIdealLibrary(container, { fetchFrames, onCompareInSplit, o
       spBtn.textContent = 'Split View';
       spBtn.addEventListener('click', () => onCompareInSplit?.(clip.id));
 
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'btn';
-      rmBtn.style.color = '#fca5a5';
-      rmBtn.textContent = 'Remove';
-      rmBtn.addEventListener('click', async () => {
-        rmBtn.disabled = true;
-        try {
-          await removeModelClipFromLibrary(clip.id, clip.report);
-          if (s.activeClipId === clip.id) { stopExtractorPlay(); s.activeClipId = ''; }
-          s.modelClips = s.modelClips.filter((x) => x.id !== clip.id);
-          onModelClipsMutated?.(s.modelClips);
-          render();
-          onToast?.('Removed clip from Ideal Library (synced to Supabase)');
-        } catch (err) {
-          rmBtn.disabled = false;
-          onToast?.(`Remove failed: ${err.message}`);
-        }
-      });
+      actions.append(exBtn, spBtn);
 
-      actions.append(exBtn, spBtn, rmBtn);
+      if (canManage) {
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn';
+        rmBtn.style.color = '#fca5a5';
+        rmBtn.textContent = 'Remove';
+        rmBtn.addEventListener('click', async () => {
+          rmBtn.disabled = true;
+          try {
+            await removeModelClipFromLibrary(clip.id, clip.report);
+            if (s.activeClipId === clip.id) { stopExtractorPlay(); s.activeClipId = ''; }
+            s.modelClips = s.modelClips.filter((x) => x.id !== clip.id);
+            onModelClipsMutated?.(s.modelClips);
+            render();
+            onToast?.('Removed clip from Ideal Library (synced to Supabase)');
+          } catch (err) {
+            rmBtn.disabled = false;
+            onToast?.(`Remove failed: ${err.message}`);
+          }
+        });
+        actions.appendChild(rmBtn);
+      }
       body.append(title, tagGrid, actions);
       card.append(media, body);
       grid.appendChild(card);
@@ -739,8 +755,9 @@ export function createIdealLibrary(container, { fetchFrames, onCompareInSplit, o
     if (s.activeClipId && s.activeImg) drawExtractorCanvas();
   }
 
-  async function setModelClips(clips) {
+  async function setModelClips(clips, audience) {
     s.modelClips = Array.isArray(clips) ? clips : [];
+    if (audience) s.audience = audience;
     if (!s.userStills.length && !s.loadingStills) {
       s.loadingStills = true;
       s.userStills = await getAllIdealStills();

@@ -43,9 +43,30 @@ import {
   getCommentAuthor,
   createCommentId
 } from '../ui/commentThread.js';
+import {
+  createAuthorizedFetch,
+  getActiveShareToken,
+  getCurrentAccess,
+  initAuthClient
+} from './authSession.js';
 
 const { url: sbUrl, key: sbKey } = getSupabaseConfig();
-export const supabase = createClient(sbUrl, sbKey);
+export const supabase = createClient(sbUrl, sbKey, {
+  auth: {
+    detectSessionInUrl: true,
+    persistSession: true,
+    autoRefreshToken: true
+  },
+  global: {
+    fetch: createAuthorizedFetch(sbUrl)
+  }
+});
+initAuthClient(supabase);
+
+function shouldUsePlayerRpc() {
+  const acc = getCurrentAccess();
+  return Boolean(acc && acc.role === 'player' && acc.backendMode !== 'legacy');
+}
 
 const EXCLUDED_ROLES = new Set([
   'live_training',
@@ -91,6 +112,15 @@ function parseTimestampSec(raw) {
 }
 
 export async function fetchDirectoryIndex() {
+  if (shouldUsePlayerRpc()) {
+    const acc = getCurrentAccess();
+    const names = acc?.source === 'token'
+      ? (acc.tokenInfo?.playerName ? [acc.tokenInfo.playerName] : [])
+      : (Array.isArray(acc?.user?.allowedPlayers) ? acc.user.allowedPlayers.filter(Boolean) : []);
+    const players = names.map((name) => ({ name, clipCount: 0, lastSavedAt: '' }));
+    return { players, totalClips: 0, rows: [] };
+  }
+
   const PAGE_SIZE = 500;
   const MAX_PAGES = 4;
   const rows = [];
@@ -186,18 +216,44 @@ export async function savePlayerTrainingPlan(playerName, drills, legacyIds = [])
   return cleanDrills;
 }
 
+export async function logDrillPractice(playerName, drillId, dateStr = '') {
+  const clean = String(playerName || '').trim();
+  if (!clean) throw new Error('Select a player first.');
+  const { data, error } = await supabase.rpc('cpa_log_drill_practice', {
+    p_player_name: clean,
+    p_drill_id: String(drillId || ''),
+    p_date: dateStr || null,
+    p_token: getActiveShareToken() || null
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function fetchPlayerWorkspace(playerName) {
   const clean = String(playerName || '').trim();
   if (!clean) {
     return { profile: null, trainingPlan: [], coachingSessions: [], clips: [], modelClipCount: 0 };
   }
 
-  const { data, error } = await supabase
-    .from(SUPABASE_TABLE)
-    .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
-    .eq('player_name', clean)
-    .order('saved_at', { ascending: false })
-    .limit(400);
+  let data;
+  let error;
+  if (shouldUsePlayerRpc()) {
+    const res = await supabase.rpc('cpa_player_workspace', {
+      p_player_name: clean,
+      p_token: getActiveShareToken() || null
+    });
+    data = res.data;
+    error = res.error;
+  } else {
+    const res = await supabase
+      .from(SUPABASE_TABLE)
+      .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
+      .eq('player_name', clean)
+      .order('saved_at', { ascending: false })
+      .limit(400);
+    data = res.data;
+    error = res.error;
+  }
 
   if (error) throw error;
   const rows = Array.isArray(data) ? data : [];
@@ -300,14 +356,25 @@ export async function fetchClipFrames(sessionId) {
   const cached = await getCachedFrames(sessionId);
   if (cached) return cached;
 
-  const { data, error } = await supabase
-    .from(SUPABASE_TABLE)
-    .select('clips_meta')
-    .eq('id', sessionId)
-    .single();
-
-  if (error) throw error;
-  const clipsMeta = Array.isArray(data?.clips_meta) ? data.clips_meta : [];
+  let clipsMeta = [];
+  let refFramesFromRpc = null;
+  if (shouldUsePlayerRpc()) {
+    const { data, error } = await supabase.rpc('cpa_clip_frames', {
+      p_session_id: sessionId,
+      p_token: getActiveShareToken() || null
+    });
+    if (error) throw error;
+    clipsMeta = Array.isArray(data?.clips_meta) ? data.clips_meta : [];
+    refFramesFromRpc = Array.isArray(data?.reference_frames) ? data.reference_frames : [];
+  } else {
+    const { data, error } = await supabase
+      .from(SUPABASE_TABLE)
+      .select('clips_meta')
+      .eq('id', sessionId)
+      .single();
+    if (error) throw error;
+    clipsMeta = Array.isArray(data?.clips_meta) ? data.clips_meta : [];
+  }
   const frames = [];
 
   for (let cIdx = 0; cIdx < clipsMeta.length; cIdx++) {
@@ -333,28 +400,33 @@ export async function fetchClipFrames(sessionId) {
   }
 
   if (!frames.length) {
-    const refRes = await supabase
-      .from(SUPABASE_TABLE)
-      .select('report')
-      .eq('id', sessionId)
-      .single();
-    if (!refRes.error) {
-      const refFrames = Array.isArray(refRes.data?.report?._referenceFrames)
-        ? refRes.data.report._referenceFrames
-        : [];
-      for (let fIdx = 0; fIdx < refFrames.length; fIdx++) {
-        const f = refFrames[fIdx];
-        const dataUrl = typeof f === 'string' ? f : (f?.dataUrl || f?.url || '');
-        if (!dataUrl) continue;
-        let ts = parseTimestampSec(f?.timestampSec ?? f?.time ?? f?.ts ?? f?.timestamp);
-        if (ts === null && f?.label) ts = parseTimestampSec(f.label);
-        frames.push({
-          dataUrl,
-          timestampSec: ts,
-          label: f?.label || (ts !== null ? `${ts.toFixed(2)}s` : `F${frames.length + 1}`),
-          clipIndex: 1
-        });
+    let refFrames = [];
+    if (refFramesFromRpc !== null) {
+      refFrames = refFramesFromRpc;
+    } else {
+      const refRes = await supabase
+        .from(SUPABASE_TABLE)
+        .select('report')
+        .eq('id', sessionId)
+        .single();
+      if (!refRes.error) {
+        refFrames = Array.isArray(refRes.data?.report?._referenceFrames)
+          ? refRes.data.report._referenceFrames
+          : [];
       }
+    }
+    for (let fIdx = 0; fIdx < refFrames.length; fIdx++) {
+      const f = refFrames[fIdx];
+      const dataUrl = typeof f === 'string' ? f : (f?.dataUrl || f?.url || '');
+      if (!dataUrl) continue;
+      let ts = parseTimestampSec(f?.timestampSec ?? f?.time ?? f?.ts ?? f?.timestamp);
+      if (ts === null && f?.label) ts = parseTimestampSec(f.label);
+      frames.push({
+        dataUrl,
+        timestampSec: ts,
+        label: f?.label || (ts !== null ? `${ts.toFixed(2)}s` : `F${frames.length + 1}`),
+        clipIndex: 1
+      });
     }
   }
 
@@ -384,27 +456,40 @@ export async function fetchPlayerRecentMatches(playerName) {
   const selectCols = 'match_key, season, team, opponent, round, match_date, player_name, batted, runs, balls, fours, sixes, dismissal, dismissal_type, not_out, bowled, overs, balls_bowled, maidens, runs_conceded, wickets, wides, no_balls';
 
   try {
-    let { data, error } = await supabase
-      .from('player_match_stats')
-      .select(selectCols)
-      .ilike('player_name', full)
-      .order('match_date', { ascending: false })
-      .limit(300);
-
-    if (error) return { matches: [], error: error.message };
-
-    if ((!data || !data.length) && last && firstInit) {
-      const initPattern = `${firstInit}% ${last}`;
-      const res2 = await supabase
+    let data;
+    let error;
+    if (shouldUsePlayerRpc()) {
+      const res = await supabase.rpc('cpa_player_matches', {
+        p_player_name: clean,
+        p_token: getActiveShareToken() || null
+      });
+      data = res.data;
+      error = res.error;
+    } else {
+      const res = await supabase
         .from('player_match_stats')
         .select(selectCols)
-        .ilike('player_name', initPattern)
+        .ilike('player_name', full)
         .order('match_date', { ascending: false })
         .limit(300);
-      if (!res2.error && Array.isArray(res2.data)) {
-        data = res2.data;
+      data = res.data;
+      error = res.error;
+
+      if (!error && (!data || !data.length) && last && firstInit) {
+        const initPattern = `${firstInit}% ${last}`;
+        const res2 = await supabase
+          .from('player_match_stats')
+          .select(selectCols)
+          .ilike('player_name', initPattern)
+          .order('match_date', { ascending: false })
+          .limit(300);
+        if (!res2.error && Array.isArray(res2.data)) {
+          data = res2.data;
+        }
       }
     }
+
+    if (error) return { matches: [], error: error.message };
 
     const seen = new Set();
     const matches = [];
@@ -445,12 +530,24 @@ export async function saveClipCorrection(sessionId, existingReport, correction) 
 }
 
 export async function fetchModelClips() {
-  const { data, error } = await supabase
-    .from(SUPABASE_TABLE)
-    .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
-    .eq('report->_modelMeta->>isModelClip', 'true')
-    .order('saved_at', { ascending: false })
-    .limit(200);
+  let data;
+  let error;
+  if (shouldUsePlayerRpc()) {
+    const res = await supabase.rpc('cpa_model_clips', {
+      p_token: getActiveShareToken() || null
+    });
+    data = res.data;
+    error = res.error;
+  } else {
+    const res = await supabase
+      .from(SUPABASE_TABLE)
+      .select('id, saved_at, file_stamp, player_name, discipline, session_tag, handedness, style, thumbnail, report')
+      .eq('report->_modelMeta->>isModelClip', 'true')
+      .order('saved_at', { ascending: false })
+      .limit(200);
+    data = res.data;
+    error = res.error;
+  }
 
   if (error) throw error;
   const rows = Array.isArray(data) ? data : [];
@@ -706,29 +803,8 @@ export async function uploadRecordingMedia(recId, blob, { playerName = '', clipI
   const ext = String(fileName || '').split('.').pop()?.toLowerCase() || (blob?.type?.includes('mp4') ? 'mp4' : 'webm');
   const storagePath = `${safeSlug}/${dateKey || 'general'}/${recId}.${ext}`;
 
-  // Tier 1: Supabase Storage bucket
-  try {
-    const { error } = await supabase.storage
-      .from(RECORDINGS_BUCKET)
-      .upload(storagePath, blob, {
-        contentType: blob?.type || 'video/webm',
-        upsert: true
-      });
-    if (!error) {
-      const { data: pub } = supabase.storage.from(RECORDINGS_BUCKET).getPublicUrl(storagePath);
-      if (pub?.publicUrl) {
-        return {
-          storageMode: 'storage',
-          storageBucket: RECORDINGS_BUCKET,
-          storagePath,
-          storageUrl: pub.publicUrl,
-          cloudBlobRowId: ''
-        };
-      }
-    }
-  } catch {}
-
-  // Tier 2: Companion cloud row excluded from v1 & v2 directories (<= 8 MB)
+  // Tier 1 (<= 8 MB): Companion cloud row so player share links can stream
+  // securely through cpa_recording_blob even when Storage bucket is private.
   if (blob && blob.size <= MAX_CLOUD_ROW_BLOB_BYTES) {
     try {
       const dataUrl = await blobToDataUrl(blob);
@@ -762,6 +838,30 @@ export async function uploadRecordingMedia(recId, blob, { playerName = '', clipI
     } catch {}
   }
 
+  // Tier 2 (> 8 MB or fallback): Supabase Storage bucket (private under Option G Step 2).
+  try {
+    const { error } = await supabase.storage
+      .from(RECORDINGS_BUCKET)
+      .upload(storagePath, blob, {
+        contentType: blob?.type || 'video/webm',
+        upsert: true
+      });
+    if (!error) {
+      let storageUrl = '';
+      try {
+        const { data: pub } = supabase.storage.from(RECORDINGS_BUCKET).getPublicUrl(storagePath);
+        if (pub?.publicUrl) storageUrl = pub.publicUrl;
+      } catch {}
+      return {
+        storageMode: 'storage',
+        storageBucket: RECORDINGS_BUCKET,
+        storagePath,
+        storageUrl,
+        cloudBlobRowId: ''
+      };
+    }
+  } catch {}
+
   // Tier 3: Local IndexedDB only
   return {
     storageMode: 'local',
@@ -778,18 +878,26 @@ export async function resolveRecordingPlaybackUrl(rec) {
   if (localBlob) {
     return { url: URL.createObjectURL(localBlob), blob: localBlob, revoke: true };
   }
-  if (rec.storageUrl) {
-    return { url: rec.storageUrl, blob: null, revoke: false };
-  }
   if (rec.cloudBlobRowId) {
     try {
-      const { data, error } = await supabase
-        .from(SUPABASE_TABLE)
-        .select('clips_meta')
-        .eq('id', rec.cloudBlobRowId)
-        .single();
-      if (error) return null;
-      const meta = Array.isArray(data?.clips_meta) ? data.clips_meta[0] : null;
+      let clipsMeta = null;
+      if (shouldUsePlayerRpc()) {
+        const { data, error } = await supabase.rpc('cpa_recording_blob', {
+          p_blob_row_id: rec.cloudBlobRowId,
+          p_token: getActiveShareToken() || null
+        });
+        if (error) return null;
+        clipsMeta = Array.isArray(data) ? data : null;
+      } else {
+        const { data, error } = await supabase
+          .from(SUPABASE_TABLE)
+          .select('clips_meta')
+          .eq('id', rec.cloudBlobRowId)
+          .single();
+        if (error) return null;
+        clipsMeta = Array.isArray(data?.clips_meta) ? data.clips_meta : null;
+      }
+      const meta = clipsMeta ? clipsMeta[0] : null;
       if (!meta?.dataUrl) return null;
       const blob = dataUrlToBlob(meta.dataUrl, meta.mimeType || rec.mimeType || 'video/webm');
       if (!blob) return null;
@@ -798,6 +906,21 @@ export async function resolveRecordingPlaybackUrl(rec) {
     } catch {
       return null;
     }
+  }
+  if (rec.storageBucket && rec.storagePath) {
+    if (getCurrentAccess()?.source === 'auth') {
+      try {
+        const { data, error } = await supabase.storage
+          .from(rec.storageBucket)
+          .createSignedUrl(rec.storagePath, 3600);
+        if (!error && data?.signedUrl) {
+          return { url: data.signedUrl, blob: null, revoke: false };
+        }
+      } catch {}
+    }
+  }
+  if (rec.storageUrl) {
+    return { url: rec.storageUrl, blob: null, revoke: false };
   }
   return null;
 }
