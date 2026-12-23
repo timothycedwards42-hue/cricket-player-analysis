@@ -2,6 +2,8 @@ import { IDB_NAME, IDB_STORE } from '../config.js';
 
 const IDEAL_STILLS_STORE = 'ideal_stills';
 const RECORDINGS_STORE = 'recordings';
+const FIELD_SNAPSHOT_STORE = 'field_snapshot';
+const FIELD_OUTBOX_STORE = 'field_outbox';
 let dbPromise = null;
 
 function openDb() {
@@ -11,7 +13,7 @@ function openDb() {
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-    const req = indexedDB.open(IDB_NAME, 3);
+    const req = indexedDB.open(IDB_NAME, 4);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
@@ -22,6 +24,12 @@ function openDb() {
       }
       if (!db.objectStoreNames.contains(RECORDINGS_STORE)) {
         db.createObjectStore(RECORDINGS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(FIELD_SNAPSHOT_STORE)) {
+        db.createObjectStore(FIELD_SNAPSHOT_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(FIELD_OUTBOX_STORE)) {
+        db.createObjectStore(FIELD_OUTBOX_STORE, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -151,6 +159,109 @@ export async function deleteLocalRecordingBlob(id) {
     await new Promise((resolve) => {
       const tx = db.transaction(RECORDINGS_STORE, 'readwrite');
       tx.objectStore(RECORDINGS_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
+export async function getFieldSnapshotItem(key) {
+  if (!key) return null;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_SNAPSHOT_STORE, 'readonly');
+      const req = tx.objectStore(FIELD_SNAPSHOT_STORE).get(key);
+      req.onsuccess = () => {
+        const rec = req.result;
+        resolve(rec ? rec.value : null);
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function putFieldSnapshotItem(key, value) {
+  if (!key) return false;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_SNAPSHOT_STORE, 'readwrite');
+      tx.objectStore(FIELD_SNAPSHOT_STORE).put({ key, value, savedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function clearFieldSnapshotStore() {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_SNAPSHOT_STORE, 'readwrite');
+      tx.objectStore(FIELD_SNAPSHOT_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
+export async function getAllFieldOutboxItems() {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_OUTBOX_STORE, 'readonly');
+      const req = tx.objectStore(FIELD_OUTBOX_STORE).getAll();
+      req.onsuccess = () => {
+        const list = Array.isArray(req.result) ? req.result : [];
+        list.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+        resolve(list);
+      };
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function putFieldOutboxItem(item) {
+  if (!item || !item.id) return false;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_OUTBOX_STORE, 'readwrite');
+      tx.objectStore(FIELD_OUTBOX_STORE).put(item);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteFieldOutboxItem(id) {
+  if (!id) return;
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_OUTBOX_STORE, 'readwrite');
+      tx.objectStore(FIELD_OUTBOX_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
+export async function clearFieldOutboxStore() {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(FIELD_OUTBOX_STORE, 'readwrite');
+      tx.objectStore(FIELD_OUTBOX_STORE).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

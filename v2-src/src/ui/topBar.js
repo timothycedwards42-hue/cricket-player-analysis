@@ -1,4 +1,5 @@
 import { getAudienceCapabilities } from '../data/audience.js';
+import { getActiveShareToken } from '../data/authSession.js';
 
 export function renderTopBar(container, state, handlers) {
   const audience = state.audience || getAudienceCapabilities('owner');
@@ -170,6 +171,16 @@ export function renderTopBar(container, state, handlers) {
   // Right: Capture & Cut utility + Share + Go Live + AI Key + Batch Jobs + Search Cmd+K + Status dot + Refresh
   const right = document.createElement('div');
   right.className = 'topbar-right';
+
+  if (audience.canSeeCoachingHub) {
+    const fieldLink = document.createElement('a');
+    fieldLink.className = 'btn';
+    const tok = getActiveShareToken();
+    fieldLink.href = tok ? `./field/#token=${encodeURIComponent(tok)}` : './field/';
+    fieldLink.textContent = 'Field Mode';
+    fieldLink.title = 'Open offline-first Field Mode PWA (Timer, Voice Memos & Field Planner)';
+    right.appendChild(fieldLink);
+  }
 
   if (audience.canUseCapture) {
     const capBtn = document.createElement('button');

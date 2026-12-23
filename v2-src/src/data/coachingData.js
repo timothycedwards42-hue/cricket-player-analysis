@@ -248,6 +248,7 @@ export async function fetchCoachingWorkspace() {
         latestSeason: '',
         trainingSessions: mergedSessions,
         scratchpad: String(tm.scratchpad || ''),
+        fieldPlans: Array.isArray(tm.fieldPlans) ? tm.fieldPlans : [],
         isPlayCricket: row.id.startsWith('team_pc_'),
         isFavorite: isFavoriteTeam(name),
         savedAt: row.saved_at || ''
@@ -309,6 +310,7 @@ export async function fetchCoachingWorkspace() {
         latestSeason,
         trainingSessions: mergeSessions([], localTtp[key]),
         scratchpad: '',
+        fieldPlans: [],
         isPlayCricket: true,
         isFavorite: isFavoriteTeam(entry.name),
         savedAt: ''
@@ -339,7 +341,16 @@ export async function fetchCoachingWorkspace() {
   return { teams, seasons, customDrills, philosophy };
 }
 
-export async function saveCoachTeam({ id = '', name, description = '', players = [], trainingSessions = [], scratchpad = '', isPlayCricket = false }) {
+export async function saveCoachTeam({
+  id = '',
+  name,
+  description = '',
+  players = [],
+  trainingSessions = [],
+  scratchpad = '',
+  fieldPlans = [],
+  isPlayCricket = false
+}) {
   const cleanName = String(name || '').trim();
   if (!cleanName) throw new Error('Team name is required.');
   const recId = id || getCanonicalTeamRecordId(cleanName, isPlayCricket);
@@ -349,12 +360,14 @@ export async function saveCoachTeam({ id = '', name, description = '', players =
     (Array.isArray(players) ? players : []).map((p) => String(p || '').trim()).filter(Boolean)
   )).sort((a, b) => a.localeCompare(b));
   const cleanSessions = Array.isArray(trainingSessions) ? trainingSessions : [];
+  const cleanFieldPlans = Array.isArray(fieldPlans) ? fieldPlans : [];
   const teamMeta = {
     name: cleanName,
     description: String(description || '').trim(),
     players: cleanPlayers,
     trainingSessions: cleanSessions,
-    scratchpad: String(scratchpad || '')
+    scratchpad: String(scratchpad || ''),
+    fieldPlans: cleanFieldPlans
   };
 
   const payload = {
@@ -385,6 +398,7 @@ export async function saveCoachTeam({ id = '', name, description = '', players =
     players: cleanPlayers,
     trainingSessions: cleanSessions,
     scratchpad: teamMeta.scratchpad,
+    fieldPlans: cleanFieldPlans,
     isPlayCricket: Boolean(isPlayCricket || recId.startsWith('team_pc_')),
     savedAt: nowIso
   };
@@ -408,6 +422,21 @@ export async function saveTeamTrainingPlan(team, nextSessions, nextScratchpad) {
     players: team.players || [],
     trainingSessions: Array.isArray(nextSessions) ? nextSessions : (team.trainingSessions || []),
     scratchpad: nextScratchpad !== undefined ? String(nextScratchpad || '') : String(team.scratchpad || ''),
+    fieldPlans: Array.isArray(team.fieldPlans) ? team.fieldPlans : [],
+    isPlayCricket: Boolean(team.isPlayCricket)
+  });
+}
+
+export async function saveTeamFieldPlans(team, nextFieldPlans) {
+  if (!team || !team.name) throw new Error('Select a team first.');
+  return saveCoachTeam({
+    id: team.id || '',
+    name: team.name,
+    description: team.description || '',
+    players: team.players || [],
+    trainingSessions: Array.isArray(team.trainingSessions) ? team.trainingSessions : [],
+    scratchpad: String(team.scratchpad || ''),
+    fieldPlans: Array.isArray(nextFieldPlans) ? nextFieldPlans : [],
     isPlayCricket: Boolean(team.isPlayCricket)
   });
 }

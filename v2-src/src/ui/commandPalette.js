@@ -1,5 +1,6 @@
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
 import { getAudienceCapabilities } from '../data/audience.js';
+import { getActiveShareToken } from '../data/authSession.js';
 
 export function createCommandPalette({ getState, handlers }) {
   const dialog = document.createElement('dialog');
@@ -48,6 +49,15 @@ export function createCommandPalette({ getState, handlers }) {
     if (audience.canSeeCoachingHub) {
       out.push({ label: 'Switch to Coaching Hub', sub: 'View', hay: 'switch coaching hub teams training plans drills philosophy', run: () => handlers.onSelectView('coaching') });
       out.push({ label: 'Open Match Explorer (Ball-by-Ball Query Lab)', sub: 'Coach Portal', hay: 'match explorer sql ball by ball stats query lab', run: () => handlers.onOpenMatchExplorer?.() });
+      out.push({
+        label: 'Open Field Mode (Offline Oval PWA)',
+        sub: 'Coach Portal',
+        hay: 'open field mode offline oval pwa timer voice memo field planner',
+        run: () => {
+          const tok = getActiveShareToken();
+          window.location.href = tok ? `./field/#token=${encodeURIComponent(tok)}` : './field/';
+        }
+      });
     }
     if (audience.canUseCapture) {
       out.push({ label: 'Switch to Capture & Cut', sub: 'View', hay: 'switch capture cut youtube trim autofind', run: () => handlers.onSelectView('capture') });

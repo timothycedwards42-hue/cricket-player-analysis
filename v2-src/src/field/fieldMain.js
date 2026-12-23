@@ -1,0 +1,626 @@
+import './fieldStyles.css';
+import {
+  resolveAccessSession,
+  isSupabaseAuthCallbackHash,
+  subscribeAuthChanges,
+  signOut,
+  setCurrentAccess,
+  getActiveShareToken
+} from '../data/authSession.js';
+import { fetchDirectoryIndex } from '../data/supabaseClient.js';
+import { fetchCoachingWorkspace } from '../data/coachingData.js';
+import {
+  loadFieldSnapshot,
+  saveFieldSnapshot,
+  clearOfflineFieldData,
+  listOutbox,
+  enqueueOutbox,
+  removeOutboxItem,
+  syncFieldOutbox
+} from '../data/fieldStorage.js';
+import { createAuthUi } from '../ui/authGate.js';
+import { createTrainingTimerPanel } from './trainingTimerPanel.js';
+import { createVoiceMemoPanel } from './voiceMemoPanel.js';
+import { createFieldPlannerPanel } from './fieldPlannerPanel.js';
+
+const root = document.getElementById('field-app');
+const TABS = [
+  { id: 'timer', label: 'Training Timer' },
+  { id: 'memo', label: 'Voice Memos' },
+  { id: 'field', label: 'Field Planner' }
+];
+
+const state = {
+  access: null,
+  online: navigator.onLine !== false,
+  offlineBoot: false,
+  syncing: false,
+  activeTab: 'timer',
+  teams: [],
+  players: [],
+  outbox: [],
+  installPrompt: null,
+  iosHintDismissed: false
+};
+
+let toastEl = null;
+let toastTimer = null;
+let timerPanel = null;
+let memoPanel = null;
+let plannerPanel = null;
+let authUi = null;
+let pendingHashTeam = '';
+let pendingHashSession = '';
+let initializedShell = false;
+
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = String(msg || '');
+  toastEl.classList.add('show');
+  if (toastTimer) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl?.classList.remove('show'), 2800);
+}
+
+function parseHashParams() {
+  const raw = String(window.location.hash || '').replace(/^#/, '');
+  if (!raw || isSupabaseAuthCallbackHash(raw)) return {};
+  const out = {};
+  for (const part of raw.split('&')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    const k = decodeURIComponent(part.slice(0, eq));
+    const v = decodeURIComponent(part.slice(eq + 1));
+    out[k] = v;
+  }
+  return out;
+}
+
+function getBackToStudioHref() {
+  const tok = getActiveShareToken();
+  return tok ? `../#token=${encodeURIComponent(tok)}` : '../';
+}
+
+function isIosNonStandalone() {
+  const ua = navigator.userAgent || '';
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true;
+  return isIos && !standalone;
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
+  });
+}
+
+function isNetworkFailureMessage(msg) {
+  return /failed to fetch|networkerror|network request failed|load failed|offline|could not verify your session|could not reach supabase/i.test(String(msg || ''));
+}
+
+async function refreshOutboxState() {
+  try {
+    state.outbox = await listOutbox();
+  } catch {
+    state.outbox = [];
+  }
+  updateHeaderStatus();
+}
+
+async function runSyncNow({ silent = false } = {}) {
+  if (!state.online || state.syncing) return;
+  if (!state.outbox.length) {
+    if (!silent) showToast('Everything is already synced');
+    return;
+  }
+  state.syncing = true;
+  updateHeaderStatus();
+  try {
+    const res = await syncFieldOutbox({
+      teamsCache: state.teams,
+      onTeamUpdated: async () => {
+        try {
+          await saveFieldSnapshot('teams', state.teams);
+        } catch {}
+      }
+    });
+    await refreshOutboxState();
+    if (!silent || res.synced > 0 || res.failed > 0) {
+      if (res.failed > 0) showToast(`Synced ${res.synced}, ${res.failed} failed — tap Retry Sync`);
+      else if (res.synced > 0) showToast(`Synced ${res.synced} queued item${res.synced === 1 ? '' : 's'}`);
+    }
+  } catch (err) {
+    if (!silent) showToast(err?.message || 'Sync failed');
+  } finally {
+    state.syncing = false;
+    updateHeaderStatus();
+    renderActivePanel();
+  }
+}
+
+function updateTeamLocal(teamName, mutateFn) {
+  const needle = String(teamName || '').trim().toLowerCase();
+  const team = state.teams.find((t) => t && String(t.name || '').trim().toLowerCase() === needle);
+  if (!team) return;
+  mutateFn(team);
+  saveFieldSnapshot('teams', state.teams).catch(() => {});
+}
+
+async function handleSaveSessionUpdate(teamName, nextSession) {
+  updateTeamLocal(teamName, (team) => {
+    const list = Array.isArray(team.trainingSessions) ? [...team.trainingSessions] : [];
+    const idx = list.findIndex((s) => s && s.id === nextSession.id);
+    if (idx >= 0) list[idx] = nextSession;
+    else list.unshift(nextSession);
+    list.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    team.trainingSessions = list;
+  });
+  await enqueueOutbox({
+    type: 'session_update',
+    teamName,
+    session: nextSession
+  });
+  await refreshOutboxState();
+  if (state.online) {
+    await runSyncNow({ silent: true });
+  } else {
+    showToast('Saved offline — will sync when connected');
+  }
+}
+
+async function handleQueueMemo(payload) {
+  await enqueueOutbox(payload);
+  await refreshOutboxState();
+  if (state.online) {
+    showToast('Saved & syncing...');
+    await runSyncNow({ silent: false });
+  } else {
+    showToast('Queued offline — will sync when back online');
+    memoPanel?.render();
+  }
+}
+
+async function handleSaveTeamFieldPlan(teamName, plan, action = 'upsert') {
+  updateTeamLocal(teamName, (team) => {
+    const list = Array.isArray(team.fieldPlans) ? [...team.fieldPlans] : [];
+    if (action === 'delete') {
+      team.fieldPlans = list.filter((p) => p && p.id !== plan.id);
+    } else {
+      const idx = list.findIndex((p) => p && p.id === plan.id);
+      if (idx >= 0) list[idx] = plan;
+      else list.unshift(plan);
+      team.fieldPlans = list;
+    }
+  });
+  await enqueueOutbox({
+    type: 'field_plan_save',
+    teamName,
+    plan,
+    action
+  });
+  await refreshOutboxState();
+  if (state.online) {
+    await runSyncNow({ silent: true });
+    showToast(action === 'delete' ? 'Field plan deleted' : `Saved "${plan.name}"`);
+  } else {
+    showToast(action === 'delete' ? 'Deleted offline — queued to sync' : `Saved "${plan.name}" offline`);
+  }
+}
+
+async function handleDeleteOutboxItem(id) {
+  await removeOutboxItem(id);
+  await refreshOutboxState();
+  memoPanel?.render();
+  showToast('Removed queued item');
+}
+
+function updateHeaderStatus() {
+  const pill = document.getElementById('fieldConnPill');
+  if (pill) {
+    pill.innerHTML = '';
+    const dot = document.createElement('span');
+    dot.className = `status-dot ${state.online ? (state.offlineBoot ? 'warn' : 'ok') : 'warn'}`;
+    pill.append(dot, document.createTextNode(state.online ? (state.offlineBoot ? 'Cached' : 'Online') : 'Offline'));
+  }
+  const syncBtn = document.getElementById('fieldSyncBtn');
+  if (syncBtn) {
+    const n = state.outbox.length;
+    syncBtn.textContent = state.syncing ? 'Syncing...' : (n > 0 ? `Sync Now (${n})` : 'Synced');
+    syncBtn.disabled = state.syncing || !state.online || n === 0;
+    syncBtn.className = n > 0 ? 'btn btn-amber' : 'btn';
+  }
+  const installBtn = document.getElementById('fieldInstallBtn');
+  if (installBtn) {
+    installBtn.hidden = !state.installPrompt;
+  }
+}
+
+function selectTab(tabId) {
+  if (!TABS.some((t) => t.id === tabId)) return;
+  state.activeTab = tabId;
+  for (const t of TABS) {
+    const btn = document.getElementById(`tab-${t.id}`);
+    const panel = document.getElementById(`panel-${t.id}`);
+    const active = t.id === tabId;
+    if (btn) {
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    }
+    if (panel) {
+      panel.hidden = !active;
+    }
+  }
+  renderActivePanel();
+}
+
+function renderActivePanel() {
+  if (state.activeTab === 'timer') timerPanel?.render();
+  else if (state.activeTab === 'memo') memoPanel?.render();
+  else if (state.activeTab === 'field') plannerPanel?.render();
+}
+
+function renderRestrictedPlayer() {
+  root.innerHTML = '';
+  const wrap = document.createElement('main');
+  wrap.className = 'auth-gate';
+  const card = document.createElement('section');
+  card.className = 'auth-card';
+  const h = document.createElement('h1');
+  h.className = 'auth-title';
+  h.textContent = 'Coach Access Required';
+  const p = document.createElement('p');
+  p.className = 'auth-subtitle';
+  p.textContent = 'Field Mode is reserved for Owners and Coaches. Use Studio v2 to view your player clips, drills, and feedback.';
+  const back = document.createElement('a');
+  back.className = 'btn btn-primary';
+  back.href = getBackToStudioHref();
+  back.textContent = '← Back to Studio';
+  card.append(h, p, back);
+  wrap.appendChild(card);
+  root.appendChild(wrap);
+}
+
+function renderShell() {
+  timerPanel?.destroy?.();
+  memoPanel?.destroy?.();
+  plannerPanel?.destroy?.();
+
+  root.innerHTML = '';
+  const shell = document.createElement('div');
+  shell.className = 'field-shell';
+
+  // Header
+  const header = document.createElement('header');
+  header.className = 'field-header';
+  const left = document.createElement('div');
+  left.className = 'field-header-left';
+  const back = document.createElement('a');
+  back.className = 'btn';
+  back.href = getBackToStudioHref();
+  back.textContent = '← Studio';
+  const brand = document.createElement('span');
+  brand.className = 'field-brand';
+  brand.textContent = 'Cricket Studio · Field Mode';
+  left.append(back, brand);
+
+  const right = document.createElement('div');
+  right.className = 'field-header-right';
+  const connPill = document.createElement('span');
+  connPill.id = 'fieldConnPill';
+  connPill.className = 'pill';
+
+  const syncBtn = document.createElement('button');
+  syncBtn.id = 'fieldSyncBtn';
+  syncBtn.type = 'button';
+  syncBtn.className = 'btn';
+  syncBtn.addEventListener('click', () => runSyncNow({ silent: false }));
+
+  const installBtn = document.createElement('button');
+  installBtn.id = 'fieldInstallBtn';
+  installBtn.type = 'button';
+  installBtn.className = 'btn btn-primary';
+  installBtn.textContent = 'Install';
+  installBtn.hidden = !state.installPrompt;
+  installBtn.addEventListener('click', async () => {
+    if (!state.installPrompt) return;
+    try {
+      state.installPrompt.prompt();
+      await state.installPrompt.userChoice;
+    } catch {}
+    state.installPrompt = null;
+    updateHeaderStatus();
+  });
+
+  right.append(connPill, syncBtn, installBtn);
+  if (state.access?.source === 'auth') {
+    const outBtn = document.createElement('button');
+    outBtn.type = 'button';
+    outBtn.className = 'btn';
+    outBtn.textContent = 'Sign Out';
+    outBtn.addEventListener('click', async () => {
+      const pending = state.outbox.length;
+      if (pending > 0) {
+        const ok = window.confirm(`You have ${pending} unsynced offline item${pending === 1 ? '' : 's'}. Sign out and clear offline cached data?`);
+        if (!ok) return;
+      }
+      try {
+        await clearOfflineFieldData();
+        await signOut();
+      } catch (err) {
+        showToast(err?.message || 'Sign out failed');
+        return;
+      }
+      window.location.reload();
+    });
+    right.appendChild(outBtn);
+  }
+  header.append(left, right);
+
+  // Tablist
+  const tablist = document.createElement('nav');
+  tablist.className = 'field-tablist';
+  tablist.setAttribute('role', 'tablist');
+  tablist.setAttribute('aria-label', 'Field Mode tools');
+
+  TABS.forEach((t, idx) => {
+    const btn = document.createElement('button');
+    btn.id = `tab-${t.id}`;
+    btn.type = 'button';
+    btn.className = 'field-tab';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-controls', `panel-${t.id}`);
+    btn.setAttribute('aria-selected', String(t.id === state.activeTab));
+    btn.tabIndex = t.id === state.activeTab ? 0 : -1;
+    btn.textContent = t.label;
+    btn.addEventListener('click', () => selectTab(t.id));
+    btn.addEventListener('keydown', (ev) => {
+      let nextIdx = -1;
+      if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
+      else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+      else if (ev.key === 'Home') nextIdx = 0;
+      else if (ev.key === 'End') nextIdx = TABS.length - 1;
+      if (nextIdx >= 0) {
+        ev.preventDefault();
+        const nextTab = TABS[nextIdx];
+        selectTab(nextTab.id);
+        document.getElementById(`tab-${nextTab.id}`)?.focus();
+      }
+    });
+    tablist.appendChild(btn);
+  });
+
+  // Main container
+  const main = document.createElement('main');
+  main.className = 'field-main';
+
+  if (state.offlineBoot) {
+    const banner = document.createElement('div');
+    banner.className = 'banner warn';
+    banner.style.marginBottom = '12px';
+    banner.textContent = 'Running offline from cached oval data. Notes, memos, timer updates, and field plans queue automatically.';
+    main.appendChild(banner);
+  }
+
+  if (isIosNonStandalone() && !state.iosHintDismissed) {
+    const hint = document.createElement('div');
+    hint.className = 'banner';
+    hint.style.marginBottom = '12px';
+    const txt = document.createElement('span');
+    txt.textContent = 'Install on iPhone/iPad: tap Share, then "Add to Home Screen" for full-screen offline use.';
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'btn';
+    dismiss.textContent = 'Dismiss';
+    dismiss.addEventListener('click', () => {
+      state.iosHintDismissed = true;
+      hint.remove();
+    });
+    hint.append(txt, dismiss);
+    main.appendChild(hint);
+  }
+
+  const pTimer = document.createElement('section');
+  pTimer.id = 'panel-timer';
+  pTimer.setAttribute('role', 'tabpanel');
+  pTimer.setAttribute('aria-labelledby', 'tab-timer');
+  pTimer.hidden = state.activeTab !== 'timer';
+
+  const pMemo = document.createElement('section');
+  pMemo.id = 'panel-memo';
+  pMemo.setAttribute('role', 'tabpanel');
+  pMemo.setAttribute('aria-labelledby', 'tab-memo');
+  pMemo.hidden = state.activeTab !== 'memo';
+
+  const pField = document.createElement('section');
+  pField.id = 'panel-field';
+  pField.setAttribute('role', 'tabpanel');
+  pField.setAttribute('aria-labelledby', 'tab-field');
+  pField.hidden = state.activeTab !== 'field';
+
+  main.append(pTimer, pMemo, pField);
+  shell.append(header, tablist, main);
+  root.appendChild(shell);
+
+  timerPanel = createTrainingTimerPanel(pTimer, {
+    getState: () => state,
+    onSaveSessionUpdate: handleSaveSessionUpdate,
+    onToast: showToast
+  });
+  memoPanel = createVoiceMemoPanel(pMemo, {
+    getState: () => state,
+    onQueueMemo: handleQueueMemo,
+    onSyncNow: () => runSyncNow({ silent: false }),
+    onDeleteOutboxItem: handleDeleteOutboxItem,
+    onToast: showToast
+  });
+  plannerPanel = createFieldPlannerPanel(pField, {
+    getState: () => state,
+    onSaveTeamFieldPlan: handleSaveTeamFieldPlan,
+    onToast: showToast
+  });
+
+  if (pendingHashTeam || pendingHashSession) {
+    timerPanel.setHashSelection({ teamName: pendingHashTeam, sessionId: pendingHashSession });
+    pendingHashTeam = '';
+    pendingHashSession = '';
+  }
+
+  updateHeaderStatus();
+  renderActivePanel();
+  initializedShell = true;
+}
+
+async function loadDataForField() {
+  await refreshOutboxState();
+  if (state.online && !state.offlineBoot) {
+    try {
+      const [coachWs, dirIdx] = await Promise.all([
+        fetchCoachingWorkspace(),
+        fetchDirectoryIndex()
+      ]);
+      state.teams = Array.isArray(coachWs?.teams) ? coachWs.teams : [];
+      state.players = Array.isArray(dirIdx?.players) ? dirIdx.players : [];
+      await Promise.all([
+        saveFieldSnapshot('access', state.access),
+        saveFieldSnapshot('teams', state.teams),
+        saveFieldSnapshot('players', state.players)
+      ]);
+      return;
+    } catch {
+      state.offlineBoot = true;
+    }
+  }
+  const [cachedTeams, cachedPlayers] = await Promise.all([
+    loadFieldSnapshot('teams'),
+    loadFieldSnapshot('players')
+  ]);
+  state.teams = Array.isArray(cachedTeams) ? cachedTeams : [];
+  state.players = Array.isArray(cachedPlayers) ? cachedPlayers : [];
+}
+
+async function bootstrap() {
+  const hashParams = parseHashParams();
+  if (hashParams.tab && TABS.some((t) => t.id === hashParams.tab)) {
+    state.activeTab = hashParams.tab;
+  }
+  pendingHashTeam = hashParams.team || '';
+  pendingHashSession = hashParams.session || '';
+
+  let access = null;
+  if (state.online) {
+    access = await resolveAccessSession({
+      hashToken: hashParams.token || '',
+      hashShare: hashParams.share || ''
+    });
+  }
+
+  // Offline Grace Mode: reuse last verified Owner/Coach access snapshot when offline or unreachable.
+  if (!access || (access.status !== 'ready' && isNetworkFailureMessage(access.errorMessage))) {
+    const cachedAccess = await loadFieldSnapshot('access');
+    if (cachedAccess?.status === 'ready' && (cachedAccess.role === 'owner' || cachedAccess.role === 'coach')) {
+      access = cachedAccess;
+      state.offlineBoot = true;
+    } else if (!access) {
+      access = {
+        status: 'auth_required',
+        backendMode: 'hardened',
+        source: 'none',
+        role: 'none',
+        user: null,
+        tokenInfo: null,
+        hasOwnerSession: false,
+        errorMessage: 'Offline with no cached coach session. Connect online once and sign in to enable offline Field Mode.'
+      };
+    }
+  }
+
+  state.access = access;
+  setCurrentAccess(access);
+
+  if (access.status !== 'ready') {
+    initializedShell = false;
+    authUi.renderGate(root, access);
+    const backRow = document.createElement('div');
+    backRow.style.cssText = 'text-align:center; margin-top: 12px;';
+    const backLink = document.createElement('a');
+    backLink.className = 'btn';
+    backLink.href = getBackToStudioHref();
+    backLink.textContent = '← Back to Studio';
+    backRow.appendChild(backLink);
+    root.querySelector('.auth-card')?.appendChild(backRow);
+    return;
+  }
+
+  if (access.role === 'player') {
+    initializedShell = false;
+    renderRestrictedPlayer();
+    return;
+  }
+
+  await loadDataForField();
+  renderShell();
+  if (state.online && state.outbox.length > 0) {
+    runSyncNow({ silent: true });
+  }
+}
+
+authUi = createAuthUi({
+  onAuthSuccess: () => {
+    state.offlineBoot = false;
+    bootstrap();
+  },
+  onSignOut: async () => {
+    await clearOfflineFieldData();
+    await signOut();
+    window.location.reload();
+  },
+  onRetry: () => bootstrap(),
+  onToast: showToast
+});
+
+window.addEventListener('online', () => {
+  state.online = true;
+  state.offlineBoot = false;
+  updateHeaderStatus();
+  if (initializedShell) {
+    showToast('Back online — syncing queued items...');
+    runSyncNow({ silent: false });
+  } else {
+    bootstrap();
+  }
+});
+
+window.addEventListener('offline', () => {
+  state.online = false;
+  updateHeaderStatus();
+  if (initializedShell) renderActivePanel();
+  showToast('Offline mode active');
+});
+
+window.addEventListener('beforeinstallprompt', (ev) => {
+  ev.preventDefault();
+  state.installPrompt = ev;
+  updateHeaderStatus();
+});
+
+window.addEventListener('appinstalled', () => {
+  state.installPrompt = null;
+  updateHeaderStatus();
+  showToast('Field Mode installed');
+});
+
+subscribeAuthChanges((event) => {
+  if (event === 'SIGNED_IN' && !initializedShell) {
+    state.offlineBoot = false;
+    bootstrap();
+  }
+});
+
+registerServiceWorker();
+bootstrap();

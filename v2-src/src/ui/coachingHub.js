@@ -23,6 +23,7 @@ import {
 } from '../data/coachingData.js';
 import { generateAiTeamSessionDraft, hasGeminiApiKey } from '../data/aiAnalysis.js';
 import { findClipsForStat, findClipsForMatchDate } from '../data/statVideoBridge.js';
+import { getActiveShareToken } from '../data/authSession.js';
 import { createMatchExplorerPanel } from './matchExplorerPanel.js';
 
 function makeId(prefix = 'id') {
@@ -361,6 +362,7 @@ export function createCoachingHub(container, {
         matchCount: savedTeam.matchCount || prev.matchCount || 0,
         playerCount: Math.max(savedTeam.players?.length || 0, prev.playerCount || 0),
         rosterLoaded: Boolean(prev.rosterLoaded || savedTeam.players?.length),
+        fieldPlans: Array.isArray(savedTeam.fieldPlans) ? savedTeam.fieldPlans : (prev.fieldPlans || []),
         isFavorite: prev.isFavorite
       };
     } else {
@@ -813,6 +815,7 @@ export function createCoachingHub(container, {
           players: Array.from(ed.players),
           trainingSessions: existingTeam?.trainingSessions || [],
           scratchpad: existingTeam?.scratchpad || '',
+          fieldPlans: existingTeam?.fieldPlans || [],
           isPlayCricket: Boolean(ed.isPlayCricket)
         });
         upsertTeamLocal(saved);
@@ -2638,7 +2641,19 @@ export function createCoachingHub(container, {
         onToast?.('Session deleted');
         render();
       });
-      shActs.append(copyBtn, delSessBtn);
+      const fieldTimerLink = document.createElement('a');
+      fieldTimerLink.className = 'btn';
+      const tok = getActiveShareToken();
+      const qs = [
+        'tab=timer',
+        `team=${encodeURIComponent(activeTeam.name)}`,
+        `session=${encodeURIComponent(activeSess.id)}`
+      ];
+      if (tok) qs.push(`token=${encodeURIComponent(tok)}`);
+      fieldTimerLink.href = `./field/#${qs.join('&')}`;
+      fieldTimerLink.textContent = 'Field Timer →';
+      fieldTimerLink.title = 'Open this session inside offline-first Field Mode Timer';
+      shActs.append(fieldTimerLink, copyBtn, delSessBtn);
       shHead.append(shLeft, shActs);
       sheet.appendChild(shHead);
 
