@@ -3489,7 +3489,7 @@ export function createCoachingHub(container, {
     title.textContent = 'Coaching Philosophy & AI Directives';
     const sub = document.createElement('div');
     sub.className = 'kpi-sub';
-    sub.textContent = 'Guides Gemini clip analysis, Session Summaries, and AI Team Session Drafts. Synced with v1 via Supabase.';
+    sub.textContent = 'Guides Gemini clip analysis, Session Summaries, and AI Team Session Drafts. Synced via Supabase.';
     titleWrap.append(title, sub);
 
     const saveBtn = document.createElement('button');
@@ -3504,7 +3504,7 @@ export function createCoachingHub(container, {
         const saved = await saveCoachingPhilosophy(ch.philDraft);
         ch.philosophy = saved;
         ch.philDraft = { ...saved };
-        onToast?.('Coaching philosophy saved (synced with v1)');
+        onToast?.('Coaching philosophy saved to Supabase');
       } catch (err) {
         onToast?.(`Save failed: ${err.message}`);
       } finally {

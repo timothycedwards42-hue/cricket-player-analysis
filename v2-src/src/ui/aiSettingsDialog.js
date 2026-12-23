@@ -24,7 +24,7 @@ export function createAiSettingsDialog({ onSaved, onToast } = {}) {
 
   const hint = document.createElement('div');
   hint.className = 'kpi-sub';
-  hint.textContent = 'Used directly in your browser for Run AI, Session Summary, and Message Player. If you already added a key in v1, it is read automatically.';
+  hint.textContent = 'Used directly in your browser for Run AI, Session Summary, and Message Player. Stored locally in your browser.';
 
   // API Key field
   const keyField = document.createElement('label');

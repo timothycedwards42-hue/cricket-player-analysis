@@ -1,4 +1,3 @@
-import { V1_URL } from '../config.js';
 import { getAudienceCapabilities } from '../data/audience.js';
 
 export function renderTopBar(container, state, handlers) {
@@ -66,14 +65,6 @@ export function renderTopBar(container, state, handlers) {
       viewSeg.appendChild(b);
     }
     left.appendChild(viewSeg);
-  }
-
-  if (audience.canOpenV1) {
-    const v1Link = document.createElement('a');
-    v1Link.className = 'v1-link';
-    v1Link.href = V1_URL;
-    v1Link.textContent = 'Open v1';
-    left.appendChild(v1Link);
   }
 
   // Center: Contextual controls (Player filters in Player Portal, quick jump in Coach Portal)
@@ -240,7 +231,7 @@ export function renderTopBar(container, state, handlers) {
     jobsBtn.type = 'button';
     jobsBtn.className = `btn${pendingJobs > 0 ? ' btn-primary' : ''}`;
     jobsBtn.textContent = pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs';
-    jobsBtn.title = 'Manage Gemini Batch API (50% Off) jobs shared with v1';
+    jobsBtn.title = 'Manage Gemini Batch API (50% Off) jobs';
     jobsBtn.addEventListener('click', () => handlers.onOpenBatchJobs?.());
     right.append(aiBtn, jobsBtn);
   }

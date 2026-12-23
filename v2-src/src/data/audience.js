@@ -22,7 +22,7 @@ export function getAudienceCapabilities(rawMode) {
     canSwitchPlayers: mode === 'owner' || mode === 'coach',
     canShare: mode === 'owner',
     canGoLive: mode === 'owner' || mode === 'coach',
-    canOpenV1: mode === 'owner',
+    canOpenV1: false,
     canManageModels: mode === 'owner' || mode === 'coach',
     canManageAccess: mode === 'owner'
   };

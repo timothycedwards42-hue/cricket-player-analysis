@@ -1,4 +1,3 @@
-import { V1_URL } from '../config.js';
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
 import { getAudienceCapabilities } from '../data/audience.js';
 
@@ -100,9 +99,6 @@ export function createCommandPalette({ getState, handlers }) {
       { label: 'Filter: Bowling Only', sub: 'Action', hay: 'filter bowling', run: () => handlers.onSelectDiscipline('bowling') },
       { label: 'Refresh Cloud Data', sub: 'Action', hay: 'refresh sync reload cloud', run: () => handlers.onRefresh() }
     ];
-    if (audience.canOpenV1) {
-      actions.push({ label: 'Open Current Tool (v1)', sub: 'Navigation', hay: 'open v1 legacy classic', run: () => { window.location.href = V1_URL; } });
-    }
     out.push(...actions);
 
     if (!q) return out.slice(0, 28);

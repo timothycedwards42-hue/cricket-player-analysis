@@ -226,7 +226,7 @@ export function buildDraftMessage(ctx, style = 'short') {
 export async function generateAiPlayerMessage(ctx, style = 'short') {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) {
-    throw new Error('No Gemini API key found in browser storage. Add one in v1 Settings to use Regenerate with AI.');
+    throw new Error('No Gemini API key found. Click AI Key in the top bar to add one and use Regenerate with AI.');
   }
 
   const parts = [

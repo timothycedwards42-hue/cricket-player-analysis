@@ -2237,7 +2237,7 @@ export function createVideoWorkbench(container, {
     if (!wb.clip.hasAnalysis) {
       const noAi = document.createElement('div');
       noAi.className = 'empty-box';
-      noAi.textContent = 'Frames saved — no AI analysis yet. Run batch or clip analysis in v1 to populate findings here.';
+      noAi.textContent = 'Frames saved — no AI analysis yet. Click Run AI above (or Analyze Unanalyzed in the filmstrip) to populate findings here.';
       rightPanel.appendChild(noAi);
       rightPanel.appendChild(buildClipCommentsCard());
       const recsCard = buildClipRecordingsCard();

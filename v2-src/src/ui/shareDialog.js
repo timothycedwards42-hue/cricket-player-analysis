@@ -370,7 +370,7 @@ export function createShareDialog({ getState, onPreviewMode, onOpenSignIn, onRef
     const cHidden = makeList([
       'Share Token & Team Access management (Owner Auth only)',
       'Editing clip player/discipline/frames (trigger-guarded)',
-      'Deleting player clips, Capture & Cut, AI Key & Open v1'
+      'Deleting player clips, Capture & Cut & AI Key'
     ], 'hidden');
 
     cCard.append(cHead, cDesc, cShownLbl, cShown, cHiddenLbl, cHidden);

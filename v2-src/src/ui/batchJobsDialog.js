@@ -186,7 +186,7 @@ export function createBatchJobsController({
 
   const jobsHint = document.createElement('div');
   jobsHint.className = 'kpi-sub';
-  jobsHint.textContent = 'Shared with v1 — jobs submitted in either version appear here.';
+  jobsHint.textContent = 'Track and import asynchronous Gemini Batch API jobs (50% off standard pricing).';
 
   const jobsTopBar = document.createElement('div');
   jobsTopBar.className = 'btn-group';

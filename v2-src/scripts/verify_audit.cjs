@@ -1,98 +1,59 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const html = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
-const scriptBlocks = html.match(/<script>([\s\S]*?)<\/script>/g);
-assert(scriptBlocks && scriptBlocks.length === 1, 'Expected 1 inline script block');
-const jsCode = scriptBlocks[0].replace(/^<script>|<\/script>$/g, '');
 
-// 1. Full syntax validation
+const repoRoot = path.resolve(__dirname, '../..');
+const v2SrcRoot = path.resolve(__dirname, '..');
+
+// 1. Root index.html must be a minimal redirect stub to ./v2/ with zero legacy v1 code
+const rootHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+assert(
+  Buffer.byteLength(rootHtml, 'utf8') < 4096,
+  `Root index.html must be a lightweight redirect stub (< 4 KB), got ${Buffer.byteLength(rootHtml, 'utf8')} bytes`
+);
+assert(
+  /<meta[^>]+http-equiv=["']refresh["'][^>]+url=\.\/v2\//i.test(rootHtml),
+  'Root index.html must include meta refresh redirect to ./v2/'
+);
+assert(
+  rootHtml.includes('window.location.replace'),
+  'Root index.html must redirect via window.location.replace'
+);
+assert(
+  rootHtml.includes('./v2/'),
+  'Root index.html must target ./v2/'
+);
+for (const forbidden of ['cricket_analyses', 'sb_publishable_', 'supabase.co']) {
+  assert(
+    !rootHtml.toLowerCase().includes(forbidden.toLowerCase()),
+    `Root index.html must not contain legacy v1 / Supabase reference: ${forbidden}`
+  );
+}
+
+const scriptBlocks = rootHtml.match(/<script>([\s\S]*?)<\/script>/g) || [];
+assert.strictEqual(scriptBlocks.length, 1, 'Expected 1 inline redirect script block in root index.html');
+const jsCode = scriptBlocks[0].replace(/^<script>|<\/script>$/g, '');
 new Function(jsCode);
 
-// 2. Verify ZERO missing DOM IDs and ZERO duplicate function names
-const idDefs = new Set();
-let m;
-const idRe = /\bid="([^"]+)"/g;
-while ((m = idRe.exec(html))) idDefs.add(m[1]);
-const missingIds = new Set();
-const getElRe = /getElementById\(['"]([^'"]+)['"]\)/g;
-while ((m = getElRe.exec(jsCode))) {
-  if (!idDefs.has(m[1])) missingIds.add(m[1]);
+// 2. Verify built v2/index.html references existing, non-empty assets in v2/assets/
+const v2IndexPath = path.join(repoRoot, 'v2', 'index.html');
+const v2Html = fs.readFileSync(v2IndexPath, 'utf8');
+const assetRefs = [...v2Html.matchAll(/(?:src|href)=["']\.\/(assets\/[^"'?#]+)["']/g)].map((m) => m[1]);
+assert(assetRefs.length >= 2, `Expected >= 2 asset references in v2/index.html, found ${assetRefs.length}`);
+for (const rel of assetRefs) {
+  const full = path.join(repoRoot, 'v2', rel);
+  assert(fs.existsSync(full), `Missing built v2 asset: ${rel}`);
+  const stat = fs.statSync(full);
+  assert(stat.size > 0, `Built v2 asset is empty: ${rel}`);
 }
-const fnCounts = {};
-const fnRe = /\b(?:async\s+)?function\s+([a-zA-Z0-9_$]+)\s*\(/g;
-while ((m = fnRe.exec(jsCode))) fnCounts[m[1]] = (fnCounts[m[1]] || 0) + 1;
-const dupFns = Object.entries(fnCounts).filter(([, c]) => c > 1);
 
-assert.strictEqual(missingIds.size, 0, 'Missing DOM IDs found: ' + [...missingIds].join(', '));
-assert.strictEqual(dupFns.length, 0, 'Duplicate functions found: ' + JSON.stringify(dupFns));
+// 3. Verify v1 navigation links are disabled in v2 source
+const topBarSrc = fs.readFileSync(path.join(v2SrcRoot, 'src', 'ui', 'topBar.js'), 'utf8');
+const paletteSrc = fs.readFileSync(path.join(v2SrcRoot, 'src', 'ui', 'commandPalette.js'), 'utf8');
+const audienceSrc = fs.readFileSync(path.join(v2SrcRoot, 'src', 'data', 'audience.js'), 'utf8');
 
-// 3. Extract & unit-test safeParseModelJson + PlayerIdentity helpers
-const extractFn = (name) => {
-  const idx = jsCode.indexOf('function ' + name + '(');
-  assert(idx !== -1, 'Could not find function ' + name);
-  let depth = 0, started = false, end = idx;
-  for (let i = idx; i < jsCode.length; i++) {
-    if (jsCode[i] === '{') { depth++; started = true; }
-    else if (jsCode[i] === '}') { depth--; if (started && depth === 0) { end = i + 1; break; } }
-  }
-  return jsCode.slice(idx, end);
-};
+assert(!topBarSrc.includes('Open v1'), 'topBar.js must not contain Open v1 link');
+assert(!paletteSrc.includes('Open Current Tool (v1)'), 'commandPalette.js must not contain Open Current Tool (v1)');
+assert(/canOpenV1\s*:\s*false\b/.test(audienceSrc), 'audience.js must set canOpenV1: false');
 
-const sandboxCode = [
-  'const playerAliasMap = new Map();',
-  'const COACH_NICKNAME_GROUPS = ' + jsCode.match(/const COACH_NICKNAME_GROUPS = (\[[\s\S]*?\]);/)[1] + ';',
-  extractFn('ballsToOversText'),
-  extractFn('safeParseModelJson'),
-  extractFn('parseCoachPlayerNameParts'),
-  extractFn('areFirstNamesEquivalent'),
-  extractFn('resolveCanonicalCoachPlayerName'),
-  extractFn('mergeCoachSeasonStats'),
-  extractFn('buildPlayerNameVariants'),
-  extractFn('buildPostgrestPlayerOrFilter'),
-  extractFn('dedupePlayerMatchLog'),
-  extractFn('dedupePlayerSeasonStats'),
-  'return { safeParseModelJson, resolveCanonicalCoachPlayerName, buildPlayerNameVariants, buildPostgrestPlayerOrFilter, dedupePlayerMatchLog, dedupePlayerSeasonStats, playerAliasMap };'
-].join('\n');
-
-const api = new Function(sandboxCode)();
-
-// Test safeParseModelJson with prose wrapper + markdown fence + raw newlines inside SQL string
-const messy = 'Sure! Here is your JSON:\n```json\n{"action":"query","sql":"SELECT *\nFROM matches\nWHERE team = \'NS\'"}\n```\nHope that helps!';
-const parsed = api.safeParseModelJson(messy);
-assert.strictEqual(parsed.action, 'query');
-assert(parsed.sql.includes('FROM matches'));
-
-// Test PlayerIdentity resolution
-assert.strictEqual(api.resolveCanonicalCoachPlayerName('R Edwards', ['Roman Edwards'], ['R Edwards'], ['Ryan Edwards']), 'Roman Edwards');
-assert.strictEqual(api.resolveCanonicalCoachPlayerName('S Elliot', [], ['S Elliot', 'Stirling Elliot'], ['Sam Elliot']), 'Stirling Elliot');
-assert.strictEqual(api.resolveCanonicalCoachPlayerName('Thomas Brownie', ['Tom Brownie'], ['Thomas Brownie'], []), 'Tom Brownie');
-api.playerAliasMap.set('r bowes', 'Ray Bowes');
-assert.strictEqual(api.resolveCanonicalCoachPlayerName('R Bowes', [], ['R Bowes'], []), 'Ray Bowes');
-
-// Test special-character PostgREST quoting
-const orStr = api.buildPostgrestPlayerOrFilter(api.buildPlayerNameVariants("Liam O'Connor"));
-assert(orStr.includes('player_name.ilike."Liam O\'Connor"'));
-assert(orStr.includes('player_name.ilike."L O\'Connor"'));
-
-// Test match deduplication (Benji Rich + B Rich ghost row)
-const deduped = api.dedupePlayerMatchLog([
-  { match_key: 'm1', match_date: '2026-11-28', team: 'Mosman', opponent: 'Mixed', batted: false, bowled: false, runs: 0, wickets: 0 },
-  { match_key: 'm1', match_date: '2026-11-28', team: 'Mosman', opponent: 'Mixed', batted: true, runs: 19, balls: 22, not_out: true, bowled: true, overs: '2.4', balls_bowled: 16, runs_conceded: 28, wickets: 0 }
-]);
-assert.strictEqual(deduped.length, 1);
-assert.strictEqual(deduped[0].runs, 19);
-assert.strictEqual(deduped[0].overs, '2.4');
-
-// Test season stats deduplication
-const sDedup = api.dedupePlayerSeasonStats([
-  { season: '2026/27', team: 'North Shore', innings_batted: 4, not_outs: 1, runs: 90, balls_faced: 100, innings_bowled: 3, balls_bowled: 36, wickets: 3, runs_conceded: 30 },
-  { season: '2026/27', team: 'North Shore', innings_batted: 2, not_outs: 0, runs: 60, balls_faced: 50, innings_bowled: 1, balls_bowled: 12, wickets: 2, runs_conceded: 10 }
-]);
-assert.strictEqual(sDedup.length, 1);
-assert.strictEqual(sDedup[0].runs, 150);
-assert.strictEqual(sDedup[0].batting_average, 30);
-assert.strictEqual(sDedup[0].wickets, 5);
-assert.strictEqual(sDedup[0].bowling_average, 8);
-
-console.log('ALL CHECKS PASSED: Syntax OK, 0 missing DOM IDs, 0 duplicate functions, all unit tests passed!');
+console.log('ALL CHECKS PASSED: Root index.html redirects cleanly to ./v2/, v1 disabled, v2 build artifacts verified!');

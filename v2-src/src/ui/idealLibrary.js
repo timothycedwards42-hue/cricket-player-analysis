@@ -439,7 +439,7 @@ export function createIdealLibrary(container, { fetchFrames, onCompareInSplit, o
       emp.className = 'empty-box';
       emp.textContent = s.modelClips.length
         ? 'No Model / Reference clips match these filters.'
-        : 'No Model / Reference clips saved yet. Capture clips in v1 with Save Target set to Ideal Library.';
+        : 'No Model / Reference clips saved yet. Use Capture & Cut with Save as Model Clip to add one.';
       parent.appendChild(emp);
       return;
     }

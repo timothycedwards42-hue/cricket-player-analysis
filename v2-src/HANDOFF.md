@@ -3,13 +3,13 @@
 Use this document to pick up development seamlessly in a fresh conversation (local or remote cloud sandbox) on `timothycedwards42-hue/cricket-player-analysis`.
 
 ## 1. Repo & Build Setup
-- **Legacy v1:** Root `index.html` (~46,900 lines). **Leave untouched** when working on v2.
-- **Parallel Studio v2:** Source lives in `v2-src/`, Vite builds output directly into `v2/` for GitHub Pages.
+- **Legacy v1 (Retired):** Root `index.html` is now a minimal dark-slate redirect stub to `./v2/` (preserving query and hash params). Full legacy v1 source (~46,900 lines) is archived in git history at commit `2c52ba4`. Keep `assets/ideal-shots/` at root (referenced by `idealCatalog.js`).
+- **Studio v2:** Source lives in `v2-src/`, Vite builds output directly into `v2/` for GitHub Pages.
 - **Build & Regression Check (run after every v2 change):**
   ```bash
   npm --prefix v2-src run build && node v2-src/scripts/verify_audit.cjs
   ```
-- **Git hygiene:** Stage/commit only `v2-src` and `v2`. Never modify root `index.html` or commit local untracked helper files (e.g. `start_yt_bridge.command`).
+- **Git hygiene:** Stage/commit only `v2-src` and `v2` (and `index.html` only if changing the redirect stub). Never commit local untracked helper files (e.g. `start_yt_bridge.command`).
 
 ## 2. Constraints & Style Preferences
 - **Minimalist dark-slate aesthetic** (`--surface`, `--surface-2`, `--border`, `--accent`, `--batting` emerald `#10b981`, `--bowling` amber `#f59e0b`, `--danger` rose).
@@ -82,6 +82,7 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
 - **Coach Portal:** Two-level Portal switcher, Pinned `My Teams` + `Browse Teams` modal, Team Hero with pitch watermark, `Match Explorer →` button & Last-5 Form Strip, Season selector, Clickable squad & Player Season Stats/Match Log inspector (with `Video` column), Recent Results (with `Video` pills & clickable scorecards with `Video` columns), Team Season Stats (`Batting` | `Bowling` tabs), `Next Session Prep Notes`, `Team Training Sessions` with `AI Draft Session`, 32-drill library + custom drills, Philosophy & AI Directives, **Match Explorer** tab (`Instant Reports`, AI Query Lab, Raw SQL, Match Tags, CSV export, Stat-to-Video bridge), all `Teams & Plans` sections open collapsed.
 - **Option G (Access Control & RLS):** Live in Supabase. Hybrid Supabase Auth (Email + Password, Magic Link, Recovery) + revocable opaque `#token=` share links with server-side JSONB redaction + two-step SQL rollout + `Share & Access Control` modal + `verify_option_g.cjs`.
 - **F2 (Match Explorer & Clickable Stat-to-Video Bridge):** `statVideoBridge.js`, `matchExplorerData.js`, `matchExplorerPanel.js`, wired into both portals and `Cmd+K`, verified by `verify_f2.cjs`.
+- **Player Switching & v1 Retirement:** Atomic player switching with request tokens, case/whitespace-safe queries, and race guards (`verify_player_switch.cjs`); legacy v1 disabled with root `index.html` redirecting to `./v2/`.
 
 ## 6. Remaining Roadmap
 1. ~~**F2:** Match Explorer & Clickable Stat-to-Video Bridge.~~ (Complete)
