@@ -3132,8 +3132,9 @@ export function createCoachingHub(container, {
     const seg = document.createElement('div');
     seg.className = 'segmented';
     const libTotal = COACH_TRAINING_LIBRARY.length + ch.customDrills.length;
+    const pinnedCount = ch.teams.filter((t) => t.isFavorite || !t.isPlayCricket).length;
     for (const [val, lbl] of [
-      ['teams', `Teams & Plans (${ch.teams.length})`],
+      ['teams', `Teams & Plans (${pinnedCount})`],
       ['library', `Drill Library (${libTotal})`],
       ['philosophy', 'Philosophy & AI']
     ]) {
