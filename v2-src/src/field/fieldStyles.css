@@ -573,13 +573,26 @@ a.btn:hover {
 
 .drill-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   padding: 0.55rem 0.7rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-2);
+}
+
+.drill-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.drill-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .drill-item.active {
@@ -588,7 +601,7 @@ a.btn:hover {
 }
 
 .drill-item.done {
-  opacity: 0.72;
+  opacity: 0.78;
 }
 
 .drill-item-btn {
@@ -608,6 +621,32 @@ a.btn:hover {
   font-weight: 700;
   font-size: 0.86rem;
   color: var(--text);
+}
+
+.drill-detail-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+.drill-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.drill-detail-row {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.drill-detail-row strong {
+  color: var(--muted);
+  font-weight: 700;
 }
 
 .chip-grid {

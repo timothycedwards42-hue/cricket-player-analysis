@@ -88,6 +88,18 @@ function mergeSessions(cloudList = [], localList = []) {
   return Array.from(map.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 
+/**
+ * When a coach_team record exists in Supabase with a trainingSessions array,
+ * the cloud list is authoritative so sessions deleted on another device are
+ * never resurrected from stale localStorage.
+ */
+export function reconcileCloudSessions(cloudList, localList = [], hasCloudRecord = false) {
+  if (hasCloudRecord && Array.isArray(cloudList)) {
+    return mergeSessions(cloudList, []);
+  }
+  return mergeSessions(cloudList, localList);
+}
+
 export function getCanonicalTeamRecordId(teamName, isPlayCricket = false) {
   const slug = String(teamName || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'team';
   return isPlayCricket ? `team_pc_${slug}` : `team_${slug}_${Date.now().toString(36).slice(-4)}`;
@@ -234,7 +246,10 @@ export async function fetchCoachingWorkspace() {
       if (!name) continue;
       const key = name.toLowerCase();
       if (teamMap.has(key)) continue;
-      const mergedSessions = mergeSessions(tm.trainingSessions, localTtp[key]);
+      const mergedSessions = reconcileCloudSessions(tm.trainingSessions, localTtp[key], true);
+      if (Array.isArray(tm.trainingSessions)) {
+        writeLocalTtpSessions(name, mergedSessions);
+      }
       const playersArr = Array.isArray(tm.players) ? [...tm.players].sort((a, b) => String(a).localeCompare(String(b))) : [];
       teamMap.set(key, {
         id: row.id,

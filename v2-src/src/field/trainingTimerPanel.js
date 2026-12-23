@@ -127,7 +127,7 @@ function playChime() {
   } catch {}
 }
 
-export function createTrainingTimerPanel(container, { getState, onSaveSessionUpdate, onToast } = {}) {
+export function createTrainingTimerPanel(container, { getState, onSaveSessionUpdate, onDeleteSession, onToast } = {}) {
   const saved = readTimerStorage();
   const local = {
     teamName: String(saved.teamName || ''),
@@ -141,6 +141,9 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     wakeOn: Boolean(saved.wakeOn),
     addingDrill: false,
     attendanceOpen: false,
+    prepNotesOpen: false,
+    activeDetailOpen: true,
+    expandedDrillIds: new Set(),
     reviewDraft: null,
     reviewSessionId: ''
   };
@@ -496,6 +499,26 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     selActs.appendChild(quickBtn);
 
     if (session) {
+      const delSessBtn = document.createElement('button');
+      delSessBtn.type = 'button';
+      delSessBtn.className = 'btn btn-danger-soft';
+      delSessBtn.textContent = 'Delete Session';
+      delSessBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Delete "${session.title || 'Training Session'}" (${session.date || 'undated'})?`)) return;
+        const delId = session.id;
+        local.sessionId = '';
+        local.activeIdx = 0;
+        local.remainingSec = null;
+        local.running = false;
+        local.endAtMs = 0;
+        persist();
+        ensureInterval();
+        syncWakeLock();
+        await onDeleteSession?.(team.name, delId);
+        render();
+      });
+      selActs.appendChild(delSessBtn);
+
       if (session.venue) {
         const vp = document.createElement('span');
         vp.className = 'pill';
@@ -627,6 +650,53 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
 
     leftCol.append(topMeta, clockEl, track, ctrls, toggles);
 
+    function buildDrillDetailPanel(mod) {
+      const panel = document.createElement('div');
+      panel.className = 'drill-detail-panel';
+      const hasMeta = Boolean(mod.players || mod.equipment);
+      if (hasMeta) {
+        const metaRow = document.createElement('div');
+        metaRow.className = 'drill-meta-grid';
+        if (mod.players) {
+          const p = document.createElement('span');
+          p.className = 'pill';
+          p.textContent = `Players: ${mod.players}`;
+          metaRow.appendChild(p);
+        }
+        if (mod.equipment) {
+          const e = document.createElement('span');
+          e.className = 'pill';
+          e.textContent = `Equipment: ${mod.equipment}`;
+          metaRow.appendChild(e);
+        }
+        panel.appendChild(metaRow);
+      }
+      if (mod.setup) {
+        const sP = document.createElement('p');
+        sP.className = 'drill-detail-row';
+        const st = document.createElement('strong');
+        st.textContent = 'Setup: ';
+        sP.append(st, document.createTextNode(mod.setup));
+        panel.appendChild(sP);
+      }
+      if (mod.cues) {
+        const cP = document.createElement('p');
+        cP.className = 'drill-detail-row';
+        const ct = document.createElement('strong');
+        ct.textContent = 'Cues: ';
+        cP.append(ct, document.createTextNode(mod.cues));
+        panel.appendChild(cP);
+      }
+      if (!hasMeta && !mod.setup && !mod.cues) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.style.margin = '0';
+        empty.textContent = 'No extra setup, equipment, or coaching cues saved for this drill yet.';
+        panel.appendChild(empty);
+      }
+      return panel;
+    }
+
     if (activeMod) {
       const dCard = document.createElement('div');
       dCard.className = 'outbox-item';
@@ -634,28 +704,47 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       dHead.className = 'card-head';
       const dTitle = document.createElement('strong');
       dTitle.textContent = activeMod.title || 'Drill';
+      const dRight = document.createElement('div');
+      dRight.className = 'btn-group';
       const catMeta = TTP_CATEGORY_META[activeMod.category] || { label: activeMod.category || 'Drill' };
       const catPill = document.createElement('span');
       catPill.className = `pill ${activeMod.category === 'batting' ? 'pill-ok' : activeMod.category === 'bowling' ? 'pill-warn' : 'pill-accent'}`;
       catPill.textContent = `${catMeta.label} · ${Number(activeMod.durationMin) || 10}m`;
-      dHead.append(dTitle, catPill);
+      const detToggle = document.createElement('button');
+      detToggle.type = 'button';
+      detToggle.className = 'btn';
+      detToggle.setAttribute('aria-expanded', String(local.activeDetailOpen));
+      detToggle.textContent = local.activeDetailOpen ? 'Hide' : 'Details';
+      detToggle.addEventListener('click', () => {
+        local.activeDetailOpen = !local.activeDetailOpen;
+        render();
+      });
+      dRight.append(catPill, detToggle);
+      dHead.append(dTitle, dRight);
       dCard.appendChild(dHead);
 
-      if (activeMod.setup) {
-        const sP = document.createElement('p');
-        sP.className = 'muted';
-        sP.style.margin = '0';
-        sP.textContent = `Setup: ${activeMod.setup}`;
-        dCard.appendChild(sP);
-      }
-      if (activeMod.cues) {
-        const cP = document.createElement('p');
-        cP.style.margin = '0';
-        cP.style.fontSize = '0.84rem';
-        cP.textContent = `Cues: ${activeMod.cues}`;
-        dCard.appendChild(cP);
+      if (local.activeDetailOpen) {
+        dCard.appendChild(buildDrillDetailPanel(activeMod));
       }
       leftCol.appendChild(dCard);
+    }
+
+    if (session.prepNotes && String(session.prepNotes).trim()) {
+      const prepCard = document.createElement('section');
+      prepCard.className = 'card';
+      const pDet = document.createElement('details');
+      pDet.className = 'field-details';
+      pDet.open = Boolean(local.prepNotesOpen);
+      pDet.addEventListener('toggle', () => { local.prepNotesOpen = pDet.open; });
+      const pSum = document.createElement('summary');
+      pSum.textContent = 'Session Prep Notes';
+      const pBody = document.createElement('p');
+      pBody.className = 'drill-detail-row';
+      pBody.style.whiteSpace = 'pre-wrap';
+      pBody.textContent = String(session.prepNotes).trim();
+      pDet.append(pSum, pBody);
+      prepCard.appendChild(pDet);
+      leftCol.appendChild(prepCard);
     }
 
     // Right: Run-sheet list + Quick Drill + Attendance + Session Review
@@ -750,20 +839,50 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       queue.appendChild(emp);
     } else {
       modules.forEach((m, idx) => {
+        const drillKey = m.id || `idx_${idx}`;
+        const isExpanded = local.expandedDrillIds.has(drillKey);
         const row = document.createElement('div');
         row.className = `drill-item${idx === local.activeIdx ? ' active' : ''}${m.done ? ' done' : ''}`;
+
+        const head = document.createElement('div');
+        head.className = 'drill-item-head';
+
         const pick = document.createElement('button');
         pick.type = 'button';
         pick.className = 'drill-item-btn';
+        pick.setAttribute('aria-expanded', String(isExpanded));
         const ttl = document.createElement('span');
         ttl.className = 'drill-item-title';
         ttl.textContent = `${idx + 1}. ${m.title || 'Drill'}`;
         const sub = document.createElement('span');
         sub.className = 'muted';
         const catLbl = TTP_CATEGORY_META[m.category]?.label || m.category || 'Drill';
-        sub.textContent = `${catLbl} · ${Number(m.durationMin) || 10} min`;
+        sub.textContent = `${catLbl} · ${Number(m.durationMin) || 10} min${m.players ? ` · ${m.players}` : ''}`;
         pick.append(ttl, sub);
-        pick.addEventListener('click', () => jumpToDrill(idx));
+        pick.addEventListener('click', () => {
+          if (idx === local.activeIdx) {
+            if (local.expandedDrillIds.has(drillKey)) local.expandedDrillIds.delete(drillKey);
+            else local.expandedDrillIds.add(drillKey);
+            render();
+          } else {
+            local.expandedDrillIds.add(drillKey);
+            jumpToDrill(idx);
+          }
+        });
+
+        const acts = document.createElement('div');
+        acts.className = 'drill-item-actions';
+
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.className = 'btn';
+        expandBtn.setAttribute('aria-expanded', String(isExpanded));
+        expandBtn.textContent = isExpanded ? 'Hide' : 'Details';
+        expandBtn.addEventListener('click', () => {
+          if (local.expandedDrillIds.has(drillKey)) local.expandedDrillIds.delete(drillKey);
+          else local.expandedDrillIds.add(drillKey);
+          render();
+        });
 
         const doneBtn = document.createElement('button');
         doneBtn.type = 'button';
@@ -777,7 +896,13 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
           render();
         });
 
-        row.append(pick, doneBtn);
+        acts.append(expandBtn, doneBtn);
+        head.append(pick, acts);
+        row.appendChild(head);
+
+        if (isExpanded) {
+          row.appendChild(buildDrillDetailPanel(m));
+        }
         queue.appendChild(row);
       });
     }

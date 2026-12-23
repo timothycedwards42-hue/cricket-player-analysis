@@ -238,10 +238,36 @@ async function run() {
 
   const coachingDataSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/data/coachingData.js'), 'utf8');
   assert.ok(coachingDataSrc.includes('fieldPlans') && coachingDataSrc.includes('saveTeamFieldPlans'), 'coachingData.js must preserve fieldPlans and export saveTeamFieldPlans');
+  assert.ok(coachingDataSrc.includes('reconcileCloudSessions'), 'coachingData.js must reconcile cloud-authoritative trainingSessions');
+
+  // Verify deleted cloud sessions are never resurrected from stale localStorage
+  const coachingUrl = pathToFileURL(path.join(v2SrcRoot, 'src/data/coachingData.js')).href;
+  const coachingMod = await import(coachingUrl);
+  const reconciled = coachingMod.reconcileCloudSessions(
+    [{ id: 'keep_1', date: '2026-12-23', title: 'Keep', modules: [] }],
+    [
+      { id: 'keep_1', date: '2026-12-23', title: 'Keep', modules: [] },
+      { id: 'deleted_on_desktop', date: '2026-12-22', title: 'Deleted', modules: [] }
+    ],
+    true
+  );
+  assert.deepStrictEqual(reconciled.map((s) => s.id), ['keep_1'], 'Cloud deletion must not be resurrected from localStorage');
+  const reconciledEmpty = coachingMod.reconcileCloudSessions(
+    [],
+    [{ id: 'deleted_on_desktop', date: '2026-12-22', title: 'Deleted', modules: [] }],
+    true
+  );
+  assert.strictEqual(reconciledEmpty.length, 0, 'Empty cloud array must clear deleted local sessions');
+  pass('Cloud-authoritative session reconciliation prevents resurrecting deleted desktop sessions');
+
+  const timerSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/field/trainingTimerPanel.js'), 'utf8');
+  assert.ok(timerSrc.includes('Delete Session') && timerSrc.includes('buildDrillDetailPanel'), 'trainingTimerPanel.js must support Delete Session and expandable drill details');
+  assert.ok(timerSrc.includes('Players:') && timerSrc.includes('Equipment:') && timerSrc.includes('Session Prep Notes'), 'Drill details must display Players, Equipment, Setup, Cues, and Prep Notes');
+  assert.ok(fieldMainSrc.includes('fieldRefreshBtn') && fieldMainSrc.includes('handleDeleteSession'), 'fieldMain.js must include Refresh button and handleDeleteSession');
 
   const coachingHubSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/ui/coachingHub.js'), 'utf8');
   assert.ok(coachingHubSrc.includes('Field Timer →') && coachingHubSrc.includes('fieldPlans'), 'coachingHub.js must preserve fieldPlans and link Field Timer');
-  pass('Option G Coach/Owner-only gating, player denial, fieldPlans preservation, and Studio links verified');
+  pass('Option G Coach/Owner-only gating, player denial, fieldPlans preservation, expandable drills, Delete Session, Refresh, and Studio links verified');
 
   const emojiFiles = [
     path.join(v2SrcRoot, 'field/index.html'),

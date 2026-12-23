@@ -35,6 +35,7 @@ const state = {
   online: navigator.onLine !== false,
   offlineBoot: false,
   syncing: false,
+  refreshing: false,
   activeTab: 'timer',
   teams: [],
   players: [],
@@ -174,6 +175,26 @@ async function handleSaveSessionUpdate(teamName, nextSession) {
   }
 }
 
+async function handleDeleteSession(teamName, sessionId) {
+  if (!teamName || !sessionId) return;
+  updateTeamLocal(teamName, (team) => {
+    const list = Array.isArray(team.trainingSessions) ? team.trainingSessions : [];
+    team.trainingSessions = list.filter((s) => s && s.id !== sessionId);
+  });
+  await enqueueOutbox({
+    type: 'session_delete',
+    teamName,
+    sessionId
+  });
+  await refreshOutboxState();
+  if (state.online) {
+    await runSyncNow({ silent: true });
+    showToast('Session deleted');
+  } else {
+    showToast('Deleted offline — queued to sync');
+  }
+}
+
 async function handleQueueMemo(payload) {
   await enqueueOutbox(payload);
   await refreshOutboxState();
@@ -234,6 +255,11 @@ function updateHeaderStatus() {
     syncBtn.textContent = state.syncing ? 'Syncing...' : (n > 0 ? `Sync Now (${n})` : 'Synced');
     syncBtn.disabled = state.syncing || !state.online || n === 0;
     syncBtn.className = n > 0 ? 'btn btn-amber' : 'btn';
+  }
+  const refreshBtn = document.getElementById('fieldRefreshBtn');
+  if (refreshBtn) {
+    refreshBtn.disabled = !state.online || state.syncing || state.refreshing;
+    refreshBtn.textContent = state.refreshing ? 'Refreshing...' : 'Refresh';
   }
   const installBtn = document.getElementById('fieldInstallBtn');
   if (installBtn) {
@@ -321,6 +347,14 @@ function renderShell() {
   syncBtn.className = 'btn';
   syncBtn.addEventListener('click', () => runSyncNow({ silent: false }));
 
+  const refreshBtn = document.createElement('button');
+  refreshBtn.id = 'fieldRefreshBtn';
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'btn';
+  refreshBtn.textContent = 'Refresh';
+  refreshBtn.title = 'Pull latest teams, sessions, and players from cloud';
+  refreshBtn.addEventListener('click', () => refreshFromCloud({ silent: false }));
+
   const installBtn = document.createElement('button');
   installBtn.id = 'fieldInstallBtn';
   installBtn.type = 'button';
@@ -337,7 +371,7 @@ function renderShell() {
     updateHeaderStatus();
   });
 
-  right.append(connPill, syncBtn, installBtn);
+  right.append(connPill, syncBtn, refreshBtn, installBtn);
   if (state.access?.source === 'auth') {
     const outBtn = document.createElement('button');
     outBtn.type = 'button';
@@ -503,6 +537,39 @@ async function loadDataForField() {
   state.teams = Array.isArray(cachedTeams) ? cachedTeams : [];
   state.players = Array.isArray(cachedPlayers) ? cachedPlayers : [];
 }
+
+async function refreshFromCloud({ silent = false } = {}) {
+  if (!state.online || state.syncing || state.refreshing) return;
+  state.refreshing = true;
+  updateHeaderStatus();
+  try {
+    await refreshOutboxState();
+    const hasPendingTeamMutation = state.outbox.some((it) => (
+      it && (it.type === 'session_update' || it.type === 'session_delete' || it.type === 'team_note' || it.type === 'field_plan_save')
+    ));
+    if (hasPendingTeamMutation) {
+      await runSyncNow({ silent: true });
+    }
+    state.offlineBoot = false;
+    await loadDataForField();
+    renderActivePanel();
+    if (!silent) showToast('Refreshed from cloud');
+  } catch (err) {
+    if (!silent) showToast(err?.message || 'Could not refresh from cloud');
+  } finally {
+    state.refreshing = false;
+    updateHeaderStatus();
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && initializedShell && state.online) {
+    const hasPending = state.outbox.some((it) => (
+      it && (it.type === 'session_update' || it.type === 'session_delete')
+    ));
+    if (!hasPending) refreshFromCloud({ silent: true });
+  }
+});
 
 async function bootstrap() {
   const hashParams = parseHashParams();

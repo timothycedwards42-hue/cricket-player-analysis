@@ -176,6 +176,19 @@ export async function syncFieldOutbox({ teamsCache = [], onTeamUpdated = null, o
       onTeamUpdated?.(merged);
     },
 
+    session_delete: async (item) => {
+      const team = findTeamInCache(teamsCache, item.teamName);
+      if (!team) throw new Error(`Team "${item.teamName}" not found in workspace.`);
+      const targetId = String(item.sessionId || '').trim();
+      if (!targetId) return;
+      const existingList = Array.isArray(team.trainingSessions) ? [...team.trainingSessions] : [];
+      const nextList = existingList.filter((s) => s && s.id !== targetId);
+      if (nextList.length === existingList.length) return;
+      const saved = await saveTeamTrainingPlan(team, nextList, team.scratchpad);
+      const merged = mergeSavedTeam(teamsCache, saved, team);
+      onTeamUpdated?.(merged);
+    },
+
     team_note: async (item) => {
       const team = findTeamInCache(teamsCache, item.teamName);
       if (!team) throw new Error(`Team "${item.teamName}" not found in workspace.`);
