@@ -82,6 +82,7 @@ function showToast(msg) {
 
 const state = {
   activeView: 'studio', // 'studio' | 'explorer' | 'coaching' | 'split' | 'capture' | 'ideal'
+  lastPlayerView: 'studio',
   lockedShareMode: '', // '' | 'player' | 'coach' (from URL #share=)
   previewAudienceMode: '', // '' | 'player' | 'coach' (temporary owner preview)
   audience: getAudienceCapabilities('owner'),
@@ -1224,11 +1225,21 @@ async function loadActiveClipFrames(clipId, jumpTimestamp = '', jumpFrameIdx = n
 }
 
 const handlers = {
+  onSelectPortal: (portal) => {
+    if (portal === 'coach') {
+      if (state.audience.canSeeCoachingHub) handlers.onSelectView('coaching');
+    } else {
+      handlers.onSelectView(state.lastPlayerView || 'studio');
+    }
+  },
   onSelectView: (view) => {
     const allowed = ['studio', 'explorer', 'split', 'ideal'];
     if (state.audience.canSeeCoachingHub) allowed.push('coaching');
     if (state.audience.canUseCapture) allowed.push('capture');
     const next = allowed.includes(view) ? view : 'studio';
+    if (['studio', 'explorer', 'split', 'ideal'].includes(next)) {
+      state.lastPlayerView = next;
+    }
     state.activeView = next;
     syncViewVisibility();
     updateHash();

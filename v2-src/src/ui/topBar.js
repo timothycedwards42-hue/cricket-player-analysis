@@ -7,7 +7,7 @@ export function renderTopBar(container, state, handlers) {
   const bar = document.createElement('header');
   bar.className = 'topbar';
 
-  // Left: Brand + Preview badge + View Switcher + Open v1
+  // Left: Brand + Higher-Level Portal Switcher + Contextual Player Sub-Tabs
   const left = document.createElement('div');
   left.className = 'topbar-left';
   const brand = document.createElement('span');
@@ -15,34 +15,59 @@ export function renderTopBar(container, state, handlers) {
   brand.textContent = 'Cricket Studio';
   const pill = document.createElement('span');
   pill.className = 'preview-pill';
-  pill.textContent = audience.isOwner ? 'v2 Preview' : audience.label;
+  pill.textContent = audience.isOwner ? 'v2' : audience.label;
 
-  const viewSeg = document.createElement('div');
-  viewSeg.className = 'segmented';
-  viewSeg.setAttribute('role', 'tablist');
-  viewSeg.setAttribute('aria-label', 'Workspace view');
-  const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
-  const viewTabs = [
-    ['studio', 'Studio'],
-    ['explorer', 'Explorer'],
-    ['split', 'Split View']
-  ];
-  if (audience.canSeeCoachingHub) viewTabs.push(['coaching', 'Coaching']);
-  if (audience.canUseCapture) viewTabs.push(['capture', 'Capture & Cut']);
-  viewTabs.push(['ideal', `Ideal Library (${modelCount})`]);
+  const isCoachPortal = state.activeView === 'coaching';
+  left.append(brand, pill);
 
-  for (const [val, label] of viewTabs) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.role = 'tab';
-    b.setAttribute('aria-selected', String(state.activeView === val));
-    b.className = `seg-btn${state.activeView === val ? ' active' : ''}`;
-    b.textContent = label;
-    b.addEventListener('click', () => handlers.onSelectView(val));
-    viewSeg.appendChild(b);
+  if (audience.canSeeCoachingHub) {
+    const portalSeg = document.createElement('div');
+    portalSeg.className = 'portal-switcher';
+    portalSeg.setAttribute('role', 'tablist');
+    portalSeg.setAttribute('aria-label', 'Switch portal');
+    for (const [val, label] of [
+      ['player', 'Player Portal'],
+      ['coach', 'Coach Portal']
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.role = 'tab';
+      const active = val === 'coach' ? isCoachPortal : !isCoachPortal;
+      b.setAttribute('aria-selected', String(active));
+      b.className = `portal-btn${active ? ' active' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', () => handlers.onSelectPortal?.(val));
+      portalSeg.appendChild(b);
+    }
+    left.appendChild(portalSeg);
   }
 
-  left.append(brand, pill, viewSeg);
+  if (!isCoachPortal) {
+    const viewSeg = document.createElement('div');
+    viewSeg.className = 'segmented sub-tabs';
+    viewSeg.setAttribute('role', 'tablist');
+    viewSeg.setAttribute('aria-label', 'Player portal view');
+    const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
+    const viewTabs = [
+      ['studio', 'Studio'],
+      ['explorer', 'Explorer'],
+      ['split', 'Split View'],
+      ['ideal', `Ideal Library (${modelCount})`]
+    ];
+
+    for (const [val, label] of viewTabs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.role = 'tab';
+      b.setAttribute('aria-selected', String(state.activeView === val));
+      b.className = `seg-btn${state.activeView === val ? ' active' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', () => handlers.onSelectView(val));
+      viewSeg.appendChild(b);
+    }
+    left.appendChild(viewSeg);
+  }
+
   if (audience.canOpenV1) {
     const v1Link = document.createElement('a');
     v1Link.className = 'v1-link';
@@ -51,87 +76,111 @@ export function renderTopBar(container, state, handlers) {
     left.appendChild(v1Link);
   }
 
-  // Center: Global context variables (Player | Discipline | Session Date)
+  // Center: Contextual controls (Player filters in Player Portal, quick jump in Coach Portal)
   const center = document.createElement('div');
   center.className = 'topbar-center';
-  if (state.activeView === 'ideal' || state.activeView === 'capture' || state.activeView === 'coaching') {
-    center.style.opacity = '0.55';
-  }
 
-  if (audience.canSwitchPlayers) {
-    const playerSel = document.createElement('select');
-    playerSel.className = 'ctrl-select';
-    playerSel.setAttribute('aria-label', 'Select player');
-    if (!state.players.length) {
-      const o = document.createElement('option');
-      o.value = '';
-      o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
-      playerSel.appendChild(o);
-    } else {
-      for (const p of state.players) {
-        const o = document.createElement('option');
-        o.value = p.name;
-        o.textContent = `${p.name} (${p.clipCount})`;
-        if (p.name === state.selectedPlayer) o.selected = true;
-        playerSel.appendChild(o);
-      }
+  if (isCoachPortal) {
+    const jumpPlayer = state.selectedPlayer || state.players[0]?.name || '';
+    if (jumpPlayer) {
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'btn';
+      jumpBtn.textContent = `Open ${jumpPlayer} →`;
+      jumpBtn.title = `Jump back to ${jumpPlayer} in Player Portal`;
+      jumpBtn.addEventListener('click', () => handlers.onSelectPortal?.('player'));
+      center.appendChild(jumpBtn);
     }
-    playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
-    center.appendChild(playerSel);
   } else {
-    const locked = document.createElement('span');
-    locked.className = 'player-lock-pill';
-    locked.textContent = state.selectedPlayer || 'Player';
-    center.appendChild(locked);
+    if (state.activeView === 'ideal' || state.activeView === 'capture') {
+      center.style.opacity = '0.55';
+    }
+
+    if (audience.canSwitchPlayers) {
+      const playerSel = document.createElement('select');
+      playerSel.className = 'ctrl-select';
+      playerSel.setAttribute('aria-label', 'Select player');
+      if (!state.players.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
+        playerSel.appendChild(o);
+      } else {
+        for (const p of state.players) {
+          const o = document.createElement('option');
+          o.value = p.name;
+          o.textContent = `${p.name} (${p.clipCount})`;
+          if (p.name === state.selectedPlayer) o.selected = true;
+          playerSel.appendChild(o);
+        }
+      }
+      playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
+      center.appendChild(playerSel);
+    } else {
+      const locked = document.createElement('span');
+      locked.className = 'player-lock-pill';
+      locked.textContent = state.selectedPlayer || 'Player';
+      center.appendChild(locked);
+    }
+
+    const seg = document.createElement('div');
+    seg.className = 'segmented';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Filter discipline');
+    const allClips = state.workspace?.clips || [];
+    const dateScopedClips = state.selectedDate && state.selectedDate !== 'all'
+      ? allClips.filter((c) => c.dateKey === state.selectedDate)
+      : allClips;
+    const batCount = dateScopedClips.filter((c) => c.role === 'batting').length;
+    const bowlCount = dateScopedClips.filter((c) => c.role === 'bowling').length;
+    for (const [val, label] of [
+      ['all', `All (${dateScopedClips.length})`],
+      ['batting', `Batting (${batCount})`],
+      ['bowling', `Bowling (${bowlCount})`]
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
+      b.textContent = label;
+      b.addEventListener('click', () => handlers.onSelectDiscipline(val));
+      seg.appendChild(b);
+    }
+
+    const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
+    const dateSel = document.createElement('select');
+    dateSel.className = 'ctrl-select';
+    dateSel.setAttribute('aria-label', 'Filter session date');
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = `All Dates (${disciplineClips.length})`;
+    if (state.selectedDate === 'all') allOpt.selected = true;
+    dateSel.appendChild(allOpt);
+    for (const dk of state.availableDates) {
+      const dkCount = disciplineClips.filter((c) => c.dateKey === dk).length;
+      const o = document.createElement('option');
+      o.value = dk;
+      o.textContent = `${dk} (${dkCount})`;
+      if (dk === state.selectedDate) o.selected = true;
+      dateSel.appendChild(o);
+    }
+    dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
+
+    center.append(seg, dateSel);
   }
 
-  const seg = document.createElement('div');
-  seg.className = 'segmented';
-  seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', 'Filter discipline');
-  const allClips = state.workspace?.clips || [];
-  const dateScopedClips = state.selectedDate && state.selectedDate !== 'all'
-    ? allClips.filter((c) => c.dateKey === state.selectedDate)
-    : allClips;
-  const batCount = dateScopedClips.filter((c) => c.role === 'batting').length;
-  const bowlCount = dateScopedClips.filter((c) => c.role === 'bowling').length;
-  for (const [val, label] of [
-    ['all', `All (${dateScopedClips.length})`],
-    ['batting', `Batting (${batCount})`],
-    ['bowling', `Bowling (${bowlCount})`]
-  ]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
-    b.textContent = label;
-    b.addEventListener('click', () => handlers.onSelectDiscipline(val));
-    seg.appendChild(b);
-  }
-
-  const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
-  const dateSel = document.createElement('select');
-  dateSel.className = 'ctrl-select';
-  dateSel.setAttribute('aria-label', 'Filter session date');
-  const allOpt = document.createElement('option');
-  allOpt.value = 'all';
-  allOpt.textContent = `All Dates (${disciplineClips.length})`;
-  if (state.selectedDate === 'all') allOpt.selected = true;
-  dateSel.appendChild(allOpt);
-  for (const dk of state.availableDates) {
-    const dkCount = disciplineClips.filter((c) => c.dateKey === dk).length;
-    const o = document.createElement('option');
-    o.value = dk;
-    o.textContent = `${dk} (${dkCount})`;
-    if (dk === state.selectedDate) o.selected = true;
-    dateSel.appendChild(o);
-  }
-  dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
-
-  center.append(seg, dateSel);
-
-  // Right: Share + Go Live + AI Key + Batch Jobs + Search Cmd+K + Status dot + Refresh
+  // Right: Capture & Cut utility + Share + Go Live + AI Key + Batch Jobs + Search Cmd+K + Status dot + Refresh
   const right = document.createElement('div');
   right.className = 'topbar-right';
+
+  if (audience.canUseCapture) {
+    const capBtn = document.createElement('button');
+    capBtn.type = 'button';
+    capBtn.className = `btn${state.activeView === 'capture' ? ' btn-primary' : ''}`;
+    capBtn.textContent = 'Capture & Cut';
+    capBtn.title = 'Open video ingest, YouTube bridge & Auto-Find cutter';
+    capBtn.addEventListener('click', () => handlers.onSelectView('capture'));
+    right.appendChild(capBtn);
+  }
 
   if (!audience.isOwner) {
     const roleBadge = document.createElement('span');

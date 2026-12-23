@@ -10,6 +10,8 @@ import {
 } from '../data/teamDrillLibrary.js';
 import {
   fetchCoachingWorkspace,
+  fetchPlayCricketTeamRoster,
+  toggleFavoriteTeam,
   saveCoachTeam,
   deleteCoachTeam,
   saveTeamTrainingPlan,
@@ -67,9 +69,12 @@ export function createCoachingHub(container, {
     loading: false,
     subTab: 'teams', // 'teams' | 'library' | 'philosophy'
     teams: [],
+    seasons: [],
     customDrills: [],
     philosophy: { ...DEFAULT_COACHING_PHILOSOPHY },
     teamSearch: '',
+    browserSeason: 'all',
+    browserStarredOnly: false,
     selectedTeamKey: '',
     selectedSessionId: '',
     editingTeam: null, // null | { mode: 'new' | 'edit', id, name, description, players: Set, isPlayCricket }
@@ -124,12 +129,245 @@ export function createCoachingHub(container, {
     ch.selectedTeamKey = key;
   }
 
+  const browserDialog = document.createElement('dialog');
+  browserDialog.id = 'coachTeamBrowserDialog';
+  browserDialog.className = 'cmd-dialog ai-dialog team-browser-dialog';
+  const browserBody = document.createElement('div');
+  browserBody.className = 'ai-dialog-body';
+  browserDialog.appendChild(browserBody);
+  document.body.appendChild(browserDialog);
+  browserDialog.addEventListener('click', (e) => {
+    if (e.target === browserDialog) browserDialog.close();
+  });
+
+  function selectTeam(t) {
+    if (!t) return;
+    ch.selectedTeamKey = t.name.toLowerCase();
+    ch.selectedSessionId = t.trainingSessions?.[0]?.id || '';
+    ch.editingTeam = null;
+    ch.addingSession = false;
+    ch.aiDraftOpen = false;
+    ch.aiDraftResult = null;
+    ch.addingCustomBlock = false;
+    ch.editingModuleId = '';
+    render();
+    if (t.isPlayCricket && !t.rosterLoaded && !t.rosterLoading) {
+      loadTeamRosterIfNeeded(t);
+    }
+  }
+
+  async function loadTeamRosterIfNeeded(t) {
+    if (!t || !t.isPlayCricket || t.rosterLoaded || t.rosterLoading) return;
+    t.rosterLoading = true;
+    if (ch.selectedTeamKey === t.name.toLowerCase()) render();
+    try {
+      const roster = await fetchPlayCricketTeamRoster(t.name, t.latestSeason || '');
+      if (roster.length) t.players = roster;
+      t.rosterLoaded = true;
+    } catch {
+      t.rosterLoaded = true;
+    } finally {
+      t.rosterLoading = false;
+      if (ch.selectedTeamKey === t.name.toLowerCase()) render();
+    }
+  }
+
+  function handleToggleStar(t, rerenderBrowser = false) {
+    if (!t) return;
+    const { added } = toggleFavoriteTeam(t.name);
+    t.isFavorite = added;
+    ch.teams.sort((a, b) => {
+      if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+      if (a.isPlayCricket !== b.isPlayCricket) return a.isPlayCricket ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    });
+    onToast?.(added ? `Pinned "${t.name}" to My Teams` : `Unpinned "${t.name}"`);
+    if (rerenderBrowser) renderTeamBrowser();
+    render();
+  }
+
+  function buildBrowserTeamRow(t) {
+    const activeTeam = getSelectedTeam();
+    const isActive = activeTeam && t.name.toLowerCase() === activeTeam.name.toLowerCase();
+    const row = document.createElement('div');
+    row.className = 'team-browser-row';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `coaching-team-item${isActive ? ' active' : ''}`;
+    const top = document.createElement('div');
+    top.className = 'finding-top';
+    const nm = document.createElement('span');
+    nm.className = 'drill-name';
+    nm.textContent = t.name;
+    const src = document.createElement('span');
+    src.className = `pill ${t.isPlayCricket ? 'pill-accent' : ''}`;
+    src.textContent = t.isPlayCricket ? (t.latestSeason || 'PlayCricket') : 'Custom';
+    top.append(nm, src);
+
+    const metaBits = [];
+    const pCnt = Math.max(t.players?.length || 0, Number(t.playerCount || 0));
+    if (pCnt) metaBits.push(`${pCnt} players`);
+    if (t.matchCount) metaBits.push(`${t.matchCount} matches`);
+    if (t.trainingSessions?.length) metaBits.push(`${t.trainingSessions.length} plan${t.trainingSessions.length === 1 ? '' : 's'}`);
+    const meta = document.createElement('div');
+    meta.className = 'finding-meta';
+    meta.textContent = metaBits.join(' · ') || (t.description || 'Team');
+
+    btn.append(top, meta);
+    btn.addEventListener('click', () => {
+      browserDialog.close();
+      selectTeam(t);
+    });
+
+    const starBtn = document.createElement('button');
+    starBtn.type = 'button';
+    starBtn.className = `team-star-btn${t.isFavorite ? ' starred' : ''}`;
+    starBtn.textContent = t.isFavorite ? '★' : '☆';
+    starBtn.title = t.isFavorite ? `Unpin ${t.name} from My Teams` : `Star ${t.name} to pin at top`;
+    starBtn.setAttribute('aria-label', starBtn.title);
+    starBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      handleToggleStar(t, true);
+    });
+
+    row.append(btn, starBtn);
+    return row;
+  }
+
+  function renderTeamBrowser() {
+    browserBody.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const titleWrap = document.createElement('div');
+    const title = document.createElement('h2');
+    title.className = 'ai-dialog-title';
+    title.textContent = 'Browse & Star Teams';
+    const sub = document.createElement('div');
+    sub.className = 'kpi-sub';
+    sub.textContent = 'Search all PlayCricket & custom teams. Star (★) your regular teams to pin them at the top.';
+    titleWrap.append(title, sub);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => browserDialog.close());
+    head.append(titleWrap, closeBtn);
+    browserBody.appendChild(head);
+
+    const ctrls = document.createElement('div');
+    ctrls.className = 'explorer-controls';
+    const searchIn = document.createElement('input');
+    searchIn.type = 'search';
+    searchIn.className = 'ctrl-input explorer-search';
+    searchIn.placeholder = 'Search teams (e.g. North Shore U13/1)...';
+    searchIn.value = ch.teamSearch;
+    searchIn.addEventListener('input', () => {
+      const pos = searchIn.selectionStart;
+      ch.teamSearch = searchIn.value;
+      renderTeamBrowser();
+      const next = browserBody.querySelector('input[type="search"]');
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(pos, pos); } catch {}
+      }
+    });
+
+    const seasonSel = document.createElement('select');
+    seasonSel.className = 'ctrl-select';
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = 'All Seasons';
+    seasonSel.appendChild(allOpt);
+    for (const sn of ch.seasons) {
+      const o = document.createElement('option');
+      o.value = sn;
+      o.textContent = sn;
+      if (ch.browserSeason === sn) o.selected = true;
+      seasonSel.appendChild(o);
+    }
+    seasonSel.addEventListener('change', () => {
+      ch.browserSeason = seasonSel.value;
+      renderTeamBrowser();
+    });
+
+    const starOnlyBtn = document.createElement('button');
+    starOnlyBtn.type = 'button';
+    starOnlyBtn.className = `btn${ch.browserStarredOnly ? ' btn-primary' : ''}`;
+    starOnlyBtn.textContent = 'Starred Only';
+    starOnlyBtn.addEventListener('click', () => {
+      ch.browserStarredOnly = !ch.browserStarredOnly;
+      renderTeamBrowser();
+    });
+    ctrls.append(searchIn, seasonSel, starOnlyBtn);
+    browserBody.appendChild(ctrls);
+
+    const q = ch.teamSearch.trim().toLowerCase();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matches = ch.teams.filter((t) => {
+      if (ch.browserStarredOnly && !t.isFavorite) return false;
+      if (ch.browserSeason !== 'all' && t.isPlayCricket) {
+        if (!(t.seasons || []).includes(ch.browserSeason)) return false;
+      }
+      if (tokens.length) {
+        const hay = `${t.name} ${t.description} ${(t.seasons || []).join(' ')}`.toLowerCase();
+        if (!tokens.every((tok) => hay.includes(tok))) return false;
+      }
+      return true;
+    });
+
+    const starredMatches = matches.filter((t) => t.isFavorite);
+    if (!ch.browserStarredOnly && starredMatches.length && !q) {
+      const sLbl = document.createElement('span');
+      sLbl.className = 'section-label';
+      sLbl.textContent = `My Starred Teams (${starredMatches.length})`;
+      browserBody.appendChild(sLbl);
+      const sList = document.createElement('div');
+      sList.className = 'team-browser-list';
+      sList.style.maxHeight = '160px';
+      for (const t of starredMatches) sList.appendChild(buildBrowserTeamRow(t));
+      browserBody.appendChild(sList);
+    }
+
+    const aLbl = document.createElement('span');
+    aLbl.className = 'section-label';
+    aLbl.textContent = q
+      ? `Matching Teams (${matches.length})`
+      : `All PlayCricket & Custom Teams (${matches.length})`;
+    browserBody.appendChild(aLbl);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'team-browser-list';
+    if (!matches.length) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = ch.loading ? 'Loading teams...' : 'No teams match your search.';
+      listEl.appendChild(emp);
+    } else {
+      for (const t of matches) {
+        listEl.appendChild(buildBrowserTeamRow(t));
+      }
+    }
+    browserBody.appendChild(listEl);
+  }
+
+  function openTeamBrowser() {
+    renderTeamBrowser();
+    if (typeof browserDialog.showModal === 'function') browserDialog.showModal();
+    else browserDialog.setAttribute('open', '');
+    setTimeout(() => {
+      browserBody.querySelector('input[type="search"]')?.focus();
+    }, 30);
+  }
+
   async function refresh() {
     ch.loading = true;
     render();
     try {
       const data = await fetchCoachingWorkspace();
       ch.teams = data.teams;
+      ch.seasons = data.seasons || [];
       ch.customDrills = data.customDrills;
       ch.philosophy = data.philosophy;
       ch.philDraft = { ...data.philosophy };
@@ -139,12 +377,16 @@ export function createCoachingHub(container, {
         ch.selectedTeamKey = team.name.toLowerCase();
         const sess = getSelectedSession(team);
         ch.selectedSessionId = sess?.id || '';
+        if (team.isPlayCricket && !team.rosterLoaded && !team.players.length) {
+          loadTeamRosterIfNeeded(team);
+        }
       }
     } catch (err) {
       onToast?.(`Failed to load coaching hub: ${err.message}`);
     } finally {
       ch.loading = false;
       render();
+      if (browserDialog.open) renderTeamBrowser();
     }
   }
 
@@ -372,25 +614,65 @@ export function createCoachingHub(container, {
   }
 
   function renderTeamsTab() {
-    const layout = document.createElement('div');
-    layout.className = 'coaching-layout';
+    const main = document.createElement('div');
+    main.className = 'coaching-main';
 
     const studioPlayers = (ch.appState?.players || []).map((p) => p.name).filter(Boolean);
     const playerNameSet = new Set(studioPlayers.map((n) => n.toLowerCase()));
+    const activeTeam = getSelectedTeam();
 
-    // === LEFT RAIL: TEAMS LIST ===
-    const rail = document.createElement('aside');
-    rail.className = 'coaching-rail';
+    // === PINNED TOP "MY TEAMS" SWITCHER BAR ===
+    const pinnedBar = document.createElement('div');
+    pinnedBar.className = 'coaching-pinned-bar';
 
-    const railHead = document.createElement('div');
-    railHead.className = 'card-head-row';
-    const rTitle = document.createElement('span');
-    rTitle.className = 'section-label';
-    rTitle.textContent = `Teams (${ch.teams.length})`;
+    const pinnedLeft = document.createElement('div');
+    pinnedLeft.className = 'coaching-pinned-list';
+    const lbl = document.createElement('span');
+    lbl.className = 'section-label';
+    lbl.textContent = 'My Teams';
+    pinnedLeft.appendChild(lbl);
+
+    const pinnedTeams = ch.teams.filter((t) => t.isFavorite || !t.isPlayCricket);
+    const showActiveExtra = activeTeam && !pinnedTeams.some((t) => t.name.toLowerCase() === activeTeam.name.toLowerCase());
+    if (!pinnedTeams.length && !showActiveExtra) {
+      const hint = document.createElement('span');
+      hint.className = 'kpi-sub';
+      hint.textContent = ch.loading
+        ? 'Loading teams...'
+        : 'No starred teams yet — click Browse Teams to find & star your regular teams.';
+      pinnedLeft.appendChild(hint);
+    } else {
+      for (const t of pinnedTeams) {
+        const isAct = activeTeam && t.name.toLowerCase() === activeTeam.name.toLowerCase();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn${isAct ? ' btn-primary' : ''}`;
+        btn.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
+        btn.addEventListener('click', () => selectTeam(t));
+        pinnedLeft.appendChild(btn);
+      }
+      if (showActiveExtra) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-primary';
+        btn.textContent = activeTeam.name;
+        pinnedLeft.appendChild(btn);
+      }
+    }
+
+    const pinnedRight = document.createElement('div');
+    pinnedRight.className = 'btn-group';
+    const browseBtn = document.createElement('button');
+    browseBtn.type = 'button';
+    browseBtn.className = 'btn btn-primary';
+    browseBtn.textContent = `Browse Teams (${ch.teams.length})`;
+    browseBtn.title = 'Search all PlayCricket teams & star favorites';
+    browseBtn.addEventListener('click', openTeamBrowser);
+
     const newTeamBtn = document.createElement('button');
     newTeamBtn.type = 'button';
-    newTeamBtn.className = 'btn btn-primary';
-    newTeamBtn.textContent = '+ New Team';
+    newTeamBtn.className = 'btn';
+    newTeamBtn.textContent = '+ New Custom Team';
     newTeamBtn.addEventListener('click', () => {
       ch.editingTeam = {
         mode: 'new',
@@ -402,77 +684,9 @@ export function createCoachingHub(container, {
       };
       render();
     });
-    railHead.append(rTitle, newTeamBtn);
-    rail.appendChild(railHead);
-
-    const searchIn = document.createElement('input');
-    searchIn.type = 'search';
-    searchIn.className = 'ctrl-input';
-    searchIn.placeholder = 'Filter teams...';
-    searchIn.value = ch.teamSearch;
-    searchIn.addEventListener('input', () => {
-      const pos = searchIn.selectionStart;
-      ch.teamSearch = searchIn.value;
-      render();
-      const next = container.querySelector('.coaching-rail input[type="search"]');
-      if (next) {
-        next.focus();
-        try { next.setSelectionRange(pos, pos); } catch {}
-      }
-    });
-    rail.appendChild(searchIn);
-
-    const q = ch.teamSearch.trim().toLowerCase();
-    const filteredTeams = ch.teams.filter((t) => (
-      !q || t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q)
-    ));
-    const activeTeam = getSelectedTeam();
-
-    const listEl = document.createElement('div');
-    listEl.className = 'coaching-team-list';
-    if (!filteredTeams.length) {
-      const emp = document.createElement('div');
-      emp.className = 'kpi-sub';
-      emp.textContent = ch.loading ? 'Loading teams...' : 'No teams yet. Click "+ New Team" to create one.';
-      listEl.appendChild(emp);
-    } else {
-      for (const t of filteredTeams) {
-        const isActive = activeTeam && t.name.toLowerCase() === activeTeam.name.toLowerCase();
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `coaching-team-item${isActive ? ' active' : ''}`;
-        const top = document.createElement('div');
-        top.className = 'finding-top';
-        const nm = document.createElement('span');
-        nm.className = 'drill-name';
-        nm.textContent = t.name;
-        const src = document.createElement('span');
-        src.className = `pill ${t.isPlayCricket ? 'pill-accent' : ''}`;
-        src.textContent = t.isPlayCricket ? 'PlayCricket' : 'Custom';
-        top.append(nm, src);
-        const meta = document.createElement('div');
-        meta.className = 'finding-meta';
-        meta.textContent = `${t.players.length} player${t.players.length === 1 ? '' : 's'} · ${t.trainingSessions.length} session${t.trainingSessions.length === 1 ? '' : 's'}`;
-        btn.append(top, meta);
-        btn.addEventListener('click', () => {
-          ch.selectedTeamKey = t.name.toLowerCase();
-          ch.selectedSessionId = t.trainingSessions[0]?.id || '';
-          ch.editingTeam = null;
-          ch.addingSession = false;
-          ch.aiDraftOpen = false;
-          ch.aiDraftResult = null;
-          ch.addingCustomBlock = false;
-          ch.editingModuleId = '';
-          render();
-        });
-        listEl.appendChild(btn);
-      }
-    }
-    rail.appendChild(listEl);
-
-    // === MAIN WORKSPACE ===
-    const main = document.createElement('div');
-    main.className = 'coaching-main';
+    pinnedRight.append(browseBtn, newTeamBtn);
+    pinnedBar.append(pinnedLeft, pinnedRight);
+    main.appendChild(pinnedBar);
 
     if (ch.editingTeam) {
       main.appendChild(renderTeamEditor(studioPlayers));
@@ -484,11 +698,10 @@ export function createCoachingHub(container, {
         emp.className = 'empty-box';
         emp.textContent = ch.loading
           ? 'Loading teams & training plans from Supabase...'
-          : 'Select a team or click "+ New Team" to start planning sessions.';
+          : 'Click "Browse Teams" to find your PlayCricket team (e.g. North Shore U13/1) or create a custom team.';
         main.appendChild(emp);
       }
-      layout.append(rail, main);
-      return layout;
+      return main;
     }
 
     // Team Header & Roster Strip
@@ -512,6 +725,14 @@ export function createCoachingHub(container, {
       descSpan.textContent = activeTeam.description;
       tTitleWrap.appendChild(descSpan);
     }
+    const tActs = document.createElement('div');
+    tActs.className = 'btn-group';
+    const starBtn = document.createElement('button');
+    starBtn.type = 'button';
+    starBtn.className = `btn${activeTeam.isFavorite ? ' btn-primary' : ''}`;
+    starBtn.textContent = activeTeam.isFavorite ? '★ Starred' : '☆ Pin to Top';
+    starBtn.addEventListener('click', () => handleToggleStar(activeTeam, false));
+
     const editTeamBtn = document.createElement('button');
     editTeamBtn.type = 'button';
     editTeamBtn.className = 'btn';
@@ -527,7 +748,8 @@ export function createCoachingHub(container, {
       };
       render();
     });
-    tHead.append(tTitleWrap, editTeamBtn);
+    tActs.append(starBtn, editTeamBtn);
+    tHead.append(tTitleWrap, tActs);
     teamCard.appendChild(tHead);
 
     if (activeTeam.players.length) {
@@ -552,7 +774,9 @@ export function createCoachingHub(container, {
     } else {
       const rEmp = document.createElement('div');
       rEmp.className = 'kpi-sub';
-      rEmp.textContent = 'No players linked to this squad yet — click Edit Team to add players.';
+      rEmp.textContent = activeTeam.rosterLoading
+        ? `Loading ${activeTeam.name} squad roster from PlayCricket...`
+        : 'No players linked to this squad yet — click Edit Team to add players.';
       teamCard.appendChild(rEmp);
     }
     main.appendChild(teamCard);
@@ -1379,8 +1603,7 @@ export function createCoachingHub(container, {
       main.appendChild(emp);
     }
 
-    layout.append(rail, main);
-    return layout;
+    return main;
   }
 
   function renderLibraryTab() {

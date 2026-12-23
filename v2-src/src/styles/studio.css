@@ -3594,3 +3594,110 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Two-Level Portal Switcher (Player Portal vs Coach Portal) */
+.portal-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 9px;
+  background: #0c121b;
+  border: 1px solid var(--border-strong);
+}
+
+.portal-btn {
+  padding: 5px 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+
+.portal-btn:hover {
+  color: var(--text);
+}
+
+.portal-btn.active {
+  background: var(--accent);
+  color: #06131f;
+}
+
+.segmented.sub-tabs {
+  border-color: var(--border);
+  background: rgba(15, 22, 34, 0.7);
+}
+
+/* Pinned Top My Teams Bar & Team Browser Modal */
+.coaching-pinned-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.coaching-pinned-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.team-browser-dialog {
+  width: min(680px, calc(100vw - 24px));
+}
+
+.team-browser-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.team-browser-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.team-browser-row .coaching-team-item {
+  flex: 1 1 auto;
+}
+
+.team-star-btn {
+  width: 38px;
+  flex: 0 0 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.14s, border-color 0.14s, background 0.14s;
+}
+
+.team-star-btn:hover {
+  background: var(--surface-3);
+  color: #fcd34d;
+}
+
+.team-star-btn.starred {
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.45);
+  background: rgba(252, 211, 77, 0.12);
+}
