@@ -111,8 +111,80 @@ export function createCoachingHub(container, {
     selectedStatsPlayer: '',
     selectedMatchKey: '',
     showResults: true,
-    showSeasonStats: true
+    showSeasonStats: true,
+    scratchpadDrafts: new Map()
   };
+
+  function getTeamScratchpadText(team) {
+    if (!team) return '';
+    const key = team.name.toLowerCase();
+    return ch.scratchpadDrafts.has(key) ? ch.scratchpadDrafts.get(key) : String(team.scratchpad || '');
+  }
+
+  function buildTeamStatsPromptSummary(team, detail, activeSeason) {
+    if (!detail || ((!detail.matches || !detail.matches.length) && (!detail.playersStats || !detail.playersStats.length))) {
+      return '';
+    }
+    const lines = [];
+    const seasonLabel = activeSeason === 'all' ? 'All Seasons' : activeSeason;
+    const sum = detail.teamSummary || {};
+    const recParts = [];
+    if (sum.wins) recParts.push(`${sum.wins}W`);
+    if (sum.losses) recParts.push(`${sum.losses}L`);
+    if (sum.draws) recParts.push(`${sum.draws}D`);
+    if (sum.ties) recParts.push(`${sum.ties}T`);
+    lines.push(`Season: ${seasonLabel} · ${sum.matchesCount || 0} matches${recParts.length ? ` (${recParts.join('-')})` : ''}`);
+
+    const recent = (detail.matches || []).slice(0, 5);
+    if (recent.length) {
+      lines.push('Recent Results:');
+      for (const m of recent) {
+        lines.push(`- ${m.match_date || m.date_display || ''} vs ${m.opponent || 'Opponent'}: ${m.result || 'Pending'}`);
+      }
+    }
+
+    const stats = detail.playersStats || [];
+    if (stats.length) {
+      const disTotals = new Map();
+      const wmTotals = new Map();
+      let totalWides = 0;
+      let totalNoBalls = 0;
+      for (const p of stats) {
+        totalWides += Number(p.wides || 0);
+        totalNoBalls += Number(p.noBalls || 0);
+        for (const d of (p.dismissals || [])) {
+          disTotals.set(d.type, (disTotals.get(d.type) || 0) + Number(d.count || 0));
+        }
+        for (const w of (p.wicketModes || [])) {
+          wmTotals.set(w.type, (wmTotals.get(w.type) || 0) + Number(w.count || 0));
+        }
+      }
+
+      const disSum = Array.from(disTotals.values()).reduce((a, b) => a + b, 0);
+      const topDis = Array.from(disTotals.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([t, c]) => `${t} ${c} (${disSum ? Math.round((c / disSum) * 100) : 0}%)`);
+      lines.push(`Team Batting: ${sum.totalRuns || 0} runs (${sum.totalFours || 0}×4, ${sum.totalSixes || 0}×6)${topDis.length ? ` · Dismissals: ${topDis.join(', ')}` : ''}`);
+
+      const wmSum = Array.from(wmTotals.values()).reduce((a, b) => a + b, 0);
+      const topWm = Array.from(wmTotals.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([t, c]) => `${t} ${c} (${wmSum ? Math.round((c / wmSum) * 100) : 0}%)`);
+      lines.push(`Team Bowling: ${sum.totalWickets || 0} wkts in ${sum.totalOversText || '0.0'} ov · Extras: ${totalWides} Wd / ${totalNoBalls} NB${topWm.length ? ` · Wicket Modes: ${topWm.join(', ')}` : ''}`);
+
+      const topBat = [...stats].filter((p) => p.runs > 0).sort((a, b) => b.runs - a.runs).slice(0, 3);
+      if (topBat.length) {
+        lines.push(`Top Batters: ${topBat.map((p) => `${p.name}: ${p.runs}r (Avg ${p.batAvg != null ? p.batAvg.toFixed(1) : '—'}, SR ${p.strikeRate != null ? p.strikeRate.toFixed(0) : '—'})`).join(' · ')}`);
+      }
+      const topBowl = [...stats].filter((p) => p.wickets > 0).sort((a, b) => b.wickets - a.wickets || (a.economy ?? 999) - (b.economy ?? 999)).slice(0, 3);
+      if (topBowl.length) {
+        lines.push(`Top Bowlers: ${topBowl.map((p) => `${p.name}: ${p.wickets}w (Econ ${p.economy != null ? p.economy.toFixed(2) : '—'})`).join(' · ')}`);
+      }
+    }
+    return lines.join('\n');
+  }
 
   function getActiveSeason(team) {
     if (!team) return 'all';
@@ -211,8 +283,21 @@ export function createCoachingHub(container, {
   function upsertTeamLocal(savedTeam) {
     const key = savedTeam.name.toLowerCase();
     const idx = ch.teams.findIndex((t) => t.name.toLowerCase() === key || (savedTeam.id && t.id === savedTeam.id));
-    if (idx >= 0) ch.teams[idx] = savedTeam;
-    else ch.teams.unshift(savedTeam);
+    if (idx >= 0) {
+      const prev = ch.teams[idx];
+      ch.teams[idx] = {
+        ...prev,
+        ...savedTeam,
+        seasons: savedTeam.seasons?.length ? savedTeam.seasons : (prev.seasons || []),
+        latestSeason: savedTeam.latestSeason || prev.latestSeason || '',
+        matchCount: savedTeam.matchCount || prev.matchCount || 0,
+        playerCount: Math.max(savedTeam.players?.length || 0, prev.playerCount || 0),
+        rosterLoaded: Boolean(prev.rosterLoaded || savedTeam.players?.length),
+        isFavorite: prev.isFavorite
+      };
+    } else {
+      ch.teams.unshift(savedTeam);
+    }
     ch.selectedTeamKey = key;
   }
 
@@ -1634,6 +1719,63 @@ export function createCoachingHub(container, {
       main.appendChild(renderTeamSeasonStatsCard(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
     }
 
+    // === ALWAYS-VISIBLE TRAINING PLAN NOTES & SCRATCHPAD ===
+    const teamKeyLower = activeTeam.name.toLowerCase();
+    const currentNotesVal = getTeamScratchpadText(activeTeam);
+    const savedNotesVal = String(activeTeam.scratchpad || '');
+    const isNotesDirty = currentNotesVal.trim() !== savedNotesVal.trim();
+
+    const notesCard = document.createElement('div');
+    notesCard.className = 'brief-expand-panel';
+
+    const nHead = document.createElement('div');
+    nHead.className = 'expand-top-row';
+    const nTitleWrap = document.createElement('div');
+    nTitleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const nTitle = document.createElement('strong');
+    nTitle.textContent = 'Training Plan Notes & Scratchpad';
+    const nPill = document.createElement('span');
+    nPill.className = 'pill pill-accent';
+    nPill.textContent = 'Auto-fed to AI Draft';
+    nTitleWrap.append(nTitle, nPill);
+
+    const nSaveBtn = document.createElement('button');
+    nSaveBtn.type = 'button';
+    nSaveBtn.className = `btn${isNotesDirty ? ' btn-primary' : ''}`;
+    nSaveBtn.textContent = isNotesDirty ? 'Save Notes*' : 'Save Notes';
+
+    const nTa = document.createElement('textarea');
+    nTa.className = 'comment-textarea';
+    nTa.rows = 3;
+    nTa.placeholder = 'Add ongoing coaching notes, match observations, batting/bowling priorities, player availability, or workload caps — automatically included when running AI Draft Session...';
+    nTa.value = currentNotesVal;
+    nTa.addEventListener('input', () => {
+      ch.scratchpadDrafts.set(teamKeyLower, nTa.value);
+      const dirty = nTa.value.trim() !== String(activeTeam.scratchpad || '').trim();
+      nSaveBtn.className = `btn${dirty ? ' btn-primary' : ''}`;
+      nSaveBtn.textContent = dirty ? 'Save Notes*' : 'Save Notes';
+    });
+
+    nSaveBtn.addEventListener('click', async () => {
+      nSaveBtn.disabled = true;
+      nSaveBtn.textContent = 'Saving...';
+      try {
+        const saved = await saveTeamTrainingPlan(activeTeam, activeTeam.trainingSessions, nTa.value.trim());
+        upsertTeamLocal(saved);
+        ch.scratchpadDrafts.delete(teamKeyLower);
+        onToast?.('Training plan notes saved');
+        render();
+      } catch (err) {
+        nSaveBtn.disabled = false;
+        nSaveBtn.textContent = 'Save Notes*';
+        onToast?.(`Save failed: ${err.message}`);
+      }
+    });
+
+    nHead.append(nTitleWrap, nSaveBtn);
+    notesCard.append(nHead, nTa);
+    main.appendChild(notesCard);
+
     // Session Date Pills Bar
     const sessCard = document.createElement('div');
     sessCard.className = 'brief-expand-panel';
@@ -1885,6 +2027,30 @@ export function createCoachingHub(container, {
       memoTa.value = ch.aiDraftInputs.memo;
       memoTa.addEventListener('input', () => { ch.aiDraftInputs.memo = memoTa.value; });
 
+      const prevReviewForCtx = activeTeam.trainingSessions.find((s) => s.reviewNotes)?.reviewNotes || '';
+      const scratchpadForCtx = getTeamScratchpadText(activeTeam).trim();
+      const ctxRow = document.createElement('div');
+      ctxRow.className = 'coaching-roster-strip';
+      ctxRow.style.alignItems = 'center';
+      const ctxLbl = document.createElement('span');
+      ctxLbl.className = 'kpi-sub';
+      ctxLbl.textContent = 'AI Context:';
+      ctxRow.appendChild(ctxLbl);
+      const addCtxPill = (txt, accent = true) => {
+        const pill = document.createElement('span');
+        pill.className = `pill${accent ? ' pill-accent' : ''}`;
+        pill.textContent = txt;
+        ctxRow.appendChild(pill);
+      };
+      if (scratchpadForCtx) addCtxPill('Team Notes');
+      if (prevReviewForCtx) addCtxPill('Last Review');
+      if (activeDetail && (activeDetail.matches?.length || activeDetail.playersStats?.length)) {
+        addCtxPill(`PlayCricket Stats (${activeDetail.matches?.length || 0}m)`);
+      } else if (activeTeam.isPlayCricket && isDetailLoading) {
+        addCtxPill('Loading PlayCricket Stats...', false);
+      }
+      addCtxPill('Coaching Philosophy');
+
       const actRow = document.createElement('div');
       actRow.className = 'btn-group';
       const draftBtn = document.createElement('button');
@@ -1902,6 +2068,8 @@ export function createCoachingHub(container, {
         render();
         try {
           const prevReview = activeTeam.trainingSessions.find((s) => s.reviewNotes)?.reviewNotes || '';
+          const teamScratchpad = getTeamScratchpadText(activeTeam).trim();
+          const teamStatsContext = buildTeamStatsPromptSummary(activeTeam, activeDetail, activeSeason);
           const draft = await generateAiTeamSessionDraft({
             teamName: activeTeam.name,
             players: activeTeam.players || [],
@@ -1911,6 +2079,8 @@ export function createCoachingHub(container, {
             targetMin: ch.aiDraftInputs.targetMin,
             memo: ch.aiDraftInputs.memo,
             previousReview: prevReview,
+            teamScratchpad,
+            teamStatsContext,
             philosophy: ch.philosophy
           });
           ch.aiDraftResult = draft;
@@ -1923,7 +2093,7 @@ export function createCoachingHub(container, {
         }
       });
       actRow.appendChild(draftBtn);
-      box.append(g, memoTa, actRow);
+      box.append(g, memoTa, ctxRow, actRow);
 
       if (ch.aiDraftResult) {
         const res = ch.aiDraftResult;
@@ -2389,15 +2559,18 @@ export function createCoachingHub(container, {
         sheet.appendChild(modList);
       }
 
-      // Review Notes & Team Scratchpad
-      const notesGrid = document.createElement('div');
-      notesGrid.className = 'coaching-notes-grid';
-
+      // Post-Session Review Notes (Team Scratchpad now lives permanently above Team Training Sessions)
       const revBox = document.createElement('div');
       revBox.className = 'ai-field';
+      const revHead = document.createElement('div');
+      revHead.className = 'expand-top-row';
       const revLbl = document.createElement('span');
       revLbl.className = 'section-label';
       revLbl.textContent = `Post-Session Review (${activeSess.date})`;
+      const revHint = document.createElement('span');
+      revHint.className = 'kpi-sub';
+      revHint.textContent = 'Carried forward automatically into your next AI Draft Session.';
+      revHead.append(revLbl, revHint);
       const revTa = document.createElement('textarea');
       revTa.className = 'comment-textarea';
       revTa.rows = 3;
@@ -2406,6 +2579,7 @@ export function createCoachingHub(container, {
       const revSave = document.createElement('button');
       revSave.type = 'button';
       revSave.className = 'btn';
+      revSave.style.alignSelf = 'flex-start';
       revSave.textContent = 'Save Review Notes';
       revSave.addEventListener('click', async () => {
         const nextSessions = activeTeam.trainingSessions.map((s) => (
@@ -2419,35 +2593,8 @@ export function createCoachingHub(container, {
           onToast?.(`Save failed: ${err.message}`);
         }
       });
-      revBox.append(revLbl, revTa, revSave);
-
-      const spBox = document.createElement('div');
-      spBox.className = 'ai-field';
-      const spLbl = document.createElement('span');
-      spLbl.className = 'section-label';
-      spLbl.textContent = `${activeTeam.name} Scratchpad`;
-      const spTa = document.createElement('textarea');
-      spTa.className = 'comment-textarea';
-      spTa.rows = 3;
-      spTa.placeholder = 'Ongoing ideas, player availability, bowling load reminders...';
-      spTa.value = activeTeam.scratchpad || '';
-      const spSave = document.createElement('button');
-      spSave.type = 'button';
-      spSave.className = 'btn';
-      spSave.textContent = 'Save Scratchpad';
-      spSave.addEventListener('click', async () => {
-        try {
-          const saved = await saveTeamTrainingPlan(activeTeam, activeTeam.trainingSessions, spTa.value.trim());
-          upsertTeamLocal(saved);
-          onToast?.('Team scratchpad saved');
-        } catch (err) {
-          onToast?.(`Save failed: ${err.message}`);
-        }
-      });
-      spBox.append(spLbl, spTa, spSave);
-
-      notesGrid.append(revBox, spBox);
-      sheet.appendChild(notesGrid);
+      revBox.append(revHead, revTa, revSave);
+      sheet.appendChild(revBox);
       main.appendChild(sheet);
     } else {
       const emp = document.createElement('div');

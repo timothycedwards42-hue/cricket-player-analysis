@@ -996,6 +996,8 @@ export async function generateAiTeamSessionDraft({
   targetMin = 90,
   memo = '',
   previousReview = '',
+  teamScratchpad = '',
+  teamStatsContext = '',
   philosophy = null
 } = {}) {
   const phaseGuide = TTP_PHASE_GUIDES[phase] || TTP_PHASE_GUIDES.in_season;
@@ -1019,12 +1021,13 @@ Phase Guidance: ${phaseGuide.guidance}
 Venue Available: ${venueLabel}
 Level: ${levelLabel}
 Total Target Duration: ${safeTarget} minutes
-${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
+${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${teamScratchpad ? `\nTeam Training Plan Notes & Ongoing Scratchpad:\n${teamScratchpad}\n` : ''}${teamStatsContext ? `\nTeam Match Results & Season Stats Context:\n${teamStatsContext}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
 RULES:
 1. Build 4 to 7 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes.
 2. Every drill MUST realistically work at the specified venue (${venueLabel}) and suit ${levelLabel} players (respect junior bowling workloads).
 3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "reflection".
-4. Return ONLY valid JSON with this exact shape:
+4. Where Team Notes, Previous Review, or Match/Stats trends highlight specific issues (e.g. frequent bowled/LBW dismissals, high wides/no-balls, or recent match weaknesses), tailor drills and coaching cues directly to address them.
+5. Return ONLY valid JSON with this exact shape:
 {
   "title": "Short punchy session title (3-6 words)",
   "focusSummary": "1-2 sentence session theme explaining why this plan fits tonight",
