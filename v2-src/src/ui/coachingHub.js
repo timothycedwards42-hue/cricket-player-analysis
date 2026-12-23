@@ -11,6 +11,8 @@ import {
 import {
   fetchCoachingWorkspace,
   fetchPlayCricketTeamRoster,
+  fetchCoachTeamDetail,
+  classifyMatchResult,
   toggleFavoriteTeam,
   saveCoachTeam,
   deleteCoachTeam,
@@ -100,8 +102,93 @@ export function createCoachingHub(container, {
     addingCustomDrill: false,
     // Philosophy draft
     philDraft: { ...DEFAULT_COACHING_PHILOSOPHY },
-    philSaving: false
+    philSaving: false,
+    // PlayCricket team results, scorecards, season stats & player inspector
+    selectedSeasonByTeam: new Map(),
+    teamDetails: new Map(),
+    loadingDetailKey: '',
+    rosterSort: 'runs', // 'runs' | 'wickets' | 'sr' | 'econ' | 'name'
+    selectedStatsPlayer: '',
+    selectedMatchKey: '',
+    showResults: true,
+    showSeasonStats: true
   };
+
+  function getActiveSeason(team) {
+    if (!team) return 'all';
+    const key = team.name.toLowerCase();
+    if (ch.selectedSeasonByTeam.has(key)) return ch.selectedSeasonByTeam.get(key);
+    return team.latestSeason || 'all';
+  }
+
+  function getTeamDetailKey(team, season) {
+    if (!team) return '';
+    return `${season || 'all'}|${team.name.toLowerCase()}`;
+  }
+
+  function getActiveTeamDetail(team) {
+    if (!team || !team.isPlayCricket) return null;
+    const key = getTeamDetailKey(team, getActiveSeason(team));
+    return ch.teamDetails.get(key) || null;
+  }
+
+  function getMatchKey(m) {
+    if (!m) return '';
+    if (m.id != null && m.id !== '') return String(m.id);
+    if (m.match_key != null && m.match_key !== '') return String(m.match_key);
+    return `${String(m.match_date || '').trim()}|${String(m.opponent || '').trim().toLowerCase()}`;
+  }
+
+  function findScorecardForMatch(detail, m) {
+    if (!detail || !m || !detail.matchScorecards) return null;
+    const candidates = [
+      m.id != null && m.id !== '' ? String(m.id) : '',
+      m.match_key != null && m.match_key !== '' ? String(m.match_key) : '',
+      `${String(m.match_date || '').trim()}|${String(m.opponent || '').trim().toLowerCase()}`
+    ].filter(Boolean);
+    for (const k of candidates) {
+      if (detail.matchScorecards.has(k)) return detail.matchScorecards.get(k);
+    }
+    return null;
+  }
+
+  async function ensureTeamDetailLoaded(team) {
+    if (!team || !team.isPlayCricket) return;
+    const season = getActiveSeason(team);
+    const cacheKey = getTeamDetailKey(team, season);
+    if (ch.teamDetails.has(cacheKey) || ch.loadingDetailKey === cacheKey) return;
+    ch.loadingDetailKey = cacheKey;
+    const studioPlayers = (ch.appState?.players || []).map((p) => p.name).filter(Boolean);
+    if (ch.selectedTeamKey === team.name.toLowerCase()) render();
+    try {
+      const detail = await fetchCoachTeamDetail(team.name, season, studioPlayers);
+      ch.teamDetails.set(cacheKey, detail);
+      if (detail.rosterNames && detail.rosterNames.length > 0 && season === (team.latestSeason || 'all')) {
+        team.players = detail.rosterNames;
+        team.rosterLoaded = true;
+      } else if (!team.rosterLoaded && detail.rosterNames && detail.rosterNames.length > 0) {
+        team.players = detail.rosterNames;
+        team.rosterLoaded = true;
+      }
+    } catch (err) {
+      onToast?.(`Failed to load team stats: ${err.message}`);
+    } finally {
+      if (ch.loadingDetailKey === cacheKey) ch.loadingDetailKey = '';
+      if (ch.selectedTeamKey === team.name.toLowerCase()) render();
+    }
+  }
+
+  function focusPlayerStats(playerName, shouldScroll = true) {
+    if (!playerName) return;
+    const same = ch.selectedStatsPlayer.toLowerCase() === playerName.toLowerCase();
+    ch.selectedStatsPlayer = same ? '' : playerName;
+    render();
+    if (!same && shouldScroll) {
+      setTimeout(() => {
+        container.querySelector('#coachPlayerStatsPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 25);
+    }
+  }
 
   function getSelectedTeam() {
     if (!ch.teams.length) return null;
@@ -150,9 +237,14 @@ export function createCoachingHub(container, {
     ch.aiDraftResult = null;
     ch.addingCustomBlock = false;
     ch.editingModuleId = '';
+    ch.selectedStatsPlayer = '';
+    ch.selectedMatchKey = '';
     render();
-    if (t.isPlayCricket && !t.rosterLoaded && !t.rosterLoading) {
-      loadTeamRosterIfNeeded(t);
+    if (t.isPlayCricket) {
+      ensureTeamDetailLoaded(t);
+      if (!t.rosterLoaded && !t.rosterLoading) {
+        loadTeamRosterIfNeeded(t);
+      }
     }
   }
 
@@ -377,8 +469,11 @@ export function createCoachingHub(container, {
         ch.selectedTeamKey = team.name.toLowerCase();
         const sess = getSelectedSession(team);
         ch.selectedSessionId = sess?.id || '';
-        if (team.isPlayCricket && !team.rosterLoaded && !team.players.length) {
-          loadTeamRosterIfNeeded(team);
+        if (team.isPlayCricket) {
+          ensureTeamDetailLoaded(team);
+          if (!team.rosterLoaded && !team.players.length) {
+            loadTeamRosterIfNeeded(team);
+          }
         }
       }
     } catch (err) {
@@ -613,6 +708,715 @@ export function createCoachingHub(container, {
     return card;
   }
 
+  function renderStatKv(label, value) {
+    const row = document.createElement('div');
+    row.className = 'coaching-stat-kv';
+    const k = document.createElement('span');
+    k.textContent = label;
+    const v = document.createElement('strong');
+    v.textContent = value;
+    row.append(k, v);
+    return row;
+  }
+
+  function renderSelectedPlayerPanel(activeTeam, detail, activeSeason, isLoading, playerNameSet) {
+    const pName = ch.selectedStatsPlayer;
+    const pLower = pName.toLowerCase();
+    const pStats = detail?.statsByPlayer?.get(pLower) || null;
+    const hasClips = playerNameSet.has(pLower);
+
+    const panel = document.createElement('div');
+    panel.id = 'coachPlayerStatsPanel';
+    panel.className = 'brief-expand-panel coaching-player-panel';
+
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const title = document.createElement('strong');
+    title.style.fontSize = '0.98rem';
+    title.textContent = pStats?.name || pName;
+    const sPill = document.createElement('span');
+    sPill.className = 'pill pill-accent';
+    sPill.textContent = activeSeason === 'all' ? 'All Seasons' : `Season ${activeSeason}`;
+    titleWrap.append(title, sPill);
+    if (pStats?.matchesCount) {
+      const mPill = document.createElement('span');
+      mPill.className = 'pill';
+      mPill.textContent = `${pStats.matchesCount} match${pStats.matchesCount === 1 ? '' : 'es'}`;
+      titleWrap.appendChild(mPill);
+    }
+    if (pStats?.bowlingType) {
+      const btPill = document.createElement('span');
+      btPill.className = 'pill pill-bowling';
+      btPill.textContent = pStats.bowlingType;
+      titleWrap.appendChild(btPill);
+    }
+
+    const acts = document.createElement('div');
+    acts.className = 'btn-group';
+    if (hasClips) {
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'btn btn-primary';
+      jumpBtn.textContent = 'Open in Studio →';
+      jumpBtn.addEventListener('click', () => onJumpToPlayer?.(pStats?.name || pName));
+      acts.appendChild(jumpBtn);
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', () => {
+      ch.selectedStatsPlayer = '';
+      render();
+    });
+    acts.appendChild(closeBtn);
+    head.append(titleWrap, acts);
+    panel.appendChild(head);
+
+    if (isLoading && !pStats) {
+      const ld = document.createElement('div');
+      ld.className = 'kpi-sub';
+      ld.textContent = `Loading PlayCricket season stats for ${pName}...`;
+      panel.appendChild(ld);
+      return panel;
+    }
+
+    if (!pStats) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = activeTeam.isPlayCricket
+        ? `No PlayCricket stats recorded for ${pName} in ${activeTeam.name} (${activeSeason === 'all' ? 'All Seasons' : activeSeason}).`
+        : 'Season stats are only available for PlayCricket teams.';
+      panel.appendChild(emp);
+      return panel;
+    }
+
+    // 3-column Batting / Bowling / Fielding Breakdown
+    const grid = document.createElement('div');
+    grid.className = 'coaching-player-stat-grid';
+
+    // Batting Card
+    const batCard = document.createElement('div');
+    batCard.className = 'coaching-stat-card';
+    const batLbl = document.createElement('span');
+    batLbl.className = 'section-label';
+    batLbl.textContent = 'Batting';
+    batCard.appendChild(batLbl);
+    const batKv = document.createElement('div');
+    batKv.className = 'coaching-stat-kv-grid';
+    const hsText = pStats.highScore != null ? `${pStats.highScore}${pStats.highScoreNotOut ? '*' : ''}` : '—';
+    batKv.append(
+      renderStatKv('Runs', String(pStats.runs)),
+      renderStatKv('Innings (NO)', `${pStats.inningsBatted} (${pStats.notOuts})`),
+      renderStatKv('Average', pStats.batAvg != null ? pStats.batAvg.toFixed(1) : (pStats.inningsBatted > 0 && pStats.notOuts === pStats.inningsBatted ? `${pStats.runs}*` : '—')),
+      renderStatKv('Strike Rate', pStats.strikeRate != null ? pStats.strikeRate.toFixed(1) : '—'),
+      renderStatKv('High Score', hsText),
+      renderStatKv('4s / 6s', `${pStats.fours} / ${pStats.sixes}`),
+      renderStatKv('50s / 100s', `${pStats.fifties} / ${pStats.hundreds}`),
+      renderStatKv('Dot %', pStats.dotPctBat != null ? `${Math.round(pStats.dotPctBat)}%` : '—')
+    );
+    batCard.appendChild(batKv);
+    if (pStats.dismissals.length) {
+      const dLbl = document.createElement('span');
+      dLbl.className = 'kpi-sub';
+      dLbl.textContent = 'Dismissed by:';
+      const dRow = document.createElement('div');
+      dRow.className = 'coaching-breakdown-pills';
+      for (const d of pStats.dismissals) {
+        const pill = document.createElement('span');
+        pill.className = 'pill';
+        pill.textContent = `${d.type} ${d.count} (${d.pct}%)`;
+        dRow.appendChild(pill);
+      }
+      batCard.append(dLbl, dRow);
+    }
+    grid.appendChild(batCard);
+
+    // Bowling Card
+    const bowlCard = document.createElement('div');
+    bowlCard.className = 'coaching-stat-card';
+    const bowlLbl = document.createElement('span');
+    bowlLbl.className = 'section-label';
+    bowlLbl.textContent = 'Bowling';
+    bowlCard.appendChild(bowlLbl);
+    const bowlKv = document.createElement('div');
+    bowlKv.className = 'coaching-stat-kv-grid';
+    bowlKv.append(
+      renderStatKv('Wickets', String(pStats.wickets)),
+      renderStatKv('Overs (M)', `${pStats.oversText} (${pStats.maidens})`),
+      renderStatKv('Average', pStats.bowlAvg != null ? pStats.bowlAvg.toFixed(1) : '—'),
+      renderStatKv('Economy', pStats.economy != null ? pStats.economy.toFixed(2) : '—'),
+      renderStatKv('Best', pStats.bestFigures),
+      renderStatKv('Runs Conc.', String(pStats.runsConceded)),
+      renderStatKv('Wd / NB', `${pStats.wides} / ${pStats.noBalls}`),
+      renderStatKv('Dot %', pStats.dotPctBowl != null ? `${Math.round(pStats.dotPctBowl)}%` : '—')
+    );
+    bowlCard.appendChild(bowlKv);
+    if (pStats.wicketModes.length) {
+      const wLbl = document.createElement('span');
+      wLbl.className = 'kpi-sub';
+      wLbl.textContent = 'Wicket modes:';
+      const wRow = document.createElement('div');
+      wRow.className = 'coaching-breakdown-pills';
+      for (const w of pStats.wicketModes) {
+        const pill = document.createElement('span');
+        pill.className = 'pill';
+        pill.textContent = `${w.type} ${w.count} (${w.pct}%)`;
+        wRow.appendChild(pill);
+      }
+      bowlCard.append(wLbl, wRow);
+    }
+    grid.appendChild(bowlCard);
+
+    // Fielding Card
+    const fldCard = document.createElement('div');
+    fldCard.className = 'coaching-stat-card';
+    const fldLbl = document.createElement('span');
+    fldLbl.className = 'section-label';
+    fldLbl.textContent = 'Fielding';
+    fldCard.appendChild(fldLbl);
+    const fldKv = document.createElement('div');
+    fldKv.className = 'coaching-stat-kv-grid';
+    fldKv.append(
+      renderStatKv('Total', String(pStats.totalFielding)),
+      renderStatKv('Catches', String(pStats.catches)),
+      renderStatKv('WK Catches', String(pStats.catchesWk)),
+      renderStatKv('Run Outs', String(pStats.runOuts)),
+      renderStatKv('Stumpings', String(pStats.stumpings))
+    );
+    fldCard.appendChild(fldKv);
+    grid.appendChild(fldCard);
+
+    panel.appendChild(grid);
+
+    // Match-by-Match Log Table
+    if (pStats.matchLog && pStats.matchLog.length > 0) {
+      const logLbl = document.createElement('span');
+      logLbl.className = 'section-label';
+      logLbl.textContent = `Match Log (${pStats.matchLog.length})`;
+      panel.appendChild(logLbl);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'coaching-stats-wrap';
+      const tbl = document.createElement('table');
+      tbl.className = 'coaching-stats-table';
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      for (const col of ['Date', 'Opponent', 'Bat', 'Dismissal', 'Bowl', 'Field']) {
+        const th = document.createElement('th');
+        th.textContent = col;
+        hr.appendChild(th);
+      }
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      for (const ml of pStats.matchLog) {
+        const tr = document.createElement('tr');
+        const tdDate = document.createElement('td');
+        tdDate.textContent = ml.date || '—';
+
+        const tdOpp = document.createElement('td');
+        const oppBtn = document.createElement('button');
+        oppBtn.type = 'button';
+        oppBtn.className = 'coaching-table-link';
+        oppBtn.textContent = ml.opponent || 'Opponent';
+        oppBtn.title = 'Open match scorecard in Recent Results';
+        oppBtn.addEventListener('click', () => {
+          const hit = (detail?.matches || []).find((m) => (
+            getMatchKey(m) === ml.matchKey
+            || (String(m.match_date || '').trim() === ml.date && String(m.opponent || '').trim().toLowerCase() === String(ml.opponent || '').toLowerCase())
+          ));
+          if (hit) {
+            ch.selectedMatchKey = getMatchKey(hit);
+            ch.showResults = true;
+            render();
+            setTimeout(() => {
+              container.querySelector('#coachResultsCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 25);
+          }
+        });
+        tdOpp.appendChild(oppBtn);
+
+        const tdBat = document.createElement('td');
+        tdBat.textContent = ml.batted ? `${ml.runs}${ml.notOut ? '*' : ''}${ml.balls ? ` (${ml.balls}b)` : ''}` : 'DNB';
+
+        const tdDis = document.createElement('td');
+        tdDis.textContent = ml.batted ? (ml.notOut ? 'not out' : (ml.dismissal || 'out')) : '—';
+
+        const tdBowl = document.createElement('td');
+        tdBowl.textContent = ml.bowled ? `${ml.wickets}/${ml.runsConceded} (${ml.oversText})` : '—';
+
+        const fldBits = [];
+        if (ml.catches) fldBits.push(`${ml.catches}c`);
+        if (ml.catchesWk) fldBits.push(`${ml.catchesWk}wk`);
+        if (ml.runOuts) fldBits.push(`${ml.runOuts}ro`);
+        if (ml.stumpings) fldBits.push(`${ml.stumpings}st`);
+        const tdFld = document.createElement('td');
+        tdFld.textContent = fldBits.join(' ') || '—';
+
+        tr.append(tdDate, tdOpp, tdBat, tdDis, tdBowl, tdFld);
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      panel.appendChild(wrap);
+    }
+
+    return panel;
+  }
+
+  function renderMatchScorecard(match, detail) {
+    const box = document.createElement('div');
+    box.className = 'coaching-scorecard-box';
+
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex; flex-direction:column; gap:2px;';
+    const title = document.createElement('strong');
+    title.textContent = `${match.round ? `Rd ${match.round} · ` : ''}${match.match_date || match.date_display || ''} vs ${match.opponent || 'Opponent'}`;
+    const sub = document.createElement('span');
+    sub.className = 'kpi-sub';
+    sub.textContent = [match.result, match.grade, match.venue].filter(Boolean).join(' · ') || 'Match details';
+    titleWrap.append(title, sub);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn';
+    closeBtn.textContent = 'Close Scorecard';
+    closeBtn.addEventListener('click', () => {
+      ch.selectedMatchKey = '';
+      render();
+    });
+    head.append(titleWrap, closeBtn);
+    box.appendChild(head);
+
+    const sc = findScorecardForMatch(detail, match);
+    if (!sc || (!sc.batting.length && !sc.bowling.length)) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = 'No ball-by-ball player scorecard rows found for this match.';
+      box.appendChild(emp);
+      return box;
+    }
+
+    const scGrid = document.createElement('div');
+    scGrid.className = 'coaching-scorecard-grid';
+
+    // Batting Scorecard
+    const batSec = document.createElement('div');
+    batSec.style.cssText = 'display:flex; flex-direction:column; gap:6px; min-width:0;';
+    const batLbl = document.createElement('span');
+    batLbl.className = 'section-label';
+    batLbl.textContent = `Batting (${sc.batting.length})`;
+    batSec.appendChild(batLbl);
+    const batWrap = document.createElement('div');
+    batWrap.className = 'coaching-stats-wrap';
+    const batTbl = document.createElement('table');
+    batTbl.className = 'coaching-stats-table';
+    batTbl.innerHTML = '<thead><tr><th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead>';
+    const batTb = document.createElement('tbody');
+    for (const b of sc.batting) {
+      const tr = document.createElement('tr');
+      const tdN = document.createElement('td');
+      const bBtn = document.createElement('button');
+      bBtn.type = 'button';
+      bBtn.className = 'coaching-table-link';
+      bBtn.textContent = b.name;
+      bBtn.addEventListener('click', () => focusPlayerStats(b.name, true));
+      tdN.appendChild(bBtn);
+
+      const tdD = document.createElement('td');
+      tdD.textContent = b.dismissal;
+      tdD.style.color = 'var(--muted)';
+      const tdR = document.createElement('td');
+      tdR.className = 'num';
+      tdR.textContent = `${b.runs}${b.notOut ? '*' : ''}`;
+      const tdB = document.createElement('td');
+      tdB.className = 'num';
+      tdB.textContent = String(b.balls);
+      const td4 = document.createElement('td');
+      td4.className = 'num';
+      td4.textContent = String(b.fours);
+      const td6 = document.createElement('td');
+      td6.className = 'num';
+      td6.textContent = String(b.sixes);
+      const tdSR = document.createElement('td');
+      tdSR.className = 'num';
+      tdSR.textContent = b.sr != null ? b.sr.toFixed(0) : '—';
+      tr.append(tdN, tdD, tdR, tdB, td4, td6, tdSR);
+      batTb.appendChild(tr);
+    }
+    batTbl.appendChild(batTb);
+    batWrap.appendChild(batTbl);
+    batSec.appendChild(batWrap);
+
+    // Bowling Scorecard
+    const bowlSec = document.createElement('div');
+    bowlSec.style.cssText = 'display:flex; flex-direction:column; gap:6px; min-width:0;';
+    const bowlLbl = document.createElement('span');
+    bowlLbl.className = 'section-label';
+    bowlLbl.textContent = `Bowling (${sc.bowling.length})`;
+    bowlSec.appendChild(bowlLbl);
+    const bowlWrap = document.createElement('div');
+    bowlWrap.className = 'coaching-stats-wrap';
+    const bowlTbl = document.createElement('table');
+    bowlTbl.className = 'coaching-stats-table';
+    bowlTbl.innerHTML = '<thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th><th class="num">Wd/NB</th></tr></thead>';
+    const bowlTb = document.createElement('tbody');
+    for (const bw of sc.bowling) {
+      const tr = document.createElement('tr');
+      const tdN = document.createElement('td');
+      const bBtn = document.createElement('button');
+      bBtn.type = 'button';
+      bBtn.className = 'coaching-table-link';
+      bBtn.textContent = bw.name;
+      bBtn.addEventListener('click', () => focusPlayerStats(bw.name, true));
+      tdN.appendChild(bBtn);
+
+      const tdO = document.createElement('td');
+      tdO.className = 'num';
+      tdO.textContent = bw.oversText;
+      const tdM = document.createElement('td');
+      tdM.className = 'num';
+      tdM.textContent = String(bw.maidens);
+      const tdR = document.createElement('td');
+      tdR.className = 'num';
+      tdR.textContent = String(bw.runsConceded);
+      const tdW = document.createElement('td');
+      tdW.className = 'num';
+      tdW.textContent = String(bw.wickets);
+      const tdE = document.createElement('td');
+      tdE.className = 'num';
+      tdE.textContent = bw.econ != null ? bw.econ.toFixed(2) : '—';
+      const tdEx = document.createElement('td');
+      tdEx.className = 'num';
+      tdEx.textContent = `${bw.wides}/${bw.noBalls}`;
+      tr.append(tdN, tdO, tdM, tdR, tdW, tdE, tdEx);
+      bowlTb.appendChild(tr);
+    }
+    bowlTbl.appendChild(bowlTb);
+    bowlWrap.appendChild(bowlTbl);
+    bowlSec.appendChild(bowlWrap);
+
+    scGrid.append(batSec, bowlSec);
+    box.appendChild(scGrid);
+    return box;
+  }
+
+  function renderRecentResultsCard(activeTeam, detail, activeSeason, isLoading) {
+    const card = document.createElement('div');
+    card.id = 'coachResultsCard';
+    card.className = 'brief-expand-panel';
+
+    const matches = detail?.matches || [];
+    const sum = detail?.teamSummary;
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const left = document.createElement('div');
+    left.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const title = document.createElement('strong');
+    title.textContent = `Recent Results (${matches.length})`;
+    left.appendChild(title);
+    if (sum && (sum.wins || sum.losses || sum.draws || sum.ties)) {
+      const recParts = [];
+      if (sum.wins) recParts.push(`${sum.wins}W`);
+      if (sum.losses) recParts.push(`${sum.losses}L`);
+      if (sum.draws) recParts.push(`${sum.draws}D`);
+      if (sum.ties) recParts.push(`${sum.ties}T`);
+      const recPill = document.createElement('span');
+      recPill.className = 'pill pill-accent';
+      recPill.textContent = recParts.join(' · ');
+      left.appendChild(recPill);
+    }
+
+    const togBtn = document.createElement('button');
+    togBtn.type = 'button';
+    togBtn.className = 'btn';
+    togBtn.textContent = ch.showResults ? 'Hide' : 'Show';
+    togBtn.addEventListener('click', () => {
+      ch.showResults = !ch.showResults;
+      render();
+    });
+    head.append(left, togBtn);
+    card.appendChild(head);
+
+    if (!ch.showResults) return card;
+
+    if (isLoading && !detail) {
+      const ld = document.createElement('div');
+      ld.className = 'kpi-sub';
+      ld.textContent = `Loading match results for ${activeTeam.name} (${activeSeason === 'all' ? 'All Seasons' : activeSeason})...`;
+      card.appendChild(ld);
+      return card;
+    }
+
+    if (!matches.length) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = `No PlayCricket matches found for ${activeTeam.name} (${activeSeason === 'all' ? 'All Seasons' : activeSeason}).`;
+      card.appendChild(emp);
+      return card;
+    }
+
+    const strip = document.createElement('div');
+    strip.className = 'coaching-results-strip';
+    let selectedMatchObj = null;
+
+    for (const m of matches.slice(0, 30)) {
+      const mk = getMatchKey(m);
+      const isAct = ch.selectedMatchKey === mk;
+      if (isAct) selectedMatchObj = m;
+      const outcome = classifyMatchResult(m.result, activeTeam.name, m.opponent);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `coaching-result-card${outcome !== 'other' ? ` res-${outcome}` : ''}${isAct ? ' active' : ''}`;
+      btn.title = 'Click to view batting & bowling scorecard';
+
+      const top = document.createElement('div');
+      top.className = 'finding-top';
+      const metaTop = document.createElement('span');
+      metaTop.className = 'finding-meta';
+      metaTop.textContent = `${m.round ? `Rd ${m.round} · ` : ''}${m.match_date || m.date_display || ''}`;
+      top.appendChild(metaTop);
+      if (outcome !== 'other') {
+        const rp = document.createElement('span');
+        rp.className = `coaching-res-pill ${outcome}`;
+        rp.textContent = outcome === 'win' ? 'W' : outcome === 'loss' ? 'L' : outcome === 'tie' ? 'T' : 'D';
+        top.appendChild(rp);
+      }
+
+      const opp = document.createElement('strong');
+      opp.style.fontSize = '0.84rem';
+      opp.textContent = `vs ${m.opponent || 'Opponent'}`;
+
+      const resLine = document.createElement('span');
+      resLine.style.cssText = 'font-size:0.75rem; color:var(--text);';
+      resLine.textContent = m.result || 'Result pending';
+
+      const foot = document.createElement('span');
+      foot.className = 'finding-meta';
+      foot.textContent = [m.grade, m.venue, isAct ? 'Hide scorecard' : 'Scorecard'].filter(Boolean).join(' · ');
+
+      btn.append(top, opp, resLine, foot);
+      btn.addEventListener('click', () => {
+        ch.selectedMatchKey = isAct ? '' : mk;
+        render();
+      });
+      strip.appendChild(btn);
+    }
+
+    card.appendChild(strip);
+
+    if (selectedMatchObj) {
+      card.appendChild(renderMatchScorecard(selectedMatchObj, detail));
+    }
+
+    return card;
+  }
+
+  function renderTeamSeasonStatsCard(activeTeam, detail, activeSeason, isLoading, playerNameSet) {
+    const card = document.createElement('div');
+    card.className = 'brief-expand-panel';
+
+    const seasonLabel = activeSeason === 'all' ? 'All Seasons' : activeSeason;
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const title = document.createElement('strong');
+    title.textContent = `Team Season Stats — ${seasonLabel}`;
+
+    const right = document.createElement('div');
+    right.className = 'btn-group';
+    if (ch.showSeasonStats && detail?.playersStats?.length) {
+      const sortSeg = document.createElement('div');
+      sortSeg.className = 'segmented';
+      for (const [val, lbl] of [['runs', 'Runs'], ['wickets', 'Wickets'], ['sr', 'SR'], ['econ', 'Econ'], ['name', 'Name']]) {
+        const sb = document.createElement('button');
+        sb.type = 'button';
+        sb.className = `seg-btn${ch.rosterSort === val ? ' active' : ''}`;
+        sb.textContent = lbl;
+        sb.addEventListener('click', () => {
+          ch.rosterSort = val;
+          render();
+        });
+        sortSeg.appendChild(sb);
+      }
+      right.appendChild(sortSeg);
+    }
+    const togBtn = document.createElement('button');
+    togBtn.type = 'button';
+    togBtn.className = 'btn';
+    togBtn.textContent = ch.showSeasonStats ? 'Hide' : 'Show';
+    togBtn.addEventListener('click', () => {
+      ch.showSeasonStats = !ch.showSeasonStats;
+      render();
+    });
+    right.appendChild(togBtn);
+    head.append(title, right);
+    card.appendChild(head);
+
+    if (!ch.showSeasonStats) return card;
+
+    if (isLoading && !detail) {
+      const ld = document.createElement('div');
+      ld.className = 'kpi-sub';
+      ld.textContent = `Calculating season leaderboard for ${activeTeam.name}...`;
+      card.appendChild(ld);
+      return card;
+    }
+
+    const stats = detail?.playersStats ? [...detail.playersStats] : [];
+    const sum = detail?.teamSummary;
+    if (!stats.length || !sum) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = `No season stats recorded for ${activeTeam.name} (${seasonLabel}).`;
+      card.appendChild(emp);
+      return card;
+    }
+
+    // 4-tile KPI Strip
+    const kpiStrip = document.createElement('div');
+    kpiStrip.className = 'coaching-kpi-strip';
+
+    const makeKpi = (lbl, val, sub) => {
+      const tile = document.createElement('div');
+      tile.className = 'coaching-kpi-tile';
+      const l = document.createElement('span');
+      l.className = 'section-label';
+      l.textContent = lbl;
+      const v = document.createElement('span');
+      v.className = 'coaching-kpi-val';
+      v.textContent = val;
+      const s = document.createElement('span');
+      s.className = 'kpi-sub';
+      s.textContent = sub;
+      tile.append(l, v, s);
+      return tile;
+    };
+
+    const recBits = [];
+    if (sum.wins) recBits.push(`${sum.wins}W`);
+    if (sum.losses) recBits.push(`${sum.losses}L`);
+    if (sum.draws) recBits.push(`${sum.draws}D`);
+    if (sum.ties) recBits.push(`${sum.ties}T`);
+
+    const leadersSub = [
+      sum.topBat ? `Bat: ${sum.topBat.name} (${sum.topBat.runs})` : 'Bat: —',
+      sum.topBowl ? `Bowl: ${sum.topBowl.name} (${sum.topBowl.wickets}w)` : 'Bowl: —'
+    ].join(' · ');
+
+    kpiStrip.append(
+      makeKpi('Matches', String(sum.matchesCount), recBits.length ? recBits.join(' · ') : `${stats.length} squad players`),
+      makeKpi('Team Runs', String(sum.totalRuns), `${sum.totalFours} fours · ${sum.totalSixes} sixes`),
+      makeKpi('Team Wickets', String(sum.totalWickets), `${sum.totalOversText} overs · ${sum.totalFielding} fielding`),
+      makeKpi('Season Leaders', sum.topBat ? `${sum.topBat.runs}r / ${sum.topBowl ? `${sum.topBowl.wickets}w` : '0w'}` : '—', leadersSub)
+    );
+    card.appendChild(kpiStrip);
+
+    // Sort stats table
+    const sortKey = ch.rosterSort || 'runs';
+    stats.sort((a, b) => {
+      if (sortKey === 'name') return a.name.localeCompare(b.name);
+      if (sortKey === 'wickets') {
+        return (b.wickets - a.wickets)
+          || ((a.economy ?? 999) - (b.economy ?? 999))
+          || ((a.bowlAvg ?? 999) - (b.bowlAvg ?? 999))
+          || a.name.localeCompare(b.name);
+      }
+      if (sortKey === 'sr') {
+        const srA = a.ballsFaced > 0 ? a.strikeRate : -1;
+        const srB = b.ballsFaced > 0 ? b.strikeRate : -1;
+        return (srB - srA) || (b.runs - a.runs) || a.name.localeCompare(b.name);
+      }
+      if (sortKey === 'econ') {
+        const eA = a.ballsBowled > 0 ? a.economy : 9999;
+        const eB = b.ballsBowled > 0 ? b.economy : 9999;
+        return (eA - eB) || (b.wickets - a.wickets) || a.name.localeCompare(b.name);
+      }
+      // default 'runs'
+      return (b.runs - a.runs)
+        || ((b.batAvg ?? -1) - (a.batAvg ?? -1))
+        || ((b.strikeRate ?? -1) - (a.strikeRate ?? -1))
+        || a.name.localeCompare(b.name);
+    });
+
+    const wrap = document.createElement('div');
+    wrap.className = 'coaching-stats-wrap';
+    const tbl = document.createElement('table');
+    tbl.className = 'coaching-stats-table';
+    tbl.innerHTML = '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">HS</th><th class="num">Wkts</th><th class="num">Ov</th><th class="num">BAvg</th><th class="num">Econ</th><th class="num">Fld</th><th></th></tr></thead>';
+    const tbody = document.createElement('tbody');
+
+    stats.forEach((p, idx) => {
+      const isSel = ch.selectedStatsPlayer && ch.selectedStatsPlayer.toLowerCase() === p.name.toLowerCase();
+      const hasClips = playerNameSet.has(p.name.toLowerCase());
+      const tr = document.createElement('tr');
+      tr.className = `clickable-row${isSel ? ' selected' : ''}`;
+      tr.title = `Click to inspect ${p.name}'s full season stats & match log`;
+      tr.addEventListener('click', () => focusPlayerStats(p.name, true));
+
+      const cells = [
+        { cls: 'num', text: String(idx + 1) },
+        { cls: '', text: p.name },
+        { cls: 'num', text: String(p.matchesCount) },
+        { cls: 'num', text: String(p.inningsBatted) },
+        { cls: 'num', text: String(p.runs) },
+        { cls: 'num', text: p.batAvg != null ? p.batAvg.toFixed(1) : (p.inningsBatted > 0 && p.notOuts === p.inningsBatted ? `${p.runs}*` : '—') },
+        { cls: 'num', text: p.strikeRate != null ? p.strikeRate.toFixed(1) : '—' },
+        { cls: 'num', text: p.highScore != null ? `${p.highScore}${p.highScoreNotOut ? '*' : ''}` : '—' },
+        { cls: 'num', text: String(p.wickets) },
+        { cls: 'num', text: p.inningsBowled > 0 ? p.oversText : '—' },
+        { cls: 'num', text: p.bowlAvg != null ? p.bowlAvg.toFixed(1) : '—' },
+        { cls: 'num', text: p.economy != null ? p.economy.toFixed(2) : '—' },
+        { cls: 'num', text: String(p.totalFielding) }
+      ];
+      cells.forEach((c, ci) => {
+        const td = document.createElement('td');
+        if (c.cls) td.className = c.cls;
+        if (ci === 1) {
+          const strong = document.createElement('strong');
+          strong.textContent = c.text;
+          td.appendChild(strong);
+          if (p.bowlingType) {
+            const bt = document.createElement('span');
+            bt.className = 'kpi-sub';
+            bt.style.marginLeft = '6px';
+            bt.textContent = p.bowlingType;
+            td.appendChild(bt);
+          }
+        } else {
+          td.textContent = c.text;
+        }
+        tr.appendChild(td);
+      });
+
+      const tdAct = document.createElement('td');
+      if (hasClips) {
+        const sBtn = document.createElement('button');
+        sBtn.type = 'button';
+        sBtn.className = 'link-btn';
+        sBtn.textContent = 'Studio →';
+        sBtn.title = `Open ${p.name} in Player Portal Studio`;
+        sBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          onJumpToPlayer?.(p.name);
+        });
+        tdAct.appendChild(sBtn);
+      }
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+
+    tbl.appendChild(tbody);
+    wrap.appendChild(tbl);
+    card.appendChild(wrap);
+    return card;
+  }
+
   function renderTeamsTab() {
     const main = document.createElement('div');
     main.className = 'coaching-main';
@@ -727,6 +1531,36 @@ export function createCoachingHub(container, {
     }
     const tActs = document.createElement('div');
     tActs.className = 'btn-group';
+    const activeSeason = getActiveSeason(activeTeam);
+    const activeDetail = getActiveTeamDetail(activeTeam);
+    const isDetailLoading = activeTeam.isPlayCricket && ch.loadingDetailKey === getTeamDetailKey(activeTeam, activeSeason);
+
+    if (activeTeam.isPlayCricket && Array.isArray(activeTeam.seasons) && activeTeam.seasons.length > 0) {
+      const seasonSel = document.createElement('select');
+      seasonSel.className = 'ctrl-select';
+      seasonSel.setAttribute('aria-label', `Select season for ${activeTeam.name}`);
+      seasonSel.title = 'Switch PlayCricket season for results & stats';
+      for (const sn of activeTeam.seasons) {
+        const o = document.createElement('option');
+        o.value = sn;
+        o.textContent = sn;
+        if (activeSeason === sn) o.selected = true;
+        seasonSel.appendChild(o);
+      }
+      const allOpt = document.createElement('option');
+      allOpt.value = 'all';
+      allOpt.textContent = 'All Seasons';
+      if (activeSeason === 'all') allOpt.selected = true;
+      seasonSel.appendChild(allOpt);
+      seasonSel.addEventListener('change', () => {
+        ch.selectedSeasonByTeam.set(activeTeam.name.toLowerCase(), seasonSel.value);
+        ch.selectedMatchKey = '';
+        render();
+        ensureTeamDetailLoaded(activeTeam);
+      });
+      tActs.appendChild(seasonSel);
+    }
+
     const starBtn = document.createElement('button');
     starBtn.type = 'button';
     starBtn.className = `btn${activeTeam.isFavorite ? ' btn-primary' : ''}`;
@@ -752,34 +1586,53 @@ export function createCoachingHub(container, {
     tHead.append(tTitleWrap, tActs);
     teamCard.appendChild(tHead);
 
-    if (activeTeam.players.length) {
+    const displayRoster = (activeTeam.isPlayCricket && activeDetail?.rosterNames?.length)
+      ? activeDetail.rosterNames
+      : (activeTeam.players || []);
+    if (displayRoster.length) {
+      const rHint = document.createElement('div');
+      rHint.className = 'kpi-sub';
+      rHint.textContent = activeTeam.isPlayCricket
+        ? 'Click any player to inspect season stats & match log (highlighted players also have Studio clips).'
+        : 'Click any player to inspect details (highlighted players have Studio clips).';
+      teamCard.appendChild(rHint);
+
       const rosterRow = document.createElement('div');
       rosterRow.className = 'coaching-roster-strip';
-      for (const pName of activeTeam.players) {
+      for (const pName of displayRoster) {
         const hasClips = playerNameSet.has(pName.toLowerCase());
-        const chip = document.createElement(hasClips ? 'button' : 'span');
-        if (hasClips) {
-          chip.type = 'button';
-          chip.className = 'pill pill-clickable pill-batting';
-          chip.title = `Open ${pName} in Studio`;
-          chip.addEventListener('click', () => onJumpToPlayer?.(pName));
-        } else {
-          chip.className = 'pill';
-          chip.title = 'No clips saved for this player yet';
-        }
+        const isSel = ch.selectedStatsPlayer && ch.selectedStatsPlayer.toLowerCase() === pName.toLowerCase();
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `pill pill-clickable${hasClips ? ' pill-batting' : ''}${isSel ? ' pill-active-player' : ''}`;
+        chip.title = hasClips
+          ? `Click to view ${pName}'s season stats (has Studio clips)`
+          : `Click to view ${pName}'s season stats`;
         chip.textContent = pName;
+        chip.addEventListener('click', () => focusPlayerStats(pName, false));
         rosterRow.appendChild(chip);
       }
       teamCard.appendChild(rosterRow);
     } else {
       const rEmp = document.createElement('div');
       rEmp.className = 'kpi-sub';
-      rEmp.textContent = activeTeam.rosterLoading
+      rEmp.textContent = (activeTeam.rosterLoading || isDetailLoading)
         ? `Loading ${activeTeam.name} squad roster from PlayCricket...`
         : 'No players linked to this squad yet — click Edit Team to add players.';
       teamCard.appendChild(rEmp);
     }
     main.appendChild(teamCard);
+
+    // === INLINE PLAYER SEASON STATS & MATCH LOG INSPECTOR ===
+    if (ch.selectedStatsPlayer) {
+      main.appendChild(renderSelectedPlayerPanel(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
+    }
+
+    // === PLAYCRICKET RECENT RESULTS & TEAM SEASON STATS ===
+    if (activeTeam.isPlayCricket) {
+      main.appendChild(renderRecentResultsCard(activeTeam, activeDetail, activeSeason, isDetailLoading));
+      main.appendChild(renderTeamSeasonStatsCard(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
+    }
 
     // Session Date Pills Bar
     const sessCard = document.createElement('div');

@@ -451,3 +451,672 @@ export async function saveCoachingPhilosophy(philObj) {
   if (error) throw error;
   return clean;
 }
+
+const teamDetailCache = new Map();
+
+export function ballsToOversText(balls) {
+  const b = Math.max(0, Number(balls) || 0);
+  const ov = Math.floor(b / 6);
+  const rem = b % 6;
+  return `${ov}.${rem}`;
+}
+
+export function formatWicketKeyLabel(key) {
+  const k = String(key || '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (!k) return '';
+  const map = {
+    bowled: 'Bowled',
+    lbw: 'LBW',
+    caught_field: 'Caught',
+    caught: 'Caught',
+    caught_behind: 'Caught Behind',
+    caught_and_bowled: 'C&B',
+    c_and_b: 'C&B',
+    stumped: 'Stumped',
+    run_out: 'Run Out',
+    hit_wicket: 'Hit Wicket',
+    retired: 'Retired',
+    retired_out: 'Retired Out',
+    retired_not_out: 'Retired NO',
+    obstructing_field: 'Obstructing'
+  };
+  if (map[k]) return map[k];
+  return k.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+export function classifyDismissalText(text) {
+  const s = String(text || '').trim().toLowerCase();
+  if (!s || s === 'not out' || s === 'no') return '';
+  if (s.includes('retired')) return '';
+  if (s.includes('c & b') || s.includes('c&b') || s.includes('caught & bowled') || s.includes('caught and bowled')) return 'C&B';
+  if (s.startsWith('st ') || s.includes('stumped')) return 'Stumped';
+  if (s.includes('run out')) return 'Run Out';
+  if (s.startsWith('lbw') || s.includes(' lbw')) return 'LBW';
+  if (s.includes('hit wicket')) return 'Hit Wicket';
+  if (s.startsWith('b ') || s.includes('bowled')) return 'Bowled';
+  if (s.startsWith('c ') || s.includes('caught')) return 'Caught';
+  return 'Other';
+}
+
+function normAlphaNum(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function distinctTokens(s) {
+  const stop = new Set(['cc', 'cricket', 'club', 'team', 'the', 'and', 'div', 'division', 'grade', 'xi', 's', 'men', 'women', 'boys', 'girls', 'junior', 'juniors', 'youth', 'stage', 'comp', 'competition']);
+  return normAlphaNum(s)
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 2 && !stop.has(tok) && !/^u\d+s?$/.test(tok) && !/^\d+s?$/.test(tok));
+}
+
+export function classifyMatchResult(resultText, teamName = '', opponent = '') {
+  const raw = String(resultText || '').trim().toLowerCase();
+  if (!raw || raw.includes('pending') || raw.includes('tbc')) return 'other';
+  if (/\btied?\b/.test(raw)) return 'tie';
+  if (/\b(draw|drawn|no result|abandoned|washout|washed out|cancelled|canceled)\b/.test(raw)) return 'draw';
+
+  const wonIdx = raw.search(/\s+(won|defeated|def\.?|beat)\b/);
+  if (wonIdx > 0) {
+    const winnerPart = raw.slice(0, wonIdx).trim();
+    const wNorm = normAlphaNum(winnerPart);
+    const tNorm = normAlphaNum(teamName);
+    const oNorm = normAlphaNum(opponent);
+    if (tNorm && wNorm.includes(tNorm)) return 'win';
+    if (oNorm && wNorm.includes(oNorm)) return 'loss';
+
+    const wToks = new Set(distinctTokens(winnerPart));
+    const tScore = distinctTokens(teamName).filter((t) => wToks.has(t)).length;
+    const oScore = distinctTokens(opponent).filter((t) => wToks.has(t)).length;
+    if (tScore > oScore) return 'win';
+    if (oScore > tScore) return 'loss';
+  }
+  return 'other';
+}
+
+function parseNameParts(raw) {
+  const parts = String(raw || '').trim().replace(/\./g, '').split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return { first: parts[0] || '', last: '', isInitial: false };
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  return { first, last, isInitial: first.length === 1 };
+}
+
+export function resolveCanonicalName(rawName, poolNames = []) {
+  const clean = String(rawName || '').trim();
+  if (!clean) return '';
+  const exactPool = new Map();
+  for (const p of poolNames) {
+    const pn = String(p || '').trim();
+    if (pn) exactPool.set(pn.toLowerCase(), pn);
+  }
+  const parts = parseNameParts(clean);
+  if (!parts.isInitial || !parts.last) {
+    return exactPool.get(clean.toLowerCase()) || clean;
+  }
+  const fi = parts.first.toLowerCase();
+  const ln = parts.last.toLowerCase();
+  const candidates = [];
+  const seen = new Set();
+  for (const p of poolNames) {
+    const pn = String(p || '').trim();
+    if (!pn) continue;
+    const key = pn.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const pp = parseNameParts(pn);
+    if (!pp.isInitial && pp.first.toLowerCase().startsWith(fi) && pp.last.toLowerCase() === ln) {
+      candidates.push(pn);
+    }
+  }
+  if (candidates.length === 1) return candidates[0];
+  return exactPool.get(clean.toLowerCase()) || clean;
+}
+
+function matchRowActivityScore(r) {
+  if (!r) return 0;
+  return (r.batted ? 4 : 0)
+    + (r.bowled ? 4 : 0)
+    + (Number(r.runs) || 0)
+    + (Number(r.balls) || 0)
+    + (Number(r.balls_bowled) || 0)
+    + (Number(r.wickets) || 0) * 5
+    + (Number(r.catches) || 0)
+    + (Number(r.catches_wk) || 0)
+    + (Number(r.run_outs) || 0)
+    + (Number(r.stumpings) || 0);
+}
+
+function normalizeBowlingType(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'spin') return 'Spin';
+  if (s === 'pace') return 'Pace';
+  return '';
+}
+
+function getSeasonRowWicketModes(ssRows) {
+  const totals = new Map();
+  const cols = [
+    ['bowled', 'wickets_bowled'],
+    ['lbw', 'wickets_lbw'],
+    ['caught_field', 'wickets_caught_field'],
+    ['caught_behind', 'wickets_caught_behind'],
+    ['caught_and_bowled', 'wickets_caught_and_bowled'],
+    ['stumped', 'wickets_stumped'],
+    ['hit_wicket', 'wickets_hit_wicket']
+  ];
+  for (const ss of ssRows) {
+    for (const [k, col] of cols) {
+      const n = Number(ss?.[col] || 0);
+      if (n > 0) {
+        const lbl = formatWicketKeyLabel(k);
+        totals.set(lbl, (totals.get(lbl) || 0) + n);
+      }
+    }
+  }
+  const sum = Array.from(totals.values()).reduce((a, b) => a + b, 0);
+  return Array.from(totals.entries())
+    .map(([type, count]) => ({ type, count, pct: sum > 0 ? Math.round((count / sum) * 100) : 0 }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+}
+
+function parseOversToBalls(oversVal) {
+  if (oversVal == null || oversVal === '') return 0;
+  const s = String(oversVal).trim();
+  const m = s.match(/^(\d+)(?:\.(\d+))?$/);
+  if (!m) return 0;
+  return (Number(m[1]) || 0) * 6 + Math.min(5, Number(m[2] || 0));
+}
+
+export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers = []) {
+  const cleanTeam = String(teamName || '').trim();
+  const normSeason = season && season !== 'all' ? String(season).trim() : 'all';
+  const cacheKey = `${normSeason}|${cleanTeam.toLowerCase()}`;
+  if (!cleanTeam) {
+    return {
+      teamName: '',
+      season: normSeason,
+      matches: [],
+      rosterNames: [],
+      playersStats: [],
+      statsByPlayer: new Map(),
+      matchScorecards: new Map(),
+      teamSummary: {
+        matchesCount: 0, wins: 0, losses: 0, draws: 0, ties: 0,
+        totalRuns: 0, totalWickets: 0, totalBallsBowled: 0, totalOversText: '0.0',
+        totalFours: 0, totalSixes: 0, totalFielding: 0, topBat: null, topBowl: null
+      }
+    };
+  }
+  if (teamDetailCache.has(cacheKey)) {
+    return teamDetailCache.get(cacheKey);
+  }
+
+  let mQ = supabase
+    .from('matches')
+    .select('*')
+    .eq('team', cleanTeam)
+    .order('match_date', { ascending: false })
+    .limit(250);
+  let ssQ = supabase
+    .from('player_season_stats')
+    .select('*')
+    .eq('team', cleanTeam)
+    .limit(500);
+  let pmQ = supabase
+    .from('player_match_stats')
+    .select('player_name, match_key, match_date, season, team, opponent, batted, batting_order, not_out, runs, balls, dot_balls_faced, fours, sixes, dismissal, dismissal_type, bowled, bowling_type, balls_bowled, dot_balls_bowled, maidens, runs_conceded, wickets, wickets_detail, wides, no_balls, catches, catches_wk, run_outs, stumpings')
+    .eq('team', cleanTeam)
+    .order('match_date', { ascending: false })
+    .limit(1000);
+
+  if (normSeason !== 'all') {
+    mQ = mQ.eq('season', normSeason);
+    ssQ = ssQ.eq('season', normSeason);
+    pmQ = pmQ.eq('season', normSeason);
+  }
+
+  const [mRes, ssRes, pmRes] = await Promise.allSettled([mQ, ssQ, pmQ]);
+  const matches = mRes.status === 'fulfilled' && !mRes.value.error && Array.isArray(mRes.value.data)
+    ? mRes.value.data
+    : [];
+  const ssRows = ssRes.status === 'fulfilled' && !ssRes.value.error && Array.isArray(ssRes.value.data)
+    ? ssRes.value.data
+    : [];
+  const pmRows = pmRes.status === 'fulfilled' && !pmRes.value.error && Array.isArray(pmRes.value.data)
+    ? pmRes.value.data
+    : [];
+
+  // Build canonical name pool (known Studio players + season stats + match stats)
+  const fullPool = Array.from(new Set([
+    ...(Array.isArray(knownPlayers) ? knownPlayers : []),
+    ...ssRows.map((r) => String(r.player_name || '').trim()),
+    ...pmRows.map((r) => String(r.player_name || '').trim())
+  ].filter(Boolean)));
+
+  // Deduplicate match stats per (canonicalPlayerLower, match_key)
+  const dedupedByPlayerMatch = new Map();
+  for (const r of pmRows) {
+    const rawName = String(r.player_name || '').trim();
+    if (!rawName) continue;
+    const canon = resolveCanonicalName(rawName, fullPool) || rawName;
+    const pLower = canon.toLowerCase();
+    const mKey = String(r.match_key || `${r.match_date || ''}|${String(r.opponent || '').trim().toLowerCase()}`).trim();
+    const compKey = `${pLower}||${mKey}`;
+    const prev = dedupedByPlayerMatch.get(compKey);
+    if (!prev || matchRowActivityScore(r) > matchRowActivityScore(prev.row)) {
+      dedupedByPlayerMatch.set(compKey, { canon, pLower, mKey, row: r });
+    }
+  }
+
+  // Group deduplicated rows by player and by match
+  const pmByPlayer = new Map(); // pLower -> { name, rows[] }
+  const matchRowsMap = new Map(); // matchKey -> array of { canon, row }
+  const matchFallbackMap = new Map(); // `${date}|${oppLower}` -> canonical matchKey
+
+  for (const item of dedupedByPlayerMatch.values()) {
+    if (!pmByPlayer.has(item.pLower)) {
+      pmByPlayer.set(item.pLower, { name: item.canon, rows: [] });
+    }
+    pmByPlayer.get(item.pLower).rows.push(item.row);
+
+    if (!matchRowsMap.has(item.mKey)) matchRowsMap.set(item.mKey, []);
+    matchRowsMap.get(item.mKey).push({ canon: item.canon, row: item.row });
+
+    const fbKey = `${String(item.row.match_date || '').trim()}|${String(item.row.opponent || '').trim().toLowerCase()}`;
+    if (fbKey !== '|' && !matchFallbackMap.has(fbKey)) {
+      matchFallbackMap.set(fbKey, item.mKey);
+    }
+  }
+
+  // Group season fallback rows by canonical player
+  const ssByPlayer = new Map();
+  for (const r of ssRows) {
+    const rawName = String(r.player_name || '').trim();
+    if (!rawName) continue;
+    const canon = resolveCanonicalName(rawName, fullPool) || rawName;
+    const pLower = canon.toLowerCase();
+    if (!ssByPlayer.has(pLower)) ssByPlayer.set(pLower, { name: canon, rows: [] });
+    ssByPlayer.get(pLower).rows.push(r);
+  }
+
+  // Build match scorecards map (reachable by match_key AND `${date}|${oppLower}`)
+  const matchScorecards = new Map();
+  for (const [mKey, entries] of matchRowsMap.entries()) {
+    const batting = entries
+      .filter((e) => e.row.batted)
+      .map((e) => {
+        const r = e.row;
+        const runs = Number(r.runs || 0);
+        const balls = Number(r.balls || 0);
+        const dismissalRaw = String(r.dismissal || '').trim();
+        return {
+          name: e.canon,
+          battingOrder: r.batting_order != null && r.batting_order !== '' ? Number(r.batting_order) : 99,
+          dismissal: r.not_out ? (dismissalRaw || 'not out') : (dismissalRaw || formatWicketKeyLabel(r.dismissal_type) || 'out'),
+          notOut: Boolean(r.not_out),
+          runs,
+          balls,
+          fours: Number(r.fours || 0),
+          sixes: Number(r.sixes || 0),
+          sr: balls > 0 ? (runs * 100) / balls : null
+        };
+      })
+      .sort((a, b) => a.battingOrder - b.battingOrder || b.runs - a.runs || a.name.localeCompare(b.name));
+
+    const bowling = entries
+      .filter((e) => e.row.bowled || Number(e.row.balls_bowled || 0) > 0 || Number(e.row.wickets || 0) > 0)
+      .map((e) => {
+        const r = e.row;
+        const bb = Number(r.balls_bowled || 0);
+        const rc = Number(r.runs_conceded || 0);
+        return {
+          name: e.canon,
+          ballsBowled: bb,
+          oversText: ballsToOversText(bb),
+          maidens: Number(r.maidens || 0),
+          runsConceded: rc,
+          wickets: Number(r.wickets || 0),
+          wides: Number(r.wides || 0),
+          noBalls: Number(r.no_balls || 0),
+          econ: bb > 0 ? (rc * 6) / bb : null
+        };
+      })
+      .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded || a.name.localeCompare(b.name));
+
+    const card = { matchKey: mKey, batting, bowling };
+    matchScorecards.set(mKey, card);
+    const sample = entries[0]?.row;
+    if (sample) {
+      const fbKey = `${String(sample.match_date || '').trim()}|${String(sample.opponent || '').trim().toLowerCase()}`;
+      if (fbKey !== '|' && !matchScorecards.has(fbKey)) {
+        matchScorecards.set(fbKey, card);
+      }
+    }
+  }
+
+  // Aggregate per-player season stats
+  const allPlayerLowers = new Set([...pmByPlayer.keys(), ...ssByPlayer.keys()]);
+  const playersStats = [];
+  const statsByPlayer = new Map();
+
+  for (const pLower of allPlayerLowers) {
+    const pmEntry = pmByPlayer.get(pLower);
+    const ssEntry = ssByPlayer.get(pLower);
+    const name = pmEntry?.name || ssEntry?.name || pLower;
+    const mRows = pmEntry ? [...pmEntry.rows].sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || ''))) : [];
+    const sRows = ssEntry ? ssEntry.rows : [];
+
+    let matchesCount = 0;
+    let inningsBatted = 0;
+    let notOuts = 0;
+    let runs = 0;
+    let ballsFaced = 0;
+    let highScore = null;
+    let highScoreNotOut = false;
+    let fours = 0;
+    let sixes = 0;
+    let dotBallsFaced = 0;
+    let fifties = 0;
+    let hundreds = 0;
+    let inningsBowled = 0;
+    let ballsBowled = 0;
+    let maidens = 0;
+    let runsConceded = 0;
+    let wickets = 0;
+    let wides = 0;
+    let noBalls = 0;
+    let dotBallsBowled = 0;
+    let bestWickets = 0;
+    let bestRuns = null;
+    let catches = 0;
+    let catchesWk = 0;
+    let runOuts = 0;
+    let stumpings = 0;
+    let bowlingType = '';
+    const dismissalMap = new Map();
+    const wicketModeMap = new Map();
+    const matchLog = [];
+
+    if (mRows.length > 0) {
+      const uniqueMatches = new Set();
+      for (const r of mRows) {
+        const mk = String(r.match_key || `${r.match_date || ''}|${r.opponent || ''}`);
+        uniqueMatches.add(mk);
+
+        if (!bowlingType) bowlingType = normalizeBowlingType(r.bowling_type);
+
+        const rRuns = Number(r.runs || 0);
+        const rBalls = Number(r.balls || 0);
+        const rFours = Number(r.fours || 0);
+        const rSixes = Number(r.sixes || 0);
+        const rDotsBat = Number(r.dot_balls_faced || 0);
+        const rNotOut = Boolean(r.not_out);
+        if (r.batted) {
+          inningsBatted += 1;
+          runs += rRuns;
+          ballsFaced += rBalls;
+          fours += rFours;
+          sixes += rSixes;
+          dotBallsFaced += rDotsBat;
+          if (rNotOut) notOuts += 1;
+          if (rRuns >= 100) hundreds += 1;
+          else if (rRuns >= 50) fifties += 1;
+          if (highScore === null || rRuns > highScore || (rRuns === highScore && rNotOut && !highScoreNotOut)) {
+            highScore = rRuns;
+            highScoreNotOut = rNotOut;
+          }
+          if (!rNotOut) {
+            const dt = (r.dismissal_type && String(r.dismissal_type).trim())
+              ? formatWicketKeyLabel(r.dismissal_type)
+              : classifyDismissalText(r.dismissal);
+            if (dt) dismissalMap.set(dt, (dismissalMap.get(dt) || 0) + 1);
+          }
+        }
+
+        const rBB = Number(r.balls_bowled || 0);
+        const rMaidens = Number(r.maidens || 0);
+        const rRC = Number(r.runs_conceded || 0);
+        const rWkts = Number(r.wickets || 0);
+        const rWides = Number(r.wides || 0);
+        const rNoBalls = Number(r.no_balls || 0);
+        const rDotsBowl = Number(r.dot_balls_bowled || 0);
+        if (r.bowled || rBB > 0 || rWkts > 0) {
+          inningsBowled += 1;
+          ballsBowled += rBB;
+          maidens += rMaidens;
+          runsConceded += rRC;
+          wickets += rWkts;
+          wides += rWides;
+          noBalls += rNoBalls;
+          dotBallsBowled += rDotsBowl;
+          if (rWkts > bestWickets || (rWkts === bestWickets && rWkts > 0 && (bestRuns === null || rRC < bestRuns))) {
+            bestWickets = rWkts;
+            bestRuns = rRC;
+          }
+          if (r.wickets_detail && typeof r.wickets_detail === 'object') {
+            for (const [wk, cnt] of Object.entries(r.wickets_detail)) {
+              const n = Number(cnt || 0);
+              if (n > 0) {
+                const lbl = formatWicketKeyLabel(wk);
+                wicketModeMap.set(lbl, (wicketModeMap.get(lbl) || 0) + n);
+              }
+            }
+          }
+        }
+
+        const rCatches = Number(r.catches || 0);
+        const rCatchesWk = Number(r.catches_wk || 0);
+        const rRO = Number(r.run_outs || 0);
+        const rSt = Number(r.stumpings || 0);
+        catches += rCatches;
+        catchesWk += rCatchesWk;
+        runOuts += rRO;
+        stumpings += rSt;
+
+        matchLog.push({
+          matchKey: mk,
+          date: String(r.match_date || '').trim(),
+          season: String(r.season || '').trim(),
+          opponent: String(r.opponent || '').trim(),
+          batted: Boolean(r.batted),
+          runs: rRuns,
+          balls: rBalls,
+          notOut: rNotOut,
+          fours: rFours,
+          sixes: rSixes,
+          dismissal: String(r.dismissal || '').trim() || (rNotOut ? 'not out' : ''),
+          bowled: Boolean(r.bowled || rBB > 0 || rWkts > 0),
+          ballsBowled: rBB,
+          oversText: ballsToOversText(rBB),
+          maidens: rMaidens,
+          runsConceded: rRC,
+          wickets: rWkts,
+          catches: rCatches,
+          catchesWk: rCatchesWk,
+          runOuts: rRO,
+          stumpings: rSt
+        });
+      }
+      matchesCount = uniqueMatches.size;
+    } else if (sRows.length > 0) {
+      for (const ss of sRows) {
+        if (!bowlingType) bowlingType = normalizeBowlingType(ss.bowling_type);
+        matchesCount += Number(ss.matches || 0);
+        inningsBatted += Number(ss.innings_batted || 0);
+        notOuts += Number(ss.not_outs || 0);
+        runs += Number(ss.runs || 0);
+        ballsFaced += Number(ss.balls_faced || 0);
+        fours += Number(ss.fours || 0);
+        sixes += Number(ss.sixes || 0);
+        fifties += Number(ss.fifties || 0);
+        hundreds += Number(ss.hundreds || 0);
+        if (ss.high_score != null && ss.high_score !== '') {
+          const hsStr = String(ss.high_score).trim();
+          const hsNum = parseInt(hsStr, 10);
+          const hsNo = hsStr.endsWith('*');
+          if (Number.isFinite(hsNum) && (highScore === null || hsNum > highScore || (hsNum === highScore && hsNo && !highScoreNotOut))) {
+            highScore = hsNum;
+            highScoreNotOut = hsNo;
+          }
+        }
+        inningsBowled += Number(ss.innings_bowled || 0);
+        const ssBB = Number(ss.balls_bowled || 0) || parseOversToBalls(ss.overs_bowled);
+        ballsBowled += ssBB;
+        maidens += Number(ss.maidens || 0);
+        runsConceded += Number(ss.runs_conceded || 0);
+        wickets += Number(ss.wickets || 0);
+        wides += Number(ss.wides || 0);
+        noBalls += Number(ss.no_balls || 0);
+        catches += Number(ss.catches || 0);
+        catchesWk += Number(ss.catches_wk || 0);
+        runOuts += Number(ss.run_outs || 0);
+        stumpings += Number(ss.stumpings || 0);
+      }
+      if (!matchesCount) matchesCount = Math.max(inningsBatted, inningsBowled);
+    }
+
+    if (!bowlingType && sRows.length > 0) {
+      for (const ss of sRows) {
+        const bt = normalizeBowlingType(ss.bowling_type);
+        if (bt) { bowlingType = bt; break; }
+      }
+    }
+
+    const outs = Math.max(0, inningsBatted - notOuts);
+    const totalDismissals = Array.from(dismissalMap.values()).reduce((a, b) => a + b, 0);
+    const dismissals = Array.from(dismissalMap.entries())
+      .map(([type, count]) => ({ type, count, pct: totalDismissals > 0 ? Math.round((count / totalDismissals) * 100) : 0 }))
+      .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+
+    let wicketModes = [];
+    const totalWM = Array.from(wicketModeMap.values()).reduce((a, b) => a + b, 0);
+    if (totalWM > 0) {
+      wicketModes = Array.from(wicketModeMap.entries())
+        .map(([type, count]) => ({ type, count, pct: Math.round((count / totalWM) * 100) }))
+        .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+    } else if (sRows.length > 0) {
+      wicketModes = getSeasonRowWicketModes(sRows);
+    }
+
+    const dotPctBat = ballsFaced > 0 ? (dotBallsFaced * 100) / ballsFaced : (
+      sRows.length === 1 && sRows[0].dot_ball_pct_batting != null ? Number(sRows[0].dot_ball_pct_batting) : null
+    );
+    const dotPctBowl = ballsBowled > 0 ? (dotBallsBowled * 100) / ballsBowled : (
+      sRows.length === 1 && sRows[0].dot_ball_pct_bowling != null ? Number(sRows[0].dot_ball_pct_bowling) : null
+    );
+
+    const bestFigures = bestWickets > 0 && bestRuns !== null
+      ? `${bestWickets}/${bestRuns}`
+      : (sRows.length === 1 && sRows[0].best_bowling ? String(sRows[0].best_bowling) : '—');
+
+    const statObj = {
+      name,
+      matchesCount,
+      bowlingType,
+      inningsBatted,
+      notOuts,
+      runs,
+      ballsFaced,
+      highScore,
+      highScoreNotOut,
+      fours,
+      sixes,
+      dotBallsFaced,
+      fifties,
+      hundreds,
+      batAvg: outs > 0 ? runs / outs : null,
+      strikeRate: ballsFaced > 0 ? (runs * 100) / ballsFaced : null,
+      dotPctBat,
+      dismissals,
+      inningsBowled,
+      ballsBowled,
+      oversText: ballsToOversText(ballsBowled),
+      maidens,
+      runsConceded,
+      wickets,
+      wides,
+      noBalls,
+      dotBallsBowled,
+      bestWickets,
+      bestRuns,
+      bestFigures,
+      bowlAvg: wickets > 0 ? runsConceded / wickets : null,
+      economy: ballsBowled > 0 ? (runsConceded * 6) / ballsBowled : null,
+      dotPctBowl,
+      wicketModes,
+      catches,
+      catchesWk,
+      runOuts,
+      stumpings,
+      totalFielding: catches + catchesWk + runOuts + stumpings,
+      matchLog
+    };
+    playersStats.push(statObj);
+    statsByPlayer.set(pLower, statObj);
+  }
+
+  playersStats.sort((a, b) => b.runs - a.runs || b.wickets - a.wickets || a.name.localeCompare(b.name));
+
+  // Team summary
+  let wins = 0;
+  let losses = 0;
+  let draws = 0;
+  let ties = 0;
+  for (const m of matches) {
+    const out = classifyMatchResult(m.result, cleanTeam, m.opponent);
+    if (out === 'win') wins += 1;
+    else if (out === 'loss') losses += 1;
+    else if (out === 'draw') draws += 1;
+    else if (out === 'tie') ties += 1;
+  }
+
+  let totalRuns = 0;
+  let totalWickets = 0;
+  let totalBallsBowled = 0;
+  let totalFours = 0;
+  let totalSixes = 0;
+  let totalFielding = 0;
+  let topBat = null;
+  let topBowl = null;
+  for (const p of playersStats) {
+    totalRuns += p.runs;
+    totalWickets += p.wickets;
+    totalBallsBowled += p.ballsBowled;
+    totalFours += p.fours;
+    totalSixes += p.sixes;
+    totalFielding += p.totalFielding;
+    if (p.runs > 0 && (!topBat || p.runs > topBat.runs)) topBat = p;
+    if (p.wickets > 0 && (!topBowl || p.wickets > topBowl.wickets || (p.wickets === topBowl.wickets && (p.bowlAvg ?? 9999) < (topBowl.bowlAvg ?? 9999)))) {
+      topBowl = p;
+    }
+  }
+
+  const rosterNames = Array.from(new Set(playersStats.map((p) => p.name))).sort((a, b) => a.localeCompare(b));
+  const detail = {
+    teamName: cleanTeam,
+    season: normSeason,
+    matches,
+    rosterNames,
+    playersStats,
+    statsByPlayer,
+    matchScorecards,
+    teamSummary: {
+      matchesCount: matches.length,
+      wins,
+      losses,
+      draws,
+      ties,
+      totalRuns,
+      totalWickets,
+      totalBallsBowled,
+      totalOversText: ballsToOversText(totalBallsBowled),
+      totalFours,
+      totalSixes,
+      totalFielding,
+      topBat,
+      topBowl
+    }
+  };
+  teamDetailCache.set(cacheKey, detail);
+  return detail;
+}
