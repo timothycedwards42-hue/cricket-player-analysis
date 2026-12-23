@@ -140,13 +140,12 @@ function getSortedSummarySessions(state) {
 
 function findActiveCoachingSession(state, summarySessions) {
   if (!summarySessions.length) return null;
+  if (state.selectedDate !== 'all') {
+    return summarySessions.find((s) => s.sessionDate === state.selectedDate) || null;
+  }
   if (state.selectedSummarySessionId) {
     const manual = summarySessions.find((s) => s.id === state.selectedSummarySessionId);
     if (manual) return manual;
-  }
-  if (state.selectedDate !== 'all') {
-    const byDate = summarySessions.find((s) => s.sessionDate === state.selectedDate);
-    if (byDate) return byDate;
   }
   if (state.discipline === 'batting' || state.discipline === 'bowling') {
     const byDisc = summarySessions.find((s) => s.sessionMeta?.aiSummary?.[state.discipline]);
@@ -771,6 +770,24 @@ export function renderCoachBrief(container, state, handlers) {
       openSumLink.textContent = state.expandSummary ? 'Hide Session Summary' : 'Open Session Summary';
       openSumLink.addEventListener('click', () => handlers.onToggleSummary());
       c2.appendChild(openSumLink);
+    } else {
+      const targetDate = state.selectedDate !== 'all'
+        ? state.selectedDate
+        : (state.availableDates[0] || '');
+      const hasAnalyzedForTarget = Boolean(targetDate) && (state.workspace?.clips || []).some(
+        (c) => c.dateKey === targetDate && c.hasAnalysis && c.report && !c.report._framesOnly
+      );
+      if (hasAnalyzedForTarget) {
+        const genSumLink = document.createElement('button');
+        genSumLink.type = 'button';
+        genSumLink.className = 'link-btn';
+        genSumLink.textContent = state.aiSessionBusy
+          ? (state.aiSessionStatus || 'Summarizing...')
+          : `Generate Summary (${targetDate})`;
+        genSumLink.disabled = Boolean(state.aiSessionBusy);
+        genSumLink.addEventListener('click', () => handlers.onGenerateSessionSummary?.(targetDate));
+        c2.appendChild(genSumLink);
+      }
     }
     grid.appendChild(c2);
 
@@ -1193,7 +1210,9 @@ export function renderCoachBrief(container, state, handlers) {
   stripHead.className = 'filmstrip-head';
   const stripLbl = document.createElement('span');
   stripLbl.className = 'section-label';
-  stripLbl.textContent = `Clips (${state.filteredClips.length})`;
+  stripLbl.textContent = state.selectedDate && state.selectedDate !== 'all'
+    ? `Clips (${state.filteredClips.length}) · ${state.selectedDate}`
+    : `Clips (${state.filteredClips.length})`;
   stripHead.appendChild(stripLbl);
 
   const batchControls = document.createElement('div');
@@ -1230,7 +1249,41 @@ export function renderCoachBrief(container, state, handlers) {
       rerunAllBtn.disabled = Boolean(state.aiBusyClipId) || Boolean(state.aiSessionBusy);
       rerunAllBtn.addEventListener('click', () => handlers.onRunBatchAI?.('all'));
       batchControls.appendChild(rerunAllBtn);
+    }
 
+    let targetSummaryDate = '';
+    if (state.selectedDate && state.selectedDate !== 'all') {
+      targetSummaryDate = state.selectedDate;
+    } else {
+      const uniqFilteredDates = Array.from(
+        new Set(state.filteredClips.map((c) => c.dateKey).filter((d) => d && d !== 'unknown'))
+      );
+      targetSummaryDate = uniqFilteredDates.length === 1
+        ? uniqFilteredDates[0]
+        : (state.availableDates[0] || '');
+    }
+    if (targetSummaryDate) {
+      const analyzedForDate = (state.workspace?.clips || []).filter(
+        (c) => c.dateKey === targetSummaryDate && c.hasAnalysis && c.report && !c.report._framesOnly
+      ).length;
+      const hasSavedSummary = (state.workspace?.coachingSessions || []).some(
+        (s) => (s.sessionMeta?.dateKey || s.dateKey) === targetSummaryDate && Boolean(s.sessionMeta?.aiSummary)
+      );
+      const genSumBtn = document.createElement('button');
+      genSumBtn.type = 'button';
+      genSumBtn.className = `btn${(!hasSavedSummary && analyzedForDate > 0 && unanalyzedCount === 0) ? ' btn-primary' : ''}`;
+      genSumBtn.textContent = state.aiSessionBusy
+        ? (state.aiSessionStatus || 'Summarizing...')
+        : (hasSavedSummary ? 'Update Summary' : 'Generate Summary');
+      genSumBtn.disabled = Boolean(state.aiSessionBusy) || Boolean(state.aiBusyClipId) || analyzedForDate === 0;
+      genSumBtn.title = analyzedForDate > 0
+        ? `${hasSavedSummary ? 'Regenerate' : 'Generate'} Session Summary for ${targetSummaryDate} (${analyzedForDate} analyzed clip${analyzedForDate === 1 ? '' : 's'})`
+        : `Analyze at least one clip in ${targetSummaryDate} first`;
+      genSumBtn.addEventListener('click', () => handlers.onGenerateSessionSummary?.(targetSummaryDate));
+      batchControls.appendChild(genSumBtn);
+    }
+
+    if (eligibleAll.length > 0) {
       const autoLbl = document.createElement('label');
       autoLbl.className = 'split-check-label';
       const autoChk = document.createElement('input');

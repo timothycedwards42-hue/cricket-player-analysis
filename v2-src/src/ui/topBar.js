@@ -73,10 +73,13 @@ export function renderTopBar(container, state, handlers) {
   seg.setAttribute('role', 'group');
   seg.setAttribute('aria-label', 'Filter discipline');
   const allClips = state.workspace?.clips || [];
-  const batCount = allClips.filter((c) => c.role === 'batting').length;
-  const bowlCount = allClips.filter((c) => c.role === 'bowling').length;
+  const dateScopedClips = state.selectedDate && state.selectedDate !== 'all'
+    ? allClips.filter((c) => c.dateKey === state.selectedDate)
+    : allClips;
+  const batCount = dateScopedClips.filter((c) => c.role === 'batting').length;
+  const bowlCount = dateScopedClips.filter((c) => c.role === 'bowling').length;
   for (const [val, label] of [
-    ['all', `All (${allClips.length})`],
+    ['all', `All (${dateScopedClips.length})`],
     ['batting', `Batting (${batCount})`],
     ['bowling', `Bowling (${bowlCount})`]
   ]) {
@@ -88,17 +91,20 @@ export function renderTopBar(container, state, handlers) {
     seg.appendChild(b);
   }
 
+  const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
   const dateSel = document.createElement('select');
   dateSel.className = 'ctrl-select';
   dateSel.setAttribute('aria-label', 'Filter session date');
   const allOpt = document.createElement('option');
   allOpt.value = 'all';
-  allOpt.textContent = 'All Dates';
+  allOpt.textContent = `All Dates (${disciplineClips.length})`;
+  if (state.selectedDate === 'all') allOpt.selected = true;
   dateSel.appendChild(allOpt);
   for (const dk of state.availableDates) {
+    const dkCount = disciplineClips.filter((c) => c.dateKey === dk).length;
     const o = document.createElement('option');
     o.value = dk;
-    o.textContent = dk;
+    o.textContent = `${dk} (${dkCount})`;
     if (dk === state.selectedDate) o.selected = true;
     dateSel.appendChild(o);
   }

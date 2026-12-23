@@ -1113,6 +1113,9 @@ const handlers = {
   },
   onSelectDate: (dk) => {
     state.selectedDate = dk;
+    state.selectedSummaryDate = dk && dk !== 'all' ? dk : '';
+    state.selectedNotesDate = dk && dk !== 'all' ? dk : '';
+    if (dk && dk !== 'all') state.selectedSummarySessionId = '';
     recomputeFilters();
     updateHash();
     renderChromeAndBrief();
@@ -1197,7 +1200,11 @@ const handlers = {
       showToast('Add your Gemini API key to generate a Session Summary');
       return;
     }
-    const cleanDate = dateKey || state.selectedDate || state.availableDates[0] || new Date().toISOString().slice(0, 10);
+    const cleanDate = (dateKey && dateKey !== 'all')
+      ? dateKey
+      : (state.selectedDate && state.selectedDate !== 'all'
+          ? state.selectedDate
+          : (state.availableDates[0] || new Date().toISOString().slice(0, 10)));
     state.aiSessionBusy = true;
     state.aiSessionStatus = 'Summarizing...';
     state.expandSummary = true;
@@ -1521,6 +1528,9 @@ async function loadPlayerData(playerName, preferredClipId = '', { defaultToLates
       ).sort((a, b) => b.localeCompare(a));
       state.selectedDate = latestDates[0] || 'all';
     }
+    state.selectedSummaryDate = state.selectedDate !== 'all' ? state.selectedDate : '';
+    state.selectedNotesDate = state.selectedDate !== 'all' ? state.selectedDate : '';
+    state.selectedSummarySessionId = '';
   }
 
   recomputeFilters();
