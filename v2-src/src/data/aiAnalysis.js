@@ -1,5 +1,19 @@
 import { getLocalItem, getLocalJson, setLocalItem } from '../config.js';
 import { getGeminiConfig } from './playerMessage.js';
+import { TTP_PHASE_GUIDES, TTP_VENUE_LABELS, TTP_LEVEL_LABELS, buildPhilosophyPromptSummary } from './teamDrillLibrary.js';
+import { COACHING_PHILOSOPHY_STORAGE_KEY } from './coachingData.js';
+
+export function loadSavedPhilosophyDirective() {
+  try {
+    const raw = localStorage.getItem(COACHING_PHILOSOPHY_STORAGE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return '';
+    return buildPhilosophyPromptSummary(parsed);
+  } catch {
+    return '';
+  }
+}
 
 export const GEMINI_BATCH_JOBS_KEY = 'cpa_gemini_batch_jobs';
 
@@ -317,9 +331,10 @@ export async function buildSingleClipRequest({
 
   const { notesText, flagsText } = collectClipCoachContext(clip.report, frames);
   const selected = selectFramesForAnalysis(frames, clip.report, 60);
+  const philBlock = loadSavedPhilosophyDirective();
 
   const prompt = `You are an elite international cricket biomechanics coach analyzing a single ${activeRole.toUpperCase()} clip.
-${correctionsBlock ? '\n' + correctionsBlock + '\n' : ''}
+${correctionsBlock ? '\n' + correctionsBlock + '\n' : ''}${philBlock ? '\nCoaching Philosophy:\n' + philBlock + '\n' : ''}
 Player Context:
 - Mode: ${activeRole}
 - ${isBatting ? 'Batter' : 'Bowler'} Handedness: ${handedness}
@@ -569,8 +584,9 @@ export async function generateSessionSummary({
     ]
   }`;
 
+  const philBlock = loadSavedPhilosophyDirective();
   const promptText = `You are an elite international cricket head coach synthesizing ALL individual clip analyses from a single coaching session into a high-signal, discipline-separated Session Debrief & Drill Plan.
-Player: ${cleanName}
+${philBlock ? '\nCoaching Philosophy:\n' + philBlock + '\n' : ''}Player: ${cleanName}
 Profile Context: Level=${profile?.level || 'N/A'}, Batting=${profile?.battingHand || 'N/A'}, Bowling=${profile?.bowlingHand || 'N/A'} (${profile?.bowlingStyle || 'N/A'})
 Session Date: ${cleanDate}
 Session Title: ${meta.title || 'Training Session'}
@@ -969,4 +985,85 @@ export async function checkAndImportGeminiBatchJob({
   };
   upsertBatchJobRecord(updated);
   return { status: 'imported', okCount, failCount, errors, job: updated };
+}
+
+export async function generateAiTeamSessionDraft({
+  teamName = 'Squad',
+  players = [],
+  phase = 'in_season',
+  venue = 'nets',
+  level = 'youth',
+  targetMin = 90,
+  memo = '',
+  previousReview = '',
+  philosophy = null
+} = {}) {
+  const phaseGuide = TTP_PHASE_GUIDES[phase] || TTP_PHASE_GUIDES.in_season;
+  const venueLabel = TTP_VENUE_LABELS[venue] || venue;
+  const levelLabel = TTP_LEVEL_LABELS[level] || level;
+  const philSummary = philosophy
+    ? buildPhilosophyPromptSummary(philosophy)
+    : loadSavedPhilosophyDirective();
+  const rosterTxt = Array.isArray(players) && players.length
+    ? `${players.length} players (${players.slice(0, 18).join(', ')})`
+    : 'Squad size not specified (assume 10–14 players)';
+  const safeTarget = Math.max(30, Math.min(240, Number(targetMin) || 90));
+
+  const prompt = `You are an elite Cricket Australia / ECB Level 3 head coach designing a practical, timed team training session run-sheet.
+
+Team: ${teamName}
+Squad: ${rosterTxt}
+Season Phase: ${phaseGuide.label}
+Recommended Mix: ${phaseGuide.mix}
+Phase Guidance: ${phaseGuide.guidance}
+Venue Available: ${venueLabel}
+Level: ${levelLabel}
+Total Target Duration: ${safeTarget} minutes
+${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
+RULES:
+1. Build 4 to 7 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes.
+2. Every drill MUST realistically work at the specified venue (${venueLabel}) and suit ${levelLabel} players (respect junior bowling workloads).
+3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "reflection".
+4. Return ONLY valid JSON with this exact shape:
+{
+  "title": "Short punchy session title (3-6 words)",
+  "focusSummary": "1-2 sentence session theme explaining why this plan fits tonight",
+  "modules": [
+    {
+      "title": "Drill / Block name",
+      "category": "batting | bowling | fielding | fitness | match | reflection",
+      "durationMin": 15,
+      "players": "e.g. Full squad or Pairs",
+      "equipment": "Cones, stumps, balls",
+      "setup": "Clear 2-3 sentence setup & constraints a coach can run straight from their phone",
+      "cues": "2-3 concise external coaching cues separated by ' · '"
+    }
+  ]
+}`;
+
+  const parsed = await callGeminiJson({
+    parts: [{ text: prompt }],
+    temperature: 0.4
+  });
+
+  const validCats = new Set(['batting', 'bowling', 'fielding', 'fitness', 'match', 'reflection']);
+  const modules = (Array.isArray(parsed?.modules) ? parsed.modules : []).map((m) => ({
+    id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: String(m?.title || 'Training Block').trim(),
+    category: validCats.has(String(m?.category || '').toLowerCase()) ? String(m.category).toLowerCase() : 'batting',
+    durationMin: Math.max(5, Math.min(90, Math.round(Number(m?.durationMin) || 15))),
+    players: String(m?.players || 'Full squad').trim(),
+    equipment: String(m?.equipment || '').trim(),
+    setup: String(m?.setup || '').trim(),
+    cues: String(m?.cues || '').trim()
+  }));
+
+  return {
+    title: String(parsed?.title || 'Team Session').trim(),
+    focusSummary: String(parsed?.focusSummary || '').trim(),
+    venue,
+    level,
+    targetMin: safeTarget,
+    modules
+  };
 }

@@ -38,6 +38,7 @@ import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCaptureView } from './ui/captureView.js';
 import { createClipExplorer } from './ui/clipExplorer.js';
+import { createCoachingHub } from './ui/coachingHub.js';
 import { createShareDialog } from './ui/shareDialog.js';
 import { buildDrillFromSuggested } from './ui/trainingPlanPanel.js';
 import { getAudienceCapabilities } from './data/audience.js';
@@ -61,10 +62,11 @@ shell.className = 'shell';
 const briefMount = document.createElement('div');
 const workbenchMount = document.createElement('div');
 const explorerMount = document.createElement('div');
+const coachingMount = document.createElement('div');
 const splitMount = document.createElement('div');
 const idealMount = document.createElement('div');
 const captureMount = document.createElement('div');
-shell.append(briefMount, workbenchMount, explorerMount, splitMount, idealMount, captureMount);
+shell.append(briefMount, workbenchMount, explorerMount, coachingMount, splitMount, idealMount, captureMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
@@ -79,7 +81,7 @@ function showToast(msg) {
 }
 
 const state = {
-  activeView: 'studio', // 'studio' | 'explorer' | 'split' | 'capture' | 'ideal'
+  activeView: 'studio', // 'studio' | 'explorer' | 'coaching' | 'split' | 'capture' | 'ideal'
   lockedShareMode: '', // '' | 'player' | 'coach' (from URL #share=)
   previewAudienceMode: '', // '' | 'player' | 'coach' (temporary owner preview)
   audience: getAudienceCapabilities('owner'),
@@ -224,6 +226,9 @@ function syncAudience() {
   if (!state.audience.canUseCapture && state.activeView === 'capture') {
     state.activeView = 'studio';
   }
+  if (!state.audience.canSeeCoachingHub && state.activeView === 'coaching') {
+    state.activeView = 'studio';
+  }
   if (!state.audience.canSeeSessionNotes) {
     state.expandSessionNotes = false;
   }
@@ -290,6 +295,7 @@ function recomputeFilters() {
 function syncViewVisibility() {
   const isStudio = state.activeView === 'studio';
   const isExplorer = state.activeView === 'explorer';
+  const isCoaching = state.activeView === 'coaching';
   const isSplit = state.activeView === 'split';
   const isCapture = state.activeView === 'capture';
   const isIdeal = state.activeView === 'ideal';
@@ -297,6 +303,7 @@ function syncViewVisibility() {
   briefMount.style.display = isStudio ? '' : 'none';
   workbenchMount.style.display = isStudio ? '' : 'none';
   explorerMount.style.display = isExplorer ? '' : 'none';
+  coachingMount.style.display = isCoaching ? '' : 'none';
   splitMount.style.display = isSplit ? '' : 'none';
   captureMount.style.display = isCapture ? '' : 'none';
   idealMount.style.display = isIdeal ? '' : 'none';
@@ -322,6 +329,28 @@ const clipExplorer = createClipExplorer(explorerMount, {
   onCompareSplit: (leftClipId, rightClipId) => {
     openSplitView(leftClipId, rightClipId);
   }
+});
+
+const coachingHub = createCoachingHub(coachingMount, {
+  onJumpToPlayer: async (playerName) => {
+    const match = state.players.find((p) => p.name.toLowerCase() === String(playerName || '').toLowerCase());
+    if (!match) {
+      showToast(`No clips found for ${playerName} yet.`);
+      return;
+    }
+    state.activeView = 'studio';
+    syncViewVisibility();
+    await handlers.onSelectPlayer(match.name);
+  },
+  onAssignDrillToPlayer: async (drillObj, discipline) => {
+    if (!state.selectedPlayer || !state.workspace) {
+      showToast('Select a player in Studio first.');
+      return;
+    }
+    await handlers.onAddSuggestedDrill(drillObj, discipline);
+  },
+  onOpenAiSettings: () => aiSettings.open(),
+  onToast: showToast
 });
 
 const workbench = createVideoWorkbench(workbenchMount, {
@@ -1197,6 +1226,7 @@ async function loadActiveClipFrames(clipId, jumpTimestamp = '', jumpFrameIdx = n
 const handlers = {
   onSelectView: (view) => {
     const allowed = ['studio', 'explorer', 'split', 'ideal'];
+    if (state.audience.canSeeCoachingHub) allowed.push('coaching');
     if (state.audience.canUseCapture) allowed.push('capture');
     const next = allowed.includes(view) ? view : 'studio';
     state.activeView = next;
@@ -1205,6 +1235,8 @@ const handlers = {
     renderTopBar(topMount, state, handlers);
     if (next === 'explorer') {
       clipExplorer.setContext({ state });
+    } else if (next === 'coaching') {
+      coachingHub.setContext({ state });
     } else if (next === 'split') {
       splitView.setContext({ state, leftClipId: state.activeClipId });
     } else if (next === 'capture') {
@@ -1875,10 +1907,13 @@ async function bootstrap(isRefresh = false) {
     state.previewAudienceMode = '';
   }
   syncAudience();
-  if (!isRefresh && ['studio', 'explorer', 'split', 'capture', 'ideal'].includes(hash.view)) {
-    state.activeView = (hash.view === 'capture' && !state.audience.canUseCapture) ? 'studio' : hash.view;
+  if (!isRefresh && ['studio', 'explorer', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
+    if (hash.view === 'capture' && !state.audience.canUseCapture) state.activeView = 'studio';
+    else if (hash.view === 'coaching' && !state.audience.canSeeCoachingHub) state.activeView = 'studio';
+    else state.activeView = hash.view;
   }
   syncViewVisibility();
+  if (state.activeView === 'coaching') coachingHub.setContext({ state });
 
   const savedPlayer = getLocalItem('last_player', '');
   let target = state.selectedPlayer;

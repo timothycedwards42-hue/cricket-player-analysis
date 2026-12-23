@@ -27,6 +27,7 @@ export function renderTopBar(container, state, handlers) {
     ['explorer', 'Explorer'],
     ['split', 'Split View']
   ];
+  if (audience.canSeeCoachingHub) viewTabs.push(['coaching', 'Coaching']);
   if (audience.canUseCapture) viewTabs.push(['capture', 'Capture & Cut']);
   viewTabs.push(['ideal', `Ideal Library (${modelCount})`]);
 
@@ -53,7 +54,7 @@ export function renderTopBar(container, state, handlers) {
   // Center: Global context variables (Player | Discipline | Session Date)
   const center = document.createElement('div');
   center.className = 'topbar-center';
-  if (state.activeView === 'ideal' || state.activeView === 'capture') {
+  if (state.activeView === 'ideal' || state.activeView === 'capture' || state.activeView === 'coaching') {
     center.style.opacity = '0.55';
   }
 

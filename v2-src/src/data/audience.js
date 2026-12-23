@@ -12,6 +12,7 @@ export function getAudienceCapabilities(rawMode) {
     canManageDrills: mode === 'owner' || mode === 'coach',
     canLogPractice: true,
     canSeeCoachOnly: mode === 'owner' || mode === 'coach',
+    canSeeCoachingHub: mode === 'owner' || mode === 'coach',
     canSeeSessionNotes: mode === 'owner' || mode === 'coach',
     canMessagePlayer: mode === 'owner' || mode === 'coach',
     canAddNotes: mode === 'owner' || mode === 'coach',

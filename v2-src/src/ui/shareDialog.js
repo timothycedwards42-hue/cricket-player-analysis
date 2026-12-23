@@ -97,6 +97,7 @@ export function createShareDialog({ getState, onPreviewMode, onToast }) {
     pHiddenLbl.textContent = 'Hidden';
     const pHidden = makeList([
       'Other players',
+      'Coaching Hub (Teams, Session Plans, Philosophy)',
       'Coach Only drills',
       'Session Notes & Message Player',
       'Capture & Cut, AI Key, Batch Jobs & Edit/Delete Clip'
@@ -140,6 +141,7 @@ export function createShareDialog({ getState, onPreviewMode, onToast }) {
     cShownLbl.className = 'section-label';
     cShownLbl.textContent = 'Shown';
     const cShown = makeList([
+      'Coaching Hub (Teams, Team Training Plans, Drill Library & Philosophy)',
       'All players, Session Notes, Clip Notes & Message Player',
       'Frame Flags, Correct AI & Coach Only drills',
       'Full Training Plan editing & visibility toggles',
@@ -163,6 +165,19 @@ export function createShareDialog({ getState, onPreviewMode, onToast }) {
     copyCBtn.className = 'btn btn-primary';
     copyCBtn.textContent = 'Copy Coach Link';
     copyCBtn.addEventListener('click', () => copyShareLink('coach', 'Coach View link'));
+    const copyHubBtn = document.createElement('button');
+    copyHubBtn.type = 'button';
+    copyHubBtn.className = 'btn';
+    copyHubBtn.textContent = 'Copy Coaching Hub Link';
+    copyHubBtn.addEventListener('click', async () => {
+      const url = buildShareUrl({ shareMode: 'coach', view: 'coaching' });
+      try {
+        await navigator.clipboard.writeText(url);
+        onToast?.('Coaching Hub link copied');
+      } catch {
+        onToast?.(url);
+      }
+    });
     const prevCBtn = document.createElement('button');
     prevCBtn.type = 'button';
     prevCBtn.className = 'btn';
@@ -171,7 +186,7 @@ export function createShareDialog({ getState, onPreviewMode, onToast }) {
       dialog.close();
       onPreviewMode?.('coach');
     });
-    cActs.append(copyCBtn, prevCBtn);
+    cActs.append(copyCBtn, copyHubBtn, prevCBtn);
     cCard.append(cHead, cDesc, cShownLbl, cShown, cHiddenLbl, cHidden, cActs);
 
     grid.append(pCard, cCard);
