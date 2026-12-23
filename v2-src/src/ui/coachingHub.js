@@ -36,10 +36,20 @@ function getTodayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function combinePrepNotes(inboxText, memoText) {
+  const a = String(inboxText || '').trim();
+  const b = String(memoText || '').trim();
+  if (a && b && a.toLowerCase() !== b.toLowerCase()) return `${a}\n\n${b}`;
+  return a || b;
+}
+
 function buildRunSheetText(team, session) {
   const lines = [];
   lines.push(`${team.name} — ${session.title || 'Training Session'}`);
   lines.push(`Date: ${session.date} · Venue: ${TTP_VENUE_LABELS[session.venue] || session.venue || 'Nets'} · Level: ${TTP_LEVEL_LABELS[session.level] || session.level || 'Youth'}`);
+  if (session.prepNotes) {
+    lines.push(`Prep Notes: ${session.prepNotes}`);
+  }
   lines.push('');
   let cursor = 0;
   for (const m of (session.modules || [])) {
@@ -113,7 +123,9 @@ export function createCoachingHub(container, {
     selectedMatchKey: '',
     showResults: true,
     showSeasonStats: true,
-    scratchpadDrafts: new Map()
+    scratchpadDrafts: new Map(),
+    moveNotesOnCreate: true,
+    aiDraftDate: getTodayISO()
   };
 
   function getTeamScratchpadText(team) {
@@ -1730,7 +1742,7 @@ export function createCoachingHub(container, {
       main.appendChild(renderTeamSeasonStatsCard(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
     }
 
-    // === ALWAYS-VISIBLE TRAINING PLAN NOTES & SCRATCHPAD ===
+    // === NEXT SESSION PREP NOTES INBOX ===
     const teamKeyLower = activeTeam.name.toLowerCase();
     const currentNotesVal = getTeamScratchpadText(activeTeam);
     const savedNotesVal = String(activeTeam.scratchpad || '');
@@ -1744,11 +1756,19 @@ export function createCoachingHub(container, {
     const nTitleWrap = document.createElement('div');
     nTitleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
     const nTitle = document.createElement('strong');
-    nTitle.textContent = 'Training Plan Notes & Scratchpad';
+    nTitle.textContent = 'Next Session Prep Notes';
     const nPill = document.createElement('span');
     nPill.className = 'pill pill-accent';
-    nPill.textContent = 'Auto-fed to AI Draft';
+    nPill.textContent = 'Moves into next session';
     nTitleWrap.append(nTitle, nPill);
+
+    const nActs = document.createElement('div');
+    nActs.className = 'btn-group';
+    const nClearBtn = document.createElement('button');
+    nClearBtn.type = 'button';
+    nClearBtn.className = 'btn';
+    nClearBtn.textContent = 'Clear';
+    nClearBtn.style.display = currentNotesVal.trim() ? '' : 'none';
 
     const nSaveBtn = document.createElement('button');
     nSaveBtn.type = 'button';
@@ -1758,13 +1778,30 @@ export function createCoachingHub(container, {
     const nTa = document.createElement('textarea');
     nTa.className = 'comment-textarea';
     nTa.rows = 3;
-    nTa.placeholder = 'Add ongoing coaching notes, match observations, batting/bowling priorities, player availability, or workload caps — automatically included when running AI Draft Session...';
+    nTa.placeholder = 'Jot down match observations, priorities, or player notes for your next training session — auto-fed to AI Draft and archived onto the session date when created...';
     nTa.value = currentNotesVal;
     nTa.addEventListener('input', () => {
       ch.scratchpadDrafts.set(teamKeyLower, nTa.value);
       const dirty = nTa.value.trim() !== String(activeTeam.scratchpad || '').trim();
       nSaveBtn.className = `btn${dirty ? ' btn-primary' : ''}`;
       nSaveBtn.textContent = dirty ? 'Save Notes*' : 'Save Notes';
+      nClearBtn.style.display = nTa.value.trim() ? '' : 'none';
+    });
+
+    nClearBtn.addEventListener('click', async () => {
+      nTa.value = '';
+      ch.scratchpadDrafts.delete(teamKeyLower);
+      nClearBtn.style.display = 'none';
+      if (String(activeTeam.scratchpad || '').trim()) {
+        try {
+          const saved = await saveTeamTrainingPlan(activeTeam, activeTeam.trainingSessions, '');
+          upsertTeamLocal(saved);
+          onToast?.('Prep notes inbox cleared');
+        } catch (err) {
+          onToast?.(`Clear failed: ${err.message}`);
+        }
+      }
+      render();
     });
 
     nSaveBtn.addEventListener('click', async () => {
@@ -1774,7 +1811,7 @@ export function createCoachingHub(container, {
         const saved = await saveTeamTrainingPlan(activeTeam, activeTeam.trainingSessions, nTa.value.trim());
         upsertTeamLocal(saved);
         ch.scratchpadDrafts.delete(teamKeyLower);
-        onToast?.('Training plan notes saved');
+        onToast?.('Next session prep notes saved');
         render();
       } catch (err) {
         nSaveBtn.disabled = false;
@@ -1783,7 +1820,8 @@ export function createCoachingHub(container, {
       }
     });
 
-    nHead.append(nTitleWrap, nSaveBtn);
+    nActs.append(nClearBtn, nSaveBtn);
+    nHead.append(nTitleWrap, nActs);
     notesCard.append(nHead, nTa);
     main.appendChild(notesCard);
 
@@ -1917,6 +1955,21 @@ export function createCoachingHub(container, {
       lWrap.append(lLbl, lSel);
 
       fGrid.append(dWrap, tWrap, mWrap, vWrap, lWrap);
+      form.appendChild(fGrid);
+
+      if (getTeamScratchpadText(activeTeam).trim()) {
+        const moveLbl = document.createElement('label');
+        moveLbl.className = 'split-check-label';
+        const moveChk = document.createElement('input');
+        moveChk.type = 'checkbox';
+        moveChk.checked = Boolean(ch.moveNotesOnCreate);
+        moveChk.addEventListener('change', () => {
+          ch.moveNotesOnCreate = moveChk.checked;
+        });
+        moveLbl.append(moveChk, document.createTextNode('Move Next Session Prep Notes into this session & clear inbox'));
+        form.appendChild(moveLbl);
+      }
+
       const btns = document.createElement('div');
       btns.className = 'btn-group';
       const createBtn = document.createElement('button');
@@ -1924,11 +1977,13 @@ export function createCoachingHub(container, {
       createBtn.className = 'btn btn-primary';
       createBtn.textContent = 'Create Session';
       btns.appendChild(createBtn);
-      form.append(fGrid, btns);
+      form.appendChild(btns);
 
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         if (!dIn.value) return;
+        const inboxNotes = getTeamScratchpadText(activeTeam).trim();
+        const shouldMove = Boolean(inboxNotes && ch.moveNotesOnCreate);
         const newSess = {
           id: makeId('ttp'),
           date: dIn.value,
@@ -1937,15 +1992,17 @@ export function createCoachingHub(container, {
           venue: vSel.value,
           level: lSel.value,
           modules: [],
+          prepNotes: shouldMove ? inboxNotes : '',
           reviewNotes: ''
         };
         const nextSessions = [newSess, ...(activeTeam.trainingSessions || [])];
         try {
-          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, shouldMove ? '' : activeTeam.scratchpad);
           upsertTeamLocal(saved);
+          if (shouldMove) ch.scratchpadDrafts.delete(teamKeyLower);
           ch.selectedSessionId = newSess.id;
           ch.addingSession = false;
-          onToast?.(`Created session ${newSess.date}`);
+          onToast?.(shouldMove ? `Created session ${newSess.date} & archived prep notes` : `Created session ${newSess.date}`);
           render();
         } catch (err) {
           onToast?.(`Could not create session: ${err.message}`);
@@ -2053,7 +2110,7 @@ export function createCoachingHub(container, {
         pill.textContent = txt;
         ctxRow.appendChild(pill);
       };
-      if (scratchpadForCtx) addCtxPill('Team Notes');
+      if (scratchpadForCtx) addCtxPill('Next Session Prep Notes');
       if (prevReviewForCtx) addCtxPill('Last Review');
       if (activeDetail && (activeDetail.matches?.length || activeDetail.playersStats?.length)) {
         addCtxPill(`PlayCricket Stats (${activeDetail.matches?.length || 0}m)`);
@@ -2133,6 +2190,38 @@ export function createCoachingHub(container, {
         }
         preview.appendChild(ul);
 
+        const applyMeta = document.createElement('div');
+        applyMeta.className = 'coaching-inline-row';
+        const dLblWrap = document.createElement('label');
+        dLblWrap.className = 'coaching-inline-row';
+        dLblWrap.style.gap = '6px';
+        const dSpan = document.createElement('span');
+        dSpan.className = 'section-label';
+        dSpan.textContent = 'Session Date';
+        const draftDateIn = document.createElement('input');
+        draftDateIn.type = 'date';
+        draftDateIn.className = 'ctrl-input';
+        draftDateIn.value = ch.aiDraftDate || getTodayISO();
+        draftDateIn.addEventListener('change', () => {
+          ch.aiDraftDate = draftDateIn.value || getTodayISO();
+        });
+        dLblWrap.append(dSpan, draftDateIn);
+        applyMeta.appendChild(dLblWrap);
+
+        if (getTeamScratchpadText(activeTeam).trim()) {
+          const moveLbl = document.createElement('label');
+          moveLbl.className = 'split-check-label';
+          const moveChk = document.createElement('input');
+          moveChk.type = 'checkbox';
+          moveChk.checked = Boolean(ch.moveNotesOnCreate);
+          moveChk.addEventListener('change', () => {
+            ch.moveNotesOnCreate = moveChk.checked;
+          });
+          moveLbl.append(moveChk, document.createTextNode('Move Next Session Prep Notes into this session & clear inbox'));
+          applyMeta.appendChild(moveLbl);
+        }
+        preview.appendChild(applyMeta);
+
         const applyRow = document.createElement('div');
         applyRow.className = 'btn-group';
         const newFromDraftBtn = document.createElement('button');
@@ -2140,22 +2229,28 @@ export function createCoachingHub(container, {
         newFromDraftBtn.className = 'btn btn-primary';
         newFromDraftBtn.textContent = 'Create as New Session';
         newFromDraftBtn.addEventListener('click', async () => {
+          const inboxNotes = getTeamScratchpadText(activeTeam).trim();
+          const shouldMove = Boolean(inboxNotes && ch.moveNotesOnCreate);
+          const mergedPrep = combinePrepNotes(shouldMove ? inboxNotes : '', ch.aiDraftInputs.memo.trim());
           const newSess = {
             id: makeId('ttp'),
-            date: getTodayISO(),
+            date: ch.aiDraftDate || getTodayISO(),
             title: res.title,
             targetMin: res.targetMin,
             venue: res.venue,
             level: res.level,
             modules: res.modules,
+            prepNotes: mergedPrep,
             reviewNotes: ''
           };
-          const saved = await saveTeamTrainingPlan(activeTeam, [newSess, ...activeTeam.trainingSessions], activeTeam.scratchpad);
+          const saved = await saveTeamTrainingPlan(activeTeam, [newSess, ...activeTeam.trainingSessions], shouldMove ? '' : activeTeam.scratchpad);
           upsertTeamLocal(saved);
+          if (shouldMove) ch.scratchpadDrafts.delete(teamKeyLower);
+          ch.aiDraftInputs.memo = '';
           ch.selectedSessionId = newSess.id;
           ch.aiDraftOpen = false;
           ch.aiDraftResult = null;
-          onToast?.(`Saved AI session "${newSess.title}"`);
+          onToast?.(shouldMove ? `Saved "${newSess.title}" (${newSess.date}) & archived prep notes` : `Saved AI session "${newSess.title}"`);
           render();
         });
         applyRow.appendChild(newFromDraftBtn);
@@ -2166,16 +2261,29 @@ export function createCoachingHub(container, {
           appBtn.className = 'btn';
           appBtn.textContent = `Replace Modules in ${activeSess.date}`;
           appBtn.addEventListener('click', async () => {
+            const inboxNotes = getTeamScratchpadText(activeTeam).trim();
+            const shouldMove = Boolean(inboxNotes && ch.moveNotesOnCreate);
+            const incomingPrep = combinePrepNotes(shouldMove ? inboxNotes : '', ch.aiDraftInputs.memo.trim());
             const nextSessions = activeTeam.trainingSessions.map((s) => (
               s.id === activeSess.id
-                ? { ...s, title: s.title || res.title, targetMin: res.targetMin, venue: res.venue, level: res.level, modules: res.modules }
+                ? {
+                  ...s,
+                  title: s.title || res.title,
+                  targetMin: res.targetMin,
+                  venue: res.venue,
+                  level: res.level,
+                  modules: res.modules,
+                  prepNotes: incomingPrep ? combinePrepNotes(s.prepNotes, incomingPrep) : (s.prepNotes || '')
+                }
                 : s
             ));
-            const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+            const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, shouldMove ? '' : activeTeam.scratchpad);
             upsertTeamLocal(saved);
+            if (shouldMove) ch.scratchpadDrafts.delete(teamKeyLower);
+            ch.aiDraftInputs.memo = '';
             ch.aiDraftOpen = false;
             ch.aiDraftResult = null;
-            onToast?.(`Updated session ${activeSess.date}`);
+            onToast?.(shouldMove ? `Updated ${activeSess.date} & archived prep notes` : `Updated session ${activeSess.date}`);
             render();
           });
           applyRow.appendChild(appBtn);
@@ -2261,6 +2369,15 @@ export function createCoachingHub(container, {
       progFill.style.width = `${pct}%`;
       progTrack.appendChild(progFill);
       sheet.appendChild(progTrack);
+
+      if (activeSess.prepNotes && activeSess.prepNotes.trim()) {
+        const prepCallout = document.createElement('div');
+        prepCallout.className = 'coaching-ctx-banner';
+        const pStrong = document.createElement('strong');
+        pStrong.textContent = 'Prep Notes: ';
+        prepCallout.append(pStrong, document.createTextNode(activeSess.prepNotes.trim()));
+        sheet.appendChild(prepCallout);
+      }
 
       const modActs = document.createElement('div');
       modActs.className = 'btn-group';
@@ -2570,7 +2687,46 @@ export function createCoachingHub(container, {
         sheet.appendChild(modList);
       }
 
-      // Post-Session Review Notes (Team Scratchpad now lives permanently above Team Training Sessions)
+      // Archived Prep Notes & Post-Session Review for this dated session
+      const notesGrid = document.createElement('div');
+      notesGrid.className = 'coaching-notes-grid';
+
+      const prepBox = document.createElement('div');
+      prepBox.className = 'ai-field';
+      const prepHead = document.createElement('div');
+      prepHead.className = 'expand-top-row';
+      const prepLbl = document.createElement('span');
+      prepLbl.className = 'section-label';
+      prepLbl.textContent = `Session Prep Notes (${activeSess.date})`;
+      const prepHint = document.createElement('span');
+      prepHint.className = 'kpi-sub';
+      prepHint.textContent = 'Archived record of what guided this session.';
+      prepHead.append(prepLbl, prepHint);
+      const prepTa = document.createElement('textarea');
+      prepTa.className = 'comment-textarea';
+      prepTa.rows = 3;
+      prepTa.placeholder = 'Goals and notes that guided this session...';
+      prepTa.value = activeSess.prepNotes || '';
+      const prepSave = document.createElement('button');
+      prepSave.type = 'button';
+      prepSave.className = 'btn';
+      prepSave.style.alignSelf = 'flex-start';
+      prepSave.textContent = 'Save Prep Notes';
+      prepSave.addEventListener('click', async () => {
+        const nextSessions = activeTeam.trainingSessions.map((s) => (
+          s.id === activeSess.id ? { ...s, prepNotes: prepTa.value.trim() } : s
+        ));
+        try {
+          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+          upsertTeamLocal(saved);
+          onToast?.('Session prep notes saved');
+          render();
+        } catch (err) {
+          onToast?.(`Save failed: ${err.message}`);
+        }
+      });
+      prepBox.append(prepHead, prepTa, prepSave);
+
       const revBox = document.createElement('div');
       revBox.className = 'ai-field';
       const revHead = document.createElement('div');
@@ -2580,7 +2736,7 @@ export function createCoachingHub(container, {
       revLbl.textContent = `Post-Session Review (${activeSess.date})`;
       const revHint = document.createElement('span');
       revHint.className = 'kpi-sub';
-      revHint.textContent = 'Carried forward automatically into your next AI Draft Session.';
+      revHint.textContent = 'Auto-fed into next AI Draft.';
       revHead.append(revLbl, revHint);
       const revTa = document.createElement('textarea');
       revTa.className = 'comment-textarea';
@@ -2605,7 +2761,9 @@ export function createCoachingHub(container, {
         }
       });
       revBox.append(revHead, revTa, revSave);
-      sheet.appendChild(revBox);
+
+      notesGrid.append(prepBox, revBox);
+      sheet.appendChild(notesGrid);
       main.appendChild(sheet);
     } else {
       const emp = document.createElement('div');
