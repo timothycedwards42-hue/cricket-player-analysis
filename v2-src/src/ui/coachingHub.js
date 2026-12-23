@@ -123,6 +123,7 @@ export function createCoachingHub(container, {
     selectedMatchKey: '',
     showResults: true,
     showSeasonStats: true,
+    showPrepNotes: true,
     scratchpadDrafts: new Map(),
     moveNotesOnCreate: true,
     aiDraftDate: getTodayISO()
@@ -1871,8 +1872,18 @@ export function createCoachingHub(container, {
     const nTitle = document.createElement('strong');
     nTitle.textContent = 'Next Session Prep Notes';
     const nPill = document.createElement('span');
-    nPill.className = 'pill pill-accent';
-    nPill.textContent = 'Moves into next session';
+    if (!ch.showPrepNotes) {
+      if (currentNotesVal.trim()) {
+        nPill.className = 'pill pill-accent';
+        nPill.textContent = isNotesDirty ? 'Unsaved notes' : 'Notes ready';
+      } else {
+        nPill.className = 'pill';
+        nPill.textContent = 'Empty';
+      }
+    } else {
+      nPill.className = 'pill pill-accent';
+      nPill.textContent = 'Moves into next session';
+    }
     nTitleWrap.append(nTitle, nPill);
 
     const nActs = document.createElement('div');
@@ -1933,9 +1944,24 @@ export function createCoachingHub(container, {
       }
     });
 
-    nActs.append(nClearBtn, nSaveBtn);
+    const nToggleBtn = document.createElement('button');
+    nToggleBtn.type = 'button';
+    nToggleBtn.className = 'btn';
+    nToggleBtn.textContent = ch.showPrepNotes ? 'Hide' : 'Show';
+    nToggleBtn.addEventListener('click', () => {
+      ch.showPrepNotes = !ch.showPrepNotes;
+      render();
+    });
+
+    if (ch.showPrepNotes) {
+      nActs.append(nClearBtn, nSaveBtn);
+    }
+    nActs.appendChild(nToggleBtn);
     nHead.append(nTitleWrap, nActs);
-    notesCard.append(nHead, nTa);
+    notesCard.appendChild(nHead);
+    if (ch.showPrepNotes) {
+      notesCard.appendChild(nTa);
+    }
 
     // 2-column rhythm: Recent Results beside Next Session Prep Notes (expands full width when a scorecard is open)
     if (activeTeam.isPlayCricket) {
