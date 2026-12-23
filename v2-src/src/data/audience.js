@@ -16,6 +16,7 @@ export function getAudienceCapabilities(rawMode) {
     canMessagePlayer: mode === 'owner' || mode === 'coach',
     canAddNotes: mode === 'owner' || mode === 'coach',
     canAddFlags: mode === 'owner' || mode === 'coach',
+    canRecord: mode === 'owner' || mode === 'coach',
     canCorrectAi: mode === 'owner' || mode === 'coach',
     canSwitchPlayers: mode === 'owner' || mode === 'coach',
     canShare: mode === 'owner',
@@ -28,6 +29,12 @@ export function isDrillVisibleToAudience(drill, audience) {
   if (!drill || typeof drill !== 'object') return false;
   if (!audience || audience.canSeeCoachOnly) return true;
   return String(drill.visibility || 'player').toLowerCase() !== 'coach';
+}
+
+export function isRecordingVisibleToAudience(rec, audience) {
+  if (!rec || typeof rec !== 'object') return false;
+  if (!audience || audience.canSeeCoachOnly) return true;
+  return String(rec.visibility || 'player').toLowerCase() !== 'coach';
 }
 
 export function buildShareUrl({ shareMode, playerName = '', view = 'studio', clipId = '' } = {}) {

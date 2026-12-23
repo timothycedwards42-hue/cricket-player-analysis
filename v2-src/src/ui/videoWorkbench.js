@@ -7,8 +7,9 @@ import {
   deleteStoredClip
 } from '../data/supabaseClient.js';
 import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
-import { getAudienceCapabilities } from '../data/audience.js';
+import { getAudienceCapabilities, isRecordingVisibleToAudience } from '../data/audience.js';
 import { renderCommentThread, createCommentId, extractLegacyClipNotes, getCommentAuthor } from './commentThread.js';
+import { renderRecordingsList } from './recordingsList.js';
 
 function shortenFlagLabel(raw) {
   const cleaned = String(raw || '').replace(/[^\w\s/'’-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -103,6 +104,9 @@ export function createVideoWorkbench(container, {
   onClipDeleted,
   onRunClipAI,
   onCompareSplit,
+  onSaveRecording,
+  onToggleRecordingVisibility,
+  onDeleteRecording,
   onLiveFrame,
   onLiveDraw,
   onLiveLaser
@@ -111,6 +115,8 @@ export function createVideoWorkbench(container, {
     clip: null,
     frames: [],
     modelClips: [],
+    sessionRecordings: [],
+    pendingRec: null,
     audience: getAudienceCapabilities('owner'),
     frameIdx: 0,
     loadingFrames: false,
@@ -145,7 +151,7 @@ export function createVideoWorkbench(container, {
     aiBusy: false,
     aiStatus: '',
     editMetaOpen: false,
-    rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, startMs: 0, withAudio: false }
+    rec: { active: false, recorder: null, chunks: [], mic: null, stream: null, timer: null, heartbeatTimer: null, startMs: 0, withAudio: false }
   };
 
   let runAiBtnEl = null;
@@ -215,6 +221,10 @@ export function createVideoWorkbench(container, {
     if (wb.rec.timer) {
       clearInterval(wb.rec.timer);
       wb.rec.timer = null;
+    }
+    if (wb.rec.heartbeatTimer) {
+      clearInterval(wb.rec.heartbeatTimer);
+      wb.rec.heartbeatTimer = null;
     }
     try {
       if (wb.rec.recorder && wb.rec.recorder.state !== 'inactive') wb.rec.recorder.stop();
@@ -694,7 +704,16 @@ export function createVideoWorkbench(container, {
 
     let recorder;
     try {
-      recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
+      const opts = mimeType
+        ? (withAudio
+            ? { mimeType, videoBitsPerSecond: 1000000, audioBitsPerSecond: 64000 }
+            : { mimeType, videoBitsPerSecond: 1000000 })
+        : undefined;
+      try {
+        recorder = opts ? new MediaRecorder(combined, opts) : new MediaRecorder(combined);
+      } catch {
+        recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
+      }
     } catch (err) {
       stream.getTracks().forEach((t) => t.stop());
       if (micStream) micStream.getTracks().forEach((t) => t.stop());
@@ -715,19 +734,35 @@ export function createVideoWorkbench(container, {
     };
     recorder.onstop = () => {
       const blob = new Blob(wb.rec.chunks, { type: mimeType || 'video/webm' });
+      if (wb.pendingRec?.url) {
+        try { URL.revokeObjectURL(wb.pendingRec.url); } catch {}
+      }
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
+      const durationSec = Math.max(1, Math.round((Date.now() - wb.rec.startMs) / 1000));
       const slug = (wb.clip?.playerName || 'clip').replace(/[^a-z0-9_-]+/gi, '_');
-      a.href = url;
-      a.download = `${slug}-${withAudio ? 'voiceover' : 'screen-record'}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onToast(`${withAudio ? 'Voiceover' : 'Screen Record'} downloaded (${ext.toUpperCase()})`);
+      const clipSlug = String(wb.clip?.clipType || wb.clip?.role || 'clip').replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+      const fileName = `${slug}-${clipSlug || 'clip'}-${withAudio ? 'voiceover' : 'screen-record'}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+      const defaultTitle = `${wb.clip?.clipType || (wb.clip?.role === 'bowling' ? 'Bowling' : 'Batting')} ${withAudio ? 'Voiceover' : 'Screen Record'}`;
+      wb.pendingRec = {
+        blob,
+        url,
+        fileName,
+        mimeType: mimeType || 'video/webm',
+        ext,
+        withAudio,
+        durationSec,
+        title: defaultTitle,
+        visibility: 'player',
+        saving: false
+      };
+      onToast?.(`${withAudio ? 'Voiceover' : 'Screen Record'} ready (${durationSec}s) — preview & save below.`);
+      render();
     };
 
     recorder.start(250);
+    wb.rec.heartbeatTimer = setInterval(() => {
+      if (wb.rec.active) drawCanvas();
+    }, 250);
     const activeBtn = withAudio ? voiceBtnEl : screenBtnEl;
     const tick = () => {
       const s = Math.floor((Date.now() - wb.rec.startMs) / 1000);
@@ -1181,13 +1216,124 @@ export function createVideoWorkbench(container, {
     framesToggleBtn.title = 'Show or hide the frame thumbnail strip below the video';
     framesToggleBtn.disabled = !wb.frames.length;
 
+    const recBtns = wb.audience.canRecord ? [screenBtnEl, voiceBtnEl] : [];
     if (wb.audience.canAddFlags) {
-      rightBtns.append(flagBtn, framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+      rightBtns.append(flagBtn, framesToggleBtn, drawBtn, clearBtn, ...recBtns, splitBtn, fsBtnEl);
     } else {
-      rightBtns.append(framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+      rightBtns.append(framesToggleBtn, drawBtn, clearBtn, ...recBtns, splitBtn, fsBtnEl);
     }
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
+
+    if (wb.pendingRec) {
+      const pr = wb.pendingRec;
+      const pBar = document.createElement('div');
+      pBar.className = 'rec-preview-bar';
+
+      const pHead = document.createElement('div');
+      pHead.className = 'expand-top-row';
+      const mbStr = pr.blob.size < 1024 * 1024
+        ? `${Math.max(1, Math.round(pr.blob.size / 1024))} KB`
+        : `${(pr.blob.size / (1024 * 1024)).toFixed(1)} MB`;
+      const pTitle = document.createElement('strong');
+      pTitle.textContent = `${pr.withAudio ? 'Voiceover' : 'Screen Record'} Ready (${pr.durationSec}s · ${mbStr} · ${pr.ext.toUpperCase()})`;
+      const discardBtn = document.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'btn btn-danger-soft';
+      discardBtn.textContent = 'Discard';
+      discardBtn.disabled = Boolean(pr.saving);
+      discardBtn.addEventListener('click', () => {
+        if (wb.pendingRec?.url) {
+          try { URL.revokeObjectURL(wb.pendingRec.url); } catch {}
+        }
+        wb.pendingRec = null;
+        render();
+      });
+      pHead.append(pTitle, discardBtn);
+
+      const vid = document.createElement('video');
+      vid.className = 'recording-video';
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.src = pr.url;
+
+      const pCtrls = document.createElement('div');
+      pCtrls.className = 'rec-preview-controls';
+      const titleIn = document.createElement('input');
+      titleIn.type = 'text';
+      titleIn.className = 'ctrl-input rec-preview-title';
+      titleIn.placeholder = 'Recording title (optional)';
+      titleIn.value = pr.title || '';
+      titleIn.addEventListener('input', () => {
+        if (wb.pendingRec) wb.pendingRec.title = titleIn.value;
+      });
+
+      const visSel = document.createElement('select');
+      visSel.className = 'ctrl-select';
+      visSel.setAttribute('aria-label', 'Recording visibility');
+      for (const [val, txt] of [['player', 'Player & Coach'], ['coach', 'Coach Only']]) {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = txt;
+        if (pr.visibility === val) o.selected = true;
+        visSel.appendChild(o);
+      }
+      visSel.addEventListener('change', () => {
+        if (wb.pendingRec) wb.pendingRec.visibility = visSel.value;
+      });
+
+      const saveRecBtn = document.createElement('button');
+      saveRecBtn.type = 'button';
+      saveRecBtn.className = 'btn btn-primary';
+      saveRecBtn.textContent = pr.saving ? 'Saving...' : 'Save to Clip';
+      saveRecBtn.disabled = Boolean(pr.saving) || !onSaveRecording;
+      saveRecBtn.addEventListener('click', async () => {
+        if (!wb.pendingRec || !onSaveRecording) return;
+        wb.pendingRec.saving = true;
+        saveRecBtn.disabled = true;
+        saveRecBtn.textContent = 'Saving...';
+        try {
+          await onSaveRecording({
+            clip: wb.clip,
+            blob: pr.blob,
+            fileName: pr.fileName,
+            mimeType: pr.mimeType,
+            withAudio: pr.withAudio,
+            durationSec: pr.durationSec,
+            title: titleIn.value.trim() || pr.title,
+            visibility: visSel.value === 'coach' ? 'coach' : 'player',
+            author: getCommentAuthor()
+          });
+          if (wb.pendingRec?.url) {
+            try { URL.revokeObjectURL(wb.pendingRec.url); } catch {}
+          }
+          wb.pendingRec = null;
+          render();
+        } catch (err) {
+          if (wb.pendingRec) wb.pendingRec.saving = false;
+          saveRecBtn.disabled = false;
+          saveRecBtn.textContent = 'Save to Clip';
+          onToast?.(`Save failed: ${err.message}`);
+        }
+      });
+
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className = 'btn';
+      dlBtn.textContent = 'Download';
+      dlBtn.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = pr.url;
+        a.download = pr.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      pCtrls.append(titleIn, visSel, saveRecBtn, dlBtn);
+      pBar.append(pHead, vid, pCtrls);
+      leftPanel.appendChild(pBar);
+    }
 
     // Expandable Drawing Tools & Color Picker Sub-bar
     const toolDefs = [
@@ -2056,12 +2202,39 @@ export function createVideoWorkbench(container, {
       return card;
     };
 
+    const buildClipRecordingsCard = () => {
+      const clipRecs = (Array.isArray(wb.sessionRecordings) ? wb.sessionRecordings : [])
+        .filter((r) => r && r.clipId === wb.clip.id && isRecordingVisibleToAudience(r, wb.audience));
+      if (!clipRecs.length && !wb.audience.canRecord) return null;
+
+      const card = document.createElement('div');
+      card.className = 'comments-card';
+      const cHead = document.createElement('div');
+      cHead.className = 'card-head-row';
+      const cLbl = document.createElement('span');
+      cLbl.className = 'section-label';
+      cLbl.textContent = `Recordings (${clipRecs.length})`;
+      cHead.appendChild(cLbl);
+      card.appendChild(cHead);
+      card.appendChild(renderRecordingsList({
+        recordings: clipRecs,
+        audience: wb.audience,
+        emptyText: 'No voiceovers or screen recordings saved on this clip yet.',
+        onToggleVisibility: onToggleRecordingVisibility,
+        onDelete: onDeleteRecording,
+        onToast
+      }));
+      return card;
+    };
+
     if (!wb.clip.hasAnalysis) {
       const noAi = document.createElement('div');
       noAi.className = 'empty-box';
       noAi.textContent = 'Frames saved — no AI analysis yet. Run batch or clip analysis in v1 to populate findings here.';
       rightPanel.appendChild(noAi);
       rightPanel.appendChild(buildClipCommentsCard());
+      const recsCard = buildClipRecordingsCard();
+      if (recsCard) rightPanel.appendChild(recsCard);
     } else {
       const reportGrid = document.createElement('div');
       reportGrid.className = 'report-grid';
@@ -2070,6 +2243,8 @@ export function createVideoWorkbench(container, {
       const rightCol = document.createElement('div');
       rightCol.className = 'report-col';
       rightCol.appendChild(buildClipCommentsCard());
+      const recsCard = buildClipRecordingsCard();
+      if (recsCard) rightCol.appendChild(recsCard);
 
       if (rep.overview) {
         const ov = document.createElement('p');
@@ -2262,14 +2437,19 @@ export function createVideoWorkbench(container, {
     }
   }
 
-  function setClip({ clip, frames = [], modelClips = null, audience = null, loadingFrames = false, jumpTimestamp = '', jumpFrameIdx = null }) {
+  function setClip({ clip, frames = [], modelClips = null, sessionRecordings = null, audience = null, loadingFrames = false, jumpTimestamp = '', jumpFrameIdx = null }) {
     const clipChanged = clip?.id !== wb.clip?.id;
     wb.clip = clip || null;
     wb.frames = Array.isArray(frames) ? frames : [];
     if (Array.isArray(modelClips)) wb.modelClips = modelClips;
+    if (Array.isArray(sessionRecordings)) wb.sessionRecordings = sessionRecordings;
     if (audience) wb.audience = audience;
     wb.loadingFrames = loadingFrames;
     if (clipChanged) {
+      if (wb.pendingRec?.url) {
+        try { URL.revokeObjectURL(wb.pendingRec.url); } catch {}
+      }
+      wb.pendingRec = null;
       wb.frameIdx = 0;
       wb.frameStripFilter = 'all';
       wb.flagBarOpen = false;
@@ -2387,8 +2567,14 @@ export function createVideoWorkbench(container, {
     }
   }
 
+  function setSessionRecordings(list) {
+    wb.sessionRecordings = Array.isArray(list) ? list : [];
+    render();
+  }
+
   return {
     setClip,
+    setSessionRecordings,
     render,
     jumpToFrame,
     pause: stopPlayback,

@@ -1,6 +1,7 @@
 import { IDB_NAME, IDB_STORE } from '../config.js';
 
 const IDEAL_STILLS_STORE = 'ideal_stills';
+const RECORDINGS_STORE = 'recordings';
 let dbPromise = null;
 
 function openDb() {
@@ -10,7 +11,7 @@ function openDb() {
       reject(new Error('IndexedDB unavailable'));
       return;
     }
-    const req = indexedDB.open(IDB_NAME, 2);
+    const req = indexedDB.open(IDB_NAME, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
@@ -18,6 +19,9 @@ function openDb() {
       }
       if (!db.objectStoreNames.contains(IDEAL_STILLS_STORE)) {
         db.createObjectStore(IDEAL_STILLS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(RECORDINGS_STORE)) {
+        db.createObjectStore(RECORDINGS_STORE, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -95,6 +99,58 @@ export async function deleteIdealStill(id) {
     await new Promise((resolve) => {
       const tx = db.transaction(IDEAL_STILLS_STORE, 'readwrite');
       tx.objectStore(IDEAL_STILLS_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
+export async function getLocalRecordingBlob(id) {
+  if (!id) return null;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(RECORDINGS_STORE, 'readonly');
+      const req = tx.objectStore(RECORDINGS_STORE).get(id);
+      req.onsuccess = () => {
+        const rec = req.result;
+        resolve(rec && rec.blob instanceof Blob ? rec.blob : null);
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function putLocalRecordingBlob(id, blob, meta = {}) {
+  if (!id || !(blob instanceof Blob)) return false;
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(RECORDINGS_STORE, 'readwrite');
+      tx.objectStore(RECORDINGS_STORE).put({
+        id,
+        blob,
+        mimeType: blob.type || '',
+        savedAt: Date.now(),
+        ...meta
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteLocalRecordingBlob(id) {
+  if (!id) return;
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(RECORDINGS_STORE, 'readwrite');
+      tx.objectStore(RECORDINGS_STORE).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

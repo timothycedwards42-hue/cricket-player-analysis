@@ -5,7 +5,39 @@ import {
   getLocalJson,
   setLocalJson
 } from '../config.js';
-import { getCachedFrames, setCachedFrames } from './localCache.js';
+import {
+  getCachedFrames,
+  setCachedFrames,
+  getLocalRecordingBlob,
+  putLocalRecordingBlob,
+  deleteLocalRecordingBlob
+} from './localCache.js';
+
+const RECORDINGS_BUCKET = 'coach-recordings';
+const MAX_CLOUD_ROW_BLOB_BYTES = 8 * 1024 * 1024;
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Failed to read recording'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function dataUrlToBlob(dataUrl, fallbackMime = 'video/webm') {
+  const s = String(dataUrl || '');
+  const comma = s.indexOf(',');
+  if (comma < 0) return null;
+  const header = s.slice(0, comma);
+  const b64 = s.slice(comma + 1);
+  const mimeMatch = header.match(/data:([^;]+)/i);
+  const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
 import {
   buildCoachNotesMirror,
   getCommentAuthor,
@@ -608,6 +640,181 @@ export async function saveSessionAiSummary(playerName, dateKey, existingSessionR
     dateKey: cleanDate,
     sessionMeta: mergedMeta
   };
+}
+
+export async function saveSessionVoiceovers(playerName, dateKey, existingSessionRecord, nextVoiceovers) {
+  const cleanName = String(playerName || '').trim();
+  const cleanDate = String(dateKey || '').trim();
+  if (!cleanName || !cleanDate || cleanDate === 'all') {
+    throw new Error('Select a valid player and session date first.');
+  }
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const recId = existingSessionRecord?.id || `session_${slug}_${cleanDate}`;
+  const cleanList = Array.isArray(nextVoiceovers) ? nextVoiceovers : [];
+  const mergedMeta = {
+    dateKey: cleanDate,
+    title: '',
+    focusAreas: [],
+    plan: '',
+    outcomes: '',
+    aiSummary: null,
+    comments: [],
+    ...(existingSessionRecord?.sessionMeta || {}),
+    coachVoiceovers: cleanList
+  };
+  const reportObj = { _coachingSession: true, sessionMeta: mergedMeta };
+  const savedAt = existingSessionRecord?.savedAt || `${cleanDate}T12:00:00.000Z`;
+
+  if (existingSessionRecord?.id) {
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .update({ report: reportObj })
+      .eq('id', recId);
+    if (error) throw error;
+  } else {
+    const payload = {
+      id: recId,
+      player_name: cleanName,
+      discipline: 'coaching_session',
+      session_tag: mergedMeta.title || `Session ${cleanDate}`,
+      file_stamp: `${cleanDate} 12:00`,
+      saved_at: savedAt,
+      handedness: '',
+      style: '',
+      thumbnail: null,
+      clips_meta: [],
+      report: reportObj
+    };
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .upsert(payload, { onConflict: 'id' });
+    if (error) throw error;
+  }
+
+  return {
+    id: recId,
+    savedAt,
+    dateKey: cleanDate,
+    sessionMeta: mergedMeta
+  };
+}
+
+export async function uploadRecordingMedia(recId, blob, { playerName = '', clipId = '', dateKey = '', fileName = '' } = {}) {
+  await putLocalRecordingBlob(recId, blob, { fileName, playerName, clipId, dateKey });
+
+  const safeSlug = String(playerName || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'player';
+  const ext = String(fileName || '').split('.').pop()?.toLowerCase() || (blob?.type?.includes('mp4') ? 'mp4' : 'webm');
+  const storagePath = `${safeSlug}/${dateKey || 'general'}/${recId}.${ext}`;
+
+  // Tier 1: Supabase Storage bucket
+  try {
+    const { error } = await supabase.storage
+      .from(RECORDINGS_BUCKET)
+      .upload(storagePath, blob, {
+        contentType: blob?.type || 'video/webm',
+        upsert: true
+      });
+    if (!error) {
+      const { data: pub } = supabase.storage.from(RECORDINGS_BUCKET).getPublicUrl(storagePath);
+      if (pub?.publicUrl) {
+        return {
+          storageMode: 'storage',
+          storageBucket: RECORDINGS_BUCKET,
+          storagePath,
+          storageUrl: pub.publicUrl,
+          cloudBlobRowId: ''
+        };
+      }
+    }
+  } catch {}
+
+  // Tier 2: Companion cloud row excluded from v1 & v2 directories (<= 8 MB)
+  if (blob && blob.size <= MAX_CLOUD_ROW_BLOB_BYTES) {
+    try {
+      const dataUrl = await blobToDataUrl(blob);
+      const blobRowId = `vo_blob_${recId}`;
+      const cleanDate = dateKey || new Date().toISOString().slice(0, 10);
+      const payload = {
+        id: blobRowId,
+        player_name: String(playerName || 'Recording').trim(),
+        discipline: 'live_training',
+        session_tag: 'coach_recording_blob',
+        file_stamp: cleanDate,
+        saved_at: new Date().toISOString(),
+        handedness: '',
+        style: '',
+        thumbnail: null,
+        clips_meta: [{ dataUrl, mimeType: blob.type || 'video/webm' }],
+        report: { _recordingBlob: true, recordingId: recId, clipId, dateKey: cleanDate }
+      };
+      const { error } = await supabase
+        .from(SUPABASE_TABLE)
+        .upsert(payload, { onConflict: 'id' });
+      if (!error) {
+        return {
+          storageMode: 'cloud_row',
+          storageBucket: '',
+          storagePath: '',
+          storageUrl: '',
+          cloudBlobRowId: blobRowId
+        };
+      }
+    } catch {}
+  }
+
+  // Tier 3: Local IndexedDB only
+  return {
+    storageMode: 'local',
+    storageBucket: '',
+    storagePath: '',
+    storageUrl: '',
+    cloudBlobRowId: ''
+  };
+}
+
+export async function resolveRecordingPlaybackUrl(rec) {
+  if (!rec || !rec.id) return null;
+  const localBlob = await getLocalRecordingBlob(rec.id);
+  if (localBlob) {
+    return { url: URL.createObjectURL(localBlob), blob: localBlob, revoke: true };
+  }
+  if (rec.storageUrl) {
+    return { url: rec.storageUrl, blob: null, revoke: false };
+  }
+  if (rec.cloudBlobRowId) {
+    try {
+      const { data, error } = await supabase
+        .from(SUPABASE_TABLE)
+        .select('clips_meta')
+        .eq('id', rec.cloudBlobRowId)
+        .single();
+      if (error) return null;
+      const meta = Array.isArray(data?.clips_meta) ? data.clips_meta[0] : null;
+      if (!meta?.dataUrl) return null;
+      const blob = dataUrlToBlob(meta.dataUrl, meta.mimeType || rec.mimeType || 'video/webm');
+      if (!blob) return null;
+      await putLocalRecordingBlob(rec.id, blob, { fileName: rec.fileName || '', dateKey: rec.dateKey || '' });
+      return { url: URL.createObjectURL(blob), blob, revoke: true };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function deleteRecordingMedia(rec) {
+  if (!rec) return;
+  if (rec.id) await deleteLocalRecordingBlob(rec.id);
+  if (rec.storageBucket && rec.storagePath) {
+    try {
+      await supabase.storage.from(rec.storageBucket).remove([rec.storagePath]);
+    } catch {}
+  }
+  if (rec.cloudBlobRowId) {
+    try {
+      await supabase.from(SUPABASE_TABLE).delete().eq('id', rec.cloudBlobRowId);
+    } catch {}
+  }
 }
 
 export async function saveSessionComments(playerName, dateKey, existingSessionRecord, nextComments) {

@@ -7,6 +7,9 @@ import {
   fetchPlayerRecentMatches,
   fetchModelClips,
   saveSessionComments,
+  saveSessionVoiceovers,
+  uploadRecordingMedia,
+  deleteRecordingMedia,
   saveClipAiReport,
   saveSessionAiSummary,
   savePlayerTrainingPlan,
@@ -94,6 +97,7 @@ const state = {
   briefCollapsed: getLocalItem('brief_collapsed', '0') === '1',
   expandDrills: false,
   expandTrainingPlan: false,
+  expandRecordings: false,
   trainingPlanStatusFilter: 'active',
   trainingPlanDiscFilter: 'all',
   trainingPlanVisFilter: 'all',
@@ -233,13 +237,34 @@ function syncAudience() {
   renderAudienceBanner();
 }
 
+function getAllWorkspaceRecordings() {
+  const out = [];
+  for (const s of (state.workspace?.coachingSessions || [])) {
+    const dk = s.sessionMeta?.dateKey || s.dateKey || '';
+    const vos = Array.isArray(s.sessionMeta?.coachVoiceovers) ? s.sessionMeta.coachVoiceovers : [];
+    for (const vo of vos) {
+      if (!vo || typeof vo !== 'object') continue;
+      out.push({ ...vo, dateKey: vo.dateKey || dk, sessionId: s.id });
+    }
+  }
+  out.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return out;
+}
+
 function setPreviewAudienceMode(mode) {
   state.previewAudienceMode = mode === 'player' || mode === 'coach' ? mode : '';
   syncAudience();
   syncViewVisibility();
   renderChromeAndBrief();
   const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
-  workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
+  workbench.setClip({
+    clip: active,
+    frames: cachedActiveFrames,
+    modelClips: state.modelClips,
+    sessionRecordings: getAllWorkspaceRecordings(),
+    audience: state.audience,
+    loadingFrames: false
+  });
   if (state.activeView === 'explorer') clipExplorer.setContext({ state });
   if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
 }
@@ -302,6 +327,9 @@ const workbench = createVideoWorkbench(workbenchMount, {
   onCompareSplit: (leftClipId, rightClipId) => {
     openSplitView(leftClipId, rightClipId);
   },
+  onSaveRecording: (payload) => handlers.onSaveRecording(payload),
+  onToggleRecordingVisibility: (rec) => handlers.onToggleRecordingVisibility(rec),
+  onDeleteRecording: (rec) => handlers.onDeleteRecording(rec),
   onCorrectionSaved: (clipId, updatedReport) => {
     const clip = (state.workspace?.clips || []).find((c) => c.id === clipId);
     if (clip) {
@@ -1145,7 +1173,16 @@ async function loadActiveClipFrames(clipId, jumpTimestamp = '', jumpFrameIdx = n
     const frames = await fetchClipFrames(clip.id);
     if (state.activeClipId !== clip.id) return;
     cachedActiveFrames = frames;
-    workbench.setClip({ clip, frames, modelClips: state.modelClips, audience: state.audience, loadingFrames: false, jumpTimestamp, jumpFrameIdx });
+    workbench.setClip({
+      clip,
+      frames,
+      modelClips: state.modelClips,
+      sessionRecordings: getAllWorkspaceRecordings(),
+      audience: state.audience,
+      loadingFrames: false,
+      jumpTimestamp,
+      jumpFrameIdx
+    });
   } catch (err) {
     if (state.activeClipId !== clip.id) return;
     workbench.setClip({ clip, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
@@ -1183,6 +1220,7 @@ const handlers = {
     state.activeClipId = '';
     state.expandDrills = false;
     state.expandTrainingPlan = false;
+    state.expandRecordings = false;
     state.trainingPlanAdding = false;
     state.trainingPlanEditingId = '';
     state.expandFocus = false;
@@ -1273,6 +1311,108 @@ const handlers = {
       state.trainingPlanEditingId = '';
     }
     renderCoachBrief(briefMount, state, handlers);
+  },
+  onToggleRecordings: () => {
+    state.expandRecordings = !state.expandRecordings;
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onToast: showToast,
+  onSaveRecording: async ({ clip, blob, fileName, mimeType, withAudio, durationSec, title, visibility, author }) => {
+    if (!state.selectedPlayer || !state.workspace) throw new Error('Select a player first.');
+    const dateKey = (clip?.dateKey && clip.dateKey !== 'unknown')
+      ? clip.dateKey
+      : (state.selectedDate && state.selectedDate !== 'all'
+          ? state.selectedDate
+          : new Date().toISOString().slice(0, 10));
+    const recId = `vo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const storageInfo = await uploadRecordingMedia(recId, blob, {
+      playerName: state.selectedPlayer,
+      clipId: clip?.id || '',
+      dateKey,
+      fileName
+    });
+    const existingRec = (state.workspace.coachingSessions || []).find(
+      (s) => (s.sessionMeta?.dateKey || s.dateKey) === dateKey
+    ) || null;
+    const existingList = Array.isArray(existingRec?.sessionMeta?.coachVoiceovers)
+      ? [...existingRec.sessionMeta.coachVoiceovers]
+      : [];
+    const newEntry = {
+      id: recId,
+      clipId: clip?.id || '',
+      clipTag: clip?.clipType || (clip?.role === 'bowling' ? 'Bowling Clip' : 'Batting Clip'),
+      title: String(title || '').trim() || (withAudio ? 'Voiceover' : 'Screen Record'),
+      fileName,
+      mimeType,
+      withAudio: Boolean(withAudio),
+      durationSec: Number(durationSec || 0),
+      sizeBytes: blob.size,
+      visibility: visibility === 'coach' ? 'coach' : 'player',
+      author: author || 'Coach',
+      dateKey,
+      createdAt: new Date().toISOString(),
+      ...storageInfo
+    };
+    const nextList = [newEntry, ...existingList];
+    const updated = await saveSessionVoiceovers(state.selectedPlayer, dateKey, existingRec, nextList);
+    const sessions = Array.isArray(state.workspace.coachingSessions) ? [...state.workspace.coachingSessions] : [];
+    const idx = sessions.findIndex((s) => s.id === updated.id || (s.sessionMeta?.dateKey || s.dateKey) === dateKey);
+    if (idx >= 0) sessions[idx] = updated;
+    else sessions.unshift(updated);
+    state.workspace.coachingSessions = sessions;
+    renderCoachBrief(briefMount, state, handlers);
+    workbench.setSessionRecordings(getAllWorkspaceRecordings());
+    if (storageInfo.storageMode === 'storage' || storageInfo.storageMode === 'cloud_row') {
+      showToast('Recording saved & synced to cloud — playable on shared links!');
+    } else {
+      showToast('Recording saved locally on this device (file > 8 MB without Storage bucket).');
+    }
+  },
+  onToggleRecordingVisibility: async (rec) => {
+    if (!rec || !state.workspace || !state.selectedPlayer) return;
+    const dateKey = rec.dateKey || '';
+    const existingRec = (state.workspace.coachingSessions || []).find(
+      (s) => s.id === rec.sessionId || (s.sessionMeta?.dateKey || s.dateKey) === dateKey
+    ) || null;
+    if (!existingRec) return;
+    const list = Array.isArray(existingRec.sessionMeta?.coachVoiceovers) ? existingRec.sessionMeta.coachVoiceovers : [];
+    const nextVis = String(rec.visibility || 'player').toLowerCase() === 'coach' ? 'player' : 'coach';
+    const nextList = list.map((item) => (item?.id === rec.id ? { ...item, visibility: nextVis } : item));
+    try {
+      const updated = await saveSessionVoiceovers(state.selectedPlayer, existingRec.sessionMeta?.dateKey || existingRec.dateKey, existingRec, nextList);
+      const sessions = [...state.workspace.coachingSessions];
+      const idx = sessions.findIndex((s) => s.id === updated.id);
+      if (idx >= 0) sessions[idx] = updated;
+      state.workspace.coachingSessions = sessions;
+      renderCoachBrief(briefMount, state, handlers);
+      workbench.setSessionRecordings(getAllWorkspaceRecordings());
+      showToast(nextVis === 'coach' ? 'Recording set to Coach Only' : 'Recording shared with Player View');
+    } catch (err) {
+      showToast(`Update failed: ${err.message}`);
+    }
+  },
+  onDeleteRecording: async (rec) => {
+    if (!rec || !state.workspace || !state.selectedPlayer) return;
+    const dateKey = rec.dateKey || '';
+    const existingRec = (state.workspace.coachingSessions || []).find(
+      (s) => s.id === rec.sessionId || (s.sessionMeta?.dateKey || s.dateKey) === dateKey
+    ) || null;
+    if (!existingRec) return;
+    try {
+      await deleteRecordingMedia(rec);
+      const list = Array.isArray(existingRec.sessionMeta?.coachVoiceovers) ? existingRec.sessionMeta.coachVoiceovers : [];
+      const nextList = list.filter((item) => item?.id !== rec.id);
+      const updated = await saveSessionVoiceovers(state.selectedPlayer, existingRec.sessionMeta?.dateKey || existingRec.dateKey, existingRec, nextList);
+      const sessions = [...state.workspace.coachingSessions];
+      const idx = sessions.findIndex((s) => s.id === updated.id);
+      if (idx >= 0) sessions[idx] = updated;
+      state.workspace.coachingSessions = sessions;
+      renderCoachBrief(briefMount, state, handlers);
+      workbench.setSessionRecordings(getAllWorkspaceRecordings());
+      showToast('Recording deleted');
+    } catch (err) {
+      showToast(`Delete failed: ${err.message}`);
+    }
   },
   onTrainingPlanFilterChange: (patch = {}) => {
     Object.assign(state, patch);

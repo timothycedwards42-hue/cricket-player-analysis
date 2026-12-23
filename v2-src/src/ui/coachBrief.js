@@ -1,7 +1,8 @@
 import { renderCommentThread, createCommentId } from './commentThread.js';
 import { gatherSessionMessageContext } from '../data/playerMessage.js';
-import { getAudienceCapabilities, isDrillVisibleToAudience } from '../data/audience.js';
+import { getAudienceCapabilities, isDrillVisibleToAudience, isRecordingVisibleToAudience } from '../data/audience.js';
 import { renderTrainingPlanPanel, getDrillCategory } from './trainingPlanPanel.js';
+import { renderRecordingsList } from './recordingsList.js';
 
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -616,6 +617,19 @@ export function renderCoachBrief(container, state, handlers) {
   const visibleDrillsForCounts = allDrillsForCounts.filter((d) => isDrillVisibleToAudience(d, audience));
   const activeDrillCount = visibleDrillsForCounts.filter((d) => !d.mastered).length;
 
+  const sessionRecordingsAll = [];
+  for (const s of (state.workspace?.coachingSessions || [])) {
+    const dk = s.sessionMeta?.dateKey || s.dateKey || '';
+    if (state.selectedDate && state.selectedDate !== 'all' && dk !== state.selectedDate) continue;
+    const vos = Array.isArray(s.sessionMeta?.coachVoiceovers) ? s.sessionMeta.coachVoiceovers : [];
+    for (const vo of vos) {
+      if (!vo || typeof vo !== 'object') continue;
+      const item = { ...vo, dateKey: vo.dateKey || dk, sessionId: s.id };
+      if (isRecordingVisibleToAudience(item, audience)) sessionRecordingsAll.push(item);
+    }
+  }
+  sessionRecordingsAll.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
   const rightBtns = document.createElement('div');
   rightBtns.className = 'btn-group';
 
@@ -627,6 +641,17 @@ export function renderCoachBrief(container, state, handlers) {
     : (activeDrillCount ? `Training Plan (${activeDrillCount})` : 'Training Plan');
   planBtn.addEventListener('click', () => handlers.onToggleTrainingPlan?.());
   rightBtns.appendChild(planBtn);
+
+  if (sessionRecordingsAll.length > 0 || audience.canRecord) {
+    const recBtn = document.createElement('button');
+    recBtn.type = 'button';
+    recBtn.className = `btn${state.expandRecordings ? ' btn-primary' : ''}`;
+    recBtn.textContent = state.expandRecordings
+      ? 'Hide Recordings'
+      : (sessionRecordingsAll.length ? `Recordings (${sessionRecordingsAll.length})` : 'Recordings');
+    recBtn.addEventListener('click', () => handlers.onToggleRecordings?.());
+    rightBtns.appendChild(recBtn);
+  }
 
   if (audience.canSeeSessionNotes) {
     const notesBtn = document.createElement('button');
@@ -1113,6 +1138,36 @@ export function renderCoachBrief(container, state, handlers) {
   // Expandable Editable Training Plan Panel (accessible even when KPI brief is collapsed)
   if (state.expandTrainingPlan) {
     section.appendChild(renderTrainingPlanPanel(state, audience, handlers));
+  }
+
+  // Expandable Session Recordings Panel (Voiceovers & Screen Records)
+  if (state.expandRecordings) {
+    const rPanel = document.createElement('div');
+    rPanel.className = 'brief-expand-panel';
+    const rTop = document.createElement('div');
+    rTop.className = 'expand-top-row';
+    const rTitle = document.createElement('strong');
+    rTitle.textContent = state.selectedDate && state.selectedDate !== 'all'
+      ? `Recordings — ${state.selectedDate} (${sessionRecordingsAll.length})`
+      : `Recordings (${sessionRecordingsAll.length})`;
+    const rClose = document.createElement('button');
+    rClose.type = 'button';
+    rClose.className = 'link-btn';
+    rClose.textContent = 'Close';
+    rClose.addEventListener('click', () => handlers.onToggleRecordings?.());
+    rTop.append(rTitle, rClose);
+    rPanel.appendChild(rTop);
+    rPanel.appendChild(renderRecordingsList({
+      recordings: sessionRecordingsAll,
+      audience,
+      showClipLink: true,
+      emptyText: 'No voiceovers or screen recordings saved yet. Record one from the video toolbar below.',
+      onJumpToClip: (clipId) => handlers.onJumpToClip?.(clipId, ''),
+      onToggleVisibility: handlers.onToggleRecordingVisibility,
+      onDelete: handlers.onDeleteRecording,
+      onToast: handlers.onToast
+    }));
+    section.appendChild(rPanel);
   }
 
   // Expandable Session Summary Panel (accessible even when KPI brief is collapsed)
