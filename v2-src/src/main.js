@@ -112,7 +112,8 @@ const state = {
     showStop: false,
     stopping: false,
     errors: [],
-    retryContext: null
+    retryContext: null,
+    summaryDate: ''
   },
   expandSessionNotes: false,
   selectedNotesDate: '',
@@ -554,7 +555,11 @@ async function runSingleClipAi(clip, frames) {
 }
 
 function setAiBar(patch) {
-  state.aiBar = { ...state.aiBar, ...patch };
+  const next = { ...state.aiBar, ...patch };
+  if (patch.mode === 'running' && patch.summaryDate === undefined) {
+    next.summaryDate = '';
+  }
+  state.aiBar = next;
   renderAiStatusBar(aiBarMount, state.aiBar, state.pendingBatchJobs, handlers);
 }
 
@@ -726,6 +731,11 @@ async function runLiveBatchAI({ targets = [], autoSummarize = false, concurrency
   const retryContext = failedItems.length > 0
     ? { clips: failedItems.map((x) => x.clip), autoSummarize, concurrency: workerCount, thinkingLevel: effectiveThinking }
     : null;
+  const sortedTouched = Array.from(touchedDates).sort((a, b) => b.localeCompare(a));
+  const singleDate = state.selectedDate !== 'all'
+    ? state.selectedDate
+    : (sortedTouched.length === 1 ? sortedTouched[0] : '');
+  const fallbackSummaryDate = singleDate || sortedTouched[0] || '';
 
   if (failed > 0) {
     setAiBar({
@@ -738,31 +748,31 @@ async function runLiveBatchAI({ targets = [], autoSummarize = false, concurrency
       showStop: false,
       stopping: false,
       errors: failedItems.map((x) => ({ label: x.label, message: x.message })),
-      retryContext
+      retryContext,
+      summaryDate: done > 0 ? fallbackSummaryDate : ''
     });
-  } else {
-    setAiBar({
-      mode: 'done',
-      title: stopRequested
-        ? `Batch stopped — ${done} clip${done === 1 ? '' : 's'} analyzed`
-        : `Batch complete — ${done} clip${done === 1 ? '' : 's'} analyzed`,
-      subtitle: 'All results saved to Supabase.',
-      pct: 100,
-      showStop: false,
-      stopping: false,
-      errors: [],
-      retryContext: null
-    });
+    return;
   }
 
+  setAiBar({
+    mode: 'done',
+    title: stopRequested
+      ? `Batch stopped — ${done} clip${done === 1 ? '' : 's'} analyzed`
+      : `Batch complete — ${done} clip${done === 1 ? '' : 's'} analyzed`,
+    subtitle: 'All results saved to Supabase.',
+    pct: 100,
+    showStop: false,
+    stopping: false,
+    errors: [],
+    retryContext: null,
+    summaryDate: (!autoSummarize && done > 0) || sortedTouched.length > 1 ? fallbackSummaryDate : ''
+  });
+
   if (autoSummarize && done > 0 && !stopRequested) {
-    const targetDate = state.selectedDate !== 'all'
-      ? state.selectedDate
-      : (touchedDates.size === 1 ? Array.from(touchedDates)[0] : '');
-    if (targetDate) {
-      await handlers.onGenerateSessionSummary(targetDate);
-    } else if (touchedDates.size > 1) {
-      showToast('Multiple session dates updated — open Session Summary to regenerate each date.');
+    if (singleDate) {
+      await handlers.onGenerateSessionSummary(singleDate);
+    } else if (sortedTouched.length > 1) {
+      showToast('Multiple session dates updated — click Generate Summary or open Session Summary.');
     }
   }
 }
@@ -865,9 +875,31 @@ async function checkImportBatchJob(jobId) {
     }
 
     // Imported!
-    if (res.job.playerName && res.job.playerName === state.selectedPlayer) {
+    const isActivePlayer = Boolean(res.job.playerName && res.job.playerName === state.selectedPlayer);
+    if (isActivePlayer) {
       await loadPlayerData(state.selectedPlayer, state.activeClipId);
     }
+    let summaryDate = res.job.autoSummarizeDate && res.job.autoSummarizeDate !== 'all'
+      ? res.job.autoSummarizeDate
+      : '';
+    if (!summaryDate && isActivePlayer && Array.isArray(res.job.clipIds)) {
+      const idSet = new Set(res.job.clipIds);
+      const importedDates = Array.from(
+        new Set(
+          (state.workspace?.clips || [])
+            .filter((c) => idSet.has(c.id))
+            .map((c) => c.dateKey)
+            .filter((d) => d && d !== 'unknown')
+        )
+      ).sort((a, b) => b.localeCompare(a));
+      summaryDate = importedDates[0] || '';
+    }
+    const shouldAutoSummary = res.okCount > 0
+      && res.failCount === 0
+      && isActivePlayer
+      && Boolean(summaryDate)
+      && (Boolean(res.job.autoSummarizePlayer) || state.batchAutoSummary);
+
     setAiBar({
       mode: res.failCount > 0 ? 'warn' : 'done',
       title: `Imported ${res.okCount} clip${res.okCount === 1 ? '' : 's'} from Batch Job${res.failCount ? ` (${res.failCount} failed)` : ''}`,
@@ -875,10 +907,11 @@ async function checkImportBatchJob(jobId) {
       pct: 100,
       showStop: false,
       errors: res.errors || [],
-      retryContext: null
+      retryContext: null,
+      summaryDate: (res.okCount > 0 && isActivePlayer && !shouldAutoSummary) ? summaryDate : ''
     });
-    if (res.job.autoSummarizePlayer && res.job.autoSummarizeDate && res.job.autoSummarizePlayer === state.selectedPlayer && res.okCount > 0) {
-      await handlers.onGenerateSessionSummary(res.job.autoSummarizeDate);
+    if (shouldAutoSummary) {
+      await handlers.onGenerateSessionSummary(summaryDate);
     }
   } catch (err) {
     if (err?.code === 'MISSING_API_KEY') aiSettings.open();
@@ -1066,7 +1099,7 @@ const handlers = {
     state.statsSeason = 'latest';
     setLocalItem('last_player', name);
     updateHash();
-    await loadPlayerData(name);
+    await loadPlayerData(name, '', { defaultToLatestDate: true });
     broadcastSnapshotIfHost();
   },
   onSelectDiscipline: (disc) => {
@@ -1233,7 +1266,8 @@ const handlers = {
   },
   onOpenAiSettings: () => aiSettings.open(),
   onOpenBatchJobs: () => batchDialogs.openJobsManager(),
-  onDismissAiBar: () => setAiBar({ mode: 'hide', errors: [], retryContext: null }),
+  onGenerateSummaryFromBar: (dk) => handlers.onGenerateSessionSummary(dk),
+  onDismissAiBar: () => setAiBar({ mode: 'hide', errors: [], retryContext: null, summaryDate: '' }),
   onRetryFailedBatch: () => {
     const ctx = state.aiBar.retryContext;
     if (!ctx || !Array.isArray(ctx.clips) || !ctx.clips.length) return;
@@ -1447,7 +1481,7 @@ function renderChromeAndBrief() {
   renderCoachBrief(briefMount, state, handlers);
 }
 
-async function loadPlayerData(playerName, preferredClipId = '') {
+async function loadPlayerData(playerName, preferredClipId = '', { defaultToLatestDate = false } = {}) {
   state.loadingWorkspace = true;
   state.loadingMatches = true;
   state.syncError = '';
@@ -1475,6 +1509,19 @@ async function loadPlayerData(playerName, preferredClipId = '') {
     state.matchStats = { matches: [], error: matchRes.reason?.message || 'Unavailable' };
   }
   state.loadingMatches = false;
+
+  if (defaultToLatestDate) {
+    const wsClips = state.workspace?.clips || [];
+    const prefClip = preferredClipId ? wsClips.find((c) => c.id === preferredClipId) : null;
+    if (prefClip && prefClip.dateKey && prefClip.dateKey !== 'unknown') {
+      state.selectedDate = prefClip.dateKey;
+    } else {
+      const latestDates = Array.from(
+        new Set(wsClips.map((c) => c.dateKey).filter((d) => d && d !== 'unknown'))
+      ).sort((a, b) => b.localeCompare(a));
+      state.selectedDate = latestDates[0] || 'all';
+    }
+  }
 
   recomputeFilters();
   if (preferredClipId && state.filteredClips.some((c) => c.id === preferredClipId)) {
@@ -1541,7 +1588,7 @@ async function bootstrap(isRefresh = false) {
   captureView.setContext({ state });
   if (target) {
     setLocalItem('last_player', target);
-    await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip);
+    await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip, { defaultToLatestDate: !isRefresh });
   } else {
     renderChromeAndBrief();
     workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });

@@ -802,6 +802,13 @@ export async function submitGeminiBatchJob({
   const jobName = batchData?.name || '';
   if (!jobName) throw new Error('Gemini Batch API returned no job name.');
 
+  const clipDates = Array.from(
+    new Set(list.map((c) => c?.dateKey).filter((d) => d && d !== 'unknown'))
+  );
+  const effectiveDateKey = dateKey && dateKey !== 'all'
+    ? dateKey
+    : (clipDates.length === 1 ? clipDates[0] : '');
+
   const jobRecord = {
     id: `bjob_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     jobName,
@@ -809,11 +816,11 @@ export async function submitGeminiBatchJob({
     model,
     thinkingLevel: effectiveThinking,
     playerName: playerName || '',
-    dateKey: dateKey || '',
+    dateKey: effectiveDateKey || dateKey || '',
     clipIds,
     clipCount: clipIds.length,
     autoSummarizePlayer: autoSummarize ? (playerName || '') : '',
-    autoSummarizeDate: autoSummarize && dateKey && dateKey !== 'all' ? dateKey : '',
+    autoSummarizeDate: autoSummarize ? effectiveDateKey : '',
     state: batchData?.metadata?.state || batchData?.state || 'JOB_STATE_PENDING',
     statsText: '',
     createdAt: new Date().toISOString(),

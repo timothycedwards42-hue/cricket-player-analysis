@@ -55,6 +55,15 @@ export function renderAiStatusBar(container, barState, pendingJobsCount, handler
     actions.appendChild(retryBtn);
   }
 
+  if (mode !== 'running' && barState.summaryDate) {
+    const sumBtn = document.createElement('button');
+    sumBtn.type = 'button';
+    sumBtn.className = 'btn btn-primary';
+    sumBtn.textContent = `Generate Summary (${barState.summaryDate})`;
+    sumBtn.addEventListener('click', () => handlers.onGenerateSummaryFromBar?.(barState.summaryDate));
+    actions.appendChild(sumBtn);
+  }
+
   if (pendingJobsCount > 0) {
     const jobsBtn = document.createElement('button');
     jobsBtn.type = 'button';
