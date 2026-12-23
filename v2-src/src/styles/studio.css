@@ -3979,3 +3979,298 @@ button {
 .coaching-table-link:hover {
   text-decoration: underline;
 }
+
+/* Coach Portal — Minimalist Visual Hierarchy & Discipline Accents */
+:root {
+  --cat-batting: #10b981;
+  --cat-bowling: #f59e0b;
+  --cat-fielding: #38bdf8;
+  --cat-fitness: #a78bfa;
+  --cat-match: #22d3ee;
+  --cat-reflection: #94a3b8;
+}
+
+/* 1. Team Hero Header */
+.coaching-hero-card {
+  position: relative;
+  overflow: hidden;
+  border-top: 2px solid rgba(16, 185, 129, 0.58);
+  background:
+    radial-gradient(circle at 90% -15%, rgba(16, 185, 129, 0.16), transparent 52%),
+    radial-gradient(circle at 10% 110%, rgba(56, 189, 248, 0.08), transparent 48%),
+    var(--surface);
+}
+
+.coaching-hero-card > *:not(.coaching-hero-watermark) {
+  position: relative;
+  z-index: 1;
+}
+
+.coaching-hero-watermark {
+  position: absolute;
+  top: -18px;
+  right: -14px;
+  width: 240px;
+  height: 160px;
+  pointer-events: none;
+  opacity: 0.13;
+  z-index: 0;
+}
+
+.coaching-hero-title {
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: #f8fafc;
+}
+
+.coaching-form-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.coaching-form-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.coaching-form-dot.win {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.6);
+  color: #6ee7b7;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
+}
+
+.coaching-form-dot.loss {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+.coaching-form-dot.draw,
+.coaching-form-dot.tie {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
+}
+
+/* 2. KPI Accent Tops */
+.coaching-kpi-tile.kpi-sky {
+  border-top: 2px solid var(--cat-fielding);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), var(--surface-2) 60%);
+}
+
+.coaching-kpi-tile.kpi-emerald {
+  border-top: 2px solid var(--cat-batting);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.09), var(--surface-2) 60%);
+}
+
+.coaching-kpi-tile.kpi-amber {
+  border-top: 2px solid var(--cat-bowling);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), var(--surface-2) 60%);
+}
+
+.coaching-kpi-tile.kpi-violet {
+  border-top: 2px solid var(--cat-fitness);
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.09), var(--surface-2) 60%);
+}
+
+/* 3. Stacked Dismissal / Wicket-Mode Bar & Inline Table Data Bars */
+.coaching-stacked-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.coaching-stacked-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  gap: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+
+.coaching-stacked-seg {
+  height: 100%;
+  min-width: 4px;
+  transition: opacity 0.14s;
+}
+
+.coaching-stacked-seg:hover {
+  opacity: 0.85;
+}
+
+.coaching-stacked-seg.seg-0, .coaching-legend-dot.seg-0 { background: #10b981; }
+.coaching-stacked-seg.seg-1, .coaching-legend-dot.seg-1 { background: #38bdf8; }
+.coaching-stacked-seg.seg-2, .coaching-legend-dot.seg-2 { background: #f59e0b; }
+.coaching-stacked-seg.seg-3, .coaching-legend-dot.seg-3 { background: #f43f5e; }
+.coaching-stacked-seg.seg-4, .coaching-legend-dot.seg-4 { background: #a78bfa; }
+.coaching-stacked-seg.seg-5, .coaching-legend-dot.seg-5 { background: #94a3b8; }
+
+.coaching-stacked-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.coaching-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.coaching-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+  flex: 0 0 8px;
+}
+
+.coaching-bar-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 66px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.coaching-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 5px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.coaching-bar-fill.bat {
+  background: rgba(16, 185, 129, 0.22);
+  border-right: 2px solid rgba(16, 185, 129, 0.55);
+}
+
+.coaching-bar-fill.bowl {
+  background: rgba(245, 158, 11, 0.22);
+  border-right: 2px solid rgba(245, 158, 11, 0.55);
+}
+
+.coaching-bar-val {
+  position: relative;
+  z-index: 1;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* 4. Richer Result Cards & 2-Column Desktop Rhythm */
+.coaching-result-card.res-win {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.11), var(--surface-2) 62%);
+}
+
+.coaching-result-card.res-loss {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.10), var(--surface-2) 62%);
+}
+
+.coaching-result-card.res-draw,
+.coaching-result-card.res-tie {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.10), var(--surface-2) 62%);
+}
+
+.coaching-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.coaching-two-col.full-stack {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 1040px) {
+  .coaching-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 5. Colour-Coded Segmented Session Timeline & Category Stripes */
+.coaching-timeline-bar {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 12px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.coaching-timeline-seg {
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  transition: filter 0.14s;
+}
+
+.coaching-timeline-seg:hover {
+  filter: brightness(1.18);
+}
+
+.coaching-timeline-rem {
+  height: 100%;
+  background: rgba(148, 163, 184, 0.12);
+  border-radius: 999px;
+}
+
+.coaching-timeline-seg.cat-batting, .coaching-legend-dot.cat-batting { background: var(--cat-batting); }
+.coaching-timeline-seg.cat-bowling, .coaching-legend-dot.cat-bowling { background: var(--cat-bowling); }
+.coaching-timeline-seg.cat-fielding, .coaching-legend-dot.cat-fielding { background: var(--cat-fielding); }
+.coaching-timeline-seg.cat-fitness, .coaching-legend-dot.cat-fitness { background: var(--cat-fitness); }
+.coaching-timeline-seg.cat-match, .coaching-legend-dot.cat-match { background: var(--cat-match); }
+.coaching-timeline-seg.cat-reflection, .coaching-legend-dot.cat-reflection { background: var(--cat-reflection); }
+
+.coaching-timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.71rem;
+  color: var(--muted);
+}
+
+.coaching-module-card.cat-batting { border-left: 3px solid var(--cat-batting); background: linear-gradient(90deg, rgba(16, 185, 129, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-bowling { border-left: 3px solid var(--cat-bowling); background: linear-gradient(90deg, rgba(245, 158, 11, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-fielding { border-left: 3px solid var(--cat-fielding); background: linear-gradient(90deg, rgba(56, 189, 248, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-fitness { border-left: 3px solid var(--cat-fitness); background: linear-gradient(90deg, rgba(167, 139, 250, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-match { border-left: 3px solid var(--cat-match); background: linear-gradient(90deg, rgba(34, 211, 238, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-reflection { border-left: 3px solid var(--cat-reflection); background: linear-gradient(90deg, rgba(148, 163, 184, 0.06), var(--surface-2) 28%); }
+
+.coaching-drill-grid .plan-card.cat-batting { border-top: 2px solid var(--cat-batting); }
+.coaching-drill-grid .plan-card.cat-bowling { border-top: 2px solid var(--cat-bowling); }
+.coaching-drill-grid .plan-card.cat-fielding { border-top: 2px solid var(--cat-fielding); }
+.coaching-drill-grid .plan-card.cat-fitness { border-top: 2px solid var(--cat-fitness); }
+.coaching-drill-grid .plan-card.cat-match { border-top: 2px solid var(--cat-match); }
+.coaching-drill-grid .plan-card.cat-reflection { border-top: 2px solid var(--cat-reflection); }

@@ -1376,13 +1376,13 @@ export function createCoachingHub(container, {
       return card;
     }
 
-    // 4-tile KPI Strip
+    // 4-tile KPI Strip with subtle discipline accents
     const kpiStrip = document.createElement('div');
     kpiStrip.className = 'coaching-kpi-strip';
 
-    const makeKpi = (lbl, val, sub) => {
+    const makeKpi = (lbl, val, sub, accentCls = '') => {
       const tile = document.createElement('div');
-      tile.className = 'coaching-kpi-tile';
+      tile.className = `coaching-kpi-tile${accentCls ? ` ${accentCls}` : ''}`;
       const l = document.createElement('span');
       l.className = 'section-label';
       l.textContent = lbl;
@@ -1408,15 +1408,63 @@ export function createCoachingHub(container, {
     ].join(' · ');
 
     kpiStrip.append(
-      makeKpi('Matches', String(sum.matchesCount), recBits.length ? recBits.join(' · ') : `${stats.length} squad players`),
-      makeKpi('Team Runs', String(sum.totalRuns), `${sum.totalFours} fours · ${sum.totalSixes} sixes`),
-      makeKpi('Team Wickets', String(sum.totalWickets), `${sum.totalOversText} overs · ${sum.totalFielding} fielding`),
-      makeKpi('Season Leaders', sum.topBat ? `${sum.topBat.runs}r / ${sum.topBowl ? `${sum.topBowl.wickets}w` : '0w'}` : '—', leadersSub)
+      makeKpi('Matches', String(sum.matchesCount), recBits.length ? recBits.join(' · ') : `${stats.length} squad players`, 'kpi-sky'),
+      makeKpi('Team Runs', String(sum.totalRuns), `${sum.totalFours} fours · ${sum.totalSixes} sixes`, 'kpi-emerald'),
+      makeKpi('Team Wickets', String(sum.totalWickets), `${sum.totalOversText} overs · ${sum.totalFielding} fielding`, 'kpi-amber'),
+      makeKpi('Season Leaders', sum.topBat ? `${sum.topBat.runs}r / ${sum.topBowl ? `${sum.topBowl.wickets}w` : '0w'}` : '—', leadersSub, 'kpi-violet')
     );
     card.appendChild(kpiStrip);
 
     // Filter & sort for dedicated Batting / Bowling view
     const isBowlingView = ch.statsView === 'bowling';
+
+    // Stacked Team Dismissal / Wicket-Mode Breakdown Bar
+    const breakdownMap = new Map();
+    for (const p of stats) {
+      const list = isBowlingView ? (p.wicketModes || []) : (p.dismissals || []);
+      for (const item of list) {
+        const cnt = Number(item.count || 0);
+        if (cnt > 0) breakdownMap.set(item.type, (breakdownMap.get(item.type) || 0) + cnt);
+      }
+    }
+    const breakdownEntries = Array.from(breakdownMap.entries()).sort((a, b) => b[1] - a[1]);
+    const breakdownTotal = breakdownEntries.reduce((acc, x) => acc + x[1], 0);
+    if (breakdownTotal > 0) {
+      const stackedBox = document.createElement('div');
+      stackedBox.className = 'coaching-stacked-box';
+      const sHead = document.createElement('div');
+      sHead.className = 'expand-top-row';
+      const sLbl = document.createElement('span');
+      sLbl.className = 'section-label';
+      sLbl.textContent = isBowlingView
+        ? `Team Wicket Modes (${breakdownTotal})`
+        : `Team Dismissal Breakdown (${breakdownTotal})`;
+      sHead.appendChild(sLbl);
+      stackedBox.appendChild(sHead);
+
+      const sBar = document.createElement('div');
+      sBar.className = 'coaching-stacked-bar';
+      const sLeg = document.createElement('div');
+      sLeg.className = 'coaching-stacked-legend';
+      breakdownEntries.slice(0, 6).forEach(([type, count], idx) => {
+        const pct = Math.round((count / breakdownTotal) * 100);
+        const seg = document.createElement('div');
+        seg.className = `coaching-stacked-seg seg-${idx}`;
+        seg.style.flex = String(count);
+        seg.title = `${type}: ${count} (${pct}%)`;
+        sBar.appendChild(seg);
+
+        const legItem = document.createElement('span');
+        legItem.className = 'coaching-legend-item';
+        const dot = document.createElement('span');
+        dot.className = `coaching-legend-dot seg-${idx}`;
+        legItem.append(dot, document.createTextNode(`${type} ${count} (${pct}%)`));
+        sLeg.appendChild(legItem);
+      });
+      stackedBox.append(sBar, sLeg);
+      card.appendChild(stackedBox);
+    }
+
     let rowsToShow = stats;
     if (isBowlingView) {
       const bowlers = stats.filter((p) => p.inningsBowled > 0 || p.ballsBowled > 0 || p.wickets > 0);
@@ -1446,6 +1494,9 @@ export function createCoachingHub(container, {
       ? '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">Overs</th><th class="num">M</th><th class="num">Runs</th><th class="num">Wkts</th><th class="num">Avg</th><th class="num">Econ</th><th class="num">Best</th><th></th></tr></thead>'
       : '<thead><tr><th>#</th><th>Player</th><th class="num">Mat</th><th class="num">Inn</th><th class="num">NO</th><th class="num">Runs</th><th class="num">Avg</th><th class="num">SR</th><th class="num">HS</th><th class="num">4s</th><th class="num">6s</th><th></th></tr></thead>';
     const tbody = document.createElement('tbody');
+
+    const maxRuns = Math.max(1, ...rowsToShow.map((p) => Number(p.runs || 0)));
+    const maxWickets = Math.max(1, ...rowsToShow.map((p) => Number(p.wickets || 0)));
 
     rowsToShow.forEach((p, idx) => {
       const isSel = ch.selectedStatsPlayer && ch.selectedStatsPlayer.toLowerCase() === p.name.toLowerCase();
@@ -1496,6 +1547,22 @@ export function createCoachingHub(container, {
             bt.textContent = p.bowlingType;
             td.appendChild(bt);
           }
+        } else if ((!isBowlingView && ci === 5) || (isBowlingView && ci === 7)) {
+          const val = Number(isBowlingView ? p.wickets : p.runs) || 0;
+          const pct = Math.max(0, Math.min(100, Math.round((val / (isBowlingView ? maxWickets : maxRuns)) * 100)));
+          const barCell = document.createElement('div');
+          barCell.className = 'coaching-bar-cell';
+          if (val > 0) {
+            const fill = document.createElement('span');
+            fill.className = `coaching-bar-fill ${isBowlingView ? 'bowl' : 'bat'}`;
+            fill.style.width = `${pct}%`;
+            barCell.appendChild(fill);
+          }
+          const txt = document.createElement('span');
+          txt.className = 'coaching-bar-val';
+          txt.textContent = c.text;
+          barCell.appendChild(txt);
+          td.appendChild(barCell);
         } else {
           td.textContent = c.text;
         }
@@ -1616,21 +1683,76 @@ export function createCoachingHub(container, {
       return main;
     }
 
-    // Team Header & Roster Strip
+    // Team Hero Header & Roster Strip
+    const activeSeason = getActiveSeason(activeTeam);
+    const activeDetail = getActiveTeamDetail(activeTeam);
+    const isDetailLoading = activeTeam.isPlayCricket && ch.loadingDetailKey === getTeamDetailKey(activeTeam, activeSeason);
+
     const teamCard = document.createElement('div');
-    teamCard.className = 'brief-expand-panel';
+    teamCard.className = 'brief-expand-panel coaching-hero-card';
+
+    // Subtle geometric cricket oval & pitch watermark
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const wm = document.createElementNS(svgNs, 'svg');
+    wm.setAttribute('viewBox', '0 0 240 160');
+    wm.setAttribute('aria-hidden', 'true');
+    wm.setAttribute('class', 'coaching-hero-watermark');
+    const ellipse1 = document.createElementNS(svgNs, 'ellipse');
+    ellipse1.setAttribute('cx', '160');
+    ellipse1.setAttribute('cy', '80');
+    ellipse1.setAttribute('rx', '96');
+    ellipse1.setAttribute('ry', '66');
+    ellipse1.setAttribute('fill', 'none');
+    ellipse1.setAttribute('stroke', '#10b981');
+    ellipse1.setAttribute('stroke-width', '1.5');
+    const ellipse2 = document.createElementNS(svgNs, 'ellipse');
+    ellipse2.setAttribute('cx', '160');
+    ellipse2.setAttribute('cy', '80');
+    ellipse2.setAttribute('rx', '46');
+    ellipse2.setAttribute('ry', '32');
+    ellipse2.setAttribute('fill', 'none');
+    ellipse2.setAttribute('stroke', '#10b981');
+    ellipse2.setAttribute('stroke-dasharray', '4 4');
+    ellipse2.setAttribute('stroke-width', '1.2');
+    const pitchRect = document.createElementNS(svgNs, 'rect');
+    pitchRect.setAttribute('x', '151');
+    pitchRect.setAttribute('y', '60');
+    pitchRect.setAttribute('width', '18');
+    pitchRect.setAttribute('height', '40');
+    pitchRect.setAttribute('fill', 'rgba(16,185,129,0.22)');
+    pitchRect.setAttribute('stroke', '#10b981');
+    pitchRect.setAttribute('stroke-width', '1');
+    wm.append(ellipse1, ellipse2, pitchRect);
+    teamCard.appendChild(wm);
 
     const tHead = document.createElement('div');
     tHead.className = 'expand-top-row';
     const tTitleWrap = document.createElement('div');
-    tTitleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    tTitleWrap.style.cssText = 'display:flex; align-items:center; gap:9px; flex-wrap:wrap;';
     const tTitle = document.createElement('strong');
-    tTitle.style.fontSize = '1rem';
+    tTitle.className = 'coaching-hero-title';
     tTitle.textContent = activeTeam.name;
     const tBadge = document.createElement('span');
     tBadge.className = `pill ${activeTeam.isPlayCricket ? 'pill-accent' : ''}`;
     tBadge.textContent = activeTeam.isPlayCricket ? 'PlayCricket' : 'Custom Team';
     tTitleWrap.append(tTitle, tBadge);
+
+    if (activeTeam.isPlayCricket && activeDetail?.matches?.length) {
+      const formMatches = activeDetail.matches.slice(0, 5);
+      const formStrip = document.createElement('div');
+      formStrip.className = 'coaching-form-strip';
+      formStrip.title = 'Recent form (left = latest match)';
+      for (const m of formMatches) {
+        const out = classifyMatchResult(m.result, activeTeam.name, m.opponent);
+        const dot = document.createElement('span');
+        dot.className = `coaching-form-dot ${out}`;
+        dot.textContent = out === 'win' ? 'W' : out === 'loss' ? 'L' : out === 'tie' ? 'T' : out === 'draw' ? 'D' : '·';
+        dot.title = `${m.round ? `Rd ${m.round} · ` : ''}${m.match_date || ''} vs ${m.opponent || 'Opponent'} — ${m.result || 'Pending'}`;
+        formStrip.appendChild(dot);
+      }
+      tTitleWrap.appendChild(formStrip);
+    }
+
     if (activeTeam.description) {
       const descSpan = document.createElement('span');
       descSpan.className = 'finding-meta';
@@ -1639,9 +1761,6 @@ export function createCoachingHub(container, {
     }
     const tActs = document.createElement('div');
     tActs.className = 'btn-group';
-    const activeSeason = getActiveSeason(activeTeam);
-    const activeDetail = getActiveTeamDetail(activeTeam);
-    const isDetailLoading = activeTeam.isPlayCricket && ch.loadingDetailKey === getTeamDetailKey(activeTeam, activeSeason);
 
     if (activeTeam.isPlayCricket && Array.isArray(activeTeam.seasons) && activeTeam.seasons.length > 0) {
       const seasonSel = document.createElement('select');
@@ -1736,12 +1855,6 @@ export function createCoachingHub(container, {
       main.appendChild(renderSelectedPlayerPanel(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
     }
 
-    // === PLAYCRICKET RECENT RESULTS & TEAM SEASON STATS ===
-    if (activeTeam.isPlayCricket) {
-      main.appendChild(renderRecentResultsCard(activeTeam, activeDetail, activeSeason, isDetailLoading));
-      main.appendChild(renderTeamSeasonStatsCard(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
-    }
-
     // === NEXT SESSION PREP NOTES INBOX ===
     const teamKeyLower = activeTeam.name.toLowerCase();
     const currentNotesVal = getTeamScratchpadText(activeTeam);
@@ -1777,7 +1890,7 @@ export function createCoachingHub(container, {
 
     const nTa = document.createElement('textarea');
     nTa.className = 'comment-textarea';
-    nTa.rows = 3;
+    nTa.rows = 4;
     nTa.placeholder = 'Jot down match observations, priorities, or player notes for your next training session — auto-fed to AI Draft and archived onto the session date when created...';
     nTa.value = currentNotesVal;
     nTa.addEventListener('input', () => {
@@ -1823,7 +1936,20 @@ export function createCoachingHub(container, {
     nActs.append(nClearBtn, nSaveBtn);
     nHead.append(nTitleWrap, nActs);
     notesCard.append(nHead, nTa);
-    main.appendChild(notesCard);
+
+    // 2-column rhythm: Recent Results beside Next Session Prep Notes (expands full width when a scorecard is open)
+    if (activeTeam.isPlayCricket) {
+      const twoCol = document.createElement('div');
+      twoCol.className = `coaching-two-col${ch.selectedMatchKey ? ' full-stack' : ''}`;
+      twoCol.append(
+        renderRecentResultsCard(activeTeam, activeDetail, activeSeason, isDetailLoading),
+        notesCard
+      );
+      main.appendChild(twoCol);
+      main.appendChild(renderTeamSeasonStatsCard(activeTeam, activeDetail, activeSeason, isDetailLoading, playerNameSet));
+    } else {
+      main.appendChild(notesCard);
+    }
 
     // Session Date Pills Bar
     const sessCard = document.createElement('div');
@@ -2362,13 +2488,43 @@ export function createCoachingHub(container, {
       shHead.append(shLeft, shActs);
       sheet.appendChild(shHead);
 
-      const progTrack = document.createElement('div');
-      progTrack.className = 'coaching-progress';
-      const progFill = document.createElement('div');
-      progFill.className = `coaching-progress-fill${schedMin > targetMin ? ' over' : ''}`;
-      progFill.style.width = `${pct}%`;
-      progTrack.appendChild(progFill);
-      sheet.appendChild(progTrack);
+      // Colour-coded segmented session timeline
+      const tBar = document.createElement('div');
+      tBar.className = 'coaching-timeline-bar';
+      const catMins = new Map();
+      for (const m of mods) {
+        const dur = Math.max(1, Number(m.durationMin) || 0);
+        const cat = String(m.category || 'batting').toLowerCase();
+        catMins.set(cat, (catMins.get(cat) || 0) + dur);
+        const seg = document.createElement('div');
+        seg.className = `coaching-timeline-seg cat-${cat}`;
+        seg.style.flex = String(dur);
+        seg.title = `${m.title} (${TTP_CATEGORY_META[cat]?.label || cat} · ${dur}m)`;
+        tBar.appendChild(seg);
+      }
+      if (schedMin < targetMin) {
+        const rem = document.createElement('div');
+        rem.className = 'coaching-timeline-rem';
+        rem.style.flex = String(Math.max(1, targetMin - schedMin));
+        rem.title = `${targetMin - schedMin} min unscheduled`;
+        tBar.appendChild(rem);
+      }
+      sheet.appendChild(tBar);
+
+      if (catMins.size > 0) {
+        const tLeg = document.createElement('div');
+        tLeg.className = 'coaching-timeline-legend';
+        for (const [cat, mins] of catMins.entries()) {
+          const item = document.createElement('span');
+          item.className = 'coaching-legend-item';
+          const dot = document.createElement('span');
+          dot.className = `coaching-legend-dot cat-${cat}`;
+          const lbl = TTP_CATEGORY_META[cat]?.label || cat;
+          item.append(dot, document.createTextNode(`${lbl} ${mins}m`));
+          tLeg.appendChild(item);
+        }
+        sheet.appendChild(tLeg);
+      }
 
       if (activeSess.prepNotes && activeSess.prepNotes.trim()) {
         const prepCallout = document.createElement('div');
@@ -2565,7 +2721,7 @@ export function createCoachingHub(container, {
           cursor += dur;
 
           const card = document.createElement('div');
-          card.className = 'coaching-module-card';
+          card.className = `coaching-module-card cat-${String(m.category || 'batting').toLowerCase()}`;
           if (ch.editingModuleId === m.id) {
             card.appendChild(renderModuleForm(m, async (updated) => {
               ch.editingModuleId = '';
@@ -3069,7 +3225,7 @@ export function createCoachingHub(container, {
     const studioPlayer = ch.appState?.selectedPlayer || '';
     for (const d of filtered) {
       const card = document.createElement('div');
-      card.className = 'plan-card';
+      card.className = `plan-card cat-${String(d.category || 'batting').toLowerCase()}`;
 
       const head = document.createElement('div');
       head.className = 'finding-top';
