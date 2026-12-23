@@ -7,6 +7,7 @@ import {
   deleteStoredClip
 } from '../data/supabaseClient.js';
 import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idealCatalog.js';
+import { getAudienceCapabilities } from '../data/audience.js';
 import { renderCommentThread, createCommentId, extractLegacyClipNotes, getCommentAuthor } from './commentThread.js';
 
 function shortenFlagLabel(raw) {
@@ -110,6 +111,7 @@ export function createVideoWorkbench(container, {
     clip: null,
     frames: [],
     modelClips: [],
+    audience: getAudienceCapabilities('owner'),
     frameIdx: 0,
     loadingFrames: false,
     playing: false,
@@ -599,7 +601,7 @@ export function createVideoWorkbench(container, {
         const txt = document.createElement('span');
         txt.textContent = fl.source === 'ai' ? `AI · ${fl.label}` : fl.label;
         pill.appendChild(txt);
-        if (fl.source === 'coach') {
+        if (fl.source === 'coach' && wb.audience.canAddFlags) {
           const rm = document.createElement('button');
           rm.type = 'button';
           rm.className = 'flag-pill-x';
@@ -1179,7 +1181,11 @@ export function createVideoWorkbench(container, {
     framesToggleBtn.title = 'Show or hide the frame thumbnail strip below the video';
     framesToggleBtn.disabled = !wb.frames.length;
 
-    rightBtns.append(flagBtn, framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+    if (wb.audience.canAddFlags) {
+      rightBtns.append(flagBtn, framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+    } else {
+      rightBtns.append(framesToggleBtn, drawBtn, clearBtn, screenBtnEl, voiceBtnEl, splitBtn, fsBtnEl);
+    }
     bar.append(leftBtns, rightBtns);
     leftPanel.appendChild(bar);
 
@@ -1377,7 +1383,7 @@ export function createVideoWorkbench(container, {
       presetsRow.appendChild(chip);
     }
     flagSubbar.append(fRow1, presetsRow);
-    leftPanel.appendChild(flagSubbar);
+    if (wb.audience.canAddFlags) leftPanel.appendChild(flagSubbar);
 
     flagBtn.addEventListener('click', () => {
       wb.flagBarOpen = !wb.flagBarOpen;
@@ -1428,7 +1434,8 @@ export function createVideoWorkbench(container, {
       refreshActiveFrameOverlays();
       setTimeout(() => flagInput.focus(), 20);
     });
-    stripHead.append(stripLeft, quickOpenFlagLink);
+    stripHead.append(stripLeft);
+    if (wb.audience.canAddFlags) stripHead.append(quickOpenFlagLink);
     stripBox.appendChild(stripHead);
 
     const stripEl = document.createElement('div');
@@ -1664,20 +1671,23 @@ export function createVideoWorkbench(container, {
 
     const headActions = document.createElement('div');
     headActions.className = 'btn-group';
-    headActions.append(editClipBtn, runAiBtn);
+    if (wb.audience.canEditClipMeta) headActions.append(editClipBtn);
+    if (wb.audience.canRunAi) headActions.append(runAiBtn);
     headTop.append(rTitle, headActions);
 
     const pillRow = document.createElement('div');
     pillRow.className = 'pill-row';
-    const rolePill = document.createElement('button');
-    rolePill.type = 'button';
-    rolePill.className = `pill pill-clickable ${wb.clip.role === 'bowling' ? 'pill-bowling' : 'pill-batting'}`;
+    const rolePill = document.createElement(wb.audience.canEditClipMeta ? 'button' : 'span');
+    if (wb.audience.canEditClipMeta) rolePill.type = 'button';
+    rolePill.className = `pill${wb.audience.canEditClipMeta ? ' pill-clickable' : ''} ${wb.clip.role === 'bowling' ? 'pill-bowling' : 'pill-batting'}`;
     rolePill.textContent = wb.clip.role;
-    rolePill.title = 'Click to edit discipline / clip details';
-    rolePill.addEventListener('click', () => {
-      wb.editMetaOpen = !wb.editMetaOpen;
-      render();
-    });
+    if (wb.audience.canEditClipMeta) {
+      rolePill.title = 'Click to edit discipline / clip details';
+      rolePill.addEventListener('click', () => {
+        wb.editMetaOpen = !wb.editMetaOpen;
+        render();
+      });
+    }
     pillRow.appendChild(rolePill);
 
     if (wb.clip.footwork) {
@@ -1705,7 +1715,7 @@ export function createVideoWorkbench(container, {
     pillRow.appendChild(dtPill);
     head.append(headTop, pillRow);
 
-    if (wb.editMetaOpen) {
+    if (wb.editMetaOpen && wb.audience.canEditClipMeta) {
       const editBar = document.createElement('div');
       editBar.className = 'clip-edit-bar';
 
@@ -1883,7 +1893,7 @@ export function createVideoWorkbench(container, {
     }
 
     // Compact Correct AI strip (batting clips, safe report-only update)
-    if (wb.clip.role === 'batting' && wb.clip.hasAnalysis) {
+    if (wb.audience.canCorrectAi && wb.clip.role === 'batting' && wb.clip.hasAnalysis) {
       const cBar = document.createElement('div');
       cBar.className = 'correct-bar';
       const cLbl = document.createElement('span');
@@ -1980,7 +1990,8 @@ export function createVideoWorkbench(container, {
       commentThreadHandle = renderCommentThread({
         comments,
         legacyNotes,
-        emptyText: 'No clip notes yet. Pin a note to the current frame below.',
+        readOnly: !wb.audience.canAddNotes,
+        emptyText: wb.audience.canAddNotes ? 'No clip notes yet. Pin a note to the current frame below.' : 'No clip notes yet.',
         placeholder: 'Write a note on this frame or clip...',
         framePin: {
           getFrameInfo: () => ({
@@ -2251,11 +2262,12 @@ export function createVideoWorkbench(container, {
     }
   }
 
-  function setClip({ clip, frames = [], modelClips = null, loadingFrames = false, jumpTimestamp = '' }) {
+  function setClip({ clip, frames = [], modelClips = null, audience = null, loadingFrames = false, jumpTimestamp = '', jumpFrameIdx = null }) {
     const clipChanged = clip?.id !== wb.clip?.id;
     wb.clip = clip || null;
     wb.frames = Array.isArray(frames) ? frames : [];
     if (Array.isArray(modelClips)) wb.modelClips = modelClips;
+    if (audience) wb.audience = audience;
     wb.loadingFrames = loadingFrames;
     if (clipChanged) {
       wb.frameIdx = 0;
@@ -2272,13 +2284,21 @@ export function createVideoWorkbench(container, {
       wb.markB = null;
       wb.highlightedFindingIdx = -1;
     }
-    if (jumpTimestamp && wb.frames.length) {
+    if (jumpFrameIdx !== null && jumpFrameIdx !== undefined && Number.isFinite(Number(jumpFrameIdx)) && wb.frames.length) {
+      wb.frameIdx = Math.max(0, Math.min(wb.frames.length - 1, Number(jumpFrameIdx)));
+    } else if (jumpTimestamp && wb.frames.length) {
       const ts = parseTimestampSec(jumpTimestamp);
       if (ts !== null) wb.frameIdx = findClosestFrameIndex(wb.frames, ts);
     } else if (wb.frameIdx >= wb.frames.length) {
       wb.frameIdx = 0;
     }
     render();
+  }
+
+  function jumpToFrame(idx) {
+    if (!wb.frames.length || !Number.isFinite(Number(idx))) return;
+    stopPlayback();
+    loadActiveFrame(Number(idx));
   }
 
   function getLiveState() {
@@ -2370,6 +2390,7 @@ export function createVideoWorkbench(container, {
   return {
     setClip,
     render,
+    jumpToFrame,
     pause: stopPlayback,
     getLiveState,
     applyRemoteFrame,

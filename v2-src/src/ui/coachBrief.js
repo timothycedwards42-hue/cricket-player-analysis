@@ -1,5 +1,7 @@
 import { renderCommentThread, createCommentId } from './commentThread.js';
 import { gatherSessionMessageContext } from '../data/playerMessage.js';
+import { getAudienceCapabilities, isDrillVisibleToAudience } from '../data/audience.js';
+import { renderTrainingPlanPanel } from './trainingPlanPanel.js';
 
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -257,6 +259,7 @@ function extractSessionFocusCues(state, activeSession) {
 }
 
 function renderSessionSummaryPanel(state, handlers, summarySessions, activeSession, allNotesDates, fallbackDate) {
+  const audience = state.audience || getAudienceCapabilities('owner');
   const selectedDate = state.selectedSummaryDate && allNotesDates.includes(state.selectedSummaryDate)
     ? state.selectedSummaryDate
     : (activeSession?.sessionDate || fallbackDate);
@@ -314,21 +317,24 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
 
   const rightHead = document.createElement('div');
   rightHead.className = 'btn-group';
-  const genBtn = document.createElement('button');
-  genBtn.type = 'button';
-  genBtn.className = `btn${aiSummary ? '' : ' btn-primary'}`;
-  genBtn.textContent = state.aiSessionBusy
-    ? (state.aiSessionStatus || 'Summarizing...')
-    : (aiSummary ? 'Regenerate Summary' : 'Generate Summary');
-  genBtn.disabled = Boolean(state.aiSessionBusy) || (!sessionClips.length && !sessionNoteCount && !matchingSession?.sessionMeta?.plan && !matchingSession?.sessionMeta?.outcomes);
-  genBtn.addEventListener('click', () => handlers.onGenerateSessionSummary(selectedDate));
+  if (audience.canRunAi) {
+    const genBtn = document.createElement('button');
+    genBtn.type = 'button';
+    genBtn.className = `btn${aiSummary ? '' : ' btn-primary'}`;
+    genBtn.textContent = state.aiSessionBusy
+      ? (state.aiSessionStatus || 'Summarizing...')
+      : (aiSummary ? 'Regenerate Summary' : 'Generate Summary');
+    genBtn.disabled = Boolean(state.aiSessionBusy) || (!sessionClips.length && !sessionNoteCount && !matchingSession?.sessionMeta?.plan && !matchingSession?.sessionMeta?.outcomes);
+    genBtn.addEventListener('click', () => handlers.onGenerateSessionSummary(selectedDate));
+    rightHead.appendChild(genBtn);
+  }
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'link-btn';
   closeBtn.textContent = 'Close';
   closeBtn.addEventListener('click', () => handlers.onToggleSummary());
-  rightHead.append(genBtn, closeBtn);
+  rightHead.appendChild(closeBtn);
   topRow.append(leftHead, rightHead);
   panel.appendChild(topRow);
 
@@ -471,6 +477,11 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
 
       const drGrid = document.createElement('div');
       drGrid.className = 'summary-drills-grid';
+      const existingPlanNames = new Set(
+        (Array.isArray(state.workspace?.trainingPlan) ? state.workspace.trainingPlan : [])
+          .map((x) => String(x?.title || x?.name || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
       for (const dr of drills) {
         const dc = document.createElement('div');
         dc.className = 'summary-drill-card';
@@ -480,12 +491,28 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
         dName.className = 'drill-name';
         dName.textContent = dr.name || 'Drill';
         dTop.appendChild(dName);
+        const dMetaBadges = document.createElement('span');
+        dMetaBadges.className = 'finding-top-meta';
         if (dr.priority) {
           const pp = document.createElement('span');
           pp.className = `pill ${String(dr.priority).toLowerCase() === 'high' ? 'pill-risk' : ''}`;
           pp.textContent = dr.priority;
-          dTop.appendChild(pp);
+          dMetaBadges.appendChild(pp);
         }
+        if (audience.canManageDrills) {
+          const key = String(dr.name || dr.title || '').trim().toLowerCase();
+          const alreadyInPlan = Boolean(key && existingPlanNames.has(key));
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = `btn${alreadyInPlan ? '' : ' btn-primary'}`;
+          addBtn.style.padding = '2px 7px';
+          addBtn.style.fontSize = '0.68rem';
+          addBtn.textContent = alreadyInPlan ? 'In Plan' : '+ Add to Plan';
+          addBtn.disabled = alreadyInPlan;
+          addBtn.addEventListener('click', () => handlers.onAddSuggestedDrill?.(dr, disc));
+          dMetaBadges.appendChild(addBtn);
+        }
+        if (dMetaBadges.children.length) dTop.appendChild(dMetaBadges);
         dc.appendChild(dTop);
 
         const dMeta = document.createElement('div');
@@ -535,6 +562,7 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
 }
 
 export function renderCoachBrief(container, state, handlers) {
+  const audience = state.audience || getAudienceCapabilities('owner');
   container.innerHTML = '';
   const section = document.createElement('section');
   section.className = 'brief-section';
@@ -584,23 +612,41 @@ export function renderCoachBrief(container, state, handlers) {
   meta.textContent = profParts.join(' · ') || 'High-altitude snapshot from live Supabase data';
   titleWrap.append(title, meta);
 
+  const allDrillsForCounts = Array.isArray(state.workspace?.trainingPlan) ? state.workspace.trainingPlan : [];
+  const visibleDrillsForCounts = allDrillsForCounts.filter((d) => isDrillVisibleToAudience(d, audience));
+  const activeDrillCount = visibleDrillsForCounts.filter((d) => !d.mastered).length;
+
   const rightBtns = document.createElement('div');
   rightBtns.className = 'btn-group';
-  const notesBtn = document.createElement('button');
-  notesBtn.type = 'button';
-  notesBtn.className = `btn${state.expandSessionNotes ? ' btn-primary' : ''}`;
-  notesBtn.textContent = sessionComments.length
-    ? `Session Notes (${sessionComments.length})`
-    : 'Session Notes';
-  notesBtn.addEventListener('click', () => handlers.onToggleSessionNotes());
-  rightBtns.appendChild(notesBtn);
 
-  const msgBtn = document.createElement('button');
-  msgBtn.type = 'button';
-  msgBtn.className = `btn${state.expandPlayerMessage ? ' btn-primary' : ''}`;
-  msgBtn.textContent = 'Message Player';
-  msgBtn.addEventListener('click', () => handlers.onTogglePlayerMessage());
-  rightBtns.appendChild(msgBtn);
+  const planBtn = document.createElement('button');
+  planBtn.type = 'button';
+  planBtn.className = `btn${state.expandTrainingPlan ? ' btn-primary' : ''}`;
+  planBtn.textContent = state.expandTrainingPlan
+    ? 'Hide Plan'
+    : (activeDrillCount ? `Training Plan (${activeDrillCount})` : 'Training Plan');
+  planBtn.addEventListener('click', () => handlers.onToggleTrainingPlan?.());
+  rightBtns.appendChild(planBtn);
+
+  if (audience.canSeeSessionNotes) {
+    const notesBtn = document.createElement('button');
+    notesBtn.type = 'button';
+    notesBtn.className = `btn${state.expandSessionNotes ? ' btn-primary' : ''}`;
+    notesBtn.textContent = sessionComments.length
+      ? `Session Notes (${sessionComments.length})`
+      : 'Session Notes';
+    notesBtn.addEventListener('click', () => handlers.onToggleSessionNotes());
+    rightBtns.appendChild(notesBtn);
+  }
+
+  if (audience.canMessagePlayer) {
+    const msgBtn = document.createElement('button');
+    msgBtn.type = 'button';
+    msgBtn.className = `btn${state.expandPlayerMessage ? ' btn-primary' : ''}`;
+    msgBtn.textContent = 'Message Player';
+    msgBtn.addEventListener('click', () => handlers.onTogglePlayerMessage());
+    rightBtns.appendChild(msgBtn);
+  }
 
   const sumBtn = document.createElement('button');
   sumBtn.type = 'button';
@@ -804,7 +850,7 @@ export function renderCoachBrief(container, state, handlers) {
     // === Card 3: Active Drills ===
     const c3 = document.createElement('div');
     c3.className = 'kpi-card';
-    const allDrills = Array.isArray(state.workspace?.trainingPlan) ? state.workspace.trainingPlan : [];
+    const allDrills = visibleDrillsForCounts;
     const activeDrills = allDrills.filter((d) => !d.mastered);
     const c3Head = document.createElement('div');
     c3Head.className = 'card-head-row';
@@ -812,14 +858,14 @@ export function renderCoachBrief(container, state, handlers) {
     c3Lbl.className = 'section-label';
     c3Lbl.textContent = `Active Drills (${activeDrills.length})`;
     c3Head.appendChild(c3Lbl);
-    if (activeDrills.length > 3) {
-      const dToggle = document.createElement('button');
-      dToggle.type = 'button';
-      dToggle.className = 'link-btn';
-      dToggle.textContent = state.expandDrills ? 'Show top 3' : `Show all (${activeDrills.length})`;
-      dToggle.addEventListener('click', () => handlers.onToggleDrills());
-      c3Head.appendChild(dToggle);
-    }
+    const managePlanBtn = document.createElement('button');
+    managePlanBtn.type = 'button';
+    managePlanBtn.className = 'link-btn';
+    managePlanBtn.textContent = state.expandTrainingPlan
+      ? 'Hide Plan'
+      : (audience.canManageDrills ? 'Manage Plan' : 'View Plan');
+    managePlanBtn.addEventListener('click', () => handlers.onToggleTrainingPlan?.());
+    c3Head.appendChild(managePlanBtn);
     c3.appendChild(c3Head);
 
     if (!activeDrills.length) {
@@ -828,32 +874,39 @@ export function renderCoachBrief(container, state, handlers) {
       empty.textContent = 'No active training drills assigned yet.';
       c3.appendChild(empty);
     } else {
-      const shownDrills = state.expandDrills ? activeDrills : activeDrills.slice(0, 3);
+      const shownDrills = activeDrills.slice(0, 3);
       const list = document.createElement('div');
       list.className = 'drill-list';
       for (const d of shownDrills) {
         const row = document.createElement('div');
         row.className = 'drill-row';
+        const nmRow = document.createElement('div');
+        nmRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
         const nm = document.createElement('span');
         nm.className = 'drill-name';
         nm.textContent = d.name || d.drill || 'Drill';
-        const detailText = state.expandDrills
-          ? [d.focus || d.pillar, d.cue, d.setup].filter(Boolean).join(' · ')
-          : (d.focus || d.cue || d.pillar || '');
+        nmRow.appendChild(nm);
+        if (audience.canSeeCoachOnly && String(d.visibility || 'player').toLowerCase() === 'coach') {
+          const coBadge = document.createElement('span');
+          coBadge.className = 'pill pill-bowling';
+          coBadge.textContent = 'Coach';
+          nmRow.appendChild(coBadge);
+        }
+        const detailText = d.focus || d.cue || d.pillar || d.targetTheme || '';
         const note = document.createElement('span');
-        note.className = `drill-note${state.expandDrills ? ' expanded' : ''}`;
+        note.className = 'drill-note';
         note.textContent = detailText;
-        row.append(nm);
+        row.append(nmRow);
         if (detailText) row.appendChild(note);
         list.appendChild(row);
       }
       c3.appendChild(list);
-      if (!state.expandDrills && activeDrills.length > 3) {
+      if (activeDrills.length > 3) {
         const moreBtn = document.createElement('button');
         moreBtn.type = 'button';
         moreBtn.className = 'link-btn';
-        moreBtn.textContent = `+${activeDrills.length - 3} more — expand training plan`;
-        moreBtn.addEventListener('click', () => handlers.onToggleDrills());
+        moreBtn.textContent = `+${activeDrills.length - 3} more — open training plan`;
+        moreBtn.addEventListener('click', () => handlers.onToggleTrainingPlan?.());
         c3.appendChild(moreBtn);
       }
     }
@@ -1011,6 +1064,11 @@ export function renderCoachBrief(container, state, handlers) {
     }
   }
 
+  // Expandable Editable Training Plan Panel (accessible even when KPI brief is collapsed)
+  if (state.expandTrainingPlan) {
+    section.appendChild(renderTrainingPlanPanel(state, audience, handlers));
+  }
+
   // Expandable Session Summary Panel (accessible even when KPI brief is collapsed)
   if (state.expandSummary) {
     const sumPanel = renderSessionSummaryPanel(state, handlers, summarySessions, activeSession, allNotesDates, targetNotesDate);
@@ -1018,7 +1076,7 @@ export function renderCoachBrief(container, state, handlers) {
   }
 
   // Expandable Session Notes Panel (accessible even when KPI brief is collapsed)
-  if (state.expandSessionNotes) {
+  if (state.expandSessionNotes && audience.canSeeSessionNotes) {
     const nPanel = document.createElement('div');
     nPanel.className = 'brief-expand-panel';
 
@@ -1093,7 +1151,7 @@ export function renderCoachBrief(container, state, handlers) {
   }
 
   // Expandable Message Player Panel (accessible even when KPI brief is collapsed)
-  if (state.expandPlayerMessage) {
+  if (state.expandPlayerMessage && audience.canMessagePlayer) {
     const targetMsgDate = state.playerMessageDate && allNotesDates.includes(state.playerMessageDate)
       ? state.playerMessageDate
       : targetNotesDate;
@@ -1228,7 +1286,9 @@ export function renderCoachBrief(container, state, handlers) {
   const batchControls = document.createElement('div');
   batchControls.className = 'btn-group';
   const batch = state.batchAi || {};
-  if (batch.active) {
+  if (!audience.canRunAi) {
+    // Hidden for Coach View and Player View
+  } else if (batch.active) {
     const progPill = document.createElement('span');
     progPill.className = 'pill pill-accent';
     progPill.textContent = `AI Batch ${batch.current}/${batch.total}${batch.status ? ` · ${batch.status}` : ''}`;

@@ -1,0 +1,43 @@
+export function getAudienceCapabilities(rawMode) {
+  const mode = rawMode === 'player' || rawMode === 'coach' ? rawMode : 'owner';
+  return {
+    mode,
+    isOwner: mode === 'owner',
+    isCoach: mode === 'owner' || mode === 'coach',
+    isPlayer: mode === 'player',
+    label: mode === 'player' ? 'Player View' : (mode === 'coach' ? 'Coach View' : 'Owner'),
+    canUseCapture: mode === 'owner',
+    canRunAi: mode === 'owner',
+    canEditClipMeta: mode === 'owner',
+    canManageDrills: mode === 'owner' || mode === 'coach',
+    canLogPractice: true,
+    canSeeCoachOnly: mode === 'owner' || mode === 'coach',
+    canSeeSessionNotes: mode === 'owner' || mode === 'coach',
+    canMessagePlayer: mode === 'owner' || mode === 'coach',
+    canAddNotes: mode === 'owner' || mode === 'coach',
+    canAddFlags: mode === 'owner' || mode === 'coach',
+    canCorrectAi: mode === 'owner' || mode === 'coach',
+    canSwitchPlayers: mode === 'owner' || mode === 'coach',
+    canShare: mode === 'owner',
+    canGoLive: mode === 'owner' || mode === 'coach',
+    canOpenV1: mode === 'owner'
+  };
+}
+
+export function isDrillVisibleToAudience(drill, audience) {
+  if (!drill || typeof drill !== 'object') return false;
+  if (!audience || audience.canSeeCoachOnly) return true;
+  return String(drill.visibility || 'player').toLowerCase() !== 'coach';
+}
+
+export function buildShareUrl({ shareMode, playerName = '', view = 'studio', clipId = '' } = {}) {
+  const params = new URLSearchParams();
+  if (shareMode === 'player' || shareMode === 'coach') {
+    params.set('share', shareMode);
+  }
+  if (view && view !== 'studio') params.set('view', view);
+  if (playerName) params.set('player', playerName);
+  if (clipId) params.set('clip', clipId);
+  const hash = params.toString();
+  return `${window.location.origin}${window.location.pathname}${hash ? `#${hash}` : ''}`;
+}

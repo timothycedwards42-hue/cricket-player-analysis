@@ -1,5 +1,6 @@
 import { V1_URL } from '../config.js';
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
+import { getAudienceCapabilities } from '../data/audience.js';
 
 export function createCommandPalette({ getState, handlers }) {
   const dialog = document.createElement('dialog');
@@ -28,23 +29,39 @@ export function createCommandPalette({ getState, handlers }) {
 
   function buildItems(query) {
     const state = getState();
+    const audience = state.audience || getAudienceCapabilities('owner');
     const q = query.trim().toLowerCase();
     const out = [
       { label: 'Switch to Studio', sub: 'View', hay: 'switch studio home workbench brief', run: () => handlers.onSelectView('studio') },
+      { label: 'Switch to Flag & Clip Explorer', sub: 'View', hay: 'switch explorer flag search filter trend clips', run: () => handlers.onSelectView('explorer') },
       { label: 'Switch to Split View', sub: 'View', hay: 'switch split view overlay compare side by side', run: () => handlers.onSelectView('split') },
-      { label: 'Switch to Ideal Library', sub: 'View', hay: 'switch ideal library model reference stills', run: () => handlers.onSelectView('ideal') }
-    ];
-
-    for (const p of state.players) {
-      out.push({
-        label: p.name,
-        sub: `Player · ${p.clipCount} clips`,
-        hay: `${p.name} player`.toLowerCase(),
+      { label: 'Switch to Ideal Library', sub: 'View', hay: 'switch ideal library model reference stills', run: () => handlers.onSelectView('ideal') },
+      {
+        label: 'Open Training Plan',
+        sub: 'Action',
+        hay: 'open training plan drills manage practice',
         run: () => {
-          handlers.onSelectPlayer(p.name);
-          if (state.activeView === 'ideal') handlers.onSelectView('studio');
+          handlers.onSelectView('studio');
+          if (!state.expandTrainingPlan) handlers.onToggleTrainingPlan?.();
         }
-      });
+      }
+    ];
+    if (audience.canUseCapture) {
+      out.push({ label: 'Switch to Capture & Cut', sub: 'View', hay: 'switch capture cut youtube trim autofind', run: () => handlers.onSelectView('capture') });
+    }
+
+    if (audience.canSwitchPlayers) {
+      for (const p of state.players) {
+        out.push({
+          label: p.name,
+          sub: `Player · ${p.clipCount} clips`,
+          hay: `${p.name} player`.toLowerCase(),
+          run: () => {
+            handlers.onSelectPlayer(p.name);
+            if (state.activeView === 'ideal') handlers.onSelectView('studio');
+          }
+        });
+      }
     }
 
     for (const c of state.workspace?.clips || []) {
@@ -77,9 +94,11 @@ export function createCommandPalette({ getState, handlers }) {
       { label: 'Filter: All Disciplines', sub: 'Action', hay: 'filter all discipline', run: () => handlers.onSelectDiscipline('all') },
       { label: 'Filter: Batting Only', sub: 'Action', hay: 'filter batting', run: () => handlers.onSelectDiscipline('batting') },
       { label: 'Filter: Bowling Only', sub: 'Action', hay: 'filter bowling', run: () => handlers.onSelectDiscipline('bowling') },
-      { label: 'Refresh Cloud Data', sub: 'Action', hay: 'refresh sync reload cloud', run: () => handlers.onRefresh() },
-      { label: 'Open Current Tool (v1)', sub: 'Navigation', hay: 'open v1 legacy classic', run: () => { window.location.href = V1_URL; } }
+      { label: 'Refresh Cloud Data', sub: 'Action', hay: 'refresh sync reload cloud', run: () => handlers.onRefresh() }
     ];
+    if (audience.canOpenV1) {
+      actions.push({ label: 'Open Current Tool (v1)', sub: 'Navigation', hay: 'open v1 legacy classic', run: () => { window.location.href = V1_URL; } });
+    }
     out.push(...actions);
 
     if (!q) return out.slice(0, 28);

@@ -1,0 +1,689 @@
+function normalizeTone(raw) {
+  const c = String(raw || '').toLowerCase();
+  if (c === 'strength' || c === 'positive') return 'positive';
+  if (c === 'risk') return 'risk';
+  return 'issue';
+}
+
+function normalizeFlagKey(label) {
+  return String(label || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function extractClipFlags(clip) {
+  const rep = clip?.report && typeof clip.report === 'object' ? clip.report : {};
+  const out = [];
+
+  const coachFlags = Array.isArray(rep._frameFlags) ? rep._frameFlags : [];
+  for (const cf of coachFlags) {
+    const label = String(cf?.label || '').trim();
+    if (!label) continue;
+    out.push({
+      key: normalizeFlagKey(label),
+      label,
+      tone: normalizeTone(cf.tone),
+      source: 'coach',
+      frameIdx: Number.isFinite(Number(cf.frameIdx)) ? Number(cf.frameIdx) : null,
+      timestampSec: cf.timestampSec !== null && cf.timestampSec !== undefined && Number.isFinite(Number(cf.timestampSec))
+        ? Number(cf.timestampSec)
+        : null,
+      timestamp: ''
+    });
+  }
+
+  const findings = Array.isArray(rep.rankedFindings) ? rep.rankedFindings : [];
+  for (const f of findings) {
+    const label = String(f?.themeKey || f?.title || '').trim();
+    if (!label) continue;
+    out.push({
+      key: normalizeFlagKey(label),
+      label,
+      tone: normalizeTone(f.category),
+      source: 'ai',
+      frameIdx: null,
+      timestampSec: null,
+      timestamp: String(f.timestamp || '').trim()
+    });
+  }
+
+  return out;
+}
+
+function buildClipSearchText(clip, flags) {
+  const rep = clip?.report && typeof clip.report === 'object' ? clip.report : {};
+  const commentsTxt = Array.isArray(rep._comments) ? rep._comments.map((c) => c?.text || '').join(' ') : '';
+  const legacyNote = String(rep._meta?.coachNotes || rep._note || '');
+  return [
+    clip.clipType,
+    clip.sessionTag,
+    clip.role,
+    clip.footwork,
+    clip.cameraAngle,
+    clip.dateKey,
+    flags.map((f) => f.label).join(' '),
+    commentsTxt,
+    legacyNote
+  ].join(' ').toLowerCase();
+}
+
+function buildSparklineSvg(ratedChrono, onOpenClip) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const W = 540;
+  const H = 96;
+  const padL = 26;
+  const padR = 14;
+  const padT = 10;
+  const padB = 18;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
+
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.classList.add('explorer-sparkline');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Rating trend across filtered clips');
+
+  // Horizontal guide lines (0, 5, 10)
+  for (const val of [0, 5, 10]) {
+    const y = padT + innerH * (1 - val / 10);
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', String(padL));
+    line.setAttribute('x2', String(W - padR));
+    line.setAttribute('y1', y.toFixed(1));
+    line.setAttribute('y2', y.toFixed(1));
+    line.setAttribute('stroke', 'rgba(148, 163, 184, 0.16)');
+    line.setAttribute('stroke-dasharray', val === 5 ? '3 3' : '');
+    svg.appendChild(line);
+
+    const lbl = document.createElementNS(ns, 'text');
+    lbl.setAttribute('x', String(padL - 6));
+    lbl.setAttribute('y', (y + 3).toFixed(1));
+    lbl.setAttribute('text-anchor', 'end');
+    lbl.setAttribute('fill', '#64748b');
+    lbl.setAttribute('font-size', '9');
+    lbl.textContent = String(val);
+    svg.appendChild(lbl);
+  }
+
+  const pts = ratedChrono.map((c, idx) => {
+    const x = ratedChrono.length === 1
+      ? padL + innerW / 2
+      : padL + (idx / (ratedChrono.length - 1)) * innerW;
+    const clamped = Math.max(0, Math.min(10, Number(c.rating || 0)));
+    const y = padT + innerH * (1 - clamped / 10);
+    return { x, y, clip: c, rating: clamped };
+  });
+
+  if (pts.length >= 2) {
+    const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', pathD);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#38bdf8');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linejoin', 'round');
+    path.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(path);
+  }
+
+  for (const p of pts) {
+    const color = p.rating >= 7.3 ? '#10b981' : (p.rating >= 5.5 ? '#f59e0b' : '#ef4444');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('cx', p.x.toFixed(1));
+    dot.setAttribute('cy', p.y.toFixed(1));
+    dot.setAttribute('r', '5');
+    dot.setAttribute('fill', color);
+    dot.setAttribute('stroke', '#0b0f14');
+    dot.setAttribute('stroke-width', '1.5');
+    dot.style.cursor = 'pointer';
+    const title = document.createElementNS(ns, 'title');
+    title.textContent = `${p.clip.dateKey} · ${p.clip.clipType || p.clip.role} · ${p.rating.toFixed(1)}/10 (click to open)`;
+    dot.appendChild(title);
+    dot.addEventListener('click', () => onOpenClip?.(p.clip.id, {}));
+    svg.appendChild(dot);
+  }
+
+  return svg;
+}
+
+export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
+  let currentState = null;
+  let lastPlayer = '';
+  const filters = {
+    search: '',
+    selectedFlagKey: '',
+    sourceFilter: 'all', // 'all' | 'coach' | 'ai'
+    toneFilter: 'all', // 'all' | 'positive' | 'issue' | 'risk'
+    shotFilter: 'all',
+    dateFilter: 'all',
+    sortBy: 'newest', // 'newest' | 'oldest' | 'highest' | 'lowest' | 'flagged'
+    onlyFlagged: false,
+    onlyRated: false,
+    onlyNotes: false
+  };
+
+  function hasActiveFilter() {
+    return Boolean(
+      filters.search.trim()
+      || filters.selectedFlagKey
+      || filters.sourceFilter !== 'all'
+      || filters.toneFilter !== 'all'
+      || filters.shotFilter !== 'all'
+      || filters.dateFilter !== 'all'
+      || filters.onlyFlagged
+      || filters.onlyRated
+      || filters.onlyNotes
+    );
+  }
+
+  function resetFilters() {
+    filters.search = '';
+    filters.selectedFlagKey = '';
+    filters.sourceFilter = 'all';
+    filters.toneFilter = 'all';
+    filters.shotFilter = 'all';
+    filters.dateFilter = 'all';
+    filters.onlyFlagged = false;
+    filters.onlyRated = false;
+    filters.onlyNotes = false;
+    render();
+  }
+
+  function render() {
+    container.innerHTML = '';
+    const st = currentState;
+    if (!st) return;
+
+    const shell = document.createElement('div');
+    shell.className = 'explorer-shell';
+
+    const rawClips = Array.isArray(st.workspace?.clips) ? st.workspace.clips : [];
+    const discClips = rawClips.filter((c) => st.discipline === 'all' || c.role === st.discipline);
+    const enriched = discClips.map((clip) => {
+      const flags = extractClipFlags(clip);
+      return { clip, flags, hay: buildClipSearchText(clip, flags) };
+    });
+
+    const shotOptions = Array.from(
+      new Set(discClips.map((c) => c.clipType).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+    const dateOptions = Array.from(
+      new Set(discClips.map((c) => c.dateKey).filter((d) => d && d !== 'unknown'))
+    ).sort((a, b) => b.localeCompare(a));
+
+    if (filters.shotFilter !== 'all' && !shotOptions.includes(filters.shotFilter)) {
+      filters.shotFilter = 'all';
+    }
+    if (filters.dateFilter !== 'all' && !dateOptions.includes(filters.dateFilter)) {
+      filters.dateFilter = 'all';
+    }
+
+    // Build flag cloud aggregated from enriched clips (respecting source + tone + date + shot filters)
+    const cloudMap = new Map();
+    for (const item of enriched) {
+      if (filters.shotFilter !== 'all' && item.clip.clipType !== filters.shotFilter) continue;
+      if (filters.dateFilter !== 'all' && item.clip.dateKey !== filters.dateFilter) continue;
+      const seenInClip = new Set();
+      for (const fl of item.flags) {
+        if (filters.sourceFilter !== 'all' && fl.source !== filters.sourceFilter) continue;
+        if (filters.toneFilter !== 'all' && fl.tone !== filters.toneFilter) continue;
+        if (!cloudMap.has(fl.key)) {
+          cloudMap.set(fl.key, {
+            key: fl.key,
+            label: fl.label,
+            tone: fl.tone,
+            coachCount: 0,
+            aiCount: 0,
+            clipCount: 0
+          });
+        }
+        const entry = cloudMap.get(fl.key);
+        if (fl.source === 'coach') entry.coachCount += 1;
+        else entry.aiCount += 1;
+        if (!seenInClip.has(fl.key)) {
+          seenInClip.add(fl.key);
+          entry.clipCount += 1;
+        }
+      }
+    }
+    const cloudItems = Array.from(cloudMap.values())
+      .sort((a, b) => (b.clipCount - a.clipCount) || a.label.localeCompare(b.label));
+
+    // Filter clips
+    const qTokens = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matching = enriched.filter(({ clip, flags, hay }) => {
+      if (filters.shotFilter !== 'all' && clip.clipType !== filters.shotFilter) return false;
+      if (filters.dateFilter !== 'all' && clip.dateKey !== filters.dateFilter) return false;
+      if (filters.onlyFlagged && !flags.length) return false;
+      if (filters.onlyRated && clip.rating === null) return false;
+      if (filters.onlyNotes && !(clip.commentCount > 0)) return false;
+      if (filters.selectedFlagKey) {
+        const hit = flags.some((fl) => (
+          fl.key === filters.selectedFlagKey
+          && (filters.sourceFilter === 'all' || fl.source === filters.sourceFilter)
+          && (filters.toneFilter === 'all' || fl.tone === filters.toneFilter)
+        ));
+        if (!hit) return false;
+      } else if (filters.sourceFilter !== 'all' || filters.toneFilter !== 'all') {
+        const hit = flags.some((fl) => (
+          (filters.sourceFilter === 'all' || fl.source === filters.sourceFilter)
+          && (filters.toneFilter === 'all' || fl.tone === filters.toneFilter)
+        ));
+        if (!hit) return false;
+      }
+      if (qTokens.length && !qTokens.every((t) => hay.includes(t))) return false;
+      return true;
+    });
+
+    // Sort clips
+    matching.sort((a, b) => {
+      const ta = new Date(a.clip.savedAt || 0).getTime();
+      const tb = new Date(b.clip.savedAt || 0).getTime();
+      if (filters.sortBy === 'oldest') return ta - tb;
+      if (filters.sortBy === 'highest') return (b.clip.rating ?? -1) - (a.clip.rating ?? -1);
+      if (filters.sortBy === 'lowest') return (a.clip.rating ?? 99) - (b.clip.rating ?? 99);
+      if (filters.sortBy === 'flagged') return b.flags.length - a.flags.length || tb - ta;
+      return tb - ta;
+    });
+
+    // === 1. Header & Filter Bar ===
+    const bar = document.createElement('div');
+    bar.className = 'explorer-bar';
+
+    const barTop = document.createElement('div');
+    barTop.className = 'expand-top-row';
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const h = document.createElement('strong');
+    h.textContent = `Flag & Clip Explorer — ${st.selectedPlayer || 'Player'}`;
+    const cntPill = document.createElement('span');
+    cntPill.className = 'pill pill-accent';
+    cntPill.textContent = `${matching.length} of ${discClips.length} clips`;
+    titleWrap.append(h, cntPill);
+    barTop.appendChild(titleWrap);
+
+    if (hasActiveFilter()) {
+      const rstBtn = document.createElement('button');
+      rstBtn.type = 'button';
+      rstBtn.className = 'link-btn';
+      rstBtn.textContent = 'Reset filters';
+      rstBtn.addEventListener('click', resetFilters);
+      barTop.appendChild(rstBtn);
+    }
+
+    const controls = document.createElement('div');
+    controls.className = 'explorer-controls';
+
+    const searchIn = document.createElement('input');
+    searchIn.type = 'search';
+    searchIn.className = 'ctrl-input explorer-search';
+    searchIn.placeholder = 'Search flags, AI themes, shots, footwork, notes...';
+    searchIn.value = filters.search;
+    searchIn.addEventListener('input', () => {
+      const pos = searchIn.selectionStart;
+      filters.search = searchIn.value;
+      render();
+      const nextIn = container.querySelector('.explorer-search');
+      if (nextIn) {
+        nextIn.focus();
+        try { nextIn.setSelectionRange(pos, pos); } catch {}
+      }
+    });
+
+    const shotSel = document.createElement('select');
+    shotSel.className = 'ctrl-select';
+    shotSel.setAttribute('aria-label', 'Filter by shot or clip type');
+    const allShot = document.createElement('option');
+    allShot.value = 'all';
+    allShot.textContent = 'All Shots / Types';
+    shotSel.appendChild(allShot);
+    for (const s of shotOptions) {
+      const o = document.createElement('option');
+      o.value = s;
+      o.textContent = s;
+      if (filters.shotFilter === s) o.selected = true;
+      shotSel.appendChild(o);
+    }
+    shotSel.addEventListener('change', () => {
+      filters.shotFilter = shotSel.value;
+      render();
+    });
+
+    const dateSel = document.createElement('select');
+    dateSel.className = 'ctrl-select';
+    dateSel.setAttribute('aria-label', 'Filter by session date');
+    const allDate = document.createElement('option');
+    allDate.value = 'all';
+    allDate.textContent = 'All Sessions';
+    dateSel.appendChild(allDate);
+    for (const dk of dateOptions) {
+      const o = document.createElement('option');
+      o.value = dk;
+      o.textContent = dk;
+      if (filters.dateFilter === dk) o.selected = true;
+      dateSel.appendChild(o);
+    }
+    dateSel.addEventListener('change', () => {
+      filters.dateFilter = dateSel.value;
+      render();
+    });
+
+    const sortSel = document.createElement('select');
+    sortSel.className = 'ctrl-select';
+    sortSel.setAttribute('aria-label', 'Sort clips');
+    for (const [val, lbl] of [
+      ['newest', 'Sort: Newest'],
+      ['oldest', 'Sort: Oldest'],
+      ['highest', 'Sort: Highest Rated'],
+      ['lowest', 'Sort: Lowest Rated'],
+      ['flagged', 'Sort: Most Flagged']
+    ]) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = lbl;
+      if (filters.sortBy === val) o.selected = true;
+      sortSel.appendChild(o);
+    }
+    sortSel.addEventListener('change', () => {
+      filters.sortBy = sortSel.value;
+      render();
+    });
+
+    const toggleFlagged = document.createElement('button');
+    toggleFlagged.type = 'button';
+    toggleFlagged.className = `btn${filters.onlyFlagged ? ' btn-primary' : ''}`;
+    toggleFlagged.textContent = 'Flagged Only';
+    toggleFlagged.addEventListener('click', () => {
+      filters.onlyFlagged = !filters.onlyFlagged;
+      render();
+    });
+
+    const toggleRated = document.createElement('button');
+    toggleRated.type = 'button';
+    toggleRated.className = `btn${filters.onlyRated ? ' btn-primary' : ''}`;
+    toggleRated.textContent = 'Rated Only';
+    toggleRated.addEventListener('click', () => {
+      filters.onlyRated = !filters.onlyRated;
+      render();
+    });
+
+    const toggleNotes = document.createElement('button');
+    toggleNotes.type = 'button';
+    toggleNotes.className = `btn${filters.onlyNotes ? ' btn-primary' : ''}`;
+    toggleNotes.textContent = 'Has Notes';
+    toggleNotes.addEventListener('click', () => {
+      filters.onlyNotes = !filters.onlyNotes;
+      render();
+    });
+
+    controls.append(searchIn, shotSel, dateSel, sortSel, toggleFlagged, toggleRated, toggleNotes);
+    bar.append(barTop, controls);
+    shell.appendChild(bar);
+
+    // === 2. Rating Trend & Summary Strip ===
+    const trendCard = document.createElement('div');
+    trendCard.className = 'explorer-trend-card';
+    const ratedChrono = matching
+      .map((m) => m.clip)
+      .filter((c) => c.rating !== null)
+      .sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+    const flaggedClipsCount = matching.filter((m) => m.flags.length > 0).length;
+
+    const kpiRow = document.createElement('div');
+    kpiRow.className = 'explorer-kpi-row';
+
+    const makeKpi = (label, value, sub = '', deltaCls = '') => {
+      const box = document.createElement('div');
+      box.className = 'explorer-kpi';
+      const l = document.createElement('span');
+      l.className = 'section-label';
+      l.textContent = label;
+      const v = document.createElement('div');
+      v.className = 'explorer-kpi-val';
+      v.textContent = value;
+      if (sub) {
+        const s = document.createElement('span');
+        s.className = `explorer-kpi-sub ${deltaCls}`;
+        s.textContent = sub;
+        v.appendChild(s);
+      }
+      box.append(l, v);
+      return box;
+    };
+
+    let avgStr = '—';
+    let deltaStr = '';
+    let deltaCls = '';
+    if (ratedChrono.length) {
+      const avg = ratedChrono.reduce((acc, c) => acc + Number(c.rating || 0), 0) / ratedChrono.length;
+      avgStr = `${avg.toFixed(1)}/10`;
+      if (ratedChrono.length >= 4) {
+        const mid = Math.floor(ratedChrono.length / 2);
+        const firstAvg = ratedChrono.slice(0, mid).reduce((a, c) => a + Number(c.rating || 0), 0) / mid;
+        const lastAvg = ratedChrono.slice(mid).reduce((a, c) => a + Number(c.rating || 0), 0) / (ratedChrono.length - mid);
+        const delta = lastAvg - firstAvg;
+        deltaStr = `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}`;
+        deltaCls = delta > 0.05 ? 'delta-pos' : (delta < -0.05 ? 'delta-neg' : 'delta-flat');
+      }
+    }
+
+    const topFlag = cloudItems[0];
+    kpiRow.append(
+      makeKpi('Matching Clips', String(matching.length)),
+      makeKpi('Avg Rating', avgStr, deltaStr, deltaCls),
+      makeKpi('Flagged Clips', String(flaggedClipsCount)),
+      makeKpi('Top Recurring Flag', topFlag ? `${topFlag.label}` : '—', topFlag ? `(${topFlag.clipCount})` : '')
+    );
+    trendCard.appendChild(kpiRow);
+
+    if (ratedChrono.length) {
+      const chartWrap = document.createElement('div');
+      chartWrap.className = 'explorer-chart-wrap';
+      chartWrap.appendChild(buildSparklineSvg(ratedChrono, onOpenClip));
+      trendCard.appendChild(chartWrap);
+    }
+    shell.appendChild(trendCard);
+
+    // === 3. Flag & Theme Cloud ===
+    const cloudCard = document.createElement('div');
+    cloudCard.className = 'explorer-cloud-card';
+    const cloudHead = document.createElement('div');
+    cloudHead.className = 'expand-top-row';
+    const cloudTitle = document.createElement('span');
+    cloudTitle.className = 'section-label';
+    cloudTitle.textContent = 'Flags & Recurring AI Themes';
+
+    const cloudFilters = document.createElement('div');
+    cloudFilters.className = 'btn-group';
+
+    const srcSeg = document.createElement('div');
+    srcSeg.className = 'segmented';
+    for (const [val, lbl] of [['all', 'All'], ['coach', 'Coach Flags'], ['ai', 'AI Themes']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${filters.sourceFilter === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        filters.sourceFilter = val;
+        render();
+      });
+      srcSeg.appendChild(b);
+    }
+
+    const toneSeg = document.createElement('div');
+    toneSeg.className = 'segmented';
+    for (const [val, lbl] of [['all', 'All'], ['positive', 'Strengths'], ['issue', 'Weaknesses'], ['risk', 'Risks']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${filters.toneFilter === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        filters.toneFilter = val;
+        render();
+      });
+      toneSeg.appendChild(b);
+    }
+    cloudFilters.append(srcSeg, toneSeg);
+    cloudHead.append(cloudTitle, cloudFilters);
+    cloudCard.appendChild(cloudHead);
+
+    const cloud = document.createElement('div');
+    cloud.className = 'explorer-flag-cloud';
+    if (!cloudItems.length) {
+      const emp = document.createElement('div');
+      emp.className = 'kpi-sub';
+      emp.textContent = 'No coach flags or AI themes match the current filter.';
+      cloud.appendChild(emp);
+    } else {
+      for (const item of cloudItems.slice(0, 48)) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isActive = filters.selectedFlagKey === item.key;
+        chip.className = `explorer-flag-chip ${item.tone}${isActive ? ' active' : ''}`;
+        const srcTag = item.coachCount > 0 && item.aiCount > 0
+          ? 'C/AI'
+          : (item.coachCount > 0 ? 'Coach' : 'AI');
+        chip.textContent = `${item.label} · ${item.clipCount}`;
+        const srcSpan = document.createElement('span');
+        srcSpan.className = 'explorer-flag-src';
+        srcSpan.textContent = srcTag;
+        chip.appendChild(srcSpan);
+        chip.title = `${item.label} across ${item.clipCount} clip${item.clipCount === 1 ? '' : 's'} (${item.coachCount} coach, ${item.aiCount} AI)`;
+        chip.addEventListener('click', () => {
+          filters.selectedFlagKey = isActive ? '' : item.key;
+          render();
+        });
+        cloud.appendChild(chip);
+      }
+    }
+    cloudCard.appendChild(cloud);
+    shell.appendChild(cloudCard);
+
+    // === 4. Matching Clips Grid ===
+    if (!matching.length) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = discClips.length
+        ? 'No clips match your active filters. Try clearing a flag or search term.'
+        : 'No clips loaded for this player yet.';
+      shell.appendChild(emp);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'explorer-grid';
+      for (const { clip, flags } of matching) {
+        const card = document.createElement('div');
+        card.className = 'explorer-clip-card';
+
+        const thumb = document.createElement('button');
+        thumb.type = 'button';
+        thumb.className = 'explorer-clip-thumb';
+        if (clip.thumbnail) {
+          const img = document.createElement('img');
+          img.src = clip.thumbnail;
+          img.alt = clip.clipType || clip.role;
+          img.loading = 'lazy';
+          thumb.appendChild(img);
+        } else {
+          thumb.textContent = 'No thumbnail';
+        }
+        const dateBadge = document.createElement('span');
+        dateBadge.className = 'clip-date-badge';
+        dateBadge.textContent = clip.dateKey;
+        thumb.appendChild(dateBadge);
+        if (clip.rating !== null) {
+          const rBadge = document.createElement('span');
+          rBadge.className = 'clip-rating-badge';
+          rBadge.textContent = clip.rating.toFixed(1);
+          thumb.appendChild(rBadge);
+        }
+        thumb.addEventListener('click', () => onOpenClip?.(clip.id, {}));
+
+        const info = document.createElement('div');
+        info.className = 'explorer-clip-info';
+        const top = document.createElement('div');
+        top.className = 'finding-top';
+        const title = document.createElement('span');
+        title.className = 'drill-name';
+        title.textContent = clip.clipType || (clip.role === 'bowling' ? 'Bowling Clip' : 'Batting Clip');
+        const rPill = document.createElement('span');
+        rPill.className = `pill ${clip.role === 'bowling' ? 'pill-bowling' : 'pill-batting'}`;
+        rPill.textContent = clip.role;
+        top.append(title, rPill);
+
+        const meta = document.createElement('div');
+        meta.className = 'finding-meta';
+        meta.textContent = [
+          clip.footwork,
+          clip.cameraAngle,
+          clip.commentCount > 0 ? `${clip.commentCount} note${clip.commentCount === 1 ? '' : 's'}` : ''
+        ].filter(Boolean).join(' · ') || 'Saved clip';
+
+        info.append(top, meta);
+
+        if (flags.length) {
+          const flRow = document.createElement('div');
+          flRow.className = 'explorer-clip-flags';
+          for (const fl of flags.slice(0, 6)) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `explorer-flag-chip compact ${fl.tone}`;
+            chip.textContent = fl.source === 'coach' && fl.frameIdx !== null
+              ? `${fl.label} (F${fl.frameIdx + 1})`
+              : (fl.timestamp ? `${fl.label} (${fl.timestamp})` : fl.label);
+            chip.title = fl.source === 'coach'
+              ? 'Jump directly to this flagged frame in Studio'
+              : 'Jump directly to this AI finding timestamp in Studio';
+            chip.addEventListener('click', () => {
+              if (fl.source === 'coach' && fl.frameIdx !== null) {
+                onOpenClip?.(clip.id, { frameIdx: fl.frameIdx });
+              } else {
+                onOpenClip?.(clip.id, { timestamp: fl.timestamp || '' });
+              }
+            });
+            flRow.appendChild(chip);
+          }
+          if (flags.length > 6) {
+            const more = document.createElement('span');
+            more.className = 'pill';
+            more.textContent = `+${flags.length - 6}`;
+            flRow.appendChild(more);
+          }
+          info.appendChild(flRow);
+        }
+
+        const foot = document.createElement('div');
+        foot.className = 'explorer-clip-foot';
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn btn-primary';
+        openBtn.textContent = 'Open in Studio';
+        openBtn.addEventListener('click', () => onOpenClip?.(clip.id, {}));
+        const splitBtn = document.createElement('button');
+        splitBtn.type = 'button';
+        splitBtn.className = 'btn';
+        splitBtn.textContent = 'Split Compare';
+        splitBtn.addEventListener('click', () => onCompareSplit?.(clip.id, ''));
+        foot.append(openBtn, splitBtn);
+
+        card.append(thumb, info, foot);
+        grid.appendChild(card);
+      }
+      shell.appendChild(grid);
+    }
+
+    container.appendChild(shell);
+  }
+
+  function setContext({ state }) {
+    currentState = state;
+    const pName = state?.selectedPlayer || '';
+    if (pName !== lastPlayer) {
+      lastPlayer = pName;
+      filters.shotFilter = 'all';
+      filters.dateFilter = 'all';
+      filters.selectedFlagKey = '';
+    }
+    render();
+  }
+
+  return { setContext, render };
+}

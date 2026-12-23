@@ -104,6 +104,7 @@ export function renderCommentThread({
   emptyText = 'No comments yet.',
   placeholder = 'Write a coaching note...',
   framePin = null,
+  readOnly = false,
   onJumpFrame = null,
   onAdd,
   onEdit,
@@ -202,7 +203,7 @@ export function renderCommentThread({
       body.className = 'comment-body';
       body.textContent = String(c.text || '');
 
-      if (onEdit) {
+      if (!readOnly && onEdit) {
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'link-btn';
@@ -247,7 +248,7 @@ export function renderCommentThread({
         actions.appendChild(editBtn);
       }
 
-      if (onDelete) {
+      if (!readOnly && onDelete) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'link-btn comment-del-btn';
@@ -269,6 +270,10 @@ export function renderCommentThread({
     }
   }
   root.appendChild(list);
+
+  if (readOnly) {
+    return { element: root, refreshFramePin: () => {} };
+  }
 
   // Composer
   const composer = document.createElement('div');

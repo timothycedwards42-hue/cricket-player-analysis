@@ -109,6 +109,51 @@ export async function fetchDirectoryIndex() {
   return { players, totalClips, rows };
 }
 
+export function getTrainingPlanRecordId(playerName) {
+  return `plan_${String(playerName || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+}
+
+export async function savePlayerTrainingPlan(playerName, drills, legacyIds = []) {
+  const clean = String(playerName || '').trim();
+  if (!clean) throw new Error('Select a player first.');
+  const canonicalId = getTrainingPlanRecordId(clean);
+  const cleanDrills = Array.isArray(drills) ? drills : [];
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fileStamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  const payload = {
+    id: canonicalId,
+    player_name: clean,
+    discipline: 'training_plan',
+    session_tag: 'Training Plan',
+    file_stamp: fileStamp,
+    saved_at: nowIso,
+    handedness: '',
+    style: '',
+    thumbnail: null,
+    clips_meta: [],
+    report: { _trainingPlan: true, drills: cleanDrills }
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .upsert(payload, { onConflict: 'id' });
+  if (error) throw error;
+
+  const dupIds = Array.isArray(legacyIds)
+    ? legacyIds.filter((id) => id && id !== canonicalId)
+    : [];
+  for (const dupId of dupIds) {
+    try {
+      await supabase.from(SUPABASE_TABLE).delete().eq('id', dupId);
+    } catch {}
+  }
+
+  return cleanDrills;
+}
+
 export async function fetchPlayerWorkspace(playerName) {
   const clean = String(playerName || '').trim();
   if (!clean) {
@@ -125,8 +170,9 @@ export async function fetchPlayerWorkspace(playerName) {
   if (error) throw error;
   const rows = Array.isArray(data) ? data : [];
 
+  const canonicalPlanId = getTrainingPlanRecordId(clean);
   let profile = null;
-  let trainingPlan = [];
+  const planRows = [];
   const coachingSessions = [];
   const clips = [];
   let modelClipCount = 0;
@@ -143,9 +189,7 @@ export async function fetchPlayerWorkspace(playerName) {
       continue;
     }
     if (disc === 'training_plan' || rep._trainingPlan) {
-      if (!trainingPlan.length && Array.isArray(rep.drills)) {
-        trainingPlan = rep.drills;
-      }
+      planRows.push({ id: row.id, drills: Array.isArray(rep.drills) ? rep.drills : [] });
       continue;
     }
     if (disc === 'coaching_session' || rep._coachingSession) {
@@ -201,7 +245,22 @@ export async function fetchPlayerWorkspace(playerName) {
     });
   }
 
-  return { profile, trainingPlan, coachingSessions, clips, modelClipCount };
+  // Merge drills across canonical and any legacy duplicate training_plan rows
+  const trainingPlan = [];
+  const trainingPlanLegacyIds = [];
+  const seenDrillKeys = new Set();
+  for (const pr of planRows) {
+    if (pr.id && pr.id !== canonicalPlanId) trainingPlanLegacyIds.push(pr.id);
+    for (const d of pr.drills) {
+      if (!d || typeof d !== 'object') continue;
+      const key = d.id || `${String(d.title || d.name || '').toLowerCase()}|${d.addedAt || ''}`;
+      if (seenDrillKeys.has(key)) continue;
+      seenDrillKeys.add(key);
+      trainingPlan.push(d);
+    }
+  }
+
+  return { profile, trainingPlan, trainingPlanLegacyIds, coachingSessions, clips, modelClipCount };
 }
 
 export async function fetchClipFrames(sessionId) {

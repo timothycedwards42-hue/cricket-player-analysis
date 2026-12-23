@@ -1,6 +1,8 @@
 import { V1_URL } from '../config.js';
+import { getAudienceCapabilities } from '../data/audience.js';
 
 export function renderTopBar(container, state, handlers) {
+  const audience = state.audience || getAudienceCapabilities('owner');
   container.innerHTML = '';
   const bar = document.createElement('header');
   bar.className = 'topbar';
@@ -13,19 +15,22 @@ export function renderTopBar(container, state, handlers) {
   brand.textContent = 'Cricket Studio';
   const pill = document.createElement('span');
   pill.className = 'preview-pill';
-  pill.textContent = 'v2 Preview';
+  pill.textContent = audience.isOwner ? 'v2 Preview' : audience.label;
 
   const viewSeg = document.createElement('div');
   viewSeg.className = 'segmented';
   viewSeg.setAttribute('role', 'tablist');
   viewSeg.setAttribute('aria-label', 'Workspace view');
   const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
-  for (const [val, label] of [
+  const viewTabs = [
     ['studio', 'Studio'],
-    ['split', 'Split View'],
-    ['capture', 'Capture & Cut'],
-    ['ideal', `Ideal Library (${modelCount})`]
-  ]) {
+    ['explorer', 'Explorer'],
+    ['split', 'Split View']
+  ];
+  if (audience.canUseCapture) viewTabs.push(['capture', 'Capture & Cut']);
+  viewTabs.push(['ideal', `Ideal Library (${modelCount})`]);
+
+  for (const [val, label] of viewTabs) {
     const b = document.createElement('button');
     b.type = 'button';
     b.role = 'tab';
@@ -36,11 +41,14 @@ export function renderTopBar(container, state, handlers) {
     viewSeg.appendChild(b);
   }
 
-  const v1Link = document.createElement('a');
-  v1Link.className = 'v1-link';
-  v1Link.href = V1_URL;
-  v1Link.textContent = 'Open v1';
-  left.append(brand, pill, viewSeg, v1Link);
+  left.append(brand, pill, viewSeg);
+  if (audience.canOpenV1) {
+    const v1Link = document.createElement('a');
+    v1Link.className = 'v1-link';
+    v1Link.href = V1_URL;
+    v1Link.textContent = 'Open v1';
+    left.appendChild(v1Link);
+  }
 
   // Center: Global context variables (Player | Discipline | Session Date)
   const center = document.createElement('div');
@@ -49,24 +57,32 @@ export function renderTopBar(container, state, handlers) {
     center.style.opacity = '0.55';
   }
 
-  const playerSel = document.createElement('select');
-  playerSel.className = 'ctrl-select';
-  playerSel.setAttribute('aria-label', 'Select player');
-  if (!state.players.length) {
-    const o = document.createElement('option');
-    o.value = '';
-    o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
-    playerSel.appendChild(o);
-  } else {
-    for (const p of state.players) {
+  if (audience.canSwitchPlayers) {
+    const playerSel = document.createElement('select');
+    playerSel.className = 'ctrl-select';
+    playerSel.setAttribute('aria-label', 'Select player');
+    if (!state.players.length) {
       const o = document.createElement('option');
-      o.value = p.name;
-      o.textContent = `${p.name} (${p.clipCount})`;
-      if (p.name === state.selectedPlayer) o.selected = true;
+      o.value = '';
+      o.textContent = state.loadingIndex ? 'Loading players...' : 'No players';
       playerSel.appendChild(o);
+    } else {
+      for (const p of state.players) {
+        const o = document.createElement('option');
+        o.value = p.name;
+        o.textContent = `${p.name} (${p.clipCount})`;
+        if (p.name === state.selectedPlayer) o.selected = true;
+        playerSel.appendChild(o);
+      }
     }
+    playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
+    center.appendChild(playerSel);
+  } else {
+    const locked = document.createElement('span');
+    locked.className = 'player-lock-pill';
+    locked.textContent = state.selectedPlayer || 'Player';
+    center.appendChild(locked);
   }
-  playerSel.addEventListener('change', () => handlers.onSelectPlayer(playerSel.value));
 
   const seg = document.createElement('div');
   seg.className = 'segmented';
@@ -110,43 +126,66 @@ export function renderTopBar(container, state, handlers) {
   }
   dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
 
-  center.append(playerSel, seg, dateSel);
+  center.append(seg, dateSel);
 
-  // Right: Go Live + Search Cmd+K + Status dot + Refresh
+  // Right: Share + Go Live + AI Key + Batch Jobs + Search Cmd+K + Status dot + Refresh
   const right = document.createElement('div');
   right.className = 'topbar-right';
 
-  const liveActive = Boolean(state.live?.active);
-  const liveBtn = document.createElement('button');
-  liveBtn.type = 'button';
-  liveBtn.className = `btn${liveActive ? ' btn-live' : ''}`;
-  liveBtn.textContent = liveActive
-    ? `Live (${Math.max(1, state.live.peers?.length || 1)})`
-    : 'Go Live';
-  liveBtn.title = liveActive
-    ? 'Copy live invite link'
-    : 'Start a live synced coaching room with voice';
-  liveBtn.addEventListener('click', () => {
-    if (liveActive) handlers.onCopyLiveLink?.();
-    else handlers.onStartLive?.();
-  });
+  if (!audience.isOwner) {
+    const roleBadge = document.createElement('span');
+    roleBadge.className = `pill ${audience.isPlayer ? 'pill-batting' : 'pill-accent'}`;
+    roleBadge.textContent = audience.label;
+    right.appendChild(roleBadge);
+  }
 
-  const aiBtn = document.createElement('button');
-  aiBtn.type = 'button';
-  aiBtn.className = 'btn';
-  aiBtn.title = state.hasAiKey ? 'Gemini API key configured — click to edit' : 'Add Gemini API key for AI analysis & summaries';
-  const aiDot = document.createElement('span');
-  aiDot.className = `status-dot ${state.hasAiKey ? 'ok' : ''}`;
-  aiBtn.append(aiDot, document.createTextNode('AI Key'));
-  aiBtn.addEventListener('click', () => handlers.onOpenAiSettings?.());
+  if (audience.canShare) {
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'btn';
+    shareBtn.textContent = 'Share';
+    shareBtn.title = 'Share Player View or Coach View links';
+    shareBtn.addEventListener('click', () => handlers.onOpenShare?.());
+    right.appendChild(shareBtn);
+  }
 
-  const pendingJobs = Number(state.pendingBatchJobs || 0);
-  const jobsBtn = document.createElement('button');
-  jobsBtn.type = 'button';
-  jobsBtn.className = `btn${pendingJobs > 0 ? ' btn-primary' : ''}`;
-  jobsBtn.textContent = pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs';
-  jobsBtn.title = 'Manage Gemini Batch API (50% Off) jobs shared with v1';
-  jobsBtn.addEventListener('click', () => handlers.onOpenBatchJobs?.());
+  if (audience.canGoLive) {
+    const liveActive = Boolean(state.live?.active);
+    const liveBtn = document.createElement('button');
+    liveBtn.type = 'button';
+    liveBtn.className = `btn${liveActive ? ' btn-live' : ''}`;
+    liveBtn.textContent = liveActive
+      ? `Live (${Math.max(1, state.live.peers?.length || 1)})`
+      : 'Go Live';
+    liveBtn.title = liveActive
+      ? 'Copy live invite link'
+      : 'Start a live synced coaching room with voice';
+    liveBtn.addEventListener('click', () => {
+      if (liveActive) handlers.onCopyLiveLink?.();
+      else handlers.onStartLive?.();
+    });
+    right.appendChild(liveBtn);
+  }
+
+  if (audience.canRunAi) {
+    const aiBtn = document.createElement('button');
+    aiBtn.type = 'button';
+    aiBtn.className = 'btn';
+    aiBtn.title = state.hasAiKey ? 'Gemini API key configured — click to edit' : 'Add Gemini API key for AI analysis & summaries';
+    const aiDot = document.createElement('span');
+    aiDot.className = `status-dot ${state.hasAiKey ? 'ok' : ''}`;
+    aiBtn.append(aiDot, document.createTextNode('AI Key'));
+    aiBtn.addEventListener('click', () => handlers.onOpenAiSettings?.());
+
+    const pendingJobs = Number(state.pendingBatchJobs || 0);
+    const jobsBtn = document.createElement('button');
+    jobsBtn.type = 'button';
+    jobsBtn.className = `btn${pendingJobs > 0 ? ' btn-primary' : ''}`;
+    jobsBtn.textContent = pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs';
+    jobsBtn.title = 'Manage Gemini Batch API (50% Off) jobs shared with v1';
+    jobsBtn.addEventListener('click', () => handlers.onOpenBatchJobs?.());
+    right.append(aiBtn, jobsBtn);
+  }
 
   const cmdBtn = document.createElement('button');
   cmdBtn.type = 'button';
@@ -165,7 +204,7 @@ export function renderTopBar(container, state, handlers) {
   refBtn.disabled = state.loadingWorkspace;
   refBtn.addEventListener('click', () => handlers.onRefresh());
 
-  right.append(liveBtn, aiBtn, jobsBtn, cmdBtn, dot, refBtn);
+  right.append(cmdBtn, dot, refBtn);
 
   bar.append(left, center, right);
   container.appendChild(bar);

@@ -9,6 +9,7 @@ import {
   saveSessionComments,
   saveClipAiReport,
   saveSessionAiSummary,
+  savePlayerTrainingPlan,
   fetchClipRowForBatch
 } from './data/supabaseClient.js';
 import {
@@ -33,6 +34,10 @@ import { createVideoWorkbench } from './ui/videoWorkbench.js';
 import { createSplitView } from './ui/splitView.js';
 import { createIdealLibrary } from './ui/idealLibrary.js';
 import { createCaptureView } from './ui/captureView.js';
+import { createClipExplorer } from './ui/clipExplorer.js';
+import { createShareDialog } from './ui/shareDialog.js';
+import { buildDrillFromSuggested } from './ui/trainingPlanPanel.js';
+import { getAudienceCapabilities } from './data/audience.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 import { createAiSettingsDialog } from './ui/aiSettingsDialog.js';
 import { createLiveSession } from './data/liveSession.js';
@@ -45,20 +50,22 @@ import {
 const app = document.getElementById('app');
 
 const topMount = document.createElement('div');
+const audienceBannerMount = document.createElement('div');
 const liveMount = document.createElement('div');
 const aiBarMount = document.createElement('div');
 const shell = document.createElement('main');
 shell.className = 'shell';
 const briefMount = document.createElement('div');
 const workbenchMount = document.createElement('div');
+const explorerMount = document.createElement('div');
 const splitMount = document.createElement('div');
 const idealMount = document.createElement('div');
 const captureMount = document.createElement('div');
-shell.append(briefMount, workbenchMount, splitMount, idealMount, captureMount);
+shell.append(briefMount, workbenchMount, explorerMount, splitMount, idealMount, captureMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
-app.append(topMount, liveMount, aiBarMount, shell, toastEl);
+app.append(topMount, audienceBannerMount, liveMount, aiBarMount, shell, toastEl);
 
 let toastTimer = null;
 function showToast(msg) {
@@ -69,7 +76,10 @@ function showToast(msg) {
 }
 
 const state = {
-  activeView: 'studio', // 'studio' | 'split' | 'capture' | 'ideal'
+  activeView: 'studio', // 'studio' | 'explorer' | 'split' | 'capture' | 'ideal'
+  lockedShareMode: '', // '' | 'player' | 'coach' (from URL #share=)
+  previewAudienceMode: '', // '' | 'player' | 'coach' (temporary owner preview)
+  audience: getAudienceCapabilities('owner'),
   players: [],
   selectedPlayer: '',
   discipline: 'all',
@@ -83,6 +93,12 @@ const state = {
   matchStats: null,
   briefCollapsed: getLocalItem('brief_collapsed', '0') === '1',
   expandDrills: false,
+  expandTrainingPlan: false,
+  trainingPlanStatusFilter: 'active',
+  trainingPlanDiscFilter: 'all',
+  trainingPlanVisFilter: 'all',
+  trainingPlanAdding: false,
+  trainingPlanEditingId: '',
   expandFocus: false,
   expandMatches: false,
   expandSummary: false,
@@ -143,28 +159,89 @@ const state = {
 };
 
 let pendingJumpTimestamp = '';
+let pendingJumpFrameIdx = null;
 let cachedActiveFrames = [];
 let applyingRemoteNav = false;
 
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
   const params = new URLSearchParams(raw);
+  const rawShare = (params.get('share') || '').toLowerCase();
   return {
     view: params.get('view') || '',
     player: params.get('player') || '',
     clip: params.get('clip') || '',
-    room: params.get('room') || ''
+    room: params.get('room') || '',
+    share: rawShare === 'player' || rawShare === 'coach' ? rawShare : ''
   };
 }
 
 function updateHash() {
   const params = new URLSearchParams();
+  if (state.lockedShareMode) params.set('share', state.lockedShareMode);
   if (state.activeView && state.activeView !== 'studio') params.set('view', state.activeView);
   if (state.selectedPlayer) params.set('player', state.selectedPlayer);
   if (state.activeClipId) params.set('clip', state.activeClipId);
   if (state.live.active && state.live.roomCode) params.set('room', state.live.roomCode);
   const str = params.toString();
   window.history.replaceState(null, '', str ? `#${str}` : window.location.pathname + window.location.search);
+}
+
+function renderAudienceBanner() {
+  audienceBannerMount.innerHTML = '';
+  if (!state.previewAudienceMode || state.lockedShareMode) return;
+  const isPlayer = state.previewAudienceMode === 'player';
+  const banner = document.createElement('div');
+  banner.className = `audience-banner${isPlayer ? ' player' : ''}`;
+  const msg = document.createElement('span');
+  msg.textContent = isPlayer
+    ? `Previewing Player View for ${state.selectedPlayer || 'this player'} — other players, Coach Only drills, Session Notes, AI & Capture controls are hidden.`
+    : 'Previewing Coach View — AI Key, Capture & Cut, Batch Jobs & Clip Delete are hidden.';
+  const acts = document.createElement('div');
+  acts.className = 'btn-group';
+  const swapBtn = document.createElement('button');
+  swapBtn.type = 'button';
+  swapBtn.className = 'btn';
+  swapBtn.textContent = isPlayer ? 'Switch to Coach Preview' : 'Switch to Player Preview';
+  swapBtn.addEventListener('click', () => setPreviewAudienceMode(isPlayer ? 'coach' : 'player'));
+  const exitBtn = document.createElement('button');
+  exitBtn.type = 'button';
+  exitBtn.className = 'btn btn-primary';
+  exitBtn.textContent = 'Exit Preview';
+  exitBtn.addEventListener('click', () => setPreviewAudienceMode(''));
+  acts.append(swapBtn, exitBtn);
+  banner.append(msg, acts);
+  audienceBannerMount.appendChild(banner);
+}
+
+function syncAudience() {
+  const mode = state.lockedShareMode || state.previewAudienceMode || 'owner';
+  state.audience = getAudienceCapabilities(mode);
+  if (!state.audience.canUseCapture && state.activeView === 'capture') {
+    state.activeView = 'studio';
+  }
+  if (!state.audience.canSeeSessionNotes) {
+    state.expandSessionNotes = false;
+  }
+  if (!state.audience.canMessagePlayer) {
+    state.expandPlayerMessage = false;
+  }
+  if (!state.audience.canManageDrills) {
+    state.trainingPlanAdding = false;
+    state.trainingPlanEditingId = '';
+  }
+  renderAudienceBanner();
+}
+
+function setPreviewAudienceMode(mode) {
+  state.previewAudienceMode = mode === 'player' || mode === 'coach' ? mode : '';
+  syncAudience();
+  syncViewVisibility();
+  renderChromeAndBrief();
+  const active = state.filteredClips.find((c) => c.id === state.activeClipId) || null;
+  workbench.setClip({ clip: active, frames: cachedActiveFrames, modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
+  if (state.activeView === 'explorer') clipExplorer.setContext({ state });
+  if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
 }
 
 function recomputeFilters() {
@@ -187,12 +264,14 @@ function recomputeFilters() {
 
 function syncViewVisibility() {
   const isStudio = state.activeView === 'studio';
+  const isExplorer = state.activeView === 'explorer';
   const isSplit = state.activeView === 'split';
   const isCapture = state.activeView === 'capture';
   const isIdeal = state.activeView === 'ideal';
 
   briefMount.style.display = isStudio ? '' : 'none';
   workbenchMount.style.display = isStudio ? '' : 'none';
+  explorerMount.style.display = isExplorer ? '' : 'none';
   splitMount.style.display = isSplit ? '' : 'none';
   captureMount.style.display = isCapture ? '' : 'none';
   idealMount.style.display = isIdeal ? '' : 'none';
@@ -202,6 +281,20 @@ function syncViewVisibility() {
   if (!isCapture) captureView.pause?.();
   if (!isIdeal) idealLibrary.pause?.();
 }
+
+const clipExplorer = createClipExplorer(explorerMount, {
+  onOpenClip: (clipId, { frameIdx = null, timestamp = '' } = {}) => {
+    pendingJumpFrameIdx = frameIdx;
+    pendingJumpTimestamp = timestamp || '';
+    state.activeView = 'studio';
+    syncViewVisibility();
+    handlers.onSelectClip(clipId);
+    workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  onCompareSplit: (leftClipId, rightClipId) => {
+    openSplitView(leftClipId, rightClipId);
+  }
+});
 
 const workbench = createVideoWorkbench(workbenchMount, {
   onToast: showToast,
@@ -1039,35 +1132,39 @@ function openSplitView(leftClipId = '', rightClipId = '') {
   broadcastSnapshotIfHost();
 }
 
-async function loadActiveClipFrames(clipId, jumpTimestamp = '') {
+async function loadActiveClipFrames(clipId, jumpTimestamp = '', jumpFrameIdx = null) {
   const clip = state.filteredClips.find((c) => c.id === clipId) || null;
   if (!clip) {
     cachedActiveFrames = [];
-    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });
+    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
     return;
   }
   cachedActiveFrames = [];
-  workbench.setClip({ clip, frames: [], modelClips: state.modelClips, loadingFrames: true });
+  workbench.setClip({ clip, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: true });
   try {
     const frames = await fetchClipFrames(clip.id);
     if (state.activeClipId !== clip.id) return;
     cachedActiveFrames = frames;
-    workbench.setClip({ clip, frames, modelClips: state.modelClips, loadingFrames: false, jumpTimestamp });
+    workbench.setClip({ clip, frames, modelClips: state.modelClips, audience: state.audience, loadingFrames: false, jumpTimestamp, jumpFrameIdx });
   } catch (err) {
     if (state.activeClipId !== clip.id) return;
-    workbench.setClip({ clip, frames: [], modelClips: state.modelClips, loadingFrames: false });
+    workbench.setClip({ clip, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
     showToast(`Could not load clip frames: ${err.message}`);
   }
 }
 
 const handlers = {
   onSelectView: (view) => {
-    const next = ['studio', 'split', 'capture', 'ideal'].includes(view) ? view : 'studio';
+    const allowed = ['studio', 'explorer', 'split', 'ideal'];
+    if (state.audience.canUseCapture) allowed.push('capture');
+    const next = allowed.includes(view) ? view : 'studio';
     state.activeView = next;
     syncViewVisibility();
     updateHash();
     renderTopBar(topMount, state, handlers);
-    if (next === 'split') {
+    if (next === 'explorer') {
+      clipExplorer.setContext({ state });
+    } else if (next === 'split') {
       splitView.setContext({ state, leftClipId: state.activeClipId });
     } else if (next === 'capture') {
       captureView.setContext({ state });
@@ -1085,6 +1182,9 @@ const handlers = {
     state.selectedDate = 'all';
     state.activeClipId = '';
     state.expandDrills = false;
+    state.expandTrainingPlan = false;
+    state.trainingPlanAdding = false;
+    state.trainingPlanEditingId = '';
     state.expandFocus = false;
     state.expandMatches = false;
     state.expandSummary = false;
@@ -1108,6 +1208,7 @@ const handlers = {
     updateHash();
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
+    if (state.activeView === 'explorer') clipExplorer.setContext({ state });
     if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
     broadcastSnapshotIfHost();
   },
@@ -1120,6 +1221,7 @@ const handlers = {
     updateHash();
     renderChromeAndBrief();
     loadActiveClipFrames(state.activeClipId);
+    if (state.activeView === 'explorer') clipExplorer.setContext({ state });
     if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
     broadcastSnapshotIfHost();
   },
@@ -1137,8 +1239,10 @@ const handlers = {
     updateHash();
     renderChromeAndBrief();
     const ts = pendingJumpTimestamp;
+    const fIdx = pendingJumpFrameIdx;
     pendingJumpTimestamp = '';
-    loadActiveClipFrames(clipId, ts);
+    pendingJumpFrameIdx = null;
+    loadActiveClipFrames(clipId, ts, fIdx);
     broadcastSnapshotIfHost();
   },
   onJumpToClip: (clipId, timestamp) => {
@@ -1162,6 +1266,43 @@ const handlers = {
     state.expandDrills = !state.expandDrills;
     renderCoachBrief(briefMount, state, handlers);
   },
+  onToggleTrainingPlan: () => {
+    state.expandTrainingPlan = !state.expandTrainingPlan;
+    if (!state.expandTrainingPlan) {
+      state.trainingPlanAdding = false;
+      state.trainingPlanEditingId = '';
+    }
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onTrainingPlanFilterChange: (patch = {}) => {
+    Object.assign(state, patch);
+    renderCoachBrief(briefMount, state, handlers);
+  },
+  onSaveTrainingPlan: async (nextDrills, toastMsg = 'Training plan saved', extraPatch = {}) => {
+    if (!state.selectedPlayer || !state.workspace) return;
+    const prev = Array.isArray(state.workspace.trainingPlan) ? state.workspace.trainingPlan : [];
+    const legacyIds = Array.isArray(state.workspace.trainingPlanLegacyIds) ? state.workspace.trainingPlanLegacyIds : [];
+    state.workspace.trainingPlan = nextDrills;
+    Object.assign(state, extraPatch);
+    renderCoachBrief(briefMount, state, handlers);
+    try {
+      await savePlayerTrainingPlan(state.selectedPlayer, nextDrills, legacyIds);
+      state.workspace.trainingPlanLegacyIds = [];
+      showToast(toastMsg);
+    } catch (err) {
+      state.workspace.trainingPlan = prev;
+      renderCoachBrief(briefMount, state, handlers);
+      showToast(`Could not save training plan: ${err.message}`);
+    }
+  },
+  onAddSuggestedDrill: async (drillObj, discipline = '') => {
+    if (!state.selectedPlayer || !state.workspace || !drillObj) return;
+    const current = Array.isArray(state.workspace.trainingPlan) ? state.workspace.trainingPlan : [];
+    const newDrill = buildDrillFromSuggested(drillObj, discipline);
+    const nextDrills = [newDrill, ...current];
+    await handlers.onSaveTrainingPlan(nextDrills, `Added "${newDrill.title}" to Training Plan`);
+  },
+  onOpenShare: () => shareDialog.open(),
   onToggleFocus: () => {
     state.expandFocus = !state.expandFocus;
     renderCoachBrief(briefMount, state, handlers);
@@ -1455,6 +1596,12 @@ const palette = createCommandPalette({
   handlers
 });
 
+const shareDialog = createShareDialog({
+  getState: () => state,
+  onPreviewMode: (mode) => setPreviewAudienceMode(mode),
+  onToast: showToast
+});
+
 const aiSettings = createAiSettingsDialog({
   onSaved: () => {
     state.hasAiKey = hasGeminiApiKey();
@@ -1540,6 +1687,9 @@ async function loadPlayerData(playerName, preferredClipId = '', { defaultToLates
   updateHash();
   renderChromeAndBrief();
   await loadActiveClipFrames(state.activeClipId);
+  if (state.activeView === 'explorer') {
+    clipExplorer.setContext({ state });
+  }
   if (state.activeView === 'split') {
     splitView.setContext({ state, leftClipId: state.activeClipId });
   }
@@ -1576,8 +1726,13 @@ async function bootstrap(isRefresh = false) {
   state.loadingIndex = false;
 
   const hash = parseHash();
-  if (!isRefresh && ['studio', 'split', 'capture', 'ideal'].includes(hash.view)) {
-    state.activeView = hash.view;
+  if (!isRefresh && hash.share) {
+    state.lockedShareMode = hash.share;
+    state.previewAudienceMode = '';
+  }
+  syncAudience();
+  if (!isRefresh && ['studio', 'explorer', 'split', 'capture', 'ideal'].includes(hash.view)) {
+    state.activeView = (hash.view === 'capture' && !state.audience.canUseCapture) ? 'studio' : hash.view;
   }
   syncViewVisibility();
 
@@ -1601,7 +1756,7 @@ async function bootstrap(isRefresh = false) {
     await loadPlayerData(target, isRefresh ? state.activeClipId : hash.clip, { defaultToLatestDate: !isRefresh });
   } else {
     renderChromeAndBrief();
-    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, loadingFrames: false });
+    workbench.setClip({ clip: null, frames: [], modelClips: state.modelClips, audience: state.audience, loadingFrames: false });
   }
   if (!isRefresh && hash.room && !state.live.active) {
     showToast(`Joining live room ${hash.room.toUpperCase()}...`);
