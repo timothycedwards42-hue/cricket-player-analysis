@@ -1,4 +1,13 @@
 import { getIdealClipAutoLabel, SHOT_LABELS, ANGLE_LABELS } from '../data/idealCatalog.js';
+import {
+  DRAW_TOOL_DEFS,
+  DRAW_COLORS,
+  DRAW_WIDTHS,
+  pickRecorderMime,
+  drawAnnotationShape,
+  drawPendingAngle
+} from './canvasDraw.js';
+import { getCommentAuthor } from './commentThread.js';
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -29,6 +38,7 @@ export function createSplitView(container, {
   fetchFrames,
   onLeftClipChange,
   onBackToStudio,
+  onSaveRecording,
   onLiveSplitChange,
   onLiveLaser,
   onToast
@@ -75,7 +85,33 @@ export function createSplitView(container, {
     rightLoading: false,
     rightZoom: 1,
     rightPanX: 0.5,
-    rightPanY: 0.5
+    rightPanY: 0.5,
+    drawMode: false,
+    drawTool: 'pen', // 'pen' | 'line' | 'arrow' | 'circle' | 'plumb' | 'angle'
+    drawColor: '#38bdf8',
+    drawWidth: 1.5,
+    drawScope: 'all', // 'all' | 'frame'
+    drawings: [],
+    drawing: false,
+    draftShape: null,
+    pendingAngle: [],
+    pendingSurface: '',
+    hoverPoint: null,
+    hoverSurface: '',
+    rec: {
+      active: false,
+      recorder: null,
+      chunks: [],
+      mic: null,
+      stream: null,
+      compCanvas: null,
+      compCtx: null,
+      timer: null,
+      paintTimer: null,
+      startMs: 0,
+      withAudio: false
+    },
+    pendingRec: null
   };
 
   const leftImgCache = new Map();
@@ -149,13 +185,379 @@ export function createSplitView(container, {
       overlayCurtain: s.overlayCurtain,
       overlayScale: s.overlayScale,
       overlayShiftX: s.overlayShiftX,
-      overlayShiftY: s.overlayShiftY
+      overlayShiftY: s.overlayShiftY,
+      drawings: s.drawings
     };
   }
 
   function emitLiveSplit(immediate = false) {
     if (applyingRemote) return;
     onLiveSplitChange?.(getLiveState(), immediate);
+  }
+
+  function drawAnnotationsForSurface(ctx, w, h, surface) {
+    if (!ctx || !w || !h) return;
+    for (const d of s.drawings) {
+      if (d.surface !== surface) continue;
+      if (surface === 'left' && d.frameIdx !== null && d.frameIdx !== undefined && d.frameIdx !== s.leftIdx) continue;
+      if (surface === 'right' && d.frameIdx !== null && d.frameIdx !== undefined && d.frameIdx !== s.rightIdx) continue;
+      if (surface === 'overlay') {
+        if (d.frameIdx !== null && d.frameIdx !== undefined && d.frameIdx !== s.leftIdx) continue;
+        if (d.rightFrameIdx !== null && d.rightFrameIdx !== undefined && d.rightFrameIdx !== s.rightIdx) continue;
+      }
+      drawAnnotationShape(ctx, w, h, d, false);
+    }
+    if (s.draftShape && s.draftShape.surface === surface) {
+      drawAnnotationShape(ctx, w, h, s.draftShape, true);
+    }
+    if (s.pendingSurface === surface && s.pendingAngle.length) {
+      drawPendingAngle(ctx, w, h, s.pendingAngle, s.hoverSurface === surface ? s.hoverPoint : null, s.drawColor, s.drawWidth);
+    }
+  }
+
+  function redrawSurface(surface) {
+    if (surface === 'overlay') drawOverlay();
+    else if (surface === 'left') drawPane('left');
+    else if (surface === 'right') drawPane('right');
+  }
+
+  function buildScopeFields(surface) {
+    if (s.drawScope !== 'frame') return { frameIdx: null, rightFrameIdx: null };
+    if (surface === 'left') return { frameIdx: s.leftIdx, rightFrameIdx: null };
+    if (surface === 'right') return { frameIdx: s.rightIdx, rightFrameIdx: null };
+    return { frameIdx: s.leftIdx, rightFrameIdx: s.rightIdx };
+  }
+
+  function getNormCanvasPos(cv, ev) {
+    const rect = cv.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {
+      x: clamp((ev.clientX - rect.left) / rect.width, 0, 1),
+      y: clamp((ev.clientY - rect.top) / rect.height, 0, 1)
+    };
+  }
+
+  function commitDrawDraft() {
+    if (!s.drawing || !s.draftShape) return;
+    const d = s.draftShape;
+    const valid = d.type === 'pen'
+      ? (Array.isArray(d.points) && d.points.length >= 2)
+      : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > 0.005);
+    const surf = d.surface;
+    s.drawing = false;
+    s.draftShape = null;
+    if (valid) {
+      s.drawings.push(d);
+      emitLiveSplit(true);
+    }
+    redrawSurface(surf);
+  }
+
+  function handleDrawPointer(surface, cv, ev, phase) {
+    if (phase === 'leave') {
+      if (s.hoverSurface === surface && s.hoverPoint) {
+        s.hoverPoint = null;
+        s.hoverSurface = '';
+        redrawSurface(surface);
+      }
+      return false;
+    }
+    if (!s.drawMode || laserMode) return false;
+    if (phase === 'up' || phase === 'cancel') {
+      commitDrawDraft();
+      return true;
+    }
+    const p = getNormCanvasPos(cv, ev);
+    if (!p) return true;
+    if (phase === 'down') {
+      if (s.drawTool === 'plumb') {
+        s.drawings.push({
+          surface,
+          type: 'plumb',
+          x1: p.x,
+          color: s.drawColor,
+          widthMul: s.drawWidth,
+          ...buildScopeFields(surface)
+        });
+        redrawSurface(surface);
+        emitLiveSplit(true);
+        return true;
+      }
+      if (s.drawTool === 'angle') {
+        if (s.pendingSurface && s.pendingSurface !== surface) {
+          s.pendingAngle = [];
+        }
+        s.pendingSurface = surface;
+        s.pendingAngle.push(p);
+        if (s.pendingAngle.length === 3) {
+          s.drawings.push({
+            surface,
+            type: 'angle',
+            points: [...s.pendingAngle],
+            color: s.drawColor,
+            widthMul: s.drawWidth,
+            ...buildScopeFields(surface)
+          });
+          s.pendingAngle = [];
+          s.pendingSurface = '';
+          s.hoverPoint = null;
+          s.hoverSurface = '';
+          emitLiveSplit(true);
+        }
+        redrawSurface(surface);
+        return true;
+      }
+      try { cv.setPointerCapture(ev.pointerId); } catch {}
+      s.drawing = true;
+      if (s.drawTool === 'pen') {
+        s.draftShape = {
+          surface,
+          type: 'pen',
+          points: [p],
+          color: s.drawColor,
+          widthMul: s.drawWidth,
+          ...buildScopeFields(surface)
+        };
+      } else {
+        s.draftShape = {
+          surface,
+          type: s.drawTool,
+          x1: p.x,
+          y1: p.y,
+          x2: p.x,
+          y2: p.y,
+          color: s.drawColor,
+          widthMul: s.drawWidth,
+          ...buildScopeFields(surface)
+        };
+      }
+      redrawSurface(surface);
+      return true;
+    }
+    if (phase === 'move') {
+      if (s.drawTool === 'angle' && s.pendingSurface === surface && s.pendingAngle.length > 0) {
+        s.hoverPoint = p;
+        s.hoverSurface = surface;
+        redrawSurface(surface);
+        return true;
+      }
+      if (!s.drawing || !s.draftShape || s.draftShape.surface !== surface) return false;
+      if (s.draftShape.type === 'pen') s.draftShape.points.push(p);
+      else {
+        s.draftShape.x2 = p.x;
+        s.draftShape.y2 = p.y;
+      }
+      redrawSurface(surface);
+      return true;
+    }
+    return false;
+  }
+
+  function drawContainIntoBox(dstCtx, srcCanvas, x, y, boxW, boxH) {
+    if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) return;
+    const scale = Math.min(boxW / srcCanvas.width, boxH / srcCanvas.height);
+    const dw = srcCanvas.width * scale;
+    const dh = srcCanvas.height * scale;
+    dstCtx.drawImage(srcCanvas, x + (boxW - dw) / 2, y + (boxH - dh) / 2, dw, dh);
+  }
+
+  function paintCompositeFrame() {
+    const cv = s.rec.compCanvas;
+    const ctx = s.rec.compCtx;
+    if (!cv || !ctx) return;
+    const W = cv.width;
+    const H = cv.height;
+    const barH = 34;
+
+    ctx.fillStyle = '#05080d';
+    ctx.fillRect(0, 0, W, H);
+
+    // Top caption bar
+    ctx.fillStyle = 'rgba(15, 22, 34, 0.96)';
+    ctx.fillRect(0, 0, W, barH);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.fillRect(0, barH - 1, W, 1);
+
+    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textBaseline = 'middle';
+    const lTag = `${s.leftLabel || s.appState?.selectedPlayer || 'Left'}${s.leftFrames.length ? ` (F${s.leftIdx + 1}/${s.leftFrames.length})` : ''}`;
+    const rTag = `${s.rightLabel || 'Reference'}${s.rightFrames.length ? ` (F${s.rightIdx + 1}/${s.rightFrames.length})` : ''}`;
+    const caption = s.mode === 'overlay'
+      ? `Overlay (${s.overlayMode === 'curtain' ? 'Curtain' : 'Blend'}) · L: ${lTag}  |  R: ${rTag}`
+      : `L: ${lTag}  vs  R: ${rTag}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(caption.slice(0, 128), 12, barH / 2);
+
+    if (s.mode === 'overlay') {
+      drawContainIntoBox(ctx, refs.overlayCanvas, 8, barH + 4, W - 16, H - barH - 8);
+    } else if (s.mode === 'stack') {
+      const halfH = Math.floor((H - barH - 12) / 2);
+      drawContainIntoBox(ctx, refs.leftCanvas, 8, barH + 4, W - 16, halfH);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.fillRect(0, barH + 5 + halfH, W, 2);
+      drawContainIntoBox(ctx, refs.rightCanvas, 8, barH + 8 + halfH, W - 16, halfH);
+    } else {
+      const halfW = Math.floor((W - 20) / 2);
+      drawContainIntoBox(ctx, refs.leftCanvas, 8, barH + 4, halfW, H - barH - 8);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.fillRect(halfW + 9, barH + 4, 2, H - barH - 8);
+      drawContainIntoBox(ctx, refs.rightCanvas, halfW + 12, barH + 4, halfW, H - barH - 8);
+    }
+  }
+
+  function updateRecordButtons() {
+    if (!refs.screenBtn && !refs.voiceBtn) return;
+    if (!s.rec.active) {
+      if (refs.screenBtn) {
+        refs.screenBtn.textContent = 'Screen Record';
+        refs.screenBtn.classList.remove('btn-active');
+      }
+      if (refs.voiceBtn) {
+        refs.voiceBtn.textContent = 'Voiceover';
+        refs.voiceBtn.classList.remove('btn-active');
+      }
+      return;
+    }
+    const sec = Math.floor((Date.now() - s.rec.startMs) / 1000);
+    const m = Math.floor(sec / 60);
+    const activeBtn = s.rec.withAudio ? refs.voiceBtn : refs.screenBtn;
+    if (activeBtn) {
+      activeBtn.textContent = `Stop (${m}:${String(sec % 60).padStart(2, '0')})`;
+      activeBtn.classList.add('btn-active');
+    }
+  }
+
+  function stopRecording() {
+    if (!s.rec.active) return;
+    s.rec.active = false;
+    if (s.rec.timer) {
+      clearInterval(s.rec.timer);
+      s.rec.timer = null;
+    }
+    if (s.rec.paintTimer) {
+      clearInterval(s.rec.paintTimer);
+      s.rec.paintTimer = null;
+    }
+    try {
+      if (s.rec.recorder && s.rec.recorder.state !== 'inactive') s.rec.recorder.stop();
+    } catch {}
+    if (s.rec.mic) {
+      s.rec.mic.getTracks().forEach((t) => t.stop());
+      s.rec.mic = null;
+    }
+    if (s.rec.stream) {
+      s.rec.stream.getTracks().forEach((t) => t.stop());
+      s.rec.stream = null;
+    }
+    updateRecordButtons();
+  }
+
+  async function toggleRecording(withAudio) {
+    if (s.rec.active) {
+      stopRecording();
+      return;
+    }
+    if (!s.leftFrames.length && !s.rightFrames.length) {
+      onToast?.('Load at least one clip with frames before recording.');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      onToast?.('Recording is not supported in this browser.');
+      return;
+    }
+    let micStream = null;
+    if (withAudio) {
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        onToast?.(`Microphone blocked: ${err.message}`);
+        return;
+      }
+    }
+    const compCanvas = document.createElement('canvas');
+    compCanvas.width = 1280;
+    compCanvas.height = 720;
+    const compCtx = compCanvas.getContext('2d');
+    s.rec.compCanvas = compCanvas;
+    s.rec.compCtx = compCtx;
+    paintCompositeFrame();
+
+    const stream = compCanvas.captureStream(24);
+    const tracks = [...stream.getVideoTracks()];
+    if (micStream) tracks.push(...micStream.getAudioTracks());
+    const combined = new MediaStream(tracks);
+    const { mimeType, ext } = pickRecorderMime();
+
+    let recorder;
+    try {
+      const opts = mimeType
+        ? (withAudio
+            ? { mimeType, videoBitsPerSecond: 1200000, audioBitsPerSecond: 64000 }
+            : { mimeType, videoBitsPerSecond: 1200000 })
+        : undefined;
+      try {
+        recorder = opts ? new MediaRecorder(combined, opts) : new MediaRecorder(combined);
+      } catch {
+        recorder = mimeType ? new MediaRecorder(combined, { mimeType }) : new MediaRecorder(combined);
+      }
+    } catch (err) {
+      stream.getTracks().forEach((t) => t.stop());
+      if (micStream) micStream.getTracks().forEach((t) => t.stop());
+      onToast?.(`Could not start recorder: ${err.message}`);
+      return;
+    }
+
+    s.rec.active = true;
+    s.rec.recorder = recorder;
+    s.rec.chunks = [];
+    s.rec.mic = micStream;
+    s.rec.stream = stream;
+    s.rec.startMs = Date.now();
+    s.rec.withAudio = withAudio;
+
+    // Disable layout switch buttons while recording to prevent canvas teardown
+    if (refs.modeBtns) {
+      refs.modeBtns.forEach((b) => {
+        b.disabled = true;
+        b.title = 'Stop recording before switching layout';
+      });
+    }
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) s.rec.chunks.push(ev.data);
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(s.rec.chunks, { type: mimeType || 'video/webm' });
+      if (s.pendingRec?.url) {
+        try { URL.revokeObjectURL(s.pendingRec.url); } catch {}
+      }
+      const url = URL.createObjectURL(blob);
+      const durationSec = Math.max(1, Math.round((Date.now() - s.rec.startMs) / 1000));
+      const pSlug = String(s.appState?.selectedPlayer || 'split').replace(/[^a-z0-9_-]+/gi, '_');
+      const fileName = `${pSlug}-split-${withAudio ? 'voiceover' : 'screen-record'}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+      const leftShort = String(s.leftLabel || s.appState?.selectedPlayer || 'Clip').split('·')[0].trim().slice(0, 26);
+      const rightShort = String(s.rightLabel || 'Ref').split('·')[0].trim().slice(0, 26);
+      s.pendingRec = {
+        blob,
+        url,
+        fileName,
+        mimeType: mimeType || 'video/webm',
+        ext,
+        withAudio,
+        durationSec,
+        title: `Split · ${leftShort} vs ${rightShort}`,
+        visibility: 'player',
+        saving: false
+      };
+      onToast?.(`Split ${withAudio ? 'Voiceover' : 'Screen Record'} ready (${durationSec}s) — preview & save above.`);
+      render();
+    };
+
+    recorder.start(250);
+    s.rec.paintTimer = setInterval(paintCompositeFrame, 42);
+    updateRecordButtons();
+    s.rec.timer = setInterval(updateRecordButtons, 500);
   }
 
   function clearObservers() {
@@ -375,7 +777,8 @@ export function createSplitView(container, {
 
     if (badge) badge.textContent = loading ? 'Loading...' : formatFrameBadge(frames, idx, zoom);
     if (cv) {
-      cv.classList.toggle('pannable', !laserMode && zoom > 1);
+      cv.classList.toggle('drawing', !laserMode && s.drawMode);
+      cv.classList.toggle('pannable', !laserMode && !s.drawMode && zoom > 1);
       cv.classList.toggle('laser', laserMode);
     }
     if (!cv || !img || !img.naturalWidth) return;
@@ -389,6 +792,7 @@ export function createSplitView(container, {
     ctx.clearRect(0, 0, iw, ih);
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, iw, ih);
     const surf = isLeft ? 'split-left' : 'split-right';
+    drawAnnotationsForSurface(ctx, iw, ih, isLeft ? 'left' : 'right');
     drawLaserOnCtx(ctx, iw, ih, localLaser, surf);
     drawLaserOnCtx(ctx, iw, ih, remoteLaser, surf);
     fitCanvas(wrap, cv, img, s.mode, s.pickersCollapsed);
@@ -402,8 +806,9 @@ export function createSplitView(container, {
       badge.textContent = `L: ${formatFrameBadge(s.leftFrames, s.leftIdx)}  |  R: ${formatFrameBadge(s.rightFrames, s.rightIdx)}`;
     }
     if (!cv) return;
-    cv.classList.toggle('curtain', !laserMode && s.overlayMode === 'curtain');
-    cv.classList.toggle('pannable', !laserMode && s.overlayMode === 'blend');
+    cv.classList.toggle('drawing', !laserMode && s.drawMode);
+    cv.classList.toggle('curtain', !laserMode && !s.drawMode && s.overlayMode === 'curtain');
+    cv.classList.toggle('pannable', !laserMode && !s.drawMode && s.overlayMode === 'blend');
     cv.classList.toggle('laser', laserMode);
 
     const baseImg = s.leftImg?.naturalWidth ? s.leftImg : s.rightImg;
@@ -504,6 +909,7 @@ export function createSplitView(container, {
       drawContain(s.rightImg, s.overlayOpacity, s.overlayScale, tx, ty);
     }
 
+    drawAnnotationsForSurface(ctx, w, h, 'overlay');
     drawLaserOnCtx(ctx, w, h, localLaser, 'split-overlay');
     drawLaserOnCtx(ctx, w, h, remoteLaser, 'split-overlay');
     fitCanvas(wrap, cv, baseImg, 'overlay', s.pickersCollapsed);
@@ -791,6 +1197,7 @@ export function createSplitView(container, {
         emitLaserPos(ev);
         return;
       }
+      if (handleDrawPointer(side, cv, ev, 'down')) return;
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
       if (zoom <= 1) return;
@@ -808,6 +1215,7 @@ export function createSplitView(container, {
         emitLaserPos(ev);
         return;
       }
+      if (handleDrawPointer(side, cv, ev, 'move')) return;
       if (!drag) return;
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
@@ -826,6 +1234,7 @@ export function createSplitView(container, {
       emitLiveSplit(false);
     });
     const endDrag = (ev) => {
+      if (handleDrawPointer(side, cv, ev, 'up')) return;
       if (!drag) return;
       const wasClick = !drag.moved;
       drag = null;
@@ -850,8 +1259,12 @@ export function createSplitView(container, {
       emitLiveSplit(true);
     };
     cv.addEventListener('pointerup', endDrag);
-    cv.addEventListener('pointercancel', () => { drag = null; });
-    cv.addEventListener('pointerleave', () => {
+    cv.addEventListener('pointercancel', (ev) => {
+      handleDrawPointer(side, cv, ev, 'cancel');
+      drag = null;
+    });
+    cv.addEventListener('pointerleave', (ev) => {
+      handleDrawPointer(side, cv, ev, 'leave');
       if (localLaser && localLaser.surface === surf) {
         localLaser = null;
         onLiveLaser?.({ surface: surf, x: 0, y: 0, active: false });
@@ -885,6 +1298,7 @@ export function createSplitView(container, {
         emitOverlayLaser(ev);
         return;
       }
+      if (handleDrawPointer('overlay', cv, ev, 'down')) return;
       cv.setPointerCapture(ev.pointerId);
       if (s.overlayMode === 'curtain') {
         drag = { mode: 'curtain' };
@@ -904,6 +1318,7 @@ export function createSplitView(container, {
         emitOverlayLaser(ev);
         return;
       }
+      if (handleDrawPointer('overlay', cv, ev, 'move')) return;
       if (!drag) return;
       if (drag.mode === 'curtain') {
         applyCurtainFromEvent(ev);
@@ -920,10 +1335,14 @@ export function createSplitView(container, {
       drawOverlay();
       emitLiveSplit(false);
     });
-    const stop = () => { drag = null; };
+    const stop = (ev) => {
+      handleDrawPointer('overlay', cv, ev, 'up');
+      drag = null;
+    };
     cv.addEventListener('pointerup', stop);
     cv.addEventListener('pointercancel', stop);
-    cv.addEventListener('pointerleave', () => {
+    cv.addEventListener('pointerleave', (ev) => {
+      handleDrawPointer('overlay', cv, ev, 'leave');
       if (localLaser && localLaser.surface === 'split-overlay') {
         localLaser = null;
         onLiveLaser?.({ surface: 'split-overlay', x: 0, y: 0, active: false });
@@ -978,22 +1397,79 @@ export function createSplitView(container, {
 
     const modeSeg = document.createElement('div');
     modeSeg.className = 'segmented';
+    const modeBtns = [];
     for (const [val, lbl] of [['side', 'Side-by-Side'], ['stack', 'Stacked'], ['overlay', 'Overlay']]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `seg-btn${s.mode === val ? ' active' : ''}`;
       b.textContent = lbl;
+      if (s.rec.active) {
+        b.disabled = true;
+        b.title = 'Stop recording before switching layout';
+      }
       b.addEventListener('click', () => {
+        if (s.rec.active) return;
         s.mode = val;
         render();
         emitLiveSplit(true);
       });
+      modeBtns.push(b);
       modeSeg.appendChild(b);
     }
+    refs.modeBtns = modeBtns;
     topLeftGroup.append(backBtn, modeSeg);
 
     const topRightGroup = document.createElement('div');
     topRightGroup.className = 'btn-group';
+
+    const drawBtn = document.createElement('button');
+    drawBtn.type = 'button';
+    drawBtn.className = `btn${s.drawMode ? ' btn-primary' : ''}`;
+    drawBtn.textContent = s.drawMode ? 'Draw: On' : 'Draw';
+    drawBtn.title = 'Toggle drawing tools on the split panes or overlay';
+    refs.drawBtn = drawBtn;
+
+    const clearDrawBtn = document.createElement('button');
+    clearDrawBtn.type = 'button';
+    clearDrawBtn.className = 'btn';
+    clearDrawBtn.textContent = 'Clear';
+    clearDrawBtn.title = 'Clear drawings on current view';
+    clearDrawBtn.addEventListener('click', () => {
+      if (s.mode === 'overlay') {
+        s.drawings = s.drawings.filter((d) => d.surface !== 'overlay');
+      } else {
+        s.drawings = s.drawings.filter((d) => d.surface !== 'left' && d.surface !== 'right');
+      }
+      s.pendingAngle = [];
+      s.pendingSurface = '';
+      s.draftShape = null;
+      s.hoverPoint = null;
+      if (s.mode === 'overlay') drawOverlay();
+      else { drawPane('left'); drawPane('right'); }
+      emitLiveSplit(true);
+    });
+
+    const canRecord = s.appState?.audience?.canRecord !== false;
+    let screenBtn = null;
+    let voiceBtn = null;
+    if (canRecord) {
+      screenBtn = document.createElement('button');
+      screenBtn.type = 'button';
+      screenBtn.className = 'btn';
+      screenBtn.textContent = 'Screen Record';
+      screenBtn.title = 'Record Split View video with your drawings & frame stepping';
+      screenBtn.addEventListener('click', () => toggleRecording(false));
+      refs.screenBtn = screenBtn;
+
+      voiceBtn = document.createElement('button');
+      voiceBtn.type = 'button';
+      voiceBtn.className = 'btn';
+      voiceBtn.textContent = 'Voiceover';
+      voiceBtn.title = 'Record Split View with microphone voiceover & drawings';
+      voiceBtn.addEventListener('click', () => toggleRecording(true));
+      refs.voiceBtn = voiceBtn;
+      updateRecordButtons();
+    }
 
     const pickersBtn = document.createElement('button');
     pickersBtn.type = 'button';
@@ -1017,9 +1493,262 @@ export function createSplitView(container, {
     playBtn.addEventListener('click', togglePlayBoth);
     refs.playBtn = playBtn;
 
+    topRightGroup.append(drawBtn, clearDrawBtn);
+    if (screenBtn && voiceBtn) topRightGroup.append(screenBtn, voiceBtn);
     topRightGroup.append(pickersBtn, playBtn);
     bar.append(topLeftGroup, topRightGroup);
     wrap.appendChild(bar);
+
+    // Expandable Drawing Tools Sub-bar
+    const drawSubbar = document.createElement('div');
+    drawSubbar.className = `draw-subbar${s.drawMode ? ' open' : ''}`;
+    refs.drawSubbar = drawSubbar;
+
+    const toolBtns = [];
+    for (const [id, label, title] of DRAW_TOOL_DEFS) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.className = `btn${s.drawTool === id ? ' btn-primary' : ''}`;
+      tb.textContent = label;
+      tb.title = title;
+      tb.dataset.tool = id;
+      tb.addEventListener('click', () => {
+        s.drawTool = id;
+        s.pendingAngle = [];
+        s.pendingSurface = '';
+        s.hoverPoint = null;
+        toolBtns.forEach((b) => b.classList.toggle('btn-primary', b.dataset.tool === id));
+        if (id === 'plumb') onToast?.('Click any pane to place a vertical plumb line');
+        else if (id === 'angle') onToast?.('Click 3 points (leg, vertex, leg) on one pane to measure an angle');
+        if (s.mode === 'overlay') drawOverlay();
+        else { drawPane('left'); drawPane('right'); }
+      });
+      toolBtns.push(tb);
+      drawSubbar.appendChild(tb);
+    }
+
+    const swatchRow = document.createElement('div');
+    swatchRow.className = 'color-swatch-row';
+    const swatchBtns = [];
+    for (const [hex, name] of DRAW_COLORS) {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = `color-swatch${s.drawColor === hex ? ' active' : ''}`;
+      sw.style.background = hex;
+      sw.title = name;
+      sw.setAttribute('aria-label', name);
+      sw.dataset.color = hex;
+      sw.addEventListener('click', () => {
+        s.drawColor = hex;
+        swatchBtns.forEach((b) => b.classList.toggle('active', b.dataset.color === hex));
+      });
+      swatchBtns.push(sw);
+      swatchRow.appendChild(sw);
+    }
+    drawSubbar.appendChild(swatchRow);
+
+    const widthSel = document.createElement('select');
+    widthSel.className = 'ctrl-select';
+    widthSel.setAttribute('aria-label', 'Stroke width');
+    for (const [val, txt] of DRAW_WIDTHS) {
+      const o = document.createElement('option');
+      o.value = String(val);
+      o.textContent = txt;
+      if (Math.abs(s.drawWidth - val) < 0.05) o.selected = true;
+      widthSel.appendChild(o);
+    }
+    widthSel.addEventListener('change', () => {
+      s.drawWidth = Number(widthSel.value) || 1.5;
+    });
+
+    const scopeBtn = document.createElement('button');
+    scopeBtn.type = 'button';
+    scopeBtn.className = `btn${s.drawScope === 'frame' ? ' btn-primary' : ''}`;
+    scopeBtn.textContent = s.drawScope === 'frame' ? 'This Frame' : 'All Frames';
+    scopeBtn.title = 'Toggle whether new drawings appear across all frames or only the current frame';
+    scopeBtn.addEventListener('click', () => {
+      s.drawScope = s.drawScope === 'all' ? 'frame' : 'all';
+      scopeBtn.textContent = s.drawScope === 'frame' ? 'This Frame' : 'All Frames';
+      scopeBtn.classList.toggle('btn-primary', s.drawScope === 'frame');
+    });
+
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn';
+    undoBtn.textContent = 'Undo';
+    undoBtn.addEventListener('click', () => {
+      if (s.pendingAngle.length > 0) {
+        s.pendingAngle.pop();
+        if (!s.pendingAngle.length) {
+          s.pendingSurface = '';
+          s.hoverPoint = null;
+          s.hoverSurface = '';
+        }
+      } else if (s.drawings.length > 0) {
+        s.drawings.pop();
+        emitLiveSplit(true);
+      }
+      if (s.mode === 'overlay') drawOverlay();
+      else { drawPane('left'); drawPane('right'); }
+    });
+
+    drawSubbar.append(widthSel, scopeBtn, undoBtn);
+
+    if (s.mode !== 'overlay') {
+      const clrL = document.createElement('button');
+      clrL.type = 'button';
+      clrL.className = 'btn';
+      clrL.textContent = 'Clear L';
+      clrL.addEventListener('click', () => {
+        s.drawings = s.drawings.filter((d) => d.surface !== 'left');
+        drawPane('left');
+        emitLiveSplit(true);
+      });
+      const clrR = document.createElement('button');
+      clrR.type = 'button';
+      clrR.className = 'btn';
+      clrR.textContent = 'Clear R';
+      clrR.addEventListener('click', () => {
+        s.drawings = s.drawings.filter((d) => d.surface !== 'right');
+        drawPane('right');
+        emitLiveSplit(true);
+      });
+      drawSubbar.append(clrL, clrR);
+    }
+
+    drawBtn.addEventListener('click', () => {
+      s.drawMode = !s.drawMode;
+      if (s.drawMode && laserMode) {
+        laserMode = false;
+        localLaser = null;
+      }
+      drawBtn.className = `btn${s.drawMode ? ' btn-primary' : ''}`;
+      drawBtn.textContent = s.drawMode ? 'Draw: On' : 'Draw';
+      drawSubbar.classList.toggle('open', s.drawMode);
+      if (!s.drawMode) {
+        s.pendingAngle = [];
+        s.pendingSurface = '';
+        s.draftShape = null;
+        s.hoverPoint = null;
+        s.hoverSurface = '';
+        s.drawing = false;
+      }
+      if (s.mode === 'overlay') drawOverlay();
+      else { drawPane('left'); drawPane('right'); }
+    });
+    wrap.appendChild(drawSubbar);
+
+    // Inline Split Recording Preview Bar
+    if (s.pendingRec) {
+      const pr = s.pendingRec;
+      const pBar = document.createElement('div');
+      pBar.className = 'rec-preview-bar';
+
+      const pHead = document.createElement('div');
+      pHead.className = 'expand-top-row';
+      const sizeStr = pr.blob.size < 1024 * 1024
+        ? `${Math.max(1, Math.round(pr.blob.size / 1024))} KB`
+        : `${(pr.blob.size / (1024 * 1024)).toFixed(1)} MB`;
+      const pTitle = document.createElement('strong');
+      pTitle.textContent = `Split ${pr.withAudio ? 'Voiceover' : 'Screen Record'} Ready (${pr.durationSec}s · ${sizeStr} · ${pr.ext.toUpperCase()})`;
+      const discardBtn = document.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'btn btn-danger-soft';
+      discardBtn.textContent = 'Discard';
+      discardBtn.disabled = Boolean(pr.saving);
+      discardBtn.addEventListener('click', () => {
+        if (s.pendingRec?.url) {
+          try { URL.revokeObjectURL(s.pendingRec.url); } catch {}
+        }
+        s.pendingRec = null;
+        render();
+      });
+      pHead.append(pTitle, discardBtn);
+
+      const vid = document.createElement('video');
+      vid.className = 'recording-video';
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.src = pr.url;
+
+      const pCtrls = document.createElement('div');
+      pCtrls.className = 'rec-preview-controls';
+      const titleIn = document.createElement('input');
+      titleIn.type = 'text';
+      titleIn.className = 'ctrl-input rec-preview-title';
+      titleIn.placeholder = 'Recording title (optional)';
+      titleIn.value = pr.title || '';
+      titleIn.addEventListener('input', () => {
+        if (s.pendingRec) s.pendingRec.title = titleIn.value;
+      });
+
+      const visSel = document.createElement('select');
+      visSel.className = 'ctrl-select';
+      visSel.setAttribute('aria-label', 'Recording visibility');
+      for (const [val, txt] of [['player', 'Player & Coach'], ['coach', 'Coach Only']]) {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = txt;
+        if (pr.visibility === val) o.selected = true;
+        visSel.appendChild(o);
+      }
+      visSel.addEventListener('change', () => {
+        if (s.pendingRec) s.pendingRec.visibility = visSel.value;
+      });
+
+      const saveRecBtn = document.createElement('button');
+      saveRecBtn.type = 'button';
+      saveRecBtn.className = 'btn btn-primary';
+      saveRecBtn.textContent = pr.saving ? 'Saving...' : 'Save to Clip';
+      saveRecBtn.disabled = Boolean(pr.saving) || !onSaveRecording;
+      saveRecBtn.addEventListener('click', async () => {
+        if (!s.pendingRec || !onSaveRecording) return;
+        const leftClipObj = (s.appState?.workspace?.clips || []).find((c) => c.id === s.leftId) || null;
+        s.pendingRec.saving = true;
+        saveRecBtn.disabled = true;
+        saveRecBtn.textContent = 'Saving...';
+        try {
+          await onSaveRecording({
+            clip: leftClipObj,
+            blob: pr.blob,
+            fileName: pr.fileName,
+            mimeType: pr.mimeType,
+            withAudio: pr.withAudio,
+            durationSec: pr.durationSec,
+            title: titleIn.value.trim() || pr.title,
+            visibility: visSel.value === 'coach' ? 'coach' : 'player',
+            author: getCommentAuthor()
+          });
+          if (s.pendingRec?.url) {
+            try { URL.revokeObjectURL(s.pendingRec.url); } catch {}
+          }
+          s.pendingRec = null;
+          render();
+        } catch (err) {
+          if (s.pendingRec) s.pendingRec.saving = false;
+          saveRecBtn.disabled = false;
+          saveRecBtn.textContent = 'Save to Clip';
+          onToast?.(`Save failed: ${err.message}`);
+        }
+      });
+
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className = 'btn';
+      dlBtn.textContent = 'Download';
+      dlBtn.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = pr.url;
+        a.download = pr.fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      });
+
+      pCtrls.append(titleIn, visSel, saveRecBtn, dlBtn);
+      pBar.append(pHead, vid, pCtrls);
+      wrap.appendChild(pBar);
+    }
 
     // Overlay alignment & mode bar (only shown in Overlay mode)
     if (s.mode === 'overlay') {
@@ -1647,6 +2376,7 @@ export function createSplitView(container, {
       if (rs.overlayScale !== undefined) s.overlayScale = clamp(Number(rs.overlayScale), 0.6, 1.5);
       if (rs.overlayShiftX !== undefined) s.overlayShiftX = clamp(Number(rs.overlayShiftX), -0.25, 0.25);
       if (rs.overlayShiftY !== undefined) s.overlayShiftY = clamp(Number(rs.overlayShiftY), -0.25, 0.25);
+      if (Array.isArray(rs.drawings)) s.drawings = rs.drawings;
       if (rs.leftZoom !== undefined) s.leftZoom = Number(rs.leftZoom) || 1;
       if (rs.leftPanX !== undefined) s.leftPanX = clamp(Number(rs.leftPanX), 0, 1);
       if (rs.leftPanY !== undefined) s.leftPanY = clamp(Number(rs.leftPanY), 0, 1);
@@ -1717,6 +2447,17 @@ export function createSplitView(container, {
 
   function setLaserMode(enabled) {
     laserMode = Boolean(enabled);
+    if (laserMode && s.drawMode) {
+      s.drawMode = false;
+      s.pendingAngle = [];
+      s.pendingSurface = '';
+      s.draftShape = null;
+      s.hoverPoint = null;
+      s.hoverSurface = '';
+      s.drawing = false;
+      if (refs.drawBtn) { refs.drawBtn.className = 'btn'; refs.drawBtn.textContent = 'Draw'; }
+      if (refs.drawSubbar) refs.drawSubbar.classList.remove('open');
+    }
     if (!laserMode && localLaser) {
       onLiveLaser?.({ surface: localLaser.surface, x: 0, y: 0, active: false });
       localLaser = null;
@@ -1725,5 +2466,5 @@ export function createSplitView(container, {
     else { drawPane('left'); drawPane('right'); }
   }
 
-  return { setContext, pause, getLiveState, applyRemoteState, setRemoteLaser, setLaserMode };
+  return { setContext, pause, stopRecording, getLiveState, applyRemoteState, setRemoteLaser, setLaserMode };
 }

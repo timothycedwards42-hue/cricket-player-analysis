@@ -302,7 +302,10 @@ function syncViewVisibility() {
   idealMount.style.display = isIdeal ? '' : 'none';
 
   if (!isStudio) workbench.pause?.();
-  if (!isSplit) splitView.pause?.();
+  if (!isSplit) {
+    splitView.pause?.();
+    splitView.stopRecording?.();
+  }
   if (!isCapture) captureView.pause?.();
   if (!isIdeal) idealLibrary.pause?.();
 }
@@ -446,6 +449,7 @@ const splitView = createSplitView(splitMount, {
     loadActiveClipFrames(clipId);
   },
   onBackToStudio: () => handlers.onSelectView('studio'),
+  onSaveRecording: (payload) => handlers.onSaveRecording(payload),
   onLiveSplitChange: (splitState, immediate) => {
     if (!applyingRemoteNav && liveSession.canControl()) liveSession.sendSplitSync(splitState, immediate);
   },
