@@ -1014,8 +1014,17 @@ button {
 
 .finding-card.strength { border-left-color: var(--batting); }
 .finding-card.risk { border-left-color: var(--danger); }
+.finding-card.clickable {
+  cursor: pointer;
+}
+.finding-card.clickable:hover {
+  background: var(--surface-3);
+}
 .finding-card.highlighted {
-  border-color: var(--accent);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
   background: var(--surface-3);
 }
 
@@ -1045,6 +1054,13 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.finding-top-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
 }
 

@@ -389,6 +389,8 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
       tGrid.className = 'summary-themes-grid';
       themes.forEach((th, idx) => {
         const cat = String(th.category || '').toLowerCase();
+        const catLabel = cat === 'strength' ? 'Strength' : (cat === 'risk' ? 'Risk' : 'Weakness');
+        const catPillCls = cat === 'strength' ? 'pill-batting' : (cat === 'risk' ? 'pill-risk' : 'pill-bowling');
         const card = document.createElement('div');
         card.className = `finding-card ${cat}`;
 
@@ -404,12 +406,20 @@ function renderSessionSummaryPanel(state, handlers, summarySessions, activeSessi
         nm.className = 'finding-theme';
         nm.textContent = th.theme || 'Theme';
         top.appendChild(nm);
+
+        const topMeta = document.createElement('span');
+        topMeta.className = 'finding-top-meta';
+        const catPill = document.createElement('span');
+        catPill.className = `pill ${catPillCls}`;
+        catPill.textContent = catLabel;
+        topMeta.appendChild(catPill);
         if (th.frequency) {
           const fp = document.createElement('span');
           fp.className = 'pill';
           fp.textContent = th.frequency;
-          top.appendChild(fp);
+          topMeta.appendChild(fp);
         }
+        top.appendChild(topMeta);
         body.appendChild(top);
 
         if (th.pillar) {

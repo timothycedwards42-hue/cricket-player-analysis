@@ -2077,8 +2077,10 @@ export function createVideoWorkbench(container, {
         fList.className = 'finding-list';
         findings.forEach((f, idx) => {
           const cat = String(f.category || '').toLowerCase();
+          const catLabel = cat === 'strength' ? 'Strength' : (cat === 'risk' ? 'Risk' : 'Weakness');
+          const catPillCls = cat === 'strength' ? 'pill-batting' : (cat === 'risk' ? 'pill-risk' : 'pill-bowling');
           const card = document.createElement('div');
-          card.className = `finding-card ${cat}${wb.highlightedFindingIdx === idx ? ' highlighted' : ''}`;
+          card.className = `finding-card clickable ${cat}${wb.highlightedFindingIdx === idx ? ' highlighted' : ''}`;
 
           const rank = document.createElement('div');
           rank.className = 'finding-rank';
@@ -2093,26 +2095,51 @@ export function createVideoWorkbench(container, {
           theme.textContent = f.themeKey || f.title || 'Observation';
           top.appendChild(theme);
 
+          const topMeta = document.createElement('span');
+          topMeta.className = 'finding-top-meta';
+          const catPill = document.createElement('span');
+          catPill.className = `pill ${catPillCls}`;
+          catPill.textContent = catLabel;
+          topMeta.appendChild(catPill);
+
           const ts = parseTimestampSec(f.timestamp);
+          const fIdx = (f.timestamp && wb.frames.length && ts !== null)
+            ? findClosestFrameIndex(wb.frames, ts)
+            : null;
           if (f.timestamp && wb.frames.length) {
-            const fIdx = ts !== null ? findClosestFrameIndex(wb.frames, ts) : 0;
+            const targetIdx = fIdx !== null ? fIdx : 0;
             const evBtn = document.createElement('button');
             evBtn.type = 'button';
             evBtn.className = 'evidence-btn';
-            evBtn.textContent = `${f.timestamp} · F${fIdx + 1}`;
+            evBtn.textContent = `${f.timestamp} · F${targetIdx + 1}`;
             evBtn.title = 'Jump video to this proof frame';
-            evBtn.addEventListener('click', () => {
+            evBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
               stopPlayback();
-              loadActiveFrame(fIdx);
+              loadActiveFrame(targetIdx);
               highlightFinding(idx);
             });
-            top.appendChild(evBtn);
+            topMeta.appendChild(evBtn);
           } else if (f.timestamp) {
             const tsPill = document.createElement('span');
             tsPill.className = 'pill';
             tsPill.textContent = f.timestamp;
-            top.appendChild(tsPill);
+            topMeta.appendChild(tsPill);
           }
+          top.appendChild(topMeta);
+
+          card.addEventListener('click', (ev) => {
+            if (ev.target.closest('button')) return;
+            if (wb.highlightedFindingIdx === idx) {
+              highlightFinding(-1);
+              return;
+            }
+            if (fIdx !== null) {
+              stopPlayback();
+              loadActiveFrame(fIdx);
+            }
+            highlightFinding(idx);
+          });
 
           const sum = document.createElement('p');
           sum.className = 'finding-summary';
