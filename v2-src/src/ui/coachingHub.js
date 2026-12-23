@@ -22,6 +22,8 @@ import {
   saveCoachingPhilosophy
 } from '../data/coachingData.js';
 import { generateAiTeamSessionDraft, hasGeminiApiKey } from '../data/aiAnalysis.js';
+import { findClipsForStat, findClipsForMatchDate } from '../data/statVideoBridge.js';
+import { createMatchExplorerPanel } from './matchExplorerPanel.js';
 
 function makeId(prefix = 'id') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -72,6 +74,7 @@ function buildRunSheetText(team, session) {
 
 export function createCoachingHub(container, {
   onJumpToPlayer,
+  onJumpToVideo,
   onAssignDrillToPlayer,
   onOpenAiSettings,
   onToast
@@ -80,7 +83,7 @@ export function createCoachingHub(container, {
     appState: null,
     loaded: false,
     loading: false,
-    subTab: 'teams', // 'teams' | 'library' | 'philosophy'
+    subTab: 'teams', // 'teams' | 'explorer' | 'library' | 'philosophy'
     teams: [],
     seasons: [],
     customDrills: [],
@@ -239,6 +242,55 @@ export function createCoachingHub(container, {
     }
     return null;
   }
+
+  function makeVideoBridgeBtn(hit, contextLabel = '') {
+    if (!hit) {
+      const span = document.createElement('span');
+      span.textContent = '—';
+      span.style.color = 'var(--subtle)';
+      return span;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `video-bridge-btn ${hit.matchKind === 'exact' ? 'exact' : (hit.matchKind === 'nearby' ? 'nearby' : 'library')}`;
+    btn.textContent = `${hit.label} →`;
+    btn.title = hit.matchKind === 'exact'
+      ? `Open ${hit.matchedPlayer} · ${hit.dateKey} in Studio`
+      : (hit.matchKind === 'nearby'
+          ? `Open nearest clips (${hit.dateKey}) for ${hit.matchedPlayer}`
+          : `Open ${hit.matchedPlayer}'s clip library in Studio`);
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      onJumpToVideo?.({
+        playerName: hit.matchedPlayer,
+        dateKey: hit.dateKey,
+        discipline: hit.discipline,
+        clipId: hit.firstClipId,
+        contextLabel: contextLabel || `${hit.matchedPlayer}${hit.dateKey !== 'all' ? ` · ${hit.dateKey}` : ''}`
+      });
+    });
+    return btn;
+  }
+
+  function getActiveTeamContext() {
+    const activeTeam = ch.teams.find((t) => t.name.toLowerCase() === ch.selectedTeamKey) || null;
+    if (!activeTeam) return { teamName: '', season: '' };
+    return {
+      teamName: activeTeam.isPlayCricket ? activeTeam.name : '',
+      season: activeTeam.isPlayCricket ? getActiveSeason(activeTeam) : ''
+    };
+  }
+
+  const matchExplorer = createMatchExplorerPanel({
+    getAppState: () => ch.appState,
+    getActiveTeamContext,
+    onJumpToVideo,
+    onOpenAiSettings,
+    onToast
+  });
+  matchExplorer.setOnStateChange(() => {
+    if (ch.subTab === 'explorer') render();
+  });
 
   async function ensureTeamDetailLoaded(team) {
     if (!team || !team.isPlayCricket) return;
@@ -1005,7 +1057,7 @@ export function createCoachingHub(container, {
       tbl.className = 'coaching-stats-table';
       const thead = document.createElement('thead');
       const hr = document.createElement('tr');
-      for (const col of ['Date', 'Opponent', 'Bat', 'Dismissal', 'Bowl', 'Field']) {
+      for (const col of ['Date', 'Opponent', 'Bat', 'Dismissal', 'Bowl', 'Field', 'Video']) {
         const th = document.createElement('th');
         th.textContent = col;
         hr.appendChild(th);
@@ -1058,7 +1110,20 @@ export function createCoachingHub(container, {
         const tdFld = document.createElement('td');
         tdFld.textContent = fldBits.join(' ') || '—';
 
-        tr.append(tdDate, tdOpp, tdBat, tdDis, tdBowl, tdFld);
+        const tdVid = document.createElement('td');
+        const vHit = findClipsForStat({
+          clipIndex: ch.appState?.clipIndex,
+          playerName: pStats.name,
+          matchDate: ml.date,
+          discipline: ml.batted && !ml.bowled ? 'batting' : (!ml.batted && ml.bowled ? 'bowling' : 'all')
+        });
+        tdVid.appendChild(
+          vHit && (vHit.matchKind === 'exact' || vHit.matchKind === 'nearby')
+            ? makeVideoBridgeBtn(vHit, `${pStats.name} vs ${ml.opponent || 'Opponent'} · ${vHit.dateKey}`)
+            : makeVideoBridgeBtn(null)
+        );
+
+        tr.append(tdDate, tdOpp, tdBat, tdDis, tdBowl, tdFld, tdVid);
         tbody.appendChild(tr);
       }
       tbl.appendChild(tbody);
@@ -1115,9 +1180,12 @@ export function createCoachingHub(container, {
     batSec.appendChild(batLbl);
     const batWrap = document.createElement('div');
     batWrap.className = 'coaching-stats-wrap';
+    batWrap.tabIndex = 0;
+    batWrap.setAttribute('role', 'region');
+    batWrap.setAttribute('aria-label', 'Batting scorecard');
     const batTbl = document.createElement('table');
     batTbl.className = 'coaching-stats-table';
-    batTbl.innerHTML = '<thead><tr><th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead>';
+    batTbl.innerHTML = '<thead><tr><th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th><th>Video</th></tr></thead>';
     const batTb = document.createElement('tbody');
     for (const b of sc.batting) {
       const tr = document.createElement('tr');
@@ -1147,7 +1215,15 @@ export function createCoachingHub(container, {
       const tdSR = document.createElement('td');
       tdSR.className = 'num';
       tdSR.textContent = b.sr != null ? b.sr.toFixed(0) : '—';
-      tr.append(tdN, tdD, tdR, tdB, td4, td6, tdSR);
+      const tdV = document.createElement('td');
+      const bHit = findClipsForStat({
+        clipIndex: ch.appState?.clipIndex,
+        playerName: b.name,
+        matchDate: match.match_date,
+        discipline: 'batting'
+      });
+      tdV.appendChild(makeVideoBridgeBtn(bHit, `${b.name} batting vs ${match.opponent || 'Opponent'}`));
+      tr.append(tdN, tdD, tdR, tdB, td4, td6, tdSR, tdV);
       batTb.appendChild(tr);
     }
     batTbl.appendChild(batTb);
@@ -1163,9 +1239,12 @@ export function createCoachingHub(container, {
     bowlSec.appendChild(bowlLbl);
     const bowlWrap = document.createElement('div');
     bowlWrap.className = 'coaching-stats-wrap';
+    bowlWrap.tabIndex = 0;
+    bowlWrap.setAttribute('role', 'region');
+    bowlWrap.setAttribute('aria-label', 'Bowling scorecard');
     const bowlTbl = document.createElement('table');
     bowlTbl.className = 'coaching-stats-table';
-    bowlTbl.innerHTML = '<thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th><th class="num">Wd/NB</th></tr></thead>';
+    bowlTbl.innerHTML = '<thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th><th class="num">Wd/NB</th><th>Video</th></tr></thead>';
     const bowlTb = document.createElement('tbody');
     for (const bw of sc.bowling) {
       const tr = document.createElement('tr');
@@ -1195,7 +1274,15 @@ export function createCoachingHub(container, {
       const tdEx = document.createElement('td');
       tdEx.className = 'num';
       tdEx.textContent = `${bw.wides}/${bw.noBalls}`;
-      tr.append(tdN, tdO, tdM, tdR, tdW, tdE, tdEx);
+      const tdV = document.createElement('td');
+      const bwHit = findClipsForStat({
+        clipIndex: ch.appState?.clipIndex,
+        playerName: bw.name,
+        matchDate: match.match_date,
+        discipline: 'bowling'
+      });
+      tdV.appendChild(makeVideoBridgeBtn(bwHit, `${bw.name} bowling vs ${match.opponent || 'Opponent'}`));
+      tr.append(tdN, tdO, tdM, tdR, tdW, tdE, tdEx, tdV);
       bowlTb.appendChild(tr);
     }
     bowlTbl.appendChild(bowlTb);
@@ -1290,6 +1377,12 @@ export function createCoachingHub(container, {
         top.appendChild(rp);
       }
 
+      const dateVidHit = findClipsForMatchDate({
+        clipIndex: ch.appState?.clipIndex,
+        matchDate: m.match_date,
+        rosterNames: detail?.rosterNames || []
+      });
+
       const opp = document.createElement('strong');
       opp.style.fontSize = '0.84rem';
       opp.textContent = `vs ${m.opponent || 'Opponent'}`;
@@ -1301,6 +1394,14 @@ export function createCoachingHub(container, {
       const foot = document.createElement('span');
       foot.className = 'finding-meta';
       foot.textContent = [m.grade, m.venue, isAct ? 'Hide scorecard' : 'Scorecard'].filter(Boolean).join(' · ');
+      if (dateVidHit) {
+        const vDot = document.createElement('span');
+        vDot.className = 'coaching-video-dot';
+        vDot.textContent = `Video (${dateVidHit.count})`;
+        vDot.title = `Clips found on ${dateVidHit.dateKey}`;
+        foot.appendChild(document.createTextNode(' '));
+        foot.appendChild(vDot);
+      }
 
       btn.append(top, opp, resLine, foot);
       btn.addEventListener('click', () => {
@@ -1797,6 +1898,17 @@ export function createCoachingHub(container, {
     starBtn.textContent = activeTeam.isFavorite ? '★ Starred' : '☆ Pin to Top';
     starBtn.addEventListener('click', () => handleToggleStar(activeTeam, false));
 
+    const mxBtn = document.createElement('button');
+    mxBtn.type = 'button';
+    mxBtn.className = 'btn';
+    mxBtn.textContent = 'Match Explorer →';
+    mxBtn.title = `Open Match Explorer scoped to ${activeTeam.name}`;
+    mxBtn.addEventListener('click', () => {
+      ch.subTab = 'explorer';
+      matchExplorer.ensureLoaded();
+      render();
+    });
+
     const editTeamBtn = document.createElement('button');
     editTeamBtn.type = 'button';
     editTeamBtn.className = 'btn';
@@ -1812,7 +1924,7 @@ export function createCoachingHub(container, {
       };
       render();
     });
-    tActs.append(starBtn, editTeamBtn);
+    tActs.append(starBtn, mxBtn, editTeamBtn);
     tHead.append(tTitleWrap, tActs);
     teamCard.appendChild(tHead);
 
@@ -3502,6 +3614,7 @@ export function createCoachingHub(container, {
     const pinnedCount = ch.teams.filter((t) => t.isFavorite || !t.isPlayCricket).length;
     for (const [val, lbl] of [
       ['teams', `Teams & Plans (${pinnedCount})`],
+      ['explorer', 'Match Explorer'],
       ['library', `Drill Library (${libTotal})`],
       ['philosophy', 'Philosophy & AI']
     ]) {
@@ -3511,6 +3624,7 @@ export function createCoachingHub(container, {
       b.textContent = lbl;
       b.addEventListener('click', () => {
         ch.subTab = val;
+        if (val === 'explorer') matchExplorer.ensureLoaded();
         render();
       });
       seg.appendChild(b);
@@ -3530,10 +3644,22 @@ export function createCoachingHub(container, {
     shell.appendChild(head);
 
     if (ch.subTab === 'teams') shell.appendChild(renderTeamsTab());
+    else if (ch.subTab === 'explorer') shell.appendChild(matchExplorer.render());
     else if (ch.subTab === 'library') shell.appendChild(renderLibraryTab());
     else shell.appendChild(renderPhilosophyTab());
 
     container.appendChild(shell);
+  }
+
+  function openSubTab(tab, { prompt = '', autoRun = false } = {}) {
+    const allowed = new Set(['teams', 'explorer', 'library', 'philosophy']);
+    const next = allowed.has(tab) ? tab : 'teams';
+    ch.subTab = next;
+    if (next === 'explorer') {
+      matchExplorer.ensureLoaded();
+      if (prompt) matchExplorer.setPrompt(prompt, autoRun);
+    }
+    render();
   }
 
   function setContext({ state } = {}) {
@@ -3561,9 +3687,10 @@ export function createCoachingHub(container, {
     ch.aiDraftOpen = false;
     ch.aiDraftResult = null;
     ch.loadingDetailKey = '';
+    matchExplorer.reset();
     clearCoachTeamDetailCache();
     container.innerHTML = '';
   }
 
-  return { setContext, refresh, render, reset };
+  return { setContext, openSubTab, refresh, render, reset };
 }

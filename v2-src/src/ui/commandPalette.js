@@ -48,6 +48,7 @@ export function createCommandPalette({ getState, handlers }) {
     ];
     if (audience.canSeeCoachingHub) {
       out.push({ label: 'Switch to Coaching Hub', sub: 'View', hay: 'switch coaching hub teams training plans drills philosophy', run: () => handlers.onSelectView('coaching') });
+      out.push({ label: 'Open Match Explorer (Ball-by-Ball Query Lab)', sub: 'Coach Portal', hay: 'match explorer sql ball by ball stats query lab', run: () => handlers.onOpenMatchExplorer?.() });
     }
     if (audience.canUseCapture) {
       out.push({ label: 'Switch to Capture & Cut', sub: 'View', hay: 'switch capture cut youtube trim autofind', run: () => handlers.onSelectView('capture') });

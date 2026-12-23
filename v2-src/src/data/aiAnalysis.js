@@ -149,28 +149,58 @@ function selectFramesForAnalysis(frames, report, maxCount = 60) {
   return indices.slice(0, maxCount).map((idx) => ({ f: frames[idx], idx }));
 }
 
-async function callGeminiJson({ parts, temperature = 0.3, thinkingLevel = '', onRetry = null }) {
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Cancelled by user', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelled by user', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function callGeminiJson({
+  parts,
+  temperature = 0.3,
+  thinkingLevel = '',
+  modelOverride = '',
+  signal = null,
+  onRetry = null
+}) {
   const { apiKey, model } = getGeminiConfig();
   if (!apiKey) {
     const err = new Error('No Gemini API key configured.');
     err.code = 'MISSING_API_KEY';
     throw err;
   }
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const targetModel = String(modelOverride || model || 'gemini-2.5-flash').trim();
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const body = JSON.stringify({
     contents: [{ role: 'user', parts }],
     generationConfig: buildGenerationConfig({
       temperature,
       responseMimeType: 'application/json'
-    }, model, thinkingLevel)
+    }, targetModel, thinkingLevel)
   });
 
   const retryDelays = [2000, 4000, 8000];
   for (let att = 0; att <= retryDelays.length; att++) {
+    if (signal?.aborted) {
+      throw new DOMException('Cancelled by user', 'AbortError');
+    }
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body
+      body,
+      signal
     });
     if (res.ok) {
       const data = await res.json();
@@ -185,7 +215,7 @@ async function callGeminiJson({ parts, temperature = 0.3, thinkingLevel = '', on
     if (retryable && att < retryDelays.length) {
       onRetry?.(att + 1, retryDelays.length, res.status);
       const jitter = Math.floor(Math.random() * 400);
-      await new Promise((r) => setTimeout(r, retryDelays[att] + jitter));
+      await sleepAbortable(retryDelays[att] + jitter, signal);
       continue;
     }
     const errData = await res.json().catch(() => ({}));

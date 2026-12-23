@@ -3,6 +3,7 @@ import { gatherSessionMessageContext } from '../data/playerMessage.js';
 import { getAudienceCapabilities, isDrillVisibleToAudience, isRecordingVisibleToAudience } from '../data/audience.js';
 import { renderTrainingPlanPanel, getDrillCategory } from './trainingPlanPanel.js';
 import { renderRecordingsList } from './recordingsList.js';
+import { buildClipIndex, findClipsForStat, findClipsForDismissal } from '../data/statVideoBridge.js';
 
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -737,6 +738,7 @@ export function renderCoachBrief(container, state, handlers) {
     c1.appendChild(c1Head);
 
     let seasonSummary = null;
+    const playerClipIndex = buildClipIndex(state.workspace?.clips || []);
     if (!allMatches.length) {
       const empty = document.createElement('div');
       empty.className = 'kpi-sub';
@@ -768,6 +770,29 @@ export function renderCoachBrief(container, state, handlers) {
           ? ` (${formatDismissalLabel(last.dismissal_type)})`
           : '';
         lastSub.textContent = `Last: vs ${last.opponent || 'Match'} · ${[lastBat ? lastBat + dism : '', lastBowl].filter(Boolean).join(' · ')}`;
+        const lastHit = findClipsForStat({
+          clipIndex: playerClipIndex,
+          playerName: state.selectedPlayer,
+          matchDate: last.match_date,
+          discipline: last.batted && !last.bowled ? 'batting' : (!last.batted && last.bowled ? 'bowling' : 'all')
+        });
+        if (lastHit && (lastHit.matchKind === 'exact' || lastHit.matchKind === 'nearby')) {
+          lastSub.appendChild(document.createTextNode(' '));
+          const watchBtn = document.createElement('button');
+          watchBtn.type = 'button';
+          watchBtn.className = 'link-btn';
+          watchBtn.textContent = `Watch ${lastHit.label} →`;
+          watchBtn.addEventListener('click', () => {
+            handlers.onJumpStatToVideo?.({
+              playerName: state.selectedPlayer,
+              dateKey: lastHit.dateKey,
+              discipline: lastHit.discipline,
+              clipId: lastHit.firstClipId,
+              contextLabel: `${state.selectedPlayer} vs ${last.opponent || 'Match'} · ${lastHit.dateKey}`
+            });
+          });
+          lastSub.appendChild(watchBtn);
+        }
       }
 
       const expandMatchesBtn = document.createElement('button');
@@ -1086,7 +1111,7 @@ export function renderCoachBrief(container, state, handlers) {
         panel.appendChild(tGrid);
       }
 
-      // Dismissal Breakdown chips
+      // Dismissal Breakdown chips (clickable when batting clips match those dismissal dates)
       const dismEntries = Object.entries(seasonSummary.bat.dismissals).sort((a, b) => b[1] - a[1]);
       if (dismEntries.length) {
         const dLbl = document.createElement('span');
@@ -1096,20 +1121,46 @@ export function renderCoachBrief(container, state, handlers) {
         const dStrip = document.createElement('div');
         dStrip.className = 'mini-strip';
         for (const [lbl, count] of dismEntries) {
-          const chip = document.createElement('span');
-          chip.className = 'mini-chip';
-          chip.textContent = `${lbl}: ${count}`;
-          dStrip.appendChild(chip);
+          const dHit = findClipsForDismissal({
+            clips: state.workspace?.clips || [],
+            matches: seasonRows,
+            dismissalLabel: lbl
+          });
+          if (dHit) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'mini-chip mini-chip-link';
+            chip.textContent = `${lbl}: ${count} · ${dHit.count} bat →`;
+            chip.title = `Open batting footage from ${dHit.dateKey} (${lbl} dismissal)`;
+            chip.addEventListener('click', () => {
+              handlers.onJumpStatToVideo?.({
+                playerName: state.selectedPlayer,
+                dateKey: dHit.dateKey,
+                discipline: 'batting',
+                clipId: dHit.clipIds[0] || '',
+                contextLabel: `${lbl} dismissal · ${dHit.dateKey}`
+              });
+            });
+            dStrip.appendChild(chip);
+          } else {
+            const chip = document.createElement('span');
+            chip.className = 'mini-chip';
+            chip.textContent = `${lbl}: ${count}`;
+            dStrip.appendChild(chip);
+          }
         }
         panel.appendChild(dStrip);
       }
 
-      // Match Log Table
+      // Match Log Table with accessible scroll region & Video bridge column
       const tblWrap = document.createElement('div');
       tblWrap.className = 'match-table-wrap';
+      tblWrap.tabIndex = 0;
+      tblWrap.setAttribute('role', 'region');
+      tblWrap.setAttribute('aria-label', 'Player match log');
       const tbl = document.createElement('table');
       tbl.className = 'match-table';
-      tbl.innerHTML = '<thead><tr><th>Date</th><th>Team</th><th>Opponent</th><th>Batting</th><th>Dismissal</th><th>Bowling</th></tr></thead>';
+      tbl.innerHTML = '<thead><tr><th>Date</th><th>Team</th><th>Opponent</th><th>Batting</th><th>Dismissal</th><th>Bowling</th><th>Video</th></tr></thead>';
       const tbody = document.createElement('tbody');
       for (const m of seasonRows) {
         const tr = document.createElement('tr');
@@ -1126,6 +1177,34 @@ export function renderCoachBrief(container, state, handlers) {
           td.textContent = val;
           tr.appendChild(td);
         }
+        const tdV = document.createElement('td');
+        const mHit = findClipsForStat({
+          clipIndex: playerClipIndex,
+          playerName: state.selectedPlayer,
+          matchDate: m.match_date,
+          discipline: m.batted && !m.bowled ? 'batting' : (!m.batted && m.bowled ? 'bowling' : 'all')
+        });
+        if (mHit && (mHit.matchKind === 'exact' || mHit.matchKind === 'nearby')) {
+          const vBtn = document.createElement('button');
+          vBtn.type = 'button';
+          vBtn.className = `video-bridge-btn ${mHit.matchKind === 'exact' ? 'exact' : 'nearby'}`;
+          vBtn.textContent = `${mHit.label} →`;
+          vBtn.title = `Open ${mHit.dateKey} clips in Studio`;
+          vBtn.addEventListener('click', () => {
+            handlers.onJumpStatToVideo?.({
+              playerName: state.selectedPlayer,
+              dateKey: mHit.dateKey,
+              discipline: mHit.discipline,
+              clipId: mHit.firstClipId,
+              contextLabel: `${state.selectedPlayer} vs ${m.opponent || 'Match'} · ${mHit.dateKey}`
+            });
+          });
+          tdV.appendChild(vBtn);
+        } else {
+          tdV.textContent = '—';
+          tdV.style.color = 'var(--subtle)';
+        }
+        tr.appendChild(tdV);
         tbody.appendChild(tr);
       }
       tbl.appendChild(tbody);

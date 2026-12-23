@@ -52,6 +52,7 @@ import { createShareDialog } from './ui/shareDialog.js';
 import { createAuthUi } from './ui/authGate.js';
 import { buildDrillFromSuggested } from './ui/trainingPlanPanel.js';
 import { getAudienceCapabilities } from './data/audience.js';
+import { buildClipIndex } from './data/statVideoBridge.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 import { createAiSettingsDialog } from './ui/aiSettingsDialog.js';
 import { createLiveSession } from './data/liveSession.js';
@@ -109,6 +110,8 @@ const state = {
   previewAudienceMode: '', // '' | 'player' | 'coach' (temporary owner preview)
   audience: getAudienceCapabilities('owner'),
   players: [],
+  directoryRows: [],
+  clipIndex: buildClipIndex([]),
   selectedPlayer: '',
   discipline: 'all',
   selectedDate: 'all',
@@ -404,6 +407,31 @@ const clipExplorer = createClipExplorer(explorerMount, {
   }
 });
 
+function syncDirectoryClip(clipObj) {
+  if (!clipObj || !clipObj.id) return;
+  const rows = Array.isArray(state.directoryRows) ? [...state.directoryRows] : [];
+  const row = {
+    id: clipObj.id,
+    saved_at: clipObj.savedAt || new Date().toISOString(),
+    file_stamp: clipObj.fileStamp || clipObj.dateKey || '',
+    player_name: clipObj.playerName || '',
+    discipline: clipObj.role || 'batting',
+    session_tag: clipObj.sessionTag || clipObj.clipType || ''
+  };
+  const idx = rows.findIndex((r) => r && r.id === clipObj.id);
+  if (idx >= 0) rows[idx] = row;
+  else rows.unshift(row);
+  state.directoryRows = rows;
+  state.clipIndex = buildClipIndex(rows);
+}
+
+function removeDirectoryClip(clipId) {
+  if (!clipId) return;
+  const rows = Array.isArray(state.directoryRows) ? state.directoryRows.filter((r) => r && r.id !== clipId) : [];
+  state.directoryRows = rows;
+  state.clipIndex = buildClipIndex(rows);
+}
+
 const coachingHub = createCoachingHub(coachingMount, {
   onJumpToPlayer: async (playerName) => {
     const match = state.players.find((p) => p.name.toLowerCase() === String(playerName || '').toLowerCase());
@@ -415,6 +443,7 @@ const coachingHub = createCoachingHub(coachingMount, {
     syncViewVisibility();
     await handlers.onSelectPlayer(match.name);
   },
+  onJumpToVideo: (opts) => handlers.onJumpStatToVideo(opts),
   onAssignDrillToPlayer: async (drillObj, discipline) => {
     if (!state.selectedPlayer || !state.workspace) {
       showToast('Select a player in Studio first.');
@@ -479,6 +508,7 @@ const workbench = createVideoWorkbench(workbenchMount, {
     const clip = clips[idx];
     if (updated.playerName !== state.selectedPlayer) {
       clips.splice(idx, 1);
+      syncDirectoryClip({ ...clip, ...updated });
       const curPlayer = state.players.find((p) => p.name === state.selectedPlayer);
       if (curPlayer) curPlayer.clipCount = Math.max(0, (curPlayer.clipCount || 0) - 1);
       const targetPlayer = state.players.find((p) => p.name.toLowerCase() === updated.playerName.toLowerCase());
@@ -502,6 +532,7 @@ const workbench = createVideoWorkbench(workbenchMount, {
     clip.sessionTag = updated.sessionTag;
     clip.report = updated.report;
     clip.clipType = String(updated.report?.clipType || updated.sessionTag || '').trim();
+    syncDirectoryClip(clip);
     if (state.discipline !== 'all' && state.discipline !== clip.role) {
       state.discipline = 'all';
     }
@@ -516,6 +547,7 @@ const workbench = createVideoWorkbench(workbenchMount, {
     const clips = state.workspace?.clips || [];
     const idx = clips.findIndex((c) => c.id === clipId);
     if (idx >= 0) clips.splice(idx, 1);
+    removeDirectoryClip(clipId);
     const curPlayer = state.players.find((p) => p.name === state.selectedPlayer);
     if (curPlayer) curPlayer.clipCount = Math.max(0, (curPlayer.clipCount || 0) - 1);
     if (state.activeClipId === clipId) {
@@ -1186,6 +1218,7 @@ const batchDialogs = createBatchJobsController({
 
 const captureView = createCaptureView(captureMount, {
   onClipSaved: async (clip, frames, { runAi = false, silent = false } = {}) => {
+    syncDirectoryClip(clip);
     const existingPlayer = state.players.find(
       (p) => p.name.toLowerCase() === String(clip.playerName || '').toLowerCase()
     );
@@ -1408,6 +1441,72 @@ const handlers = {
     syncViewVisibility();
     handlers.onSelectClip(clipId);
     workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  onJumpStatToVideo: async ({ playerName = '', dateKey = 'all', discipline = 'all', clipId = '', contextLabel = '' } = {}) => {
+    state.activeView = 'studio';
+    state.lastPlayerView = 'studio';
+    syncViewVisibility();
+
+    const cleanPlayer = String(playerName || '').trim();
+    const targetPlayer = cleanPlayer && state.audience.canSwitchPlayers
+      ? (state.players.find((p) => p.name.toLowerCase() === cleanPlayer.toLowerCase())?.name || cleanPlayer)
+      : state.selectedPlayer;
+
+    if (targetPlayer && targetPlayer !== state.selectedPlayer && state.audience.canSwitchPlayers) {
+      state.selectedPlayer = targetPlayer;
+      state.discipline = 'all';
+      state.selectedDate = 'all';
+      state.activeClipId = '';
+      setLocalItem('last_player', targetPlayer);
+      await loadPlayerData(targetPlayer, clipId, { defaultToLatestDate: false });
+    }
+
+    const wsClips = state.workspace?.clips || [];
+    const reqDisc = discipline === 'batting' || discipline === 'bowling' ? discipline : 'all';
+    if (reqDisc !== 'all' && wsClips.some((c) => c.role === reqDisc)) {
+      state.discipline = reqDisc;
+    } else {
+      state.discipline = 'all';
+    }
+    recomputeFilters();
+
+    const cleanDate = dateKey && dateKey !== 'all' ? dateKey : 'all';
+    if (cleanDate !== 'all' && state.availableDates.includes(cleanDate)) {
+      state.selectedDate = cleanDate;
+    } else {
+      state.selectedDate = 'all';
+    }
+    recomputeFilters();
+
+    if (clipId && state.filteredClips.some((c) => c.id === clipId)) {
+      state.activeClipId = clipId;
+    } else if (!state.filteredClips.some((c) => c.id === state.activeClipId)) {
+      state.activeClipId = state.filteredClips[0]?.id || '';
+    }
+
+    if (state.selectedDate !== 'all') {
+      state.selectedSummaryDate = state.selectedDate;
+      state.selectedNotesDate = state.selectedDate;
+    }
+    updateHash();
+    renderChromeAndBrief();
+    await loadActiveClipFrames(state.activeClipId);
+    workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    broadcastSnapshotIfHost();
+    if (contextLabel) {
+      showToast(`Opened ${contextLabel}`);
+    } else if (targetPlayer) {
+      showToast(`Opened ${targetPlayer}${state.selectedDate !== 'all' ? ` · ${state.selectedDate}` : ''}`);
+    }
+  },
+  onOpenMatchExplorer: () => {
+    if (!state.audience.canSeeCoachingHub) return;
+    state.activeView = 'coaching';
+    syncViewVisibility();
+    updateHash();
+    renderTopBar(topMount, state, handlers);
+    coachingHub.setContext({ state });
+    coachingHub.openSubTab('explorer');
   },
   onRefresh: async () => {
     await bootstrap(true);
@@ -1928,6 +2027,8 @@ let pendingRebootstrap = false;
 
 function clearSensitiveClientState() {
   state.players = [];
+  state.directoryRows = [];
+  state.clipIndex = buildClipIndex([]);
   state.selectedPlayer = '';
   state.discipline = 'all';
   state.selectedDate = 'all';
@@ -2161,8 +2262,10 @@ async function bootstrap(isRefresh = false) {
       return;
     }
 
-    const { players } = dirRes.value;
+    const { players, rows } = dirRes.value;
     state.players = players;
+    state.directoryRows = Array.isArray(rows) ? rows : [];
+    state.clipIndex = buildClipIndex(state.directoryRows);
     state.loadingIndex = false;
 
     if (!isRefresh && ['studio', 'explorer', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
