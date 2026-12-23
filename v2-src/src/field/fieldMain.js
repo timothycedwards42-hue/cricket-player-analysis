@@ -23,7 +23,7 @@ import { createTrainingTimerPanel } from './trainingTimerPanel.js';
 import { createVoiceMemoPanel } from './voiceMemoPanel.js';
 import { createFieldPlannerPanel } from './fieldPlannerPanel.js';
 import { createGameDayPanel } from './gameDayPanel.js';
-import { createScorebookPanel } from './scorebookPanel.js';
+import { createLiveFeedPanel } from './liveFeedPanel.js';
 
 const root = document.getElementById('field-app');
 const TABS = [
@@ -31,7 +31,7 @@ const TABS = [
   { id: 'memo', label: 'Memos' },
   { id: 'field', label: 'Field' },
   { id: 'gameday', label: 'GameDay' },
-  { id: 'score', label: 'Score' }
+  { id: 'score', label: 'Live' }
 ];
 
 const state = {
@@ -576,13 +576,8 @@ function renderShell() {
     onOpenScorebook: () => selectTab('score'),
     onToast: showToast
   });
-  scorePanel = createScorebookPanel(pScore, {
+  scorePanel = createLiveFeedPanel(pScore, {
     getState: () => state,
-    onSelectMatch: (teamName, matchId) => {
-      state.activeMatchTeam = teamName || '';
-      state.activeMatchId = matchId || '';
-    },
-    onSaveMatch: handleSaveMatch,
     onToast: showToast
   });
 

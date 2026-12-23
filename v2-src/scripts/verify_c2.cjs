@@ -132,6 +132,26 @@ async function run() {
   pass('Chase calculation, plain-text scorecard summary, and CSV export verified');
 
   // Static wiring & zero-emoji checks
+  const liveEngUrl = pathToFileURL(path.join(v2SrcRoot, 'src/field/liveFeedEngine.js')).href;
+  const liveEng = await import(liveEngUrl);
+  const sampleDelivs = [
+    { innings_number: 1, over_number: 1, seq: 1, batter_name: 'Roman', bowler_name: 'B1', batter_runs: 4, wide_runs: 0, no_ball_runs: 0, bye_runs: 0, leg_bye_runs: 0, is_legal: true, is_wicket: false, outcome_text: '' },
+    { innings_number: 1, over_number: 1, seq: 2, batter_name: 'Roman', bowler_name: 'B1', batter_runs: 0, wide_runs: 1, no_ball_runs: 0, bye_runs: 0, leg_bye_runs: 0, is_legal: false, is_wicket: false, outcome_text: 'wide' },
+    { innings_number: 1, over_number: 1, seq: 3, batter_name: 'Roman', bowler_name: 'B1', batter_runs: 0, wide_runs: 0, no_ball_runs: 0, bye_runs: 0, leg_bye_runs: 0, is_legal: true, is_wicket: true, outcome_text: 'bowled' }
+  ];
+  const liveSum = liveEng.summarizeDeliveries(sampleDelivs);
+  assert.strictEqual(liveSum.runs, 5);
+  assert.strictEqual(liveSum.wickets, 1);
+  assert.strictEqual(liveSum.legalBalls, 2);
+  assert.strictEqual(liveSum.oversText, '0.2');
+  assert.strictEqual(liveSum.extras, 1);
+  assert.strictEqual(liveSum.fow.length, 1);
+  assert.strictEqual(liveSum.overs.length, 1);
+  assert.strictEqual(liveEng.formatDeliveryChip(sampleDelivs[0]), '4');
+  assert.strictEqual(liveEng.formatDeliveryChip(sampleDelivs[1]), 'wd');
+  assert.strictEqual(liveEng.formatDeliveryChip(sampleDelivs[2]), 'W');
+  pass('liveFeedEngine summarizes deliveries, overs, extras, wickets, and FoW accurately');
+
   const coachingDataSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/data/coachingData.js'), 'utf8');
   assert.ok(coachingDataSrc.includes('gameDays') && coachingDataSrc.includes('saveTeamGameDays'), 'coachingData.js must preserve gameDays and export saveTeamGameDays');
 
@@ -139,22 +159,24 @@ async function run() {
   assert.ok(fieldStorageSrc.includes('gameday_save'), 'fieldStorage.js must include gameday_save executor');
 
   const fieldMainSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/field/fieldMain.js'), 'utf8');
-  assert.ok(fieldMainSrc.includes("id: 'gameday'") && fieldMainSrc.includes("id: 'score'"), 'fieldMain.js must register gameday and score tabs');
+  assert.ok(fieldMainSrc.includes("id: 'gameday'") && fieldMainSrc.includes("label: 'Live'"), 'fieldMain.js must register gameday and Live tabs');
+  assert.ok(fieldMainSrc.includes('createLiveFeedPanel'), 'fieldMain.js must mount createLiveFeedPanel');
   assert.ok(fieldMainSrc.includes('onDeleteSession: handleDeleteSession'), 'fieldMain.js must keep onDeleteSession wired');
 
   const coachingHubSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/ui/coachingHub.js'), 'utf8');
   assert.ok(coachingHubSrc.includes('gameDays'), 'coachingHub.js must preserve gameDays');
-  pass('Data persistence, outbox wiring, and tab integration verified');
+  pass('Data persistence, outbox wiring, and Live PlayCricket tab integration verified');
 
   const emojiFiles = [
     path.join(v2SrcRoot, 'src/field/scorebookEngine.js'),
     path.join(v2SrcRoot, 'src/field/gameDayPanel.js'),
-    path.join(v2SrcRoot, 'src/field/scorebookPanel.js'),
+    path.join(v2SrcRoot, 'src/field/liveFeedEngine.js'),
+    path.join(v2SrcRoot, 'src/field/liveFeedPanel.js'),
     path.join(v2SrcRoot, 'src/field/fieldMain.js'),
     path.join(v2SrcRoot, 'src/field/fieldStyles.css')
   ];
   for (const f of emojiFiles) checkNoEmojisStrict(f);
-  pass('Zero disallowed emojis/pictographs across all Option C2 files');
+  pass('Zero disallowed emojis/pictographs across all Option C2 / Live Feed files');
 
   console.log(`\nALL ${checks} OPTION C2 CHECKS PASSED.`);
   process.exit(0);

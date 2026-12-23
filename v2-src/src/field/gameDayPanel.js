@@ -174,7 +174,7 @@ export function createGameDayPanel(container, {
       const openScoreBtn = document.createElement('button');
       openScoreBtn.type = 'button';
       openScoreBtn.className = 'btn btn-emerald';
-      openScoreBtn.textContent = 'Open Scorebook →';
+      openScoreBtn.textContent = 'Open Live Feed →';
       openScoreBtn.addEventListener('click', () => {
         onSelectMatch?.(team.name, match.id);
         onOpenScorebook?.();

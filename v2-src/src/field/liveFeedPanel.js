@@ -1,0 +1,669 @@
+import { loadFieldSnapshot, saveFieldSnapshot } from '../data/fieldStorage.js';
+import {
+  formatBallsToOvers,
+  formatDeliveryChip,
+  deliveryChipClass,
+  summarizeDeliveries,
+  buildLiveMatchSummaryText,
+  fetchTeamPlayCricketMatches,
+  fetchLiveMatchFeed
+} from './liveFeedEngine.js';
+
+const POLL_OPTIONS = [
+  { label: '30s', ms: 30000 },
+  { label: '60s', ms: 60000 },
+  { label: '2m', ms: 120000 },
+  { label: 'Paused', ms: 0 }
+];
+
+function formatTimeShort(ts) {
+  if (!ts) return 'Never';
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+export function createLiveFeedPanel(container, { getState, onToast } = {}) {
+  const local = {
+    teamName: '',
+    matches: [],
+    matchId: '',
+    activeInnings: 1, // 1 | 2
+    feed: { innings: [], deliveries: [], playerStats: [] },
+    pollMs: 60000,
+    loadingMatches: false,
+    loadingFeed: false,
+    lastUpdatedAt: 0,
+    nextPollAt: 0,
+    errorMsg: ''
+  };
+
+  let pollTimer = null;
+  let tickTimer = null;
+  let statusEl = null;
+
+  function getPlayCricketTeams() {
+    const teams = getState?.().teams || [];
+    const pc = teams.filter((t) => t?.isPlayCricket);
+    return pc.length ? pc : teams;
+  }
+
+  function ensureTeam() {
+    const teams = getPlayCricketTeams();
+    if (!teams.length) return null;
+    if (local.teamName) {
+      const found = teams.find((t) => t.name.toLowerCase() === local.teamName.toLowerCase());
+      if (found) return found;
+    }
+    const fav = teams.find((t) => t.isFavorite);
+    const pick = fav || teams[0];
+    local.teamName = pick.name;
+    return pick;
+  }
+
+  function clearTimers() {
+    if (pollTimer) {
+      window.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    if (tickTimer) {
+      window.clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  }
+
+  function updateStatusText() {
+    if (!statusEl) return;
+    const online = getState?.().online !== false;
+    if (!online) {
+      statusEl.textContent = `Offline · Last updated ${formatTimeShort(local.lastUpdatedAt)}`;
+      return;
+    }
+    if (local.loadingFeed || local.loadingMatches) {
+      statusEl.textContent = 'Checking PlayCricket feed...';
+      return;
+    }
+    if (local.pollMs <= 0) {
+      statusEl.textContent = `Auto-poll paused · Updated ${formatTimeShort(local.lastUpdatedAt)}`;
+      return;
+    }
+    const secs = local.nextPollAt ? Math.max(0, Math.ceil((local.nextPollAt - Date.now()) / 1000)) : Math.round(local.pollMs / 1000);
+    statusEl.textContent = `Updated ${formatTimeShort(local.lastUpdatedAt)} · Next in ${secs}s`;
+  }
+
+  function scheduleNextPoll() {
+    clearTimers();
+    const online = getState?.().online !== false;
+    if (!online || local.pollMs <= 0 || document.visibilityState !== 'visible') {
+      local.nextPollAt = 0;
+      updateStatusText();
+      return;
+    }
+    local.nextPollAt = Date.now() + local.pollMs;
+    pollTimer = window.setTimeout(() => {
+      pollTimer = null;
+      loadFeed({ silent: true });
+    }, local.pollMs);
+    tickTimer = window.setInterval(updateStatusText, 1000);
+    updateStatusText();
+  }
+
+  async function persistSnapshot() {
+    try {
+      await saveFieldSnapshot('live_feed_last', {
+        teamName: local.teamName,
+        matchId: local.matchId,
+        matches: local.matches,
+        feed: local.feed,
+        lastUpdatedAt: local.lastUpdatedAt
+      });
+    } catch {}
+  }
+
+  async function loadMatches({ keepMatch = false } = {}) {
+    const team = ensureTeam();
+    if (!team) {
+      local.matches = [];
+      local.matchId = '';
+      render();
+      return;
+    }
+    const online = getState?.().online !== false;
+    if (!online) {
+      const snap = await loadFieldSnapshot('live_feed_last');
+      if (snap?.teamName === team.name && Array.isArray(snap.matches)) {
+        local.matches = snap.matches;
+        local.matchId = snap.matchId || snap.matches[0]?.id || '';
+        local.feed = snap.feed || { innings: [], deliveries: [], playerStats: [] };
+        local.lastUpdatedAt = snap.lastUpdatedAt || 0;
+      }
+      render();
+      return;
+    }
+
+    local.loadingMatches = true;
+    local.errorMsg = '';
+    updateStatusText();
+    try {
+      const rows = await fetchTeamPlayCricketMatches(team.name, 25);
+      local.matches = rows;
+      if (!keepMatch || !rows.some((m) => m.id === local.matchId)) {
+        local.matchId = rows[0]?.id || '';
+      }
+      if (local.matchId) {
+        await loadFeed({ silent: true });
+      } else {
+        local.feed = { innings: [], deliveries: [], playerStats: [] };
+        local.lastUpdatedAt = Date.now();
+        await persistSnapshot();
+      }
+    } catch (err) {
+      local.errorMsg = err?.message || 'Could not load PlayCricket matches.';
+    } finally {
+      local.loadingMatches = false;
+      render();
+      scheduleNextPoll();
+    }
+  }
+
+  async function loadFeed({ silent = false } = {}) {
+    if (!local.matchId) {
+      scheduleNextPoll();
+      return;
+    }
+    const online = getState?.().online !== false;
+    if (!online) {
+      scheduleNextPoll();
+      return;
+    }
+    local.loadingFeed = true;
+    local.errorMsg = '';
+    updateStatusText();
+    try {
+      const next = await fetchLiveMatchFeed(local.matchId);
+      local.feed = next;
+      local.lastUpdatedAt = Date.now();
+      // Auto-select 2nd innings if it has deliveries and user hasn't explicitly viewed empty 2nd
+      const hasInn2 = next.deliveries.some((d) => Number(d.innings_number) === 2) ||
+        next.innings.some((r) => Number(r.innings_number) === 2 && Number(r.total_score) > 0);
+      if (hasInn2 && silent && local.activeInnings === 1 && !next.deliveries.some((d) => Number(d.innings_number) === 1)) {
+        local.activeInnings = 2;
+      }
+      await persistSnapshot();
+      if (!silent) onToast?.('Live feed updated');
+    } catch (err) {
+      local.errorMsg = err?.message || 'Could not refresh live feed.';
+      if (!silent) onToast?.(local.errorMsg);
+    } finally {
+      local.loadingFeed = false;
+      render();
+      scheduleNextPoll();
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === 'visible') {
+      if (getState?.().online !== false && local.pollMs > 0 && local.matchId) {
+        loadFeed({ silent: true });
+      }
+    } else {
+      clearTimers();
+    }
+  }
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  function render() {
+    const teams = getPlayCricketTeams();
+    const team = ensureTeam();
+    const activeMatch = local.matches.find((m) => m.id === local.matchId) || null;
+    const online = getState?.().online !== false;
+
+    container.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'field-panel-wrap';
+
+    // Controls card
+    const ctrlCard = document.createElement('section');
+    ctrlCard.className = 'card';
+    const selRow = document.createElement('div');
+    selRow.className = 'field-row';
+
+    const tLbl = document.createElement('label');
+    tLbl.className = 'field-label';
+    tLbl.textContent = 'PlayCricket Team';
+    const tSel = document.createElement('select');
+    tSel.className = 'ctrl-select';
+    tSel.setAttribute('aria-label', 'Select PlayCricket team');
+    if (!teams.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'No cached teams';
+      tSel.appendChild(o);
+      tSel.disabled = true;
+    } else {
+      for (const t of teams) {
+        const o = document.createElement('option');
+        o.value = t.name;
+        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
+        if (team && t.name === team.name) o.selected = true;
+        tSel.appendChild(o);
+      }
+    }
+    tSel.addEventListener('change', () => {
+      local.teamName = tSel.value;
+      local.matchId = '';
+      local.activeInnings = 1;
+      loadMatches({ keepMatch: false });
+    });
+    tLbl.appendChild(tSel);
+
+    const mLbl = document.createElement('label');
+    mLbl.className = 'field-label';
+    mLbl.textContent = 'Match';
+    const mSel = document.createElement('select');
+    mSel.className = 'ctrl-select';
+    mSel.setAttribute('aria-label', 'Select PlayCricket match');
+    if (!local.matches.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = local.loadingMatches ? 'Loading matches...' : 'No matches found';
+      mSel.appendChild(o);
+      mSel.disabled = true;
+    } else {
+      for (const m of local.matches) {
+        const o = document.createElement('option');
+        o.value = m.id;
+        o.textContent = `${m.match_date || m.date_display || 'Match'} vs ${m.opponent || 'Opp'}${m.round ? ` (R${m.round})` : ''}`;
+        if (m.id === local.matchId) o.selected = true;
+        mSel.appendChild(o);
+      }
+    }
+    mSel.addEventListener('change', () => {
+      local.matchId = mSel.value;
+      local.activeInnings = 1;
+      loadFeed({ silent: false });
+    });
+    mLbl.appendChild(mSel);
+    selRow.append(tLbl, mLbl);
+
+    // Poll interval bar + refresh
+    const pollBar = document.createElement('div');
+    pollBar.className = 'card-head';
+    const seg = document.createElement('div');
+    seg.className = 'segmented';
+    for (const opt of POLL_OPTIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${local.pollMs === opt.ms ? ' active' : ''}`;
+      b.textContent = opt.label;
+      b.addEventListener('click', () => {
+        local.pollMs = opt.ms;
+        scheduleNextPoll();
+        render();
+      });
+      seg.appendChild(b);
+    }
+    const rightActs = document.createElement('div');
+    rightActs.className = 'btn-group';
+    const refBtn = document.createElement('button');
+    refBtn.type = 'button';
+    refBtn.className = 'btn btn-primary';
+    refBtn.textContent = local.loadingFeed ? 'Refreshing...' : 'Refresh Now';
+    refBtn.disabled = !online || local.loadingFeed || !local.matchId;
+    refBtn.addEventListener('click', () => loadFeed({ silent: false }));
+    rightActs.appendChild(refBtn);
+
+    if (activeMatch) {
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn';
+      copyBtn.textContent = 'Copy Summary';
+      copyBtn.addEventListener('click', async () => {
+        const byInn = new Map();
+        for (const d of local.feed.deliveries || []) {
+          const k = Number(d.innings_number) || 1;
+          if (!byInn.has(k)) byInn.set(k, []);
+          byInn.get(k).push(d);
+        }
+        try {
+          await navigator.clipboard.writeText(buildLiveMatchSummaryText(activeMatch, local.feed.innings, byInn));
+          onToast?.('Live summary copied');
+        } catch {
+          onToast?.('Could not copy summary');
+        }
+      });
+      rightActs.appendChild(copyBtn);
+    }
+    pollBar.append(seg, rightActs);
+
+    statusEl = document.createElement('div');
+    statusEl.className = 'muted';
+    ctrlCard.append(selRow, pollBar, statusEl);
+    wrap.appendChild(ctrlCard);
+
+    if (local.errorMsg) {
+      const err = document.createElement('div');
+      err.className = 'banner warn';
+      err.textContent = local.errorMsg;
+      wrap.appendChild(err);
+    }
+
+    if (!activeMatch) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = 'Select a PlayCricket team to pull live match scores from Supabase every minute.';
+      wrap.appendChild(emp);
+      container.appendChild(wrap);
+      updateStatusText();
+      return;
+    }
+
+    // Group deliveries by innings
+    const delivsByInn = new Map([[1, []], [2, []]]);
+    for (const d of local.feed.deliveries || []) {
+      const k = Number(d.innings_number) === 2 ? 2 : 1;
+      delivsByInn.get(k).push(d);
+    }
+    const innRow1 = local.feed.innings.find((r) => Number(r.innings_number) === 1) || null;
+    const innRow2 = local.feed.innings.find((r) => Number(r.innings_number) === 2) || null;
+    const sum1 = summarizeDeliveries(delivsByInn.get(1));
+    const sum2 = summarizeDeliveries(delivsByInn.get(2));
+
+    const innRow = local.activeInnings === 2 ? innRow2 : innRow1;
+    const sum = local.activeInnings === 2 ? sum2 : sum1;
+    const innDelivs = delivsByInn.get(local.activeInnings) || [];
+
+    const totalScore = innRow && innRow.total_score !== null && innRow.total_score !== undefined ? Number(innRow.total_score) : sum.runs;
+    const totalWkts = innRow && innRow.total_wickets !== null && innRow.total_wickets !== undefined ? Number(innRow.total_wickets) : sum.wickets;
+    const totalOvers = innRow && innRow.total_overs !== null && innRow.total_overs !== undefined ? String(innRow.total_overs) : sum.oversText;
+    const totalExtras = innRow && innRow.total_extras !== null && innRow.total_extras !== undefined ? Number(innRow.total_extras) : sum.extras;
+    const batTeamName = innRow?.batting_team || (local.activeInnings === 1 ? activeMatch.team : activeMatch.opponent) || `Innings ${local.activeInnings}`;
+
+    // Innings Hero
+    const hero = document.createElement('section');
+    hero.className = 'card score-hero';
+
+    const innSeg = document.createElement('div');
+    innSeg.className = 'card-head';
+    const tabs = document.createElement('div');
+    tabs.className = 'segmented';
+    for (const [num, row, sm] of [[1, innRow1, sum1], [2, innRow2, sum2]]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${local.activeInnings === num ? ' active' : ''}`;
+      const sc = row && row.total_score !== null && row.total_score !== undefined ? row.total_score : sm.runs;
+      const wk = row && row.total_wickets !== null && row.total_wickets !== undefined ? row.total_wickets : sm.wickets;
+      b.textContent = `${num === 1 ? '1st' : '2nd'} · ${sc}/${wk}`;
+      b.addEventListener('click', () => {
+        local.activeInnings = num;
+        render();
+      });
+      tabs.appendChild(b);
+    }
+    const resPill = document.createElement('span');
+    resPill.className = `pill ${activeMatch.result ? 'pill-accent' : 'pill-ok'}`;
+    resPill.textContent = activeMatch.result || (local.pollMs > 0 ? 'Live Polling' : 'Snapshot');
+    innSeg.append(tabs, resPill);
+
+    const scoreRow = document.createElement('div');
+    scoreRow.className = 'score-big-row';
+    const totalEl = document.createElement('div');
+    totalEl.className = 'score-total';
+    totalEl.textContent = `${totalScore}/${totalWkts}`;
+    const ovEl = document.createElement('div');
+    ovEl.className = 'score-overs';
+    ovEl.textContent = `${totalOvers} ov · ${batTeamName}`;
+    scoreRow.append(totalEl, ovEl);
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'btn-group';
+    const crrP = document.createElement('span');
+    crrP.className = 'pill pill-accent';
+    crrP.textContent = `CRR ${sum.crr}`;
+    const extP = document.createElement('span');
+    extP.className = 'pill';
+    extP.textContent = `Extras ${totalExtras}`;
+    metaRow.append(crrP, extP);
+    if (activeMatch.venue) {
+      const vp = document.createElement('span');
+      vp.className = 'pill';
+      vp.textContent = activeMatch.venue;
+      metaRow.appendChild(vp);
+    }
+
+    hero.append(innSeg, scoreRow, metaRow);
+
+    if (local.activeInnings === 2) {
+      const firstScore = innRow1 && innRow1.total_score !== null && innRow1.total_score !== undefined ? Number(innRow1.total_score) : sum1.runs;
+      if (firstScore > 0) {
+        const target = firstScore + 1;
+        const need = Math.max(0, target - totalScore);
+        const chase = document.createElement('div');
+        chase.className = 'banner';
+        chase.textContent = need === 0
+          ? `Target ${target} reached!`
+          : `Target ${target} · Need ${need} more run${need === 1 ? '' : 's'}`;
+        hero.appendChild(chase);
+      }
+    }
+
+    if (sum.overs.length) {
+      const latestOv = sum.overs[sum.overs.length - 1];
+      const ovStrip = document.createElement('div');
+      ovStrip.className = 'over-strip';
+      const ovL = document.createElement('span');
+      ovL.className = 'section-label';
+      ovL.textContent = `Over ${latestOv.overNumber}${latestOv.bowler ? ` · ${latestOv.bowler}` : ''}`;
+      ovStrip.appendChild(ovL);
+      for (const d of latestOv.balls) {
+        const c = document.createElement('span');
+        c.className = deliveryChipClass(d);
+        c.textContent = formatDeliveryChip(d);
+        ovStrip.appendChild(c);
+      }
+      hero.appendChild(ovStrip);
+    }
+
+    wrap.appendChild(hero);
+
+    if (!innDelivs.length && !innRow && !local.feed.playerStats.length) {
+      const info = document.createElement('div');
+      info.className = 'empty-box';
+      info.textContent = 'No live deliveries or scorecard rows in Supabase for this match yet. As soon as PlayCricket data syncs into Supabase, this screen updates automatically.';
+      wrap.appendChild(info);
+      container.appendChild(wrap);
+      updateStatusText();
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'gameday-grid';
+
+    // Left: Recent Overs ball-by-ball
+    const leftCol = document.createElement('div');
+    leftCol.className = 'field-panel-wrap';
+
+    const ovCard = document.createElement('section');
+    ovCard.className = 'card';
+    const ovHead = document.createElement('span');
+    ovHead.className = 'section-label';
+    ovHead.textContent = `Recent Overs (${sum.overs.length})`;
+    ovCard.appendChild(ovHead);
+
+    if (!sum.overs.length) {
+      const emp = document.createElement('div');
+      emp.className = 'muted';
+      emp.textContent = 'No ball-by-ball deliveries recorded for this innings yet.';
+      ovCard.appendChild(emp);
+    } else {
+      const ovList = document.createElement('div');
+      ovList.className = 'drill-queue';
+      for (const ov of sum.overs.slice().reverse().slice(0, 12)) {
+        const item = document.createElement('div');
+        item.className = 'drill-item';
+        const h = document.createElement('div');
+        h.className = 'drill-item-head';
+        const l = document.createElement('strong');
+        l.textContent = `Over ${ov.overNumber}${ov.bowler ? ` · ${ov.bowler}` : ''}`;
+        const r = document.createElement('span');
+        r.className = 'pill';
+        r.textContent = `${ov.runs}r · ${ov.wickets}w (${formatBallsToOvers(ov.legalBalls)})`;
+        h.append(l, r);
+        const strip = document.createElement('div');
+        strip.className = 'over-strip';
+        for (const d of ov.balls) {
+          const c = document.createElement('span');
+          c.className = deliveryChipClass(d);
+          c.textContent = formatDeliveryChip(d);
+          strip.appendChild(c);
+        }
+        item.append(h, strip);
+        ovList.appendChild(item);
+      }
+      ovCard.appendChild(ovList);
+    }
+    leftCol.appendChild(ovCard);
+
+    if (sum.fow.length) {
+      const fowCard = document.createElement('section');
+      fowCard.className = 'card';
+      const fl = document.createElement('span');
+      fl.className = 'section-label';
+      fl.textContent = 'Fall of Wickets';
+      const fp = document.createElement('div');
+      fp.className = 'muted';
+      fp.textContent = sum.fow.map((f) => `${f.wicket}-${f.runs} (${f.batter}, ${f.oversText})`).join(' · ');
+      fowCard.append(fl, fp);
+      leftCol.appendChild(fowCard);
+    }
+
+    // Right: Batting & Bowling scorecards (prefer live deliveries summary; fall back to player_match_stats)
+    const rightCol = document.createElement('div');
+    rightCol.className = 'field-panel-wrap';
+
+    const pmsBat = (local.feed.playerStats || [])
+      .filter((p) => p.batted && String(p.team || '').toLowerCase() === batTeamName.toLowerCase())
+      .sort((a, b) => (Number(a.batting_order) || 99) - (Number(b.batting_order) || 99));
+    const batters = sum.batters.length
+      ? sum.batters
+      : pmsBat.map((p) => ({
+          name: p.player_name,
+          status: p.not_out ? 'not out' : (p.dismissal || 'out'),
+          runs: Number(p.runs) || 0,
+          balls: Number(p.balls) || 0,
+          fours: Number(p.fours) || 0,
+          sixes: Number(p.sixes) || 0,
+          sr: Number(p.balls) > 0 ? (((Number(p.runs) || 0) / Number(p.balls)) * 100).toFixed(1) : '0.0'
+        }));
+
+    const batCard = document.createElement('section');
+    batCard.className = 'card';
+    const batScroll = document.createElement('div');
+    batScroll.className = 'table-scroll';
+    const batTbl = document.createElement('table');
+    batTbl.className = 'score-table';
+    batTbl.innerHTML = '<caption>Batting Scorecard</caption><thead><tr><th scope="col">Batter</th><th scope="col">Status</th><th scope="col" class="num">R</th><th scope="col" class="num">B</th><th scope="col" class="num">4s</th><th scope="col" class="num">6s</th><th scope="col" class="num">SR</th></tr></thead>';
+    const batBody = document.createElement('tbody');
+    if (!batters.length) {
+      batBody.innerHTML = '<tr><td colspan="7" class="muted">No batting entries yet.</td></tr>';
+    } else {
+      for (const b of batters) {
+        const tr = document.createElement('tr');
+        const tdN = document.createElement('td');
+        const stN = document.createElement('strong');
+        stN.textContent = b.name;
+        tdN.appendChild(stN);
+        const tdS = document.createElement('td');
+        tdS.className = 'muted';
+        tdS.textContent = b.status;
+        tr.append(tdN, tdS);
+        for (const val of [b.runs, b.balls, b.fours, b.sixes, b.sr]) {
+          const td = document.createElement('td');
+          td.className = 'num';
+          td.textContent = String(val);
+          tr.appendChild(td);
+        }
+        batBody.appendChild(tr);
+      }
+    }
+    batTbl.appendChild(batBody);
+    batScroll.appendChild(batTbl);
+    batCard.appendChild(batScroll);
+    rightCol.appendChild(batCard);
+
+    const pmsBowl = (local.feed.playerStats || [])
+      .filter((p) => p.bowled && String(p.team || '').toLowerCase() !== batTeamName.toLowerCase());
+    const bowlers = sum.bowlers.length
+      ? sum.bowlers
+      : pmsBowl.map((p) => ({
+          name: p.player_name,
+          oversText: formatBallsToOvers(p.balls_bowled),
+          runs: Number(p.runs_conceded) || 0,
+          wickets: Number(p.wickets) || 0,
+          econ: Number(p.balls_bowled) > 0 ? ((Number(p.runs_conceded) || 0) / (Number(p.balls_bowled) / 6)).toFixed(2) : '0.00',
+          wides: Number(p.wides) || 0,
+          noBalls: Number(p.no_balls) || 0
+        }));
+
+    const bowlCard = document.createElement('section');
+    bowlCard.className = 'card';
+    const bowlScroll = document.createElement('div');
+    bowlScroll.className = 'table-scroll';
+    const bowlTbl = document.createElement('table');
+    bowlTbl.className = 'score-table';
+    bowlTbl.innerHTML = '<caption>Bowling Figures</caption><thead><tr><th scope="col">Bowler</th><th scope="col" class="num">O</th><th scope="col" class="num">R</th><th scope="col" class="num">W</th><th scope="col" class="num">Econ</th><th scope="col" class="num">WD</th><th scope="col" class="num">NB</th></tr></thead>';
+    const bowlBody = document.createElement('tbody');
+    if (!bowlers.length) {
+      bowlBody.innerHTML = '<tr><td colspan="7" class="muted">No bowling entries yet.</td></tr>';
+    } else {
+      for (const bw of bowlers) {
+        const tr = document.createElement('tr');
+        const tdN = document.createElement('td');
+        const stN = document.createElement('strong');
+        stN.textContent = bw.name;
+        tdN.appendChild(stN);
+        tr.appendChild(tdN);
+        for (const val of [bw.oversText, bw.runs, bw.wickets, bw.econ, bw.wides, bw.noBalls]) {
+          const td = document.createElement('td');
+          td.className = 'num';
+          td.textContent = String(val);
+          tr.appendChild(td);
+        }
+        bowlBody.appendChild(tr);
+      }
+    }
+    bowlTbl.appendChild(bowlBody);
+    bowlScroll.appendChild(bowlTbl);
+    bowlCard.appendChild(bowlScroll);
+    rightCol.appendChild(bowlCard);
+
+    grid.append(leftCol, rightCol);
+    wrap.appendChild(grid);
+    container.appendChild(wrap);
+    updateStatusText();
+  }
+
+  let initialLoaded = false;
+  function ensureLoadedAndRender() {
+    if (!initialLoaded) {
+      initialLoaded = true;
+      loadMatches({ keepMatch: false });
+      return;
+    }
+    render();
+    scheduleNextPoll();
+  }
+
+  function destroy() {
+    clearTimers();
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  return {
+    render: ensureLoadedAndRender,
+    refresh: () => loadFeed({ silent: false }),
+    destroy
+  };
+}

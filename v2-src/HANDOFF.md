@@ -50,7 +50,8 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
 - `src/field/fieldPlannerPanel.js` — Interactive SVG Touch Field Planner (11 draggable tokens, pointer capture + tap-to-move + Arrow-key nudge, RHB/LHB flip, live legality warnings, squad assignment, saved team `fieldPlans`, PNG export).
 - `src/field/scorebookEngine.js` — Pure cricket scoring engine (`MATCH_FORMAT_PRESETS`, `recordBallEvent`, `undoLastBall`, `computeInningsStats`, `computeChaseInfo`, `buildScorecardText`, `buildScorecardCsv`).
 - `src/field/gameDayPanel.js` — GameDay Command Center (match setup, SCA format rules, toss/status, Match-Day XI + C/WK toggles, Pre-Match Checklist, live Fair Rotation & Overs Board, notes, copy summary).
-- `src/field/scorebookPanel.js` — Offline-first SCA Scorebook (ball-by-ball keypad, extras/wickets/junior retirements, undo, bowler cap & retirement warnings, live Batting/Bowling tables, FoW, over summary, CSV/text export).
+- `src/field/liveFeedEngine.js` — PlayCricket live feed fetcher (`matches`, `innings`, `deliveries`, `player_match_stats`) and delivery aggregator (`summarizeDeliveries`, `groupDeliveriesByOver`, `formatDeliveryChip`, `buildLiveMatchSummaryText`).
+- `src/field/liveFeedPanel.js` — Auto-polling Live PlayCricket scoreboard (`30s` / `60s` / `2m` / `Paused`), visibility-aware pause/resume, offline snapshot fallback, recent overs, live batting/bowling scorecards, and FoW.
 - `src/field/fieldStyles.css` — Mobile-first dark-slate styles with safe-area padding, `44px` coarse-pointer targets, container queries, 5-tab bottom bar, and shared `authGate.js` styles.
 
 ### UI Layer (`v2-src/src/ui/`)
