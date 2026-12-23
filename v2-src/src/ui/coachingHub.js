@@ -363,6 +363,7 @@ export function createCoachingHub(container, {
         playerCount: Math.max(savedTeam.players?.length || 0, prev.playerCount || 0),
         rosterLoaded: Boolean(prev.rosterLoaded || savedTeam.players?.length),
         fieldPlans: Array.isArray(savedTeam.fieldPlans) ? savedTeam.fieldPlans : (prev.fieldPlans || []),
+        gameDays: Array.isArray(savedTeam.gameDays) ? savedTeam.gameDays : (prev.gameDays || []),
         isFavorite: prev.isFavorite
       };
     } else {
@@ -816,6 +817,7 @@ export function createCoachingHub(container, {
           trainingSessions: existingTeam?.trainingSessions || [],
           scratchpad: existingTeam?.scratchpad || '',
           fieldPlans: existingTeam?.fieldPlans || [],
+          gameDays: existingTeam?.gameDays || [],
           isPlayCricket: Boolean(ed.isPlayCricket)
         });
         upsertTeamLocal(saved);

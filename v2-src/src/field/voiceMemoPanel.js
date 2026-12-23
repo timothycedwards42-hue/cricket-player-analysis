@@ -473,7 +473,11 @@ export function createVoiceMemoPanel(container, {
               ? 'Team Note'
               : item.type === 'field_plan_save'
                 ? 'Field Plan'
-                : 'Session Update';
+                : item.type === 'gameday_save'
+                  ? 'GameDay Match'
+                  : item.type === 'session_delete'
+                    ? 'Session Delete'
+                    : 'Session Update';
         titleTxt.textContent = `${kindLabel} · ${target}`;
 
         const badge = document.createElement('span');

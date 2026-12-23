@@ -48,7 +48,10 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
 - `src/field/trainingTimerPanel.js` — Live Training Timer & Drill Run-Sheet (wall-clock `endAtMs`, Web Audio chime + vibrate, Screen Wake Lock, Auto-next, Quick Session/Drill, Attendance tap chips, Session Review Notes).
 - `src/field/voiceMemoPanel.js` — Offline-first `MediaRecorder` audio memos (player/team targets, visibility toggle), Quick Notes with tags, IndexedDB outbox queue with inline playback/retry/download.
 - `src/field/fieldPlannerPanel.js` — Interactive SVG Touch Field Planner (11 draggable tokens, pointer capture + tap-to-move + Arrow-key nudge, RHB/LHB flip, live legality warnings, squad assignment, saved team `fieldPlans`, PNG export).
-- `src/field/fieldStyles.css` — Mobile-first dark-slate styles with safe-area padding, `44px` coarse-pointer targets, container queries, bottom tab bar, and shared `authGate.js` styles.
+- `src/field/scorebookEngine.js` — Pure cricket scoring engine (`MATCH_FORMAT_PRESETS`, `recordBallEvent`, `undoLastBall`, `computeInningsStats`, `computeChaseInfo`, `buildScorecardText`, `buildScorecardCsv`).
+- `src/field/gameDayPanel.js` — GameDay Command Center (match setup, SCA format rules, toss/status, Match-Day XI + C/WK toggles, Pre-Match Checklist, live Fair Rotation & Overs Board, notes, copy summary).
+- `src/field/scorebookPanel.js` — Offline-first SCA Scorebook (ball-by-ball keypad, extras/wickets/junior retirements, undo, bowler cap & retirement warnings, live Batting/Bowling tables, FoW, over summary, CSV/text export).
+- `src/field/fieldStyles.css` — Mobile-first dark-slate styles with safe-area padding, `44px` coarse-pointer targets, container queries, 5-tab bottom bar, and shared `authGate.js` styles.
 
 ### UI Layer (`v2-src/src/ui/`)
 - `authGate.js` — Full-page Sign-In / Share Link Unavailable / Unauthorized User gate plus native `<dialog>` Sign-In & Password Recovery modals (Email + Password, Magic Link, Forgot Password).
@@ -94,12 +97,11 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
 - **Coach Portal:** Two-level Portal switcher, Pinned `My Teams` + `Browse Teams` modal, Team Hero with pitch watermark, `Match Explorer →` button & Last-5 Form Strip, Season selector, Clickable squad & Player Season Stats/Match Log inspector (with `Video` column), Recent Results (with `Video` pills & clickable scorecards with `Video` columns), Team Season Stats (`Batting` | `Bowling` tabs), `Next Session Prep Notes`, `Team Training Sessions` with `AI Draft Session`, 32-drill library + custom drills, Philosophy & AI Directives, **Match Explorer** tab (`Instant Reports`, AI Query Lab, Raw SQL, Match Tags, CSV export, Stat-to-Video bridge), all `Teams & Plans` sections open collapsed.
 - **Option G (Access Control & RLS):** Live in Supabase. Hybrid Supabase Auth (Email + Password, Magic Link, Recovery) + revocable opaque `#token=` share links with server-side JSONB redaction + two-step SQL rollout + `Share & Access Control` modal + `verify_option_g.cjs`.
 - **F2 (Match Explorer & Clickable Stat-to-Video Bridge):** `statVideoBridge.js`, `matchExplorerData.js`, `matchExplorerPanel.js`, wired into both portals and `Cmd+K`, verified by `verify_f2.cjs`.
-- **Option C1 (`/v2/field/` Offline-First Oval PWA):** Multi-page Vite build, Service Worker + `precache.json`, IndexedDB v4 snapshot & outbox sync queue, Training Timer & Drill Run-Sheet, Voice Memos & Quick Notes, Touch Field Planner (`fieldGeometry.js`), Owner/Coach-only Studio links, verified by `verify_c1.cjs`.
+- **Option C1 (`/v2/field/` Offline-First Oval PWA):** Multi-page Vite build, Service Worker + `precache.json`, IndexedDB v4 snapshot & outbox sync queue, Training Timer & Drill Run-Sheet (expandable drill details, Delete Session, Refresh, cloud-authoritative session sync), Voice Memos & Quick Notes, Touch Field Planner (`fieldGeometry.js`), Owner/Coach-only Studio links, verified by `verify_c1.cjs`.
+- **Option C2 (GameDay Command Center + SCA Scorebook):** Match setup, SCA format presets, XI/C/WK & Pre-Match Checklist, live Fair Rotation & Overs Board, ball-by-ball offline Scorebook (`scorebookEngine.js`), retirements, bowler caps, undo, live scorecard tables, CSV/text export, verified by `verify_c2.cjs`.
 - **Player Switching & v1 Retirement:** Atomic player switching with request tokens, case/whitespace-safe queries, and race guards (`verify_player_switch.cjs`); legacy v1 disabled with root `index.html` redirecting to `./v2/`.
 
 ## 6. Remaining Roadmap
 1. ~~**F2:** Match Explorer & Clickable Stat-to-Video Bridge.~~ (Complete)
-2. **Option C:** `/v2/field/` Offline-First Oval & Match-Day PWA:
-   - ~~**C1:** PWA Shell, Live Training Timer & Drill Run-Sheet, Offline Voice Memo & Quick Note Capture, Touch Field Planner.~~ (Complete)
-   - **C2:** GameDay Command Center + SCA Scorebook (match-day scorecard/over tracker, live rotation/overs checklist, offline match log sync).
+2. ~~**Option C:** `/v2/field/` Offline-First Oval & Match-Day PWA (C1 + C2).~~ (Complete)
 3. ~~**Option G:** Hardened Server-Side Per-Role Access Control (Supabase Auth / signed share tokens + RLS).~~ (Complete & active in Supabase)

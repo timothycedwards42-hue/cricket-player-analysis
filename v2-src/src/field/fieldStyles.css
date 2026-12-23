@@ -1061,3 +1061,191 @@ a.btn:hover {
   text-decoration: none;
 }
 
+@media (max-width: 720px) {
+  .field-tab {
+    padding: 0.6rem 0.25rem;
+    font-size: 0.74rem;
+  }
+}
+
+/* GameDay & SCA Scorebook */
+.gameday-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@container fieldpanel (inline-size > 800px) {
+  .gameday-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: start;
+  }
+}
+
+.score-hero {
+  background: linear-gradient(180deg, #16202e 0%, #101720 100%);
+  border-color: var(--border-strong);
+}
+
+.score-big-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.score-total {
+  font-family: var(--mono);
+  font-size: clamp(2.1rem, 9vw, 3.2rem);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #f8fafc;
+}
+
+.score-overs {
+  font-family: var(--mono);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gd-innings-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.gd-inn-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gd-score-num {
+  font-family: var(--mono);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.over-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ball-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.ball-chip.boundary {
+  background: var(--batting-dim);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #a7f3d0;
+}
+
+.ball-chip.wicket {
+  background: var(--danger-dim);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+.ball-chip.extra {
+  background: var(--bowling-dim);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+
+.score-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.score-key {
+  font-family: var(--mono);
+  font-size: 1.2rem;
+  font-weight: 800;
+  min-block-size: 50px;
+}
+
+.score-keypad-extras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .score-keypad {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.score-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-table caption {
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--subtle);
+  padding-bottom: 6px;
+}
+
+.score-table th,
+.score-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.score-table th {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.72rem;
+}
+
+.score-table th.num,
+.score-table td.num {
+  text-align: right;
+  font-family: var(--mono);
+}
+
+.done-pill {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.08);
+  color: #a7f3d0;
+}
+
+

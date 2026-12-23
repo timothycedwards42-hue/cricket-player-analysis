@@ -1,0 +1,665 @@
+import {
+  MATCH_FORMAT_PRESETS,
+  TOSS_OPTIONS,
+  DEFAULT_MATCH_CHECKLIST,
+  getFormatPreset,
+  createMatchRecord,
+  computeInningsStats,
+  buildScorecardText
+} from './scorebookEngine.js';
+
+function getTodayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getSquadNames(team, dirPlayers = []) {
+  const fromTeam = Array.isArray(team?.players) ? team.players : [];
+  const fromDir = Array.isArray(dirPlayers) ? dirPlayers.map((p) => p?.name).filter(Boolean) : [];
+  const seen = new Set();
+  const out = [];
+  for (const nm of [...fromTeam, ...fromDir]) {
+    const clean = String(nm || '').trim();
+    const low = clean.toLowerCase();
+    if (!clean || seen.has(low)) continue;
+    seen.add(low);
+    out.push(clean);
+  }
+  return out;
+}
+
+export function createGameDayPanel(container, {
+  getState,
+  onSelectMatch,
+  onSaveMatch,
+  onOpenScorebook,
+  onToast
+} = {}) {
+  const local = {
+    teamName: '',
+    creating: false,
+    checklistOpen: true,
+    rotationOpen: true
+  };
+
+  function getSelectedTeamAndMatch() {
+    const st = getState?.() || {};
+    const teams = Array.isArray(st.teams) ? st.teams : [];
+    const preferred = st.activeMatchTeam || local.teamName;
+    let team = null;
+    if (preferred) {
+      const needle = preferred.toLowerCase();
+      team = teams.find((t) => t && String(t.name || '').toLowerCase() === needle) || null;
+    }
+    if (!team && teams.length) {
+      team = teams.find((t) => t?.isFavorite) || teams[0];
+    }
+    if (team) local.teamName = team.name;
+    const matches = Array.isArray(team?.gameDays) ? team.gameDays : [];
+    let match = matches.find((m) => m && m.id === st.activeMatchId) || null;
+    if (!match && matches.length) {
+      match = matches[0];
+    }
+    return { st, teams, team, matches, match };
+  }
+
+  function buildPlayerRotationMap(match) {
+    const map = new Map();
+    if (!match || !Array.isArray(match.innings)) return map;
+    for (const inn of match.innings) {
+      const stats = computeInningsStats(inn);
+      for (const b of stats.batters) {
+        if (!map.has(b.name)) map.set(b.name, { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 });
+        if (b.balls > 0 || b.runs > 0 || b.dismissed || b.retired) {
+          const rec = map.get(b.name);
+          rec.batted = true;
+          rec.batSummary = `${b.runs}(${b.balls})${b.retired ? ' ret' : ''}`;
+        }
+      }
+      for (const bw of stats.bowlers) {
+        if (!map.has(bw.name)) map.set(bw.name, { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 });
+        const rec = map.get(bw.name);
+        rec.bowledOvers = bw.oversText;
+        rec.wickets = bw.wickets;
+      }
+    }
+    return map;
+  }
+
+  function render() {
+    const { st, teams, team, matches, match } = getSelectedTeamAndMatch();
+    container.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'field-panel-wrap';
+
+    // Selector card
+    const selCard = document.createElement('section');
+    selCard.className = 'card';
+    const selRow = document.createElement('div');
+    selRow.className = 'field-row';
+
+    const teamLbl = document.createElement('label');
+    teamLbl.className = 'field-label';
+    teamLbl.textContent = 'Team';
+    const teamSel = document.createElement('select');
+    teamSel.className = 'ctrl-select';
+    teamSel.setAttribute('aria-label', 'Select team for GameDay');
+    if (!teams.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'No cached teams';
+      teamSel.appendChild(o);
+      teamSel.disabled = true;
+    } else {
+      for (const t of teams) {
+        const o = document.createElement('option');
+        o.value = t.name;
+        const cnt = Array.isArray(t.gameDays) ? t.gameDays.length : 0;
+        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}${cnt ? ` (${cnt})` : ''}`;
+        if (team && t.name === team.name) o.selected = true;
+        teamSel.appendChild(o);
+      }
+    }
+    teamSel.addEventListener('change', () => {
+      local.teamName = teamSel.value;
+      const nextTeam = teams.find((t) => t.name === teamSel.value);
+      const firstMatchId = nextTeam?.gameDays?.[0]?.id || '';
+      onSelectMatch?.(teamSel.value, firstMatchId);
+      render();
+    });
+    teamLbl.appendChild(teamSel);
+
+    const matchLbl = document.createElement('label');
+    matchLbl.className = 'field-label';
+    matchLbl.textContent = 'Match';
+    const matchSel = document.createElement('select');
+    matchSel.className = 'ctrl-select';
+    matchSel.setAttribute('aria-label', 'Select match');
+    if (!matches.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'No matches yet';
+      matchSel.appendChild(o);
+      matchSel.disabled = true;
+    } else {
+      for (const m of matches) {
+        const o = document.createElement('option');
+        o.value = m.id;
+        o.textContent = `${m.date || 'Undated'} vs ${m.opponent || 'Opposition'}`;
+        if (match && m.id === match.id) o.selected = true;
+        matchSel.appendChild(o);
+      }
+    }
+    matchSel.addEventListener('change', () => {
+      onSelectMatch?.(team?.name || '', matchSel.value);
+      render();
+    });
+    matchLbl.appendChild(matchSel);
+
+    selRow.append(teamLbl, matchLbl);
+
+    const acts = document.createElement('div');
+    acts.className = 'btn-group';
+    const newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = `btn${local.creating ? '' : ' btn-primary'}`;
+    newBtn.textContent = local.creating ? 'Cancel' : '+ New Match';
+    newBtn.disabled = !team;
+    newBtn.addEventListener('click', () => {
+      local.creating = !local.creating;
+      render();
+    });
+    acts.appendChild(newBtn);
+
+    if (match) {
+      const openScoreBtn = document.createElement('button');
+      openScoreBtn.type = 'button';
+      openScoreBtn.className = 'btn btn-emerald';
+      openScoreBtn.textContent = 'Open Scorebook →';
+      openScoreBtn.addEventListener('click', () => {
+        onSelectMatch?.(team.name, match.id);
+        onOpenScorebook?.();
+      });
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn';
+      copyBtn.textContent = 'Copy Summary';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(buildScorecardText(match));
+          onToast?.('Match summary copied');
+        } catch {
+          onToast?.('Could not copy summary');
+        }
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-danger-soft';
+      delBtn.textContent = 'Delete Match';
+      delBtn.addEventListener('click', async () => {
+        if (!window.confirm(`Delete match vs ${match.opponent || 'Opposition'} (${match.date || 'undated'})?`)) return;
+        await onSaveMatch?.(team.name, match, 'delete', true);
+        onSelectMatch?.(team.name, '');
+        render();
+      });
+      acts.append(openScoreBtn, copyBtn, delBtn);
+    }
+
+    selCard.append(selRow, acts);
+
+    if (local.creating && team) {
+      const form = document.createElement('form');
+      form.className = 'outbox-item';
+      const r1 = document.createElement('div');
+      r1.className = 'field-row';
+
+      const oppIn = document.createElement('input');
+      oppIn.type = 'text';
+      oppIn.className = 'ctrl-input';
+      oppIn.placeholder = 'Opponent (e.g. Suburbs U13 Gold)';
+      oppIn.required = true;
+      const oppL = document.createElement('label');
+      oppL.className = 'field-label';
+      oppL.textContent = 'Opponent';
+      oppL.appendChild(oppIn);
+
+      const venIn = document.createElement('input');
+      venIn.type = 'text';
+      venIn.className = 'ctrl-input';
+      venIn.placeholder = 'Oval / ground';
+      const venL = document.createElement('label');
+      venL.className = 'field-label';
+      venL.textContent = 'Venue';
+      venL.appendChild(venIn);
+
+      const dtIn = document.createElement('input');
+      dtIn.type = 'date';
+      dtIn.className = 'ctrl-input';
+      dtIn.value = getTodayISO();
+      const dtL = document.createElement('label');
+      dtL.className = 'field-label';
+      dtL.textContent = 'Date';
+      dtL.appendChild(dtIn);
+
+      const fmtSel = document.createElement('select');
+      fmtSel.className = 'ctrl-select';
+      for (const p of MATCH_FORMAT_PRESETS) {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = `${p.label} (max ${p.maxOversPerBowler} ov/bwl)`;
+        fmtSel.appendChild(o);
+      }
+      const fmtL = document.createElement('label');
+      fmtL.className = 'field-label';
+      fmtL.textContent = 'Format Rules';
+      fmtL.appendChild(fmtSel);
+
+      r1.append(oppL, venL, dtL, fmtL);
+
+      const createBtn = document.createElement('button');
+      createBtn.type = 'submit';
+      createBtn.className = 'btn btn-emerald';
+      createBtn.textContent = 'Create Match';
+      form.append(r1, createBtn);
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        if (!oppIn.value.trim()) return;
+        const nextMatch = createMatchRecord({
+          teamName: team.name,
+          opponent: oppIn.value.trim(),
+          venue: venIn.value.trim(),
+          date: dtIn.value || getTodayISO(),
+          formatId: fmtSel.value,
+          selectedPlayers: Array.isArray(team.players) ? team.players.slice(0, 11) : []
+        });
+        local.creating = false;
+        onSelectMatch?.(team.name, nextMatch.id);
+        await onSaveMatch?.(team.name, nextMatch, 'upsert', true);
+        render();
+      });
+      selCard.appendChild(form);
+    }
+
+    wrap.appendChild(selCard);
+
+    if (!team) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = 'Connect online once to cache your teams for offline GameDay planning and scoring.';
+      wrap.appendChild(emp);
+      container.appendChild(wrap);
+      return;
+    }
+
+    if (!match) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = `No GameDay matches yet for ${team.name}. Tap "+ New Match" to set up your XI, checklist, and live SCA scorebook.`;
+      wrap.appendChild(emp);
+      container.appendChild(wrap);
+      return;
+    }
+
+    const persistMatch = (patch, immediate = false) => {
+      const updated = {
+        ...match,
+        ...patch,
+        updatedAt: new Date().toISOString()
+      };
+      onSaveMatch?.(team.name, updated, 'upsert', immediate);
+      return updated;
+    };
+
+    const grid = document.createElement('div');
+    grid.className = 'gameday-grid';
+
+    // Left Column: Match Setup + Live Score Snapshot + Checklist
+    const leftCol = document.createElement('div');
+    leftCol.className = 'field-panel-wrap';
+
+    // Mini Score Snapshot
+    const snapCard = document.createElement('section');
+    snapCard.className = 'card score-hero';
+    const inn0 = computeInningsStats(match.innings?.[0]);
+    const inn1 = computeInningsStats(match.innings?.[1]);
+    const snapHead = document.createElement('div');
+    snapHead.className = 'card-head';
+    const vsTitle = document.createElement('strong');
+    vsTitle.textContent = `${team.name} vs ${match.opponent || 'Opposition'}`;
+    const fmtPill = document.createElement('span');
+    fmtPill.className = 'pill pill-accent';
+    fmtPill.textContent = getFormatPreset(match.formatId).label;
+    snapHead.append(vsTitle, fmtPill);
+    snapCard.appendChild(snapHead);
+
+    const scoreRow = document.createElement('div');
+    scoreRow.className = 'gd-innings-strip';
+    const s0 = document.createElement('div');
+    s0.className = 'gd-inn-box';
+    s0.innerHTML = `<span class="section-label">1st · ${(match.innings?.[0]?.battingTeam || team.name)}</span><strong class="gd-score-num">${inn0.runs}/${inn0.wickets}</strong><span class="muted">${inn0.oversText} ov · CRR ${inn0.crr}</span>`;
+    const s1 = document.createElement('div');
+    s1.className = 'gd-inn-box';
+    s1.innerHTML = `<span class="section-label">2nd · ${(match.innings?.[1]?.battingTeam || match.opponent || 'Opp')}</span><strong class="gd-score-num">${inn1.runs}/${inn1.wickets}</strong><span class="muted">${inn1.oversText} ov · CRR ${inn1.crr}</span>`;
+    scoreRow.append(s0, s1);
+    snapCard.appendChild(scoreRow);
+    leftCol.appendChild(snapCard);
+
+    // Match Details card
+    const detCard = document.createElement('section');
+    detCard.className = 'card';
+    const dTitle = document.createElement('span');
+    dTitle.className = 'section-label';
+    dTitle.textContent = 'Match Details';
+    const dGrid = document.createElement('div');
+    dGrid.className = 'field-row';
+
+    const oppEdit = document.createElement('input');
+    oppEdit.type = 'text';
+    oppEdit.className = 'ctrl-input';
+    oppEdit.value = match.opponent || '';
+    oppEdit.addEventListener('change', () => {
+      const nextOpp = oppEdit.value.trim() || 'Opposition';
+      const nextInns = Array.isArray(match.innings) ? match.innings.map((inn, i) => (
+        i === 0 ? { ...inn, bowlingTeam: nextOpp } : { ...inn, battingTeam: nextOpp }
+      )) : [];
+      persistMatch({ opponent: nextOpp, innings: nextInns }, true);
+      render();
+    });
+    const oppLbl = document.createElement('label');
+    oppLbl.className = 'field-label';
+    oppLbl.textContent = 'Opponent';
+    oppLbl.appendChild(oppEdit);
+
+    const venEdit = document.createElement('input');
+    venEdit.type = 'text';
+    venEdit.className = 'ctrl-input';
+    venEdit.value = match.venue || '';
+    venEdit.placeholder = 'Oval / ground';
+    venEdit.addEventListener('change', () => { persistMatch({ venue: venEdit.value.trim() }, true); });
+    const venLbl = document.createElement('label');
+    venLbl.className = 'field-label';
+    venLbl.textContent = 'Venue';
+    venLbl.appendChild(venEdit);
+
+    const tossSel = document.createElement('select');
+    tossSel.className = 'ctrl-select';
+    for (const t of TOSS_OPTIONS) {
+      const o = document.createElement('option');
+      o.value = t.id;
+      o.textContent = t.label;
+      if ((match.toss || '') === t.id) o.selected = true;
+      tossSel.appendChild(o);
+    }
+    tossSel.addEventListener('change', () => {
+      const val = tossSel.value;
+      // Auto-align batting/bowling order if no balls bowled yet
+      const hasBalls = (match.innings || []).some((inn) => Array.isArray(inn?.balls) && inn.balls.length > 0);
+      let nextInns = match.innings;
+      if (!hasBalls && val) {
+        const weBatFirst = val === 'won_bat' || val === 'lost_bat';
+        nextInns = [
+          { ...(match.innings?.[0] || {}), battingTeam: weBatFirst ? team.name : (match.opponent || 'Opp'), bowlingTeam: weBatFirst ? (match.opponent || 'Opp') : team.name },
+          { ...(match.innings?.[1] || {}), battingTeam: weBatFirst ? (match.opponent || 'Opp') : team.name, bowlingTeam: weBatFirst ? team.name : (match.opponent || 'Opp') }
+        ];
+      }
+      persistMatch({ toss: val, innings: nextInns }, true);
+      render();
+    });
+    const tossLbl = document.createElement('label');
+    tossLbl.className = 'field-label';
+    tossLbl.textContent = 'Toss';
+    tossLbl.appendChild(tossSel);
+
+    const statusSel = document.createElement('select');
+    statusSel.className = 'ctrl-select';
+    for (const [val, lbl] of [['pre_match', 'Pre-Match'], ['in_progress', 'In Progress'], ['complete', 'Complete']]) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = lbl;
+      if ((match.status || 'pre_match') === val) o.selected = true;
+      statusSel.appendChild(o);
+    }
+    statusSel.addEventListener('change', () => { persistMatch({ status: statusSel.value }, true); });
+    const statusLbl = document.createElement('label');
+    statusLbl.className = 'field-label';
+    statusLbl.textContent = 'Status';
+    statusLbl.appendChild(statusSel);
+
+    const ovIn = document.createElement('input');
+    ovIn.type = 'number';
+    ovIn.className = 'ctrl-input';
+    ovIn.min = '1';
+    ovIn.max = '90';
+    ovIn.value = String(match.oversLimit || 20);
+    ovIn.addEventListener('change', () => {
+      const val = Math.max(1, Number(ovIn.value) || 20);
+      const nextInns = (match.innings || []).map((inn) => ({ ...inn, oversLimit: val }));
+      persistMatch({ oversLimit: val, innings: nextInns }, true);
+    });
+    const ovLbl = document.createElement('label');
+    ovLbl.className = 'field-label';
+    ovLbl.textContent = 'Overs Limit';
+    ovLbl.appendChild(ovIn);
+
+    const maxBwlIn = document.createElement('input');
+    maxBwlIn.type = 'number';
+    maxBwlIn.className = 'ctrl-input';
+    maxBwlIn.min = '1';
+    maxBwlIn.max = '50';
+    maxBwlIn.value = String(match.maxOversPerBowler || 4);
+    maxBwlIn.addEventListener('change', () => {
+      persistMatch({ maxOversPerBowler: Math.max(1, Number(maxBwlIn.value) || 4) }, true);
+    });
+    const maxBwlLbl = document.createElement('label');
+    maxBwlLbl.className = 'field-label';
+    maxBwlLbl.textContent = 'Max Ov / Bowler';
+    maxBwlLbl.appendChild(maxBwlIn);
+
+    const retIn = document.createElement('input');
+    retIn.type = 'number';
+    retIn.className = 'ctrl-input';
+    retIn.min = '0';
+    retIn.max = '200';
+    retIn.value = String(match.retireBalls || 0);
+    retIn.addEventListener('change', () => {
+      persistMatch({ retireBalls: Math.max(0, Number(retIn.value) || 0) }, true);
+    });
+    const retLbl = document.createElement('label');
+    retLbl.className = 'field-label';
+    retLbl.textContent = 'Retire Balls (0 = off)';
+    retLbl.appendChild(retIn);
+
+    dGrid.append(oppLbl, venLbl, tossLbl, statusLbl, ovLbl, maxBwlLbl, retLbl);
+    detCard.append(dTitle, dGrid);
+    leftCol.appendChild(detCard);
+
+    // Pre-Match Checklist
+    const chkCard = document.createElement('section');
+    chkCard.className = 'card';
+    const chkDet = document.createElement('details');
+    chkDet.className = 'field-details';
+    chkDet.open = Boolean(local.checklistOpen);
+    chkDet.addEventListener('toggle', () => { local.checklistOpen = chkDet.open; });
+    const chkList = Array.isArray(match.checklist) && match.checklist.length
+      ? match.checklist
+      : DEFAULT_MATCH_CHECKLIST;
+    const chkDone = chkList.filter((c) => c.done).length;
+    const chkSum = document.createElement('summary');
+    chkSum.textContent = `Pre-Match Checklist (${chkDone}/${chkList.length})`;
+    chkDet.appendChild(chkSum);
+    const chkWrap = document.createElement('div');
+    chkWrap.className = 'drill-queue';
+    chkList.forEach((item, idx) => {
+      const lbl = document.createElement('label');
+      lbl.className = `check-pill${item.done ? ' done-pill' : ''}`;
+      lbl.style.justifyContent = 'flex-start';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = Boolean(item.done);
+      cb.addEventListener('change', () => {
+        const nextChk = chkList.map((c, i) => (i === idx ? { ...c, done: cb.checked } : c));
+        persistMatch({ checklist: nextChk }, true);
+        render();
+      });
+      lbl.append(cb, document.createTextNode(item.label));
+      chkWrap.appendChild(lbl);
+    });
+    chkDet.appendChild(chkWrap);
+    chkCard.appendChild(chkDet);
+    leftCol.appendChild(chkCard);
+
+    // Right Column: Match-Day XI, Captain/Keeper, Fair Rotation & Notes
+    const rightCol = document.createElement('div');
+    rightCol.className = 'field-panel-wrap';
+
+    const xiCard = document.createElement('section');
+    xiCard.className = 'card';
+    const squad = getSquadNames(team, st.players);
+    const xiSet = new Set(Array.isArray(match.selectedPlayers) ? match.selectedPlayers : []);
+    const xiHead = document.createElement('div');
+    xiHead.className = 'card-head';
+    const xiTitle = document.createElement('span');
+    xiTitle.className = 'section-label';
+    xiTitle.textContent = `Match-Day Squad (${xiSet.size} selected)`;
+    xiHead.appendChild(xiTitle);
+    xiCard.appendChild(xiHead);
+
+    const roleRow = document.createElement('div');
+    roleRow.className = 'field-row';
+    const capSel = document.createElement('select');
+    capSel.className = 'ctrl-select';
+    const wkSel = document.createElement('select');
+    wkSel.className = 'ctrl-select';
+    for (const [sel, currentVal] of [[capSel, match.captain || ''], [wkSel, match.keeper || '']]) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = 'Not set';
+      sel.appendChild(none);
+      for (const nm of squad) {
+        const o = document.createElement('option');
+        o.value = nm;
+        o.textContent = nm;
+        if (nm === currentVal) o.selected = true;
+        sel.appendChild(o);
+      }
+    }
+    capSel.addEventListener('change', () => { persistMatch({ captain: capSel.value }, true); });
+    wkSel.addEventListener('change', () => { persistMatch({ keeper: wkSel.value }, true); });
+    const capLbl = document.createElement('label');
+    capLbl.className = 'field-label';
+    capLbl.textContent = 'Captain (C)';
+    capLbl.appendChild(capSel);
+    const wkLbl = document.createElement('label');
+    wkLbl.className = 'field-label';
+    wkLbl.textContent = 'Wicketkeeper (WK)';
+    wkLbl.appendChild(wkSel);
+    roleRow.append(capLbl, wkLbl);
+    xiCard.appendChild(roleRow);
+
+    if (!squad.length) {
+      const emp = document.createElement('p');
+      emp.className = 'muted';
+      emp.style.margin = '0';
+      emp.textContent = 'No squad roster loaded for this team yet.';
+      xiCard.appendChild(emp);
+    } else {
+      const chipWrap = document.createElement('div');
+      chipWrap.className = 'chip-grid';
+      for (const nm of squad) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isOn = xiSet.has(nm);
+        chip.className = `tap-chip${isOn ? ' selected' : ''}`;
+        chip.setAttribute('aria-pressed', String(isOn));
+        const suffix = [nm === match.captain ? 'C' : '', nm === match.keeper ? 'WK' : ''].filter(Boolean).join('/');
+        chip.textContent = suffix ? `${nm} (${suffix})` : nm;
+        chip.addEventListener('click', () => {
+          const next = new Set(Array.isArray(match.selectedPlayers) ? match.selectedPlayers : []);
+          if (next.has(nm)) next.delete(nm);
+          else next.add(nm);
+          persistMatch({ selectedPlayers: Array.from(next) }, true);
+          render();
+        });
+        chipWrap.appendChild(chip);
+      }
+      xiCard.appendChild(chipWrap);
+    }
+    rightCol.appendChild(xiCard);
+
+    // Fair Rotation Board (live from Scorebook)
+    const rotCard = document.createElement('section');
+    rotCard.className = 'card';
+    const rotDet = document.createElement('details');
+    rotDet.className = 'field-details';
+    rotDet.open = Boolean(local.rotationOpen);
+    rotDet.addEventListener('toggle', () => { local.rotationOpen = rotDet.open; });
+    const rotSum = document.createElement('summary');
+    rotSum.textContent = 'Fair Rotation & Overs Board';
+    rotDet.appendChild(rotSum);
+    const rotMap = buildPlayerRotationMap(match);
+    const xiArr = Array.from(xiSet);
+    if (!xiArr.length) {
+      const emp = document.createElement('p');
+      emp.className = 'muted';
+      emp.style.margin = '0';
+      emp.textContent = 'Select players above to track batting and bowling fairness during the match.';
+      rotDet.appendChild(emp);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'drill-queue';
+      for (const nm of xiArr) {
+        const info = rotMap.get(nm) || { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 };
+        const row = document.createElement('div');
+        row.className = 'drill-item';
+        const head = document.createElement('div');
+        head.className = 'drill-item-head';
+        const leftN = document.createElement('strong');
+        leftN.textContent = nm;
+        const pills = document.createElement('div');
+        pills.className = 'btn-group';
+        const batP = document.createElement('span');
+        batP.className = `pill ${info.batted ? 'pill-ok' : ''}`;
+        batP.textContent = info.batted ? `Bat: ${info.batSummary}` : 'Yet to bat';
+        const bowlP = document.createElement('span');
+        bowlP.className = `pill ${info.bowledOvers !== '0.0' ? 'pill-warn' : ''}`;
+        bowlP.textContent = info.bowledOvers !== '0.0' ? `Bowl: ${info.bowledOvers} ov (${info.wickets}w)` : '0.0 ov';
+        pills.append(batP, bowlP);
+        head.append(leftN, pills);
+        row.appendChild(head);
+        list.appendChild(row);
+      }
+      rotDet.appendChild(list);
+    }
+    rotCard.appendChild(rotDet);
+    rightCol.appendChild(rotCard);
+
+    // Notes card
+    const noteCard = document.createElement('section');
+    noteCard.className = 'card';
+    const noteLbl = document.createElement('label');
+    noteLbl.className = 'field-label';
+    noteLbl.textContent = 'GameDay & Post-Match Notes';
+    const noteTa = document.createElement('textarea');
+    noteTa.className = 'ctrl-textarea';
+    noteTa.placeholder = 'Bowling plan, batting order reminders, post-match highlights...';
+    noteTa.value = match.notes || '';
+    noteLbl.appendChild(noteTa);
+    const saveNoteBtn = document.createElement('button');
+    saveNoteBtn.type = 'button';
+    saveNoteBtn.className = 'btn btn-primary';
+    saveNoteBtn.textContent = 'Save Notes';
+    saveNoteBtn.addEventListener('click', () => {
+      persistMatch({ notes: noteTa.value.trim() }, true);
+      onToast?.('GameDay notes saved');
+    });
+    noteCard.append(noteLbl, saveNoteBtn);
+    rightCol.appendChild(noteCard);
+
+    grid.append(leftCol, rightCol);
+    wrap.appendChild(grid);
+    container.appendChild(wrap);
+  }
+
+  function destroy() {}
+
+  return { render, destroy };
+}

@@ -13,7 +13,7 @@ import {
   saveSessionVoiceovers,
   uploadRecordingMedia
 } from './supabaseClient.js';
-import { saveTeamTrainingPlan, saveTeamFieldPlans } from './coachingData.js';
+import { saveTeamTrainingPlan, saveTeamFieldPlans, saveTeamGameDays } from './coachingData.js';
 
 export function makeOutboxId(prefix = 'ob') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -144,7 +144,8 @@ function mergeSavedTeam(teamsCache, saved, fallbackTeam) {
         playerCount: Math.max(saved.players?.length || 0, teamsCache[idx].playerCount || 0),
         rosterLoaded: Boolean(teamsCache[idx].rosterLoaded || saved.players?.length),
         isFavorite: teamsCache[idx].isFavorite,
-        fieldPlans: Array.isArray(saved.fieldPlans) ? saved.fieldPlans : (teamsCache[idx].fieldPlans || [])
+        fieldPlans: Array.isArray(saved.fieldPlans) ? saved.fieldPlans : (teamsCache[idx].fieldPlans || []),
+        gameDays: Array.isArray(saved.gameDays) ? saved.gameDays : (teamsCache[idx].gameDays || [])
       }
     : saved;
   if (idx >= 0) teamsCache[idx] = merged;
@@ -310,6 +311,26 @@ export async function syncFieldOutbox({ teamsCache = [], onTeamUpdated = null, o
             return existing;
           })();
       const saved = await saveTeamFieldPlans(team, nextList);
+      const merged = mergeSavedTeam(teamsCache, saved, team);
+      onTeamUpdated?.(merged);
+    },
+
+    gameday_save: async (item) => {
+      const team = findTeamInCache(teamsCache, item.teamName);
+      if (!team) throw new Error(`Team "${item.teamName}" not found in workspace.`);
+      const match = item.match;
+      if (!match || !match.id) throw new Error('Missing game day payload.');
+      const existing = Array.isArray(team.gameDays) ? [...team.gameDays] : [];
+      const nextList = item.action === 'delete'
+        ? existing.filter((m) => m && m.id !== match.id)
+        : (() => {
+            const idx = existing.findIndex((m) => m && m.id === match.id);
+            if (idx >= 0) existing[idx] = match;
+            else existing.unshift(match);
+            existing.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+            return existing;
+          })();
+      const saved = await saveTeamGameDays(team, nextList);
       const merged = mergeSavedTeam(teamsCache, saved, team);
       onTeamUpdated?.(merged);
     }

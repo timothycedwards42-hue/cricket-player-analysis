@@ -22,12 +22,16 @@ import { createAuthUi } from '../ui/authGate.js';
 import { createTrainingTimerPanel } from './trainingTimerPanel.js';
 import { createVoiceMemoPanel } from './voiceMemoPanel.js';
 import { createFieldPlannerPanel } from './fieldPlannerPanel.js';
+import { createGameDayPanel } from './gameDayPanel.js';
+import { createScorebookPanel } from './scorebookPanel.js';
 
 const root = document.getElementById('field-app');
 const TABS = [
-  { id: 'timer', label: 'Training Timer' },
-  { id: 'memo', label: 'Voice Memos' },
-  { id: 'field', label: 'Field Planner' }
+  { id: 'timer', label: 'Timer' },
+  { id: 'memo', label: 'Memos' },
+  { id: 'field', label: 'Field' },
+  { id: 'gameday', label: 'GameDay' },
+  { id: 'score', label: 'Score' }
 ];
 
 const state = {
@@ -37,6 +41,8 @@ const state = {
   syncing: false,
   refreshing: false,
   activeTab: 'timer',
+  activeMatchTeam: '',
+  activeMatchId: '',
   teams: [],
   players: [],
   outbox: [],
@@ -49,6 +55,9 @@ let toastTimer = null;
 let timerPanel = null;
 let memoPanel = null;
 let plannerPanel = null;
+let gameDayPanel = null;
+let scorePanel = null;
+let matchSyncTimer = null;
 let authUi = null;
 let pendingHashTeam = '';
 let pendingHashSession = '';
@@ -234,6 +243,50 @@ async function handleSaveTeamFieldPlan(teamName, plan, action = 'upsert') {
   }
 }
 
+async function handleSaveMatch(teamName, match, action = 'upsert', immediate = false) {
+  if (!teamName || !match || !match.id) return;
+  updateTeamLocal(teamName, (team) => {
+    const list = Array.isArray(team.gameDays) ? [...team.gameDays] : [];
+    if (action === 'delete') {
+      team.gameDays = list.filter((m) => m && m.id !== match.id);
+    } else {
+      const idx = list.findIndex((m) => m && m.id === match.id);
+      if (idx >= 0) list[idx] = match;
+      else list.unshift(match);
+      list.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      team.gameDays = list;
+    }
+  });
+  await enqueueOutbox({
+    id: `gd_${teamName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${match.id}`,
+    type: 'gameday_save',
+    teamName,
+    match,
+    action
+  });
+  await refreshOutboxState();
+
+  if (matchSyncTimer) {
+    window.clearTimeout(matchSyncTimer);
+    matchSyncTimer = null;
+  }
+
+  if (!state.online) {
+    if (immediate) showToast(action === 'delete' ? 'Match deleted offline — queued' : 'Saved offline — queued to sync');
+    return;
+  }
+
+  if (immediate) {
+    await runSyncNow({ silent: true });
+    if (action === 'delete') showToast('Match deleted');
+  } else {
+    matchSyncTimer = window.setTimeout(() => {
+      matchSyncTimer = null;
+      if (state.online && !state.syncing) runSyncNow({ silent: true });
+    }, 1800);
+  }
+}
+
 async function handleDeleteOutboxItem(id) {
   await removeOutboxItem(id);
   await refreshOutboxState();
@@ -289,6 +342,8 @@ function renderActivePanel() {
   if (state.activeTab === 'timer') timerPanel?.render();
   else if (state.activeTab === 'memo') memoPanel?.render();
   else if (state.activeTab === 'field') plannerPanel?.render();
+  else if (state.activeTab === 'gameday') gameDayPanel?.render();
+  else if (state.activeTab === 'score') scorePanel?.render();
 }
 
 function renderRestrictedPlayer() {
@@ -477,13 +532,26 @@ function renderShell() {
   pField.setAttribute('aria-labelledby', 'tab-field');
   pField.hidden = state.activeTab !== 'field';
 
-  main.append(pTimer, pMemo, pField);
+  const pGameDay = document.createElement('section');
+  pGameDay.id = 'panel-gameday';
+  pGameDay.setAttribute('role', 'tabpanel');
+  pGameDay.setAttribute('aria-labelledby', 'tab-gameday');
+  pGameDay.hidden = state.activeTab !== 'gameday';
+
+  const pScore = document.createElement('section');
+  pScore.id = 'panel-score';
+  pScore.setAttribute('role', 'tabpanel');
+  pScore.setAttribute('aria-labelledby', 'tab-score');
+  pScore.hidden = state.activeTab !== 'score';
+
+  main.append(pTimer, pMemo, pField, pGameDay, pScore);
   shell.append(header, tablist, main);
   root.appendChild(shell);
 
   timerPanel = createTrainingTimerPanel(pTimer, {
     getState: () => state,
     onSaveSessionUpdate: handleSaveSessionUpdate,
+    onDeleteSession: handleDeleteSession,
     onToast: showToast
   });
   memoPanel = createVoiceMemoPanel(pMemo, {
@@ -496,6 +564,25 @@ function renderShell() {
   plannerPanel = createFieldPlannerPanel(pField, {
     getState: () => state,
     onSaveTeamFieldPlan: handleSaveTeamFieldPlan,
+    onToast: showToast
+  });
+  gameDayPanel = createGameDayPanel(pGameDay, {
+    getState: () => state,
+    onSelectMatch: (teamName, matchId) => {
+      state.activeMatchTeam = teamName || '';
+      state.activeMatchId = matchId || '';
+    },
+    onSaveMatch: handleSaveMatch,
+    onOpenScorebook: () => selectTab('score'),
+    onToast: showToast
+  });
+  scorePanel = createScorebookPanel(pScore, {
+    getState: () => state,
+    onSelectMatch: (teamName, matchId) => {
+      state.activeMatchTeam = teamName || '';
+      state.activeMatchId = matchId || '';
+    },
+    onSaveMatch: handleSaveMatch,
     onToast: showToast
   });
 
@@ -545,7 +632,7 @@ async function refreshFromCloud({ silent = false } = {}) {
   try {
     await refreshOutboxState();
     const hasPendingTeamMutation = state.outbox.some((it) => (
-      it && (it.type === 'session_update' || it.type === 'session_delete' || it.type === 'team_note' || it.type === 'field_plan_save')
+      it && (it.type === 'session_update' || it.type === 'session_delete' || it.type === 'team_note' || it.type === 'field_plan_save' || it.type === 'gameday_save')
     ));
     if (hasPendingTeamMutation) {
       await runSyncNow({ silent: true });
@@ -565,7 +652,7 @@ async function refreshFromCloud({ silent = false } = {}) {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && initializedShell && state.online) {
     const hasPending = state.outbox.some((it) => (
-      it && (it.type === 'session_update' || it.type === 'session_delete')
+      it && (it.type === 'session_update' || it.type === 'session_delete' || it.type === 'gameday_save')
     ));
     if (!hasPending) refreshFromCloud({ silent: true });
   }
