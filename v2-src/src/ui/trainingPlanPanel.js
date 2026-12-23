@@ -6,7 +6,7 @@ function makeDrillId() {
   return `drill_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function getDrillCategory(d) {
+export function getDrillCategory(d) {
   const raw = String(d?.category || d?.discipline || '').trim().toLowerCase();
   if (raw.includes('bowl')) return 'Bowling';
   if (raw.includes('field')) return 'Fielding';
@@ -294,17 +294,26 @@ export function renderTrainingPlanPanel(state, audience, handlers) {
     statusSeg.appendChild(b);
   }
 
+  // Status + visibility scoped pool for per-discipline option counts
+  const poolForDiscCounts = visibleDrills.filter((d) => {
+    if (statusFilter === 'active' && d.mastered) return false;
+    if (statusFilter === 'mastered' && !d.mastered) return false;
+    if (visFilter !== 'all' && getDrillVisibility(d) !== visFilter) return false;
+    return true;
+  });
+
   const discSel = document.createElement('select');
   discSel.className = 'mini-select';
   discSel.setAttribute('aria-label', 'Filter drills by discipline');
   const allDiscOpt = document.createElement('option');
   allDiscOpt.value = 'all';
-  allDiscOpt.textContent = 'All Disciplines';
+  allDiscOpt.textContent = `All Disciplines (${poolForDiscCounts.length})`;
   discSel.appendChild(allDiscOpt);
   for (const cat of CATEGORIES) {
+    const cnt = poolForDiscCounts.filter((d) => getDrillCategory(d) === cat).length;
     const o = document.createElement('option');
     o.value = cat.toLowerCase();
-    o.textContent = cat;
+    o.textContent = `${cat} (${cnt})`;
     if (discFilter === cat.toLowerCase()) o.selected = true;
     discSel.appendChild(o);
   }
@@ -331,7 +340,11 @@ export function renderTrainingPlanPanel(state, audience, handlers) {
 
   // Add Drill Form
   if (state.trainingPlanAdding && audience.canManageDrills) {
+    const defaultCat = discFilter !== 'all'
+      ? (CATEGORIES.find((c) => c.toLowerCase() === discFilter) || 'Batting')
+      : 'Batting';
     const addForm = createDrillForm({
+      initial: { category: defaultCat },
       submitLabel: 'Save Drill',
       onSubmit: async (fields) => {
         const nextDrill = {
@@ -374,258 +387,287 @@ export function renderTrainingPlanPanel(state, audience, handlers) {
     return panel;
   }
 
-  const grid = document.createElement('div');
-  grid.className = 'plan-grid';
+  const groups = CATEGORIES
+    .map((cat) => ({
+      cat,
+      items: filtered.filter((d) => getDrillCategory(d) === cat)
+    }))
+    .filter((g) => g.items.length > 0);
 
-  for (const d of filtered) {
-    const rawIdx = allDrills.indexOf(d);
-    const dKey = d.id || `idx_${rawIdx}`;
-    const isEditing = audience.canManageDrills && state.trainingPlanEditingId && state.trainingPlanEditingId === dKey;
+  for (const group of groups) {
+    const groupWrap = document.createElement('div');
+    groupWrap.className = 'plan-group';
 
-    const card = document.createElement('div');
-    card.className = `plan-card${d.mastered ? ' mastered' : ''}`;
+    const gHead = document.createElement('div');
+    gHead.className = 'plan-group-head';
+    const gPill = document.createElement('span');
+    gPill.className = `pill ${group.cat === 'Batting' ? 'pill-batting' : (group.cat === 'Bowling' ? 'pill-bowling' : '')}`;
+    gPill.textContent = group.cat;
+    const gTitle = document.createElement('span');
+    gTitle.className = 'plan-group-title';
+    gTitle.textContent = `${group.cat} Drills (${group.items.length})`;
+    gHead.append(gPill, gTitle);
+    groupWrap.appendChild(gHead);
 
-    if (isEditing) {
-      const editForm = createDrillForm({
-        initial: d,
-        submitLabel: 'Save Changes',
-        onSubmit: async (fields) => {
-          const nextDrills = allDrills.map((item, i) => (
-            i === rawIdx ? { ...item, ...fields, updatedAt: new Date().toISOString() } : item
-          ));
-          await handlers.onSaveTrainingPlan?.(nextDrills, 'Drill updated', {
-            trainingPlanEditingId: ''
-          });
-        },
-        onCancel: () => handlers.onTrainingPlanFilterChange?.({ trainingPlanEditingId: '' })
-      });
-      card.appendChild(editForm);
-      grid.appendChild(card);
-      continue;
-    }
+    const grid = document.createElement('div');
+    grid.className = 'plan-grid';
 
-    const cat = getDrillCategory(d);
-    const vis = getDrillVisibility(d);
-    const head = document.createElement('div');
-    head.className = 'finding-top';
-    const nameEl = document.createElement('span');
-    nameEl.className = 'drill-name';
-    nameEl.textContent = d.name || d.title || 'Drill';
+    group.items.forEach((d, groupIdx) => {
+      const rawIdx = allDrills.indexOf(d);
+      const dKey = d.id || `idx_${rawIdx}`;
+      const isEditing = audience.canManageDrills && state.trainingPlanEditingId && state.trainingPlanEditingId === dKey;
 
-    const badges = document.createElement('span');
-    badges.className = 'finding-top-meta';
-    const catPill = document.createElement('span');
-    catPill.className = `pill ${cat === 'Batting' ? 'pill-batting' : (cat === 'Bowling' ? 'pill-bowling' : '')}`;
-    catPill.textContent = cat;
-    badges.appendChild(catPill);
+      const card = document.createElement('div');
+      card.className = `plan-card${d.mastered ? ' mastered' : ''}`;
 
-    if (audience.canManageDrills) {
-      const visBtn = document.createElement('button');
-      visBtn.type = 'button';
-      visBtn.className = `pill pill-clickable ${vis === 'coach' ? 'pill-bowling' : 'pill-batting'}`;
-      visBtn.textContent = vis === 'coach' ? 'Coach Only' : 'Player';
-      visBtn.title = 'Click to toggle between Player-visible and Coach Only';
-      visBtn.addEventListener('click', () => {
-        const nextVis = vis === 'coach' ? 'player' : 'coach';
-        const nextDrills = allDrills.map((item, i) => (
-          i === rawIdx ? { ...item, visibility: nextVis, updatedAt: new Date().toISOString() } : item
-        ));
-        handlers.onSaveTrainingPlan?.(
-          nextDrills,
-          nextVis === 'coach' ? 'Moved drill to Coach Only' : 'Shared drill with Player View'
-        );
-      });
-      badges.appendChild(visBtn);
-    }
-
-    if (d.mastered) {
-      const mp = document.createElement('span');
-      mp.className = 'pill pill-accent';
-      mp.textContent = 'Mastered';
-      badges.appendChild(mp);
-    }
-    head.append(nameEl, badges);
-    card.appendChild(head);
-
-    const metaParts = [d.targetTheme || d.focus || d.pillar, d.reps || d.volume].filter(Boolean);
-    if (metaParts.length) {
-      const meta = document.createElement('div');
-      meta.className = 'finding-meta';
-      meta.textContent = metaParts.join(' · ');
-      card.appendChild(meta);
-    }
-
-    if (d.cue) {
-      const cueEl = document.createElement('div');
-      cueEl.className = 'plan-cue';
-      cueEl.textContent = `Cue: ${d.cue}`;
-      card.appendChild(cueEl);
-    }
-
-    const pCount = Number(d.practiceCount || 0);
-    if (pCount > 0 || d.lastPracticedAt) {
-      const pLine = document.createElement('div');
-      pLine.className = 'kpi-sub';
-      pLine.textContent = [
-        pCount > 0 ? `Practiced ${pCount}×` : '',
-        d.lastPracticedAt ? `Last ${d.lastPracticedAt}` : ''
-      ].filter(Boolean).join(' · ');
-      card.appendChild(pLine);
-    }
-
-    const whyTxt = d.why || d.description || '';
-    const stepsArr = Array.isArray(d.steps) ? d.steps.filter(Boolean) : [];
-    const setupTxt = String(d.setup || '').trim();
-    if (whyTxt || stepsArr.length || setupTxt) {
-      const det = document.createElement('details');
-      det.className = 'summary-drill-details';
-      const sum = document.createElement('summary');
-      sum.textContent = 'Why & Steps';
-      det.appendChild(sum);
-      if (whyTxt) {
-        const p = document.createElement('div');
-        p.className = 'kpi-sub';
-        p.style.marginTop = '4px';
-        p.textContent = whyTxt;
-        det.appendChild(p);
-      }
-      if (setupTxt) {
-        const p = document.createElement('div');
-        p.className = 'kpi-sub';
-        p.style.marginTop = '4px';
-        p.textContent = `Setup: ${setupTxt}`;
-        det.appendChild(p);
-      }
-      if (stepsArr.length) {
-        const ol = document.createElement('ol');
-        ol.className = 'summary-drill-steps';
-        for (const step of stepsArr) {
-          const li = document.createElement('li');
-          li.textContent = step;
-          ol.appendChild(li);
-        }
-        det.appendChild(ol);
-      }
-      card.appendChild(det);
-    }
-
-    // Actions row
-    const actions = document.createElement('div');
-    actions.className = 'plan-card-actions';
-
-    const leftActs = document.createElement('div');
-    leftActs.className = 'btn-group';
-    if (audience.canLogPractice) {
-      const pracBtn = document.createElement('button');
-      pracBtn.type = 'button';
-      pracBtn.className = 'btn';
-      const today = new Date().toISOString().slice(0, 10);
-      pracBtn.textContent = d.lastPracticedAt === today ? 'Practiced Again' : 'Practiced Today';
-      pracBtn.addEventListener('click', () => {
-        const nextDrills = allDrills.map((item, i) => (
-          i === rawIdx
-            ? {
-                ...item,
-                practiceCount: Number(item.practiceCount || 0) + 1,
-                lastPracticedAt: today
-              }
-            : item
-        ));
-        handlers.onSaveTrainingPlan?.(nextDrills, `Logged practice for ${d.name || d.title || 'drill'}`);
-      });
-      leftActs.appendChild(pracBtn);
-    }
-
-    if (audience.canManageDrills) {
-      const masBtn = document.createElement('button');
-      masBtn.type = 'button';
-      masBtn.className = 'btn';
-      masBtn.textContent = d.mastered ? 'Reactivate' : 'Mark Mastered';
-      masBtn.addEventListener('click', () => {
-        const nextMastered = !d.mastered;
-        const nextDrills = allDrills.map((item, i) => (
-          i === rawIdx
-            ? {
-                ...item,
-                mastered: nextMastered,
-                masteredAt: nextMastered ? new Date().toISOString() : ''
-              }
-            : item
-        ));
-        handlers.onSaveTrainingPlan?.(
-          nextDrills,
-          nextMastered ? 'Drill marked mastered' : 'Drill reactivated'
-        );
-      });
-      leftActs.appendChild(masBtn);
-    }
-
-    actions.appendChild(leftActs);
-
-    if (audience.canManageDrills) {
-      const rightActs = document.createElement('div');
-      rightActs.className = 'btn-group';
-
-      const upBtn = document.createElement('button');
-      upBtn.type = 'button';
-      upBtn.className = 'btn';
-      upBtn.textContent = '↑';
-      upBtn.title = 'Move drill up';
-      upBtn.disabled = rawIdx <= 0;
-      upBtn.addEventListener('click', () => {
-        if (rawIdx <= 0) return;
-        const nextDrills = [...allDrills];
-        const tmp = nextDrills[rawIdx - 1];
-        nextDrills[rawIdx - 1] = nextDrills[rawIdx];
-        nextDrills[rawIdx] = tmp;
-        handlers.onSaveTrainingPlan?.(nextDrills, 'Drill order updated');
-      });
-
-      const dnBtn = document.createElement('button');
-      dnBtn.type = 'button';
-      dnBtn.className = 'btn';
-      dnBtn.textContent = '↓';
-      dnBtn.title = 'Move drill down';
-      dnBtn.disabled = rawIdx < 0 || rawIdx >= allDrills.length - 1;
-      dnBtn.addEventListener('click', () => {
-        if (rawIdx < 0 || rawIdx >= allDrills.length - 1) return;
-        const nextDrills = [...allDrills];
-        const tmp = nextDrills[rawIdx + 1];
-        nextDrills[rawIdx + 1] = nextDrills[rawIdx];
-        nextDrills[rawIdx] = tmp;
-        handlers.onSaveTrainingPlan?.(nextDrills, 'Drill order updated');
-      });
-
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'btn';
-      editBtn.textContent = 'Edit';
-      editBtn.addEventListener('click', () => {
-        handlers.onTrainingPlanFilterChange?.({
-          trainingPlanEditingId: dKey,
-          trainingPlanAdding: false
+      if (isEditing) {
+        const editForm = createDrillForm({
+          initial: d,
+          submitLabel: 'Save Changes',
+          onSubmit: async (fields) => {
+            const nextDrills = allDrills.map((item, i) => (
+              i === rawIdx ? { ...item, ...fields, updatedAt: new Date().toISOString() } : item
+            ));
+            await handlers.onSaveTrainingPlan?.(nextDrills, 'Drill updated', {
+              trainingPlanEditingId: ''
+            });
+          },
+          onCancel: () => handlers.onTrainingPlanFilterChange?.({ trainingPlanEditingId: '' })
         });
-      });
+        card.appendChild(editForm);
+        grid.appendChild(card);
+        return;
+      }
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn btn-danger-soft';
-      delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', () => {
-        const nm = d.name || d.title || 'this drill';
-        if (!window.confirm(`Delete "${nm}" from ${state.selectedPlayer || 'this player'}'s training plan?`)) return;
-        const nextDrills = allDrills.filter((_, i) => i !== rawIdx);
-        handlers.onSaveTrainingPlan?.(nextDrills, 'Drill deleted');
-      });
+      const cat = getDrillCategory(d);
+      const vis = getDrillVisibility(d);
+      const head = document.createElement('div');
+      head.className = 'finding-top';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'drill-name';
+      nameEl.textContent = d.name || d.title || 'Drill';
 
-      rightActs.append(upBtn, dnBtn, editBtn, delBtn);
-      actions.appendChild(rightActs);
-    }
+      const badges = document.createElement('span');
+      badges.className = 'finding-top-meta';
+      const catPill = document.createElement('span');
+      catPill.className = `pill ${cat === 'Batting' ? 'pill-batting' : (cat === 'Bowling' ? 'pill-bowling' : '')}`;
+      catPill.textContent = cat;
+      badges.appendChild(catPill);
 
-    card.appendChild(actions);
-    grid.appendChild(card);
+      if (audience.canManageDrills) {
+        const visBtn = document.createElement('button');
+        visBtn.type = 'button';
+        visBtn.className = `pill pill-clickable ${vis === 'coach' ? 'pill-bowling' : 'pill-batting'}`;
+        visBtn.textContent = vis === 'coach' ? 'Coach Only' : 'Player';
+        visBtn.title = 'Click to toggle between Player-visible and Coach Only';
+        visBtn.addEventListener('click', () => {
+          const nextVis = vis === 'coach' ? 'player' : 'coach';
+          const nextDrills = allDrills.map((item, i) => (
+            i === rawIdx ? { ...item, visibility: nextVis, updatedAt: new Date().toISOString() } : item
+          ));
+          handlers.onSaveTrainingPlan?.(
+            nextDrills,
+            nextVis === 'coach' ? 'Moved drill to Coach Only' : 'Shared drill with Player View'
+          );
+        });
+        badges.appendChild(visBtn);
+      }
+
+      if (d.mastered) {
+        const mp = document.createElement('span');
+        mp.className = 'pill pill-accent';
+        mp.textContent = 'Mastered';
+        badges.appendChild(mp);
+      }
+      head.append(nameEl, badges);
+      card.appendChild(head);
+
+      const metaParts = [d.targetTheme || d.focus || d.pillar, d.reps || d.volume].filter(Boolean);
+      if (metaParts.length) {
+        const meta = document.createElement('div');
+        meta.className = 'finding-meta';
+        meta.textContent = metaParts.join(' · ');
+        card.appendChild(meta);
+      }
+
+      if (d.cue) {
+        const cueEl = document.createElement('div');
+        cueEl.className = 'plan-cue';
+        cueEl.textContent = `Cue: ${d.cue}`;
+        card.appendChild(cueEl);
+      }
+
+      const pCount = Number(d.practiceCount || 0);
+      if (pCount > 0 || d.lastPracticedAt) {
+        const pLine = document.createElement('div');
+        pLine.className = 'kpi-sub';
+        pLine.textContent = [
+          pCount > 0 ? `Practiced ${pCount}×` : '',
+          d.lastPracticedAt ? `Last ${d.lastPracticedAt}` : ''
+        ].filter(Boolean).join(' · ');
+        card.appendChild(pLine);
+      }
+
+      const whyTxt = d.why || d.description || '';
+      const stepsArr = Array.isArray(d.steps) ? d.steps.filter(Boolean) : [];
+      const setupTxt = String(d.setup || '').trim();
+      if (whyTxt || stepsArr.length || setupTxt) {
+        const det = document.createElement('details');
+        det.className = 'summary-drill-details';
+        const sum = document.createElement('summary');
+        sum.textContent = 'Why & Steps';
+        det.appendChild(sum);
+        if (whyTxt) {
+          const p = document.createElement('div');
+          p.className = 'kpi-sub';
+          p.style.marginTop = '4px';
+          p.textContent = whyTxt;
+          det.appendChild(p);
+        }
+        if (setupTxt) {
+          const p = document.createElement('div');
+          p.className = 'kpi-sub';
+          p.style.marginTop = '4px';
+          p.textContent = `Setup: ${setupTxt}`;
+          det.appendChild(p);
+        }
+        if (stepsArr.length) {
+          const ol = document.createElement('ol');
+          ol.className = 'summary-drill-steps';
+          for (const step of stepsArr) {
+            const li = document.createElement('li');
+            li.textContent = step;
+            ol.appendChild(li);
+          }
+          det.appendChild(ol);
+        }
+        card.appendChild(det);
+      }
+
+      // Actions row
+      const actions = document.createElement('div');
+      actions.className = 'plan-card-actions';
+
+      const leftActs = document.createElement('div');
+      leftActs.className = 'btn-group';
+      if (audience.canLogPractice) {
+        const pracBtn = document.createElement('button');
+        pracBtn.type = 'button';
+        pracBtn.className = 'btn';
+        const today = new Date().toISOString().slice(0, 10);
+        pracBtn.textContent = d.lastPracticedAt === today ? 'Practiced Again' : 'Practiced Today';
+        pracBtn.addEventListener('click', () => {
+          const nextDrills = allDrills.map((item, i) => (
+            i === rawIdx
+              ? {
+                  ...item,
+                  practiceCount: Number(item.practiceCount || 0) + 1,
+                  lastPracticedAt: today
+                }
+              : item
+          ));
+          handlers.onSaveTrainingPlan?.(nextDrills, `Logged practice for ${d.name || d.title || 'drill'}`);
+        });
+        leftActs.appendChild(pracBtn);
+      }
+
+      if (audience.canManageDrills) {
+        const masBtn = document.createElement('button');
+        masBtn.type = 'button';
+        masBtn.className = 'btn';
+        masBtn.textContent = d.mastered ? 'Reactivate' : 'Mark Mastered';
+        masBtn.addEventListener('click', () => {
+          const nextMastered = !d.mastered;
+          const nextDrills = allDrills.map((item, i) => (
+            i === rawIdx
+              ? {
+                  ...item,
+                  mastered: nextMastered,
+                  masteredAt: nextMastered ? new Date().toISOString() : ''
+                }
+              : item
+          ));
+          handlers.onSaveTrainingPlan?.(
+            nextDrills,
+            nextMastered ? 'Drill marked mastered' : 'Drill reactivated'
+          );
+        });
+        leftActs.appendChild(masBtn);
+      }
+
+      actions.appendChild(leftActs);
+
+      if (audience.canManageDrills) {
+        const rightActs = document.createElement('div');
+        rightActs.className = 'btn-group';
+
+        const prevGroupDrill = groupIdx > 0 ? group.items[groupIdx - 1] : null;
+        const prevRawIdx = prevGroupDrill ? allDrills.indexOf(prevGroupDrill) : -1;
+        const nextGroupDrill = groupIdx < group.items.length - 1 ? group.items[groupIdx + 1] : null;
+        const nextRawIdx = nextGroupDrill ? allDrills.indexOf(nextGroupDrill) : -1;
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'btn';
+        upBtn.textContent = '↑';
+        upBtn.title = `Move up within ${group.cat} drills`;
+        upBtn.disabled = groupIdx <= 0 || prevRawIdx < 0;
+        upBtn.addEventListener('click', () => {
+          if (prevRawIdx < 0 || rawIdx < 0) return;
+          const nextDrills = [...allDrills];
+          const tmp = nextDrills[prevRawIdx];
+          nextDrills[prevRawIdx] = nextDrills[rawIdx];
+          nextDrills[rawIdx] = tmp;
+          handlers.onSaveTrainingPlan?.(nextDrills, 'Drill order updated');
+        });
+
+        const dnBtn = document.createElement('button');
+        dnBtn.type = 'button';
+        dnBtn.className = 'btn';
+        dnBtn.textContent = '↓';
+        dnBtn.title = `Move down within ${group.cat} drills`;
+        dnBtn.disabled = groupIdx >= group.items.length - 1 || nextRawIdx < 0;
+        dnBtn.addEventListener('click', () => {
+          if (nextRawIdx < 0 || rawIdx < 0) return;
+          const nextDrills = [...allDrills];
+          const tmp = nextDrills[nextRawIdx];
+          nextDrills[nextRawIdx] = nextDrills[rawIdx];
+          nextDrills[rawIdx] = tmp;
+          handlers.onSaveTrainingPlan?.(nextDrills, 'Drill order updated');
+        });
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'btn';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => {
+          handlers.onTrainingPlanFilterChange?.({
+            trainingPlanEditingId: dKey,
+            trainingPlanAdding: false
+          });
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger-soft';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          const nm = d.name || d.title || 'this drill';
+          if (!window.confirm(`Delete "${nm}" from ${state.selectedPlayer || 'this player'}'s training plan?`)) return;
+          const nextDrills = allDrills.filter((_, i) => i !== rawIdx);
+          handlers.onSaveTrainingPlan?.(nextDrills, 'Drill deleted');
+        });
+
+        rightActs.append(upBtn, dnBtn, editBtn, delBtn);
+        actions.appendChild(rightActs);
+      }
+
+      card.appendChild(actions);
+      grid.appendChild(card);
+    });
+
+    groupWrap.appendChild(grid);
+    panel.appendChild(groupWrap);
   }
-
-  panel.appendChild(grid);
   return panel;
 }

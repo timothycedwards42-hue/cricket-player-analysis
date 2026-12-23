@@ -1,7 +1,7 @@
 import { renderCommentThread, createCommentId } from './commentThread.js';
 import { gatherSessionMessageContext } from '../data/playerMessage.js';
 import { getAudienceCapabilities, isDrillVisibleToAudience } from '../data/audience.js';
-import { renderTrainingPlanPanel } from './trainingPlanPanel.js';
+import { renderTrainingPlanPanel, getDrillCategory } from './trainingPlanPanel.js';
 
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
@@ -847,11 +847,17 @@ export function renderCoachBrief(container, state, handlers) {
     }
     grid.appendChild(c2);
 
-    // === Card 3: Active Drills ===
+    // === Card 3: Active Drills (bundled by Batting / Bowling / Other) ===
     const c3 = document.createElement('div');
     c3.className = 'kpi-card';
     const allDrills = visibleDrillsForCounts;
-    const activeDrills = allDrills.filter((d) => !d.mastered);
+    const activeDrills = allDrills.filter((d) => {
+      if (d.mastered) return false;
+      const cat = getDrillCategory(d);
+      if (state.discipline === 'batting') return cat === 'Batting';
+      if (state.discipline === 'bowling') return cat === 'Bowling';
+      return true;
+    });
     const c3Head = document.createElement('div');
     c3Head.className = 'card-head-row';
     const c3Lbl = document.createElement('span');
@@ -871,41 +877,81 @@ export function renderCoachBrief(container, state, handlers) {
     if (!activeDrills.length) {
       const empty = document.createElement('div');
       empty.className = 'kpi-sub';
-      empty.textContent = 'No active training drills assigned yet.';
+      empty.textContent = state.discipline !== 'all'
+        ? `No active ${state.discipline} drills assigned yet.`
+        : 'No active training drills assigned yet.';
       c3.appendChild(empty);
     } else {
-      const shownDrills = activeDrills.slice(0, 3);
-      const list = document.createElement('div');
-      list.className = 'drill-list';
-      for (const d of shownDrills) {
-        const row = document.createElement('div');
-        row.className = 'drill-row';
-        const nmRow = document.createElement('div');
-        nmRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
-        const nm = document.createElement('span');
-        nm.className = 'drill-name';
-        nm.textContent = d.name || d.drill || 'Drill';
-        nmRow.appendChild(nm);
-        if (audience.canSeeCoachOnly && String(d.visibility || 'player').toLowerCase() === 'coach') {
-          const coBadge = document.createElement('span');
-          coBadge.className = 'pill pill-bowling';
-          coBadge.textContent = 'Coach';
-          nmRow.appendChild(coBadge);
+      const batDrills = activeDrills.filter((d) => getDrillCategory(d) === 'Batting');
+      const bowlDrills = activeDrills.filter((d) => getDrillCategory(d) === 'Bowling');
+      const otherDrills = activeDrills.filter((d) => {
+        const c = getDrillCategory(d);
+        return c !== 'Batting' && c !== 'Bowling';
+      });
+      const buckets = [
+        { key: 'Batting', tagCls: 'bat', tagTxt: 'BAT', items: batDrills },
+        { key: 'Bowling', tagCls: 'bowl', tagTxt: 'BOWL', items: bowlDrills },
+        { key: 'Other', tagCls: '', tagTxt: 'OTHER', items: otherDrills }
+      ].filter((b) => b.items.length > 0);
+
+      const multiBucket = buckets.length >= 2;
+      const groupsWrap = document.createElement('div');
+      groupsWrap.className = 'drill-groups';
+      let shownTotal = 0;
+
+      for (const b of buckets) {
+        const limit = multiBucket ? (b.key === 'Other' ? 1 : 2) : 3;
+        const slice = b.items.slice(0, limit);
+        shownTotal += slice.length;
+
+        const gEl = document.createElement('div');
+        gEl.className = 'drill-group';
+        const gHead = document.createElement('div');
+        gHead.className = 'drill-group-head';
+        const tag = document.createElement('span');
+        tag.className = `stat-tag${b.tagCls ? ` ${b.tagCls}` : ''}`;
+        tag.textContent = b.tagTxt;
+        const cnt = document.createElement('span');
+        cnt.textContent = `(${b.items.length})`;
+        gHead.append(tag, cnt);
+        gEl.appendChild(gHead);
+
+        const list = document.createElement('div');
+        list.className = 'drill-list';
+        for (const d of slice) {
+          const row = document.createElement('div');
+          row.className = 'drill-row';
+          const nmRow = document.createElement('div');
+          nmRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+          const nm = document.createElement('span');
+          nm.className = 'drill-name';
+          nm.textContent = d.name || d.drill || 'Drill';
+          nmRow.appendChild(nm);
+          if (audience.canSeeCoachOnly && String(d.visibility || 'player').toLowerCase() === 'coach') {
+            const coBadge = document.createElement('span');
+            coBadge.className = 'pill pill-bowling';
+            coBadge.textContent = 'Coach';
+            nmRow.appendChild(coBadge);
+          }
+          const detailText = d.focus || d.cue || d.pillar || d.targetTheme || '';
+          const note = document.createElement('span');
+          note.className = 'drill-note';
+          note.textContent = detailText;
+          row.append(nmRow);
+          if (detailText) row.appendChild(note);
+          list.appendChild(row);
         }
-        const detailText = d.focus || d.cue || d.pillar || d.targetTheme || '';
-        const note = document.createElement('span');
-        note.className = 'drill-note';
-        note.textContent = detailText;
-        row.append(nmRow);
-        if (detailText) row.appendChild(note);
-        list.appendChild(row);
+        gEl.appendChild(list);
+        groupsWrap.appendChild(gEl);
       }
-      c3.appendChild(list);
-      if (activeDrills.length > 3) {
+
+      c3.appendChild(groupsWrap);
+      const hiddenCount = activeDrills.length - shownTotal;
+      if (hiddenCount > 0) {
         const moreBtn = document.createElement('button');
         moreBtn.type = 'button';
         moreBtn.className = 'link-btn';
-        moreBtn.textContent = `+${activeDrills.length - 3} more — open training plan`;
+        moreBtn.textContent = `+${hiddenCount} more — open training plan`;
         moreBtn.addEventListener('click', () => handlers.onToggleTrainingPlan?.());
         c3.appendChild(moreBtn);
       }

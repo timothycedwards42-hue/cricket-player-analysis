@@ -3267,3 +3267,50 @@ button {
   align-items: center;
   gap: 6px;
 }
+
+/* Discipline-Bundled Drill Groups */
+.plan-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.plan-group + .plan-group {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.plan-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-group-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.drill-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drill-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drill-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--muted);
+}
