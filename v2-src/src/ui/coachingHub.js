@@ -1420,14 +1420,22 @@ export function createCoachingHub(container, {
       const innMetaCard = detail?.matchInningsMap?.get(mk);
       let scoreSummaryEl = null;
       if (innMetaCard?.innings?.length) {
-        scoreSummaryEl = document.createElement('span');
-        scoreSummaryEl.className = 'finding-meta';
-        scoreSummaryEl.style.color = 'var(--text)';
-        scoreSummaryEl.textContent = innMetaCard.innings
-          .map((inn) => inn.isStage1
+        scoreSummaryEl = document.createElement('div');
+        scoreSummaryEl.style.cssText = 'display:flex; flex-direction:column; gap:2px; font-size:0.78rem; font-variant-numeric:tabular-nums; color:var(--text);';
+        for (const inn of innMetaCard.innings) {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex; justify-content:space-between; gap:8px;';
+          const tName = document.createElement('span');
+          tName.style.cssText = 'color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+          tName.textContent = inn.battingTeam || 'Team';
+          const sc = document.createElement('strong');
+          sc.style.whiteSpace = 'nowrap';
+          sc.textContent = inn.isStage1
             ? `${inn.displayScore} (${inn.oversText})`
-            : `${inn.displayScore}/${inn.ownWickets} (${inn.oversText})`)
-          .join(' vs ');
+            : `${inn.displayScore}/${inn.ownWickets} (${inn.oversText})`;
+          row.append(tName, sc);
+          scoreSummaryEl.appendChild(row);
+        }
       }
 
       const foot = document.createElement('span');

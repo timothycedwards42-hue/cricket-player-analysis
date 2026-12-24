@@ -782,7 +782,9 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
         .select('match_key, innings_number, batting_team, bowling_team, total_score, total_wickets, total_overs, is_stage_1')
         .in('match_key', matchKeys.slice(0, 120))
         .order('innings_number', { ascending: true });
-      if (!innErr && Array.isArray(innData)) {
+      if (innErr) {
+        console.warn('[coachingData] innings fetch failed:', innErr.message);
+      } else if (Array.isArray(innData)) {
         const s1MatchIds = new Set(
           matches
             .filter((m) => /\b(stage\s*1|s1)\b/i.test(`${m.grade || ''} ${m.team || ''} ${m.opponent || ''}`))
@@ -803,7 +805,9 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
             .in('match_key', s1Keys)
             .eq('is_wicket', true)
             .limit(2000);
-          if (!wkErr && Array.isArray(wkData)) {
+          if (wkErr) {
+            console.warn('[coachingData] Stage 1 deliveries wicket fetch failed:', wkErr.message);
+          } else if (Array.isArray(wkData)) {
             for (const w of wkData) {
               const k = `${String(w.match_key || '').trim()}|${Number(w.innings_number) || 1}`;
               delivWicketsByMatchInn.set(k, (delivWicketsByMatchInn.get(k) || 0) + 1);
