@@ -165,27 +165,98 @@ export function summarizeDeliveries(deliveries = []) {
   };
 }
 
+export function isStage1MatchFeed(match, inningsRows = []) {
+  if (Array.isArray(inningsRows) && inningsRows.some((r) => Boolean(r?.is_stage_1))) {
+    return true;
+  }
+  const hay = `${match?.grade || ''} ${match?.team || ''} ${match?.opponent || ''} ${match?.title || ''}`;
+  if (/\b(stage\s*1|s1)\b/i.test(hay)) return true;
+  return false;
+}
+
+/**
+ * Computes display totals for an innings under standard vs Stage 1 junior rules.
+ * In Stage 1 pairs cricket, batters are not permanently out; instead, every wicket
+ * taken by the bowling side adds +4 bonus runs to that bowling side's team total.
+ */
+export function computeStage1InningsDisplay({
+  stage1 = false,
+  inningsNumber = 1,
+  innRow = null,
+  innSummary = null,
+  oppRow = null,
+  oppSummary = null
+} = {}) {
+  const rawScore = innRow && innRow.total_score !== null && innRow.total_score !== undefined
+    ? Number(innRow.total_score)
+    : Number(innSummary?.runs || 0);
+  const rawWickets = innRow && innRow.total_wickets !== null && innRow.total_wickets !== undefined
+    ? Number(innRow.total_wickets)
+    : Number(innSummary?.wickets || 0);
+  // In Stage 1 pairs batting a batter can be dismissed multiple times in an innings,
+  // so deliveries.filter(is_wicket) is more accurate than the scorecard's unique wicket count.
+  const delivWickets = Number(innSummary?.wickets || 0);
+  const ownWicketsLost = stage1 ? Math.max(rawWickets, delivWickets) : rawWickets;
+
+  const oppDelivWickets = Number(oppSummary?.wickets || 0);
+  const oppRowWickets = oppRow && oppRow.total_wickets !== null && oppRow.total_wickets !== undefined
+    ? Number(oppRow.total_wickets)
+    : 0;
+  const oppWicketsTaken = stage1 ? Math.max(oppRowWickets, oppDelivWickets) : 0;
+
+  const bonusRuns = stage1 ? oppWicketsTaken * 4 : 0;
+  const displayScore = rawScore + bonusRuns;
+  const oversText = innRow && innRow.total_overs !== null && innRow.total_overs !== undefined
+    ? String(innRow.total_overs)
+    : (innSummary?.oversText || '0.0');
+
+  return {
+    inningsNumber,
+    stage1,
+    rawScore,
+    bonusRuns,
+    oppWicketsTaken,
+    ownWicketsLost,
+    displayScore,
+    oversText
+  };
+}
+
 export function buildLiveMatchSummaryText(match, inningsRows = [], deliveriesByInnings = new Map()) {
   if (!match) return '';
+  const stage1 = isStage1MatchFeed(match, inningsRows);
   const lines = [];
-  lines.push(`${match.team || 'Team'} vs ${match.opponent || 'Opposition'}`);
+  lines.push(`${match.team || 'Team'} vs ${match.opponent || 'Opposition'}${stage1 ? ' (Stage 1)' : ''}`);
   lines.push(`${match.match_date || ''}${match.round ? ` · Round ${match.round}` : ''}${match.venue ? ` · ${match.venue}` : ''}`);
   if (match.result) lines.push(`Result: ${match.result}`);
   lines.push('');
 
-  for (const num of [1, 2]) {
-    const inn = inningsRows.find((r) => Number(r.innings_number) === num);
+  const sum1 = summarizeDeliveries(deliveriesByInnings.get(1) || []);
+  const sum2 = summarizeDeliveries(deliveriesByInnings.get(2) || []);
+  const inn1 = inningsRows.find((r) => Number(r.innings_number) === 1) || null;
+  const inn2 = inningsRows.find((r) => Number(r.innings_number) === 2) || null;
+
+  for (const [num, inn, sum, oppRow, oppSum] of [[1, inn1, sum1, inn2, sum2], [2, inn2, sum2, inn1, sum1]]) {
     const delivs = deliveriesByInnings.get(num) || [];
     if (!inn && !delivs.length) continue;
-    const sum = summarizeDeliveries(delivs);
+    const disp = computeStage1InningsDisplay({
+      stage1,
+      inningsNumber: num,
+      innRow: inn,
+      innSummary: sum,
+      oppRow,
+      oppSummary: oppSum
+    });
     const teamName = inn?.batting_team || (num === 1 ? match.team : match.opponent) || `Innings ${num}`;
-    const score = inn && inn.total_score !== null && inn.total_score !== undefined ? inn.total_score : sum.runs;
-    const wkts = inn && inn.total_wickets !== null && inn.total_wickets !== undefined ? inn.total_wickets : sum.wickets;
-    const overs = inn && inn.total_overs !== null && inn.total_overs !== undefined ? String(inn.total_overs) : sum.oversText;
-    lines.push(`${num === 1 ? '1st' : '2nd'} Innings — ${teamName}: ${score}/${wkts} (${overs} ov)`);
+    if (stage1) {
+      const bonusPart = disp.bonusRuns > 0 ? ` [${disp.rawScore} + ${disp.bonusRuns} bonus from ${disp.oppWicketsTaken}w]` : '';
+      lines.push(`${num === 1 ? '1st' : '2nd'} Innings — ${teamName}: ${disp.displayScore} (${disp.oversText} ov)${bonusPart}`);
+    } else {
+      lines.push(`${num === 1 ? '1st' : '2nd'} Innings — ${teamName}: ${disp.displayScore}/${disp.ownWicketsLost} (${disp.oversText} ov)`);
+    }
     if (sum.batters.length) {
       for (const b of sum.batters) {
-        lines.push(`  ${b.name}: ${b.runs} (${b.balls}b) ${b.status}`);
+        lines.push(`  ${b.name}: ${b.runs} (${b.balls}b) ${stage1 ? 'not out' : b.status}`);
       }
     }
     lines.push('');

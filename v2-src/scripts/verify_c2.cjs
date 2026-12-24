@@ -152,6 +152,27 @@ async function run() {
   assert.strictEqual(liveEng.formatDeliveryChip(sampleDelivs[2]), 'W');
   pass('liveFeedEngine summarizes deliveries, overs, extras, wickets, and FoW accurately');
 
+  // Stage 1 regression test: Mosman U10 Boland vs LCCC U10 Boys Konstas (12 Dec 2026)
+  // Raw: Konstas 90 (2w), Boland 158 (5 unique / 6 delivery wickets)
+  // Stage 1 (+4 per opp wicket): Konstas = 90 + 24 = 114, Boland = 158 + 8 = 166
+  const s1Match = { team: 'Mosman U10 Boland', opponent: 'LCCC U10 Boys Konstas', grade: 'Saturday U10 North Stage 1' };
+  const s1Inn1 = { innings_number: 1, total_score: 90, total_wickets: 2, total_overs: 20, is_stage_1: true };
+  const s1Inn2 = { innings_number: 2, total_score: 158, total_wickets: 5, total_overs: 20, is_stage_1: true };
+  assert.strictEqual(liveEng.isStage1MatchFeed(s1Match, [s1Inn1, s1Inn2]), true);
+  assert.strictEqual(liveEng.isStage1MatchFeed({ team: 'North Shore U13/1', grade: 'U13 Div 1' }, [{ is_stage_1: false }]), false);
+  const d1 = liveEng.computeStage1InningsDisplay({
+    stage1: true, inningsNumber: 1, innRow: s1Inn1, innSummary: { runs: 90, wickets: 2, oversText: '20.0' }, oppRow: s1Inn2, oppSummary: { runs: 158, wickets: 6, oversText: '20.0' }
+  });
+  const d2 = liveEng.computeStage1InningsDisplay({
+    stage1: true, inningsNumber: 2, innRow: s1Inn2, innSummary: { runs: 158, wickets: 6, oversText: '20.0' }, oppRow: s1Inn1, oppSummary: { runs: 90, wickets: 2, oversText: '20.0' }
+  });
+  assert.strictEqual(d1.displayScore, 114, 'Konstas Stage 1 score must be 90 + 6*4 = 114');
+  assert.strictEqual(d1.bonusRuns, 24);
+  assert.strictEqual(d2.displayScore, 166, 'Boland Stage 1 score must be 158 + 2*4 = 166');
+  assert.strictEqual(d2.bonusRuns, 8);
+  assert.strictEqual(d2.ownWicketsLost, 6, 'Stage 1 uses max delivery wicket count (6) over unique scorecard wickets (5)');
+  pass('Stage 1 +4 opponent-wicket bonus rules verified (Konstas 114, Boland 166)');
+
   const coachingDataSrc = fs.readFileSync(path.join(v2SrcRoot, 'src/data/coachingData.js'), 'utf8');
   assert.ok(coachingDataSrc.includes('gameDays') && coachingDataSrc.includes('saveTeamGameDays'), 'coachingData.js must preserve gameDays and export saveTeamGameDays');
 

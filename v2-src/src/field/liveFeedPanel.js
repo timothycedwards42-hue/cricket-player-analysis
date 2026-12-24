@@ -4,6 +4,8 @@ import {
   formatDeliveryChip,
   deliveryChipClass,
   summarizeDeliveries,
+  isStage1MatchFeed,
+  computeStage1InningsDisplay,
   buildLiveMatchSummaryText,
   fetchTeamPlayCricketMatches,
   fetchLiveMatchFeed
@@ -616,14 +618,16 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const innRow2 = local.feed.innings.find((r) => Number(r.innings_number) === 2) || null;
     const sum1 = summarizeDeliveries(delivsByInn.get(1));
     const sum2 = summarizeDeliveries(delivsByInn.get(2));
+    const stage1 = isStage1MatchFeed(activeMatch, local.feed.innings);
+
+    const disp1 = computeStage1InningsDisplay({ stage1, inningsNumber: 1, innRow: innRow1, innSummary: sum1, oppRow: innRow2, oppSummary: sum2 });
+    const disp2 = computeStage1InningsDisplay({ stage1, inningsNumber: 2, innRow: innRow2, innSummary: sum2, oppRow: innRow1, oppSummary: sum1 });
+    const disp = local.activeInnings === 2 ? disp2 : disp1;
 
     const innRow = local.activeInnings === 2 ? innRow2 : innRow1;
     const sum = local.activeInnings === 2 ? sum2 : sum1;
     const innDelivs = delivsByInn.get(local.activeInnings) || [];
 
-    const totalScore = innRow && innRow.total_score !== null && innRow.total_score !== undefined ? Number(innRow.total_score) : sum.runs;
-    const totalWkts = innRow && innRow.total_wickets !== null && innRow.total_wickets !== undefined ? Number(innRow.total_wickets) : sum.wickets;
-    const totalOvers = innRow && innRow.total_overs !== null && innRow.total_overs !== undefined ? String(innRow.total_overs) : sum.oversText;
     const totalExtras = innRow && innRow.total_extras !== null && innRow.total_extras !== undefined ? Number(innRow.total_extras) : sum.extras;
     const batTeamName = innRow?.batting_team || (local.activeInnings === 1 ? activeMatch.team : activeMatch.opponent) || `Innings ${local.activeInnings}`;
 
@@ -635,13 +639,13 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     innSeg.className = 'card-head';
     const tabs = document.createElement('div');
     tabs.className = 'segmented';
-    for (const [num, row, sm] of [[1, innRow1, sum1], [2, innRow2, sum2]]) {
+    for (const [num, dObj] of [[1, disp1], [2, disp2]]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `seg-btn${local.activeInnings === num ? ' active' : ''}`;
-      const sc = row && row.total_score !== null && row.total_score !== undefined ? row.total_score : sm.runs;
-      const wk = row && row.total_wickets !== null && row.total_wickets !== undefined ? row.total_wickets : sm.wickets;
-      b.textContent = `${num === 1 ? '1st' : '2nd'} · ${sc}/${wk}`;
+      b.textContent = stage1
+        ? `${num === 1 ? '1st' : '2nd'} · ${dObj.displayScore}`
+        : `${num === 1 ? '1st' : '2nd'} · ${dObj.displayScore}/${dObj.ownWicketsLost}`;
       b.addEventListener('click', () => {
         local.activeInnings = num;
         render();
@@ -650,21 +654,35 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     }
     const resPill = document.createElement('span');
     resPill.className = `pill ${activeMatch.result ? 'pill-accent' : 'pill-ok'}`;
-    resPill.textContent = activeMatch.result || (local.pollMs > 0 ? 'Live Polling' : 'Snapshot');
+    resPill.textContent = stage1
+      ? (activeMatch.result ? `Stage 1 · ${activeMatch.result}` : 'Stage 1 Pairs')
+      : (activeMatch.result || (local.pollMs > 0 ? 'Live Polling' : 'Snapshot'));
     innSeg.append(tabs, resPill);
 
     const scoreRow = document.createElement('div');
     scoreRow.className = 'score-big-row';
     const totalEl = document.createElement('div');
     totalEl.className = 'score-total';
-    totalEl.textContent = `${totalScore}/${totalWkts}`;
+    totalEl.textContent = stage1 ? String(disp.displayScore) : `${disp.displayScore}/${disp.ownWicketsLost}`;
     const ovEl = document.createElement('div');
     ovEl.className = 'score-overs';
-    ovEl.textContent = `${totalOvers} ov · ${batTeamName}`;
+    ovEl.textContent = `${disp.oversText} ov · ${batTeamName}`;
     scoreRow.append(totalEl, ovEl);
 
     const metaRow = document.createElement('div');
     metaRow.className = 'btn-group';
+    if (stage1) {
+      const bPill = document.createElement('span');
+      bPill.className = 'pill pill-ok';
+      bPill.textContent = `${disp.rawScore} runs + ${disp.bonusRuns} bonus (${disp.oppWicketsTaken}w × 4)`;
+      metaRow.appendChild(bPill);
+      if (disp.ownWicketsLost > 0) {
+        const wLost = document.createElement('span');
+        wLost.className = 'pill pill-warn';
+        wLost.textContent = `${disp.ownWicketsLost} wkt${disp.ownWicketsLost === 1 ? '' : 's'} lost (+${disp.ownWicketsLost * 4} to opp)`;
+        metaRow.appendChild(wLost);
+      }
+    }
     const crrP = document.createElement('span');
     crrP.className = 'pill pill-accent';
     crrP.textContent = `CRR ${sum.crr}`;
@@ -682,10 +700,10 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     hero.append(innSeg, scoreRow, metaRow);
 
     if (local.activeInnings === 2) {
-      const firstScore = innRow1 && innRow1.total_score !== null && innRow1.total_score !== undefined ? Number(innRow1.total_score) : sum1.runs;
+      const firstScore = disp1.displayScore;
       if (firstScore > 0) {
         const target = firstScore + 1;
-        const need = Math.max(0, target - totalScore);
+        const need = Math.max(0, target - disp2.displayScore);
         const chase = document.createElement('div');
         chase.className = 'banner';
         chase.textContent = need === 0
@@ -777,7 +795,7 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       fowCard.className = 'card';
       const fl = document.createElement('span');
       fl.className = 'section-label';
-      fl.textContent = 'Fall of Wickets';
+      fl.textContent = stage1 ? 'Wickets Taken (+4 runs each to bowling team)' : 'Fall of Wickets';
       const fp = document.createElement('div');
       fp.className = 'muted';
       fp.textContent = sum.fow.map((f) => `${f.wicket}-${f.runs} (${f.batter}, ${f.oversText})`).join(' · ');
@@ -793,10 +811,10 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       .filter((p) => p.batted && String(p.team || '').toLowerCase() === batTeamName.toLowerCase())
       .sort((a, b) => (Number(a.batting_order) || 99) - (Number(b.batting_order) || 99));
     const batters = sum.batters.length
-      ? sum.batters
+      ? sum.batters.map((b) => (stage1 ? { ...b, status: 'not out (pairs)' } : b))
       : pmsBat.map((p) => ({
           name: p.player_name,
-          status: p.not_out ? 'not out' : (p.dismissal || 'out'),
+          status: stage1 ? 'not out (pairs)' : (p.not_out ? 'not out' : (p.dismissal || 'out')),
           runs: Number(p.runs) || 0,
           balls: Number(p.balls) || 0,
           fours: Number(p.fours) || 0,
