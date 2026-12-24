@@ -267,7 +267,7 @@ export function findClipsForMatchDate({
   clipIndex,
   matchDate = '',
   rosterNames = [],
-  windowDays = 2
+  windowDays = 7
 } = {}) {
   if (!clipIndex || !clipIndex.totalClips) return null;
   const normMatch = normalizeDateKey(matchDate);
