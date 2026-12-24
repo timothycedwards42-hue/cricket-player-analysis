@@ -8,6 +8,15 @@ import {
   fetchTeamPlayCricketMatches,
   fetchLiveMatchFeed
 } from './liveFeedEngine.js';
+import {
+  LIVE_WATCH_WORKFLOW_URL,
+  extractPlayCricketMatchId,
+  getSavedAdapterUrl,
+  setSavedAdapterUrl,
+  fetchLiveWatchControl,
+  saveLiveWatchControl,
+  callLiveWatchRelay
+} from './liveWatchAdapter.js';
 
 const POLL_OPTIONS = [
   { label: '30s', ms: 30000 },
@@ -37,7 +46,16 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     loadingFeed: false,
     lastUpdatedAt: 0,
     nextPollAt: 0,
-    errorMsg: ''
+    errorMsg: '',
+    watcherOpen: false,
+    watcherBusy: false,
+    watcherControl: null,
+    watcherTeam: '',
+    watcherMatchUrl: '',
+    watcherSeason: '2026-27',
+    watcherIntervalSec: 60,
+    watcherMaxMinutes: 360,
+    adapterUrl: getSavedAdapterUrl()
   };
 
   let pollTimer = null;
@@ -182,8 +200,12 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     local.errorMsg = '';
     updateStatusText();
     try {
-      const next = await fetchLiveMatchFeed(local.matchId);
+      const [next, ctrl] = await Promise.all([
+        fetchLiveMatchFeed(local.matchId),
+        fetchLiveWatchControl().catch(() => null)
+      ]);
       local.feed = next;
+      if (ctrl) local.watcherControl = ctrl;
       local.lastUpdatedAt = Date.now();
       // Auto-select 2nd innings if it has deliveries and user hasn't explicitly viewed empty 2nd
       const hasInn2 = next.deliveries.some((d) => Number(d.innings_number) === 2) ||
@@ -342,6 +364,230 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     statusEl.className = 'muted';
     ctrlCard.append(selRow, pollBar, statusEl);
     wrap.appendChild(ctrlCard);
+
+    // Live Match Watcher Adapter (PlayCricket -> sca-scorebook-generator -> Supabase)
+    const wc = local.watcherControl;
+    const wcStatus = String(wc?.status || 'idle');
+    const isWatching = wcStatus === 'watching' || wcStatus === 'starting';
+    const watchCard = document.createElement('section');
+    watchCard.className = 'card';
+    const wDet = document.createElement('details');
+    wDet.className = 'field-details';
+    wDet.open = Boolean(local.watcherOpen || isWatching);
+    wDet.addEventListener('toggle', () => { local.watcherOpen = wDet.open; });
+    const wSum = document.createElement('summary');
+    wSum.textContent = `Live Watcher Adapter (${wcStatus === 'stop_requested' ? 'Stopping' : wcStatus.charAt(0).toUpperCase() + wcStatus.slice(1)})`;
+    wDet.appendChild(wSum);
+
+    const wBody = document.createElement('div');
+    wBody.className = 'field-panel-wrap';
+
+    const wStatusRow = document.createElement('div');
+    wStatusRow.className = 'card-head';
+    const stPill = document.createElement('span');
+    stPill.className = `pill ${wcStatus === 'watching' ? 'pill-ok' : wcStatus === 'error' ? 'pill-err' : (wcStatus === 'starting' || wcStatus === 'stop_requested') ? 'pill-warn' : ''}`;
+    stPill.textContent = wcStatus === 'stop_requested' ? 'Stop Requested' : wcStatus.toUpperCase();
+    wStatusRow.appendChild(stPill);
+    if (wc?.lastPollAt) {
+      const lp = document.createElement('span');
+      lp.className = 'muted';
+      lp.textContent = `Last watcher poll: ${formatTimeShort(wc.lastPollAt)}`;
+      wStatusRow.appendChild(lp);
+    }
+    wBody.appendChild(wStatusRow);
+
+    if (wc?.lastSummary) {
+      const sm = document.createElement('div');
+      sm.className = 'muted';
+      sm.textContent = wc.lastSummary;
+      wBody.appendChild(sm);
+    }
+    if (wc?.error) {
+      const er = document.createElement('div');
+      er.className = 'banner warn';
+      er.textContent = `Watcher error: ${wc.error}`;
+      wBody.appendChild(er);
+    }
+
+    const wGrid = document.createElement('div');
+    wGrid.className = 'field-row';
+
+    const wtIn = document.createElement('input');
+    wtIn.type = 'text';
+    wtIn.className = 'ctrl-input';
+    wtIn.placeholder = 'Exact PlayCricket team name';
+    wtIn.value = local.watcherTeam || wc?.teamName || team?.name || '';
+    wtIn.addEventListener('input', () => { local.watcherTeam = wtIn.value; });
+    const wtLbl = document.createElement('label');
+    wtLbl.className = 'field-label';
+    wtLbl.textContent = 'Team Name';
+    wtLbl.appendChild(wtIn);
+
+    const wmIn = document.createElement('input');
+    wmIn.type = 'text';
+    wmIn.className = 'ctrl-input';
+    wmIn.placeholder = 'https://play.cricket.com.au/match/... or ID';
+    wmIn.value = local.watcherMatchUrl || wc?.matchUrl || '';
+    wmIn.addEventListener('input', () => { local.watcherMatchUrl = wmIn.value; });
+    const wmLbl = document.createElement('label');
+    wmLbl.className = 'field-label';
+    wmLbl.textContent = 'PlayCricket Match URL / ID';
+    wmLbl.appendChild(wmIn);
+
+    const wiSel = document.createElement('select');
+    wiSel.className = 'ctrl-select';
+    for (const sec of [30, 60, 90, 120]) {
+      const o = document.createElement('option');
+      o.value = String(sec);
+      o.textContent = `Every ${sec}s`;
+      if (Number(local.watcherIntervalSec) === sec) o.selected = true;
+      wiSel.appendChild(o);
+    }
+    wiSel.addEventListener('change', () => { local.watcherIntervalSec = Number(wiSel.value) || 60; });
+    const wiLbl = document.createElement('label');
+    wiLbl.className = 'field-label';
+    wiLbl.textContent = 'Poll Interval';
+    wiLbl.appendChild(wiSel);
+
+    const wxSel = document.createElement('select');
+    wxSel.className = 'ctrl-select';
+    for (const [mins, lbl] of [[120, '2 hours'], [240, '4 hours'], [360, '6 hours'], [480, '8 hours']]) {
+      const o = document.createElement('option');
+      o.value = String(mins);
+      o.textContent = lbl;
+      if (Number(local.watcherMaxMinutes) === mins) o.selected = true;
+      wxSel.appendChild(o);
+    }
+    wxSel.addEventListener('change', () => { local.watcherMaxMinutes = Number(wxSel.value) || 360; });
+    const wxLbl = document.createElement('label');
+    wxLbl.className = 'field-label';
+    wxLbl.textContent = 'Auto-Stop After';
+    wxLbl.appendChild(wxSel);
+
+    wGrid.append(wtLbl, wmLbl, wiLbl, wxLbl);
+    wBody.appendChild(wGrid);
+
+    const waIn = document.createElement('input');
+    waIn.type = 'url';
+    waIn.className = 'ctrl-input';
+    waIn.placeholder = 'Optional 1-click relay URL (for dispatching GitHub Actions from phone)';
+    waIn.value = local.adapterUrl;
+    waIn.addEventListener('change', () => {
+      local.adapterUrl = setSavedAdapterUrl(waIn.value);
+      onToast?.(local.adapterUrl ? 'Adapter URL saved' : 'Adapter URL cleared');
+    });
+    const waLbl = document.createElement('label');
+    waLbl.className = 'field-label';
+    waLbl.textContent = 'Adapter Relay URL (optional)';
+    waLbl.appendChild(waIn);
+    wBody.appendChild(waLbl);
+
+    const wActs = document.createElement('div');
+    wActs.className = 'btn-group';
+
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'btn btn-emerald';
+    startBtn.disabled = !online || local.watcherBusy;
+    startBtn.textContent = local.watcherBusy ? 'Starting...' : 'Start Live Watch';
+    startBtn.addEventListener('click', async () => {
+      const teamName = (wtIn.value || team?.name || '').trim();
+      const matchUrl = wmIn.value.trim();
+      const matchId = extractPlayCricketMatchId(matchUrl);
+      if (!teamName || !matchId) {
+        onToast?.('Enter both Team Name and PlayCricket Match URL / ID.');
+        return;
+      }
+      local.watcherTeam = teamName;
+      local.watcherMatchUrl = matchUrl;
+      local.watcherBusy = true;
+      render();
+      try {
+        const saved = await saveLiveWatchControl({
+          teamName,
+          matchUrl: matchUrl || `https://play.cricket.com.au/match/${matchId}`,
+          matchId,
+          intervalSec: local.watcherIntervalSec,
+          maxMinutes: local.watcherMaxMinutes,
+          status: 'starting',
+          requestedBy: getState?.().access?.user?.email || 'Coach'
+        });
+        local.watcherControl = saved;
+
+        const relayRes = await callLiveWatchRelay(local.adapterUrl, 'start', {
+          team_name: teamName,
+          match_url: matchUrl || `https://play.cricket.com.au/match/${matchId}`,
+          season: local.watcherSeason,
+          interval_sec: String(local.watcherIntervalSec),
+          max_minutes: String(local.watcherMaxMinutes)
+        });
+
+        if (relayRes.dispatched) {
+          onToast?.('Live watch dispatched — updating every minute');
+        } else {
+          try {
+            await navigator.clipboard.writeText(
+              `team_name: ${teamName}\nmatch_url: ${matchUrl || matchId}\ninterval_sec: ${local.watcherIntervalSec}\nmax_minutes: ${local.watcherMaxMinutes}`
+            );
+          } catch {}
+          onToast?.('Request saved & inputs copied — tap Open GitHub Action to start');
+        }
+      } catch (err) {
+        onToast?.(err?.message || 'Could not start live watch');
+      } finally {
+        local.watcherBusy = false;
+        render();
+      }
+    });
+
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'btn btn-danger-soft';
+    stopBtn.disabled = !online || local.watcherBusy;
+    stopBtn.textContent = 'Stop Live Watch';
+    stopBtn.addEventListener('click', async () => {
+      local.watcherBusy = true;
+      render();
+      try {
+        const saved = await saveLiveWatchControl({
+          ...(local.watcherControl || {}),
+          teamName: (wtIn.value || local.watcherControl?.teamName || team?.name || '').trim(),
+          matchUrl: (wmIn.value || local.watcherControl?.matchUrl || '').trim(),
+          status: 'stop_requested'
+        });
+        local.watcherControl = saved;
+        await callLiveWatchRelay(local.adapterUrl, 'stop', {
+          match_id: saved.matchId || ''
+        }).catch(() => {});
+        onToast?.('Stop requested — watcher exits within ~10s');
+      } catch (err) {
+        onToast?.(err?.message || 'Could not stop live watch');
+      } finally {
+        local.watcherBusy = false;
+        render();
+      }
+    });
+
+    const ghLink = document.createElement('a');
+    ghLink.className = 'btn';
+    ghLink.href = wc?.runUrl || LIVE_WATCH_WORKFLOW_URL;
+    ghLink.target = '_blank';
+    ghLink.rel = 'noopener noreferrer';
+    ghLink.textContent = wc?.runUrl ? 'View Live Run →' : 'Open GitHub Action →';
+
+    wActs.append(startBtn, stopBtn, ghLink);
+    wBody.appendChild(wActs);
+
+    if (!local.adapterUrl) {
+      const hint = document.createElement('div');
+      hint.className = 'muted';
+      hint.textContent = 'No relay URL configured yet: tapping Start saves your match in Supabase and copies the inputs, then tap "Open GitHub Action →" → "Run workflow" to launch it in the cloud.';
+      wBody.appendChild(hint);
+    }
+
+    wDet.appendChild(wBody);
+    watchCard.appendChild(wDet);
+    wrap.appendChild(watchCard);
 
     if (local.errorMsg) {
       const err = document.createElement('div');
