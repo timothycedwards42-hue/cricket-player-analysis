@@ -3,6 +3,7 @@ import { SUPABASE_TABLE } from '../config.js';
 
 export const LIVE_WATCH_CONTROL_ID = 'live_watch_control';
 export const LIVE_WATCH_ADAPTER_URL_KEY = 'cpa_live_watch_adapter_url';
+export const DEFAULT_LIVE_WATCH_ADAPTER_URL = 'https://ovrjwhbtkndfmamwxvci.supabase.co/functions/v1/hyper-processor';
 export const LIVE_WATCH_WORKFLOW_URL = 'https://github.com/timothycedwards42-hue/sca-scorebook-generator/actions/workflows/watch-live-match.yml';
 
 export function extractPlayCricketMatchId(raw) {
@@ -17,9 +18,10 @@ export function extractPlayCricketMatchId(raw) {
 
 export function getSavedAdapterUrl() {
   try {
-    return String(localStorage.getItem(LIVE_WATCH_ADAPTER_URL_KEY) || '').trim();
+    const saved = String(localStorage.getItem(LIVE_WATCH_ADAPTER_URL_KEY) || '').trim();
+    return saved || DEFAULT_LIVE_WATCH_ADAPTER_URL;
   } catch {
-    return '';
+    return DEFAULT_LIVE_WATCH_ADAPTER_URL;
   }
 }
 
