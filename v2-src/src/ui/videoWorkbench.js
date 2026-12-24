@@ -805,12 +805,12 @@ export function createVideoWorkbench(container, {
     }
   }
 
-  function highlightFinding(idx) {
+  function highlightFinding(idx, { scroll = false } = {}) {
     wb.highlightedFindingIdx = idx;
     findingCardEls.forEach((el, i) => {
       el.classList.toggle('highlighted', i === idx);
     });
-    if (findingCardEls[idx]) {
+    if (scroll && findingCardEls[idx]) {
       findingCardEls[idx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
