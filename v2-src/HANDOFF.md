@@ -78,10 +78,10 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
 
 ## 4. Supabase Data Conventions
 - `cricket_analyses` holds player clip sessions AND special non-player records:
-  - `discipline: 'coach_team'` (`team_pc_<slug>` or custom id) — stores `teamMeta` (`players`, `trainingSessions`, `scratchpad`, `fieldPlans`).
+  - `discipline: 'coach_team'` (`team_pc_<slug>` or custom id) — stores `teamMeta` (`players`, `trainingSessions`, `scratchpad`, `fieldPlans`, `gameDays`).
   - `discipline: 'custom_drills'` (`custom_drill_library`) — custom coach drill library.
   - `discipline: 'coach_philosophy'` (`coach_philosophy_global`) — coaching philosophy & AI directives.
-  - `discipline: 'live_training'` — companion recording storage rows (`<= 8 MB`, skipped by v1 & v2 player directories).
+  - `discipline: 'live_training'` — companion recording storage rows (`<= 8 MB`) and `live_watch_control` (skipped by v1 & v2 player directories).
 - **Access control tables:**
   - `app_user_roles` — maps confirmed Supabase Auth emails/UIDs to `owner` | `coach` | `player` (+ `allowed_players`).
   - `share_tokens` — SHA-256 hashed opaque share tokens (`player` | `coach`, optional `expires_at`, `revoked_at`, usage counters). Never readable directly by `anon`.
@@ -89,20 +89,21 @@ Use this document to pick up development seamlessly in a fresh conversation (loc
   - `cpa_is_owner()` strictly checks Supabase Auth (never trusts a share token).
   - Player RPCs evaluate an explicitly passed `p_token` BEFORE `auth.uid()` so Owners testing a `#token=` link in the same browser see true server-redacted data.
   - `cpa_redact_report_for_player` strips Coach Only drills, `comments`, `plan`, `outcomes`, `prepNotes`, `reviewNotes`, and Coach Only `coachVoiceovers`.
-- **PlayCricket tables:** `matches`, `player_season_stats`, `player_match_stats`, and `cpa_coach_readonly_query` wrapper over `run_readonly_query` (`GROUP BY season, team`, limit 500 to avoid PostgREST row caps).
+- **PlayCricket tables:** `matches`, `innings`, `deliveries`, `player_season_stats`, `player_match_stats`, and `cpa_coach_readonly_query` wrapper over `run_readonly_query` (`GROUP BY season, team`, limit 500 to avoid PostgREST row caps).
+- **Stage 1 pairs cricket rule:** In Stage 1 matches (`is_stage_1 = true` or grade matches `Stage 1`), raw `innings.total_score` holds runs off bat + standard extras, and `deliveries` (`is_wicket = true`) holds the true wicket count (since a batter can be dismissed multiple times). Both Field Mode (`liveFeedEngine.js`) and Coach Portal (`coachingData.js`) compute display totals as `rawScore + (oppDeliveryWickets * 4)`.
 - **Deduplication rule:** PlayCricket sometimes mixes `"R Edwards"` and `"Roman Edwards"` for the same `match_key`. Resolve unambiguous initial-style names to full names and deduplicate by `(canonicalPlayerLower, match_key)` before aggregating season totals.
-- **Metadata preservation:** `upsertTeamLocal` in `coachingHub.js` preserves PlayCricket catalog fields (`seasons`, `latestSeason`, `matchCount`, `playerCount`, `rosterLoaded`, `fieldPlans`, `isFavorite`) across saves.
+- **Metadata preservation:** `upsertTeamLocal` in `coachingHub.js` preserves PlayCricket catalog fields (`seasons`, `latestSeason`, `matchCount`, `playerCount`, `rosterLoaded`, `fieldPlans`, `gameDays`, `isFavorite`) across saves.
 
 ## 5. Completed State
-- **Player Portal:** Studio workbench, Frame Strip & flags, Comments, Recordings persistence & inline preview, Split View composite recording & drawings, Ideal Library, Capture & Cut, AI single-clip / Batch Jobs / Session Summary, Flag & Clip Explorer, Editable Training Plan (bundled Batting/Bowling), Role-Scoped Sharing, Clickable Match Log & Dismissal-to-Video links, Player Snapshot opens collapsed.
-- **Coach Portal:** Two-level Portal switcher, Pinned `My Teams` + `Browse Teams` modal, Team Hero with pitch watermark, `Match Explorer →` button & Last-5 Form Strip, Season selector, Clickable squad & Player Season Stats/Match Log inspector (with `Video` column), Recent Results (with `Video` pills & clickable scorecards with `Video` columns), Team Season Stats (`Batting` | `Bowling` tabs), `Next Session Prep Notes`, `Team Training Sessions` with `AI Draft Session`, 32-drill library + custom drills, Philosophy & AI Directives, **Match Explorer** tab (`Instant Reports`, AI Query Lab, Raw SQL, Match Tags, CSV export, Stat-to-Video bridge), all `Teams & Plans` sections open collapsed.
+- **Player Portal:** Studio workbench, Frame Strip & flags, Comments, Recordings persistence & inline preview, Split View composite recording & drawings, Ideal Library, Capture & Cut, AI single-clip / Batch Jobs / Session Summary, Flag & Clip Explorer, Editable Training Plan (bundled Batting/Bowling), Role-Scoped Sharing (`Access` button), Clickable Match Log & Dismissal-to-Video links, Player Snapshot opens collapsed.
+- **Coach Portal:** Two-level Portal switcher, Pinned `My Teams` + `Browse Teams` modal, Team Hero with pitch watermark, `Match Explorer →` button & Last-5 Form Strip, Season selector, Clickable squad & Player Season Stats/Match Log inspector (with `Video` column), Recent Results (with Stage 1 adjusted scores, `Video` pills & clickable scorecards featuring team totals + bonus breakdown), Team Season Stats (`Batting` | `Bowling` tabs), `Next Session Prep Notes`, `Team Training Sessions` with `AI Draft Session`, 32-drill library + custom drills, Philosophy & AI Directives, **Match Explorer** tab (`Instant Reports`, AI Query Lab, Raw SQL, Match Tags, CSV export, Stat-to-Video bridge), all `Teams & Plans` sections open collapsed.
 - **Option G (Access Control & RLS):** Live in Supabase. Hybrid Supabase Auth (Email + Password, Magic Link, Recovery) + revocable opaque `#token=` share links with server-side JSONB redaction + two-step SQL rollout + `Share & Access Control` modal + `verify_option_g.cjs`.
 - **F2 (Match Explorer & Clickable Stat-to-Video Bridge):** `statVideoBridge.js`, `matchExplorerData.js`, `matchExplorerPanel.js`, wired into both portals and `Cmd+K`, verified by `verify_f2.cjs`.
 - **Option C1 (`/v2/field/` Offline-First Oval PWA):** Multi-page Vite build, Service Worker + `precache.json`, IndexedDB v4 snapshot & outbox sync queue, Training Timer & Drill Run-Sheet (expandable drill details, Delete Session, Refresh, cloud-authoritative session sync), Voice Memos & Quick Notes, Touch Field Planner (`fieldGeometry.js`), Owner/Coach-only Studio links, verified by `verify_c1.cjs`.
-- **Option C2 (GameDay Command Center + SCA Scorebook):** Match setup, SCA format presets, XI/C/WK & Pre-Match Checklist, live Fair Rotation & Overs Board, ball-by-ball offline Scorebook (`scorebookEngine.js`), retirements, bowler caps, undo, live scorecard tables, CSV/text export, verified by `verify_c2.cjs`.
+- **Option C2 (GameDay + Live PlayCricket Feed & Adapter):** Match setup, XI/C/WK & Pre-Match Checklist, live Fair Rotation & Overs Board (`gameDayPanel.js`), auto-polling Live PlayCricket Feed (`liveFeedPanel.js`) with Stage 1 `+4` opponent-wicket bonus rules, 1-tap `hyper-processor` Edge Function relay triggering `sca-scorebook-generator/.github/workflows/watch-live-match.yml`, remote stop via `live_watch_control`, verified by `verify_c2.cjs`.
 - **Player Switching & v1 Retirement:** Atomic player switching with request tokens, case/whitespace-safe queries, and race guards (`verify_player_switch.cjs`); legacy v1 disabled with root `index.html` redirecting to `./v2/`.
 
 ## 6. Remaining Roadmap
 1. ~~**F2:** Match Explorer & Clickable Stat-to-Video Bridge.~~ (Complete)
-2. ~~**Option C:** `/v2/field/` Offline-First Oval & Match-Day PWA (C1 + C2).~~ (Complete)
+2. ~~**Option C:** `/v2/field/` Offline-First Oval & Match-Day PWA (C1 + C2 + Live PlayCricket Adapter).~~ (Complete)
 3. ~~**Option G:** Hardened Server-Side Per-Role Access Control (Supabase Auth / signed share tokens + RLS).~~ (Complete & active in Supabase)

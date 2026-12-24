@@ -770,6 +770,50 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     ? pmRes.value.data
     : [];
 
+  // Fetch innings totals (and delivery wicket counts for Stage 1 matches) so scorecards
+  // show accurate Stage 1 adjusted totals (+4 bonus runs per opponent wicket).
+  const matchKeys = Array.from(new Set(matches.map((m) => String(m.id || '').trim()).filter(Boolean)));
+  const inningsByMatch = new Map();
+  const delivWicketsByMatchInn = new Map();
+  if (matchKeys.length) {
+    try {
+      const { data: innData, error: innErr } = await supabase
+        .from('innings')
+        .select('match_key, innings_number, batting_team, bowling_team, total_score, total_wickets, total_overs, is_stage_1')
+        .in('match_key', matchKeys.slice(0, 120))
+        .order('innings_number', { ascending: true });
+      if (!innErr && Array.isArray(innData)) {
+        const s1MatchIds = new Set(
+          matches
+            .filter((m) => /\b(stage\s*1|s1)\b/i.test(`${m.grade || ''} ${m.team || ''} ${m.opponent || ''}`))
+            .map((m) => String(m.id || '').trim())
+        );
+        for (const r of innData) {
+          const mk = String(r.match_key || '').trim();
+          if (!mk) continue;
+          if (!inningsByMatch.has(mk)) inningsByMatch.set(mk, []);
+          inningsByMatch.get(mk).push(r);
+          if (r.is_stage_1) s1MatchIds.add(mk);
+        }
+        const s1Keys = Array.from(s1MatchIds).filter(Boolean).slice(0, 60);
+        if (s1Keys.length) {
+          const { data: wkData, error: wkErr } = await supabase
+            .from('deliveries')
+            .select('match_key, innings_number')
+            .in('match_key', s1Keys)
+            .eq('is_wicket', true)
+            .limit(2000);
+          if (!wkErr && Array.isArray(wkData)) {
+            for (const w of wkData) {
+              const k = `${String(w.match_key || '').trim()}|${Number(w.innings_number) || 1}`;
+              delivWicketsByMatchInn.set(k, (delivWicketsByMatchInn.get(k) || 0) + 1);
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
   // Build canonical name pool (known Studio players + season stats + match stats)
   const fullPool = Array.from(new Set([
     ...(Array.isArray(knownPlayers) ? knownPlayers : []),
@@ -1175,6 +1219,41 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     }
   }
 
+  const matchInningsMap = new Map();
+  for (const m of matches) {
+    const mk = String(m.id || '').trim();
+    const rawInns = inningsByMatch.get(mk) || [];
+    if (!rawInns.length) continue;
+    const isStage1 = rawInns.some((r) => Boolean(r.is_stage_1)) || /\b(stage\s*1|s1)\b/i.test(`${m.grade || ''} ${m.team || ''} ${m.opponent || ''}`);
+    const inn1 = rawInns.find((r) => Number(r.innings_number) === 1) || rawInns[0] || null;
+    const inn2 = rawInns.find((r) => Number(r.innings_number) === 2) || rawInns[1] || null;
+    const buildSummary = (row, oppRow) => {
+      if (!row) return null;
+      const num = Number(row.innings_number) || 1;
+      const oppNum = oppRow ? (Number(oppRow.innings_number) || (num === 1 ? 2 : 1)) : (num === 1 ? 2 : 1);
+      const rawScore = Number(row.total_score || 0);
+      const ownDelivW = delivWicketsByMatchInn.get(`${mk}|${num}`) || 0;
+      const ownWickets = isStage1 ? Math.max(Number(row.total_wickets || 0), ownDelivW) : Number(row.total_wickets || 0);
+      const oppDelivW = delivWicketsByMatchInn.get(`${mk}|${oppNum}`) || 0;
+      const oppWickets = isStage1 ? Math.max(Number(oppRow?.total_wickets || 0), oppDelivW) : 0;
+      const bonusRuns = isStage1 ? oppWickets * 4 : 0;
+      return {
+        inningsNumber: num,
+        battingTeam: String(row.batting_team || '').trim(),
+        bowlingTeam: String(row.bowling_team || '').trim(),
+        rawScore,
+        bonusRuns,
+        oppWickets,
+        ownWickets,
+        displayScore: rawScore + bonusRuns,
+        oversText: row.total_overs !== null && row.total_overs !== undefined ? String(row.total_overs) : '0',
+        isStage1
+      };
+    };
+    const items = [buildSummary(inn1, inn2), buildSummary(inn2, inn1)].filter(Boolean);
+    matchInningsMap.set(mk, { isStage1, innings: items });
+  }
+
   const rosterNames = Array.from(new Set(playersStats.map((p) => p.name))).sort((a, b) => a.localeCompare(b));
   const detail = {
     teamName: cleanTeam,
@@ -1184,6 +1263,7 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     playersStats,
     statsByPlayer,
     matchScorecards,
+    matchInningsMap,
     teamSummary: {
       matchesCount: matches.length,
       wins,

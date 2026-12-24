@@ -203,8 +203,8 @@ export function renderTopBar(container, state, handlers) {
     const shareBtn = document.createElement('button');
     shareBtn.type = 'button';
     shareBtn.className = 'btn';
-    shareBtn.textContent = 'Share';
-    shareBtn.title = 'Share Player View or Coach View links';
+    shareBtn.textContent = 'Access';
+    shareBtn.title = 'Manage share links and team access control';
     shareBtn.addEventListener('click', () => handlers.onOpenShare?.());
     right.appendChild(shareBtn);
   }

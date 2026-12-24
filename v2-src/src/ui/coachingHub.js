@@ -1164,6 +1164,27 @@ export function createCoachingHub(container, {
     head.append(titleWrap, closeBtn);
     box.appendChild(head);
 
+    const innMeta = detail?.matchInningsMap?.get(String(match.id || '').trim());
+    if (innMeta && Array.isArray(innMeta.innings) && innMeta.innings.length) {
+      const strip = document.createElement('div');
+      strip.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; margin-top:4px;';
+      for (const inn of innMeta.innings) {
+        const pill = document.createElement('span');
+        pill.className = `pill ${inn.isStage1 ? 'pill-batting' : 'pill-accent'}`;
+        pill.textContent = inn.isStage1
+          ? `${inn.battingTeam}: ${inn.displayScore} (${inn.oversText} ov)${inn.bonusRuns ? ` · ${inn.rawScore}+${inn.bonusRuns} from ${inn.oppWickets}w` : ''}`
+          : `${inn.battingTeam}: ${inn.displayScore}/${inn.ownWickets} (${inn.oversText} ov)`;
+        strip.appendChild(pill);
+      }
+      if (innMeta.isStage1) {
+        const s1Tag = document.createElement('span');
+        s1Tag.className = 'pill';
+        s1Tag.textContent = 'Stage 1 Pairs (+4 bonus per opp wicket)';
+        strip.appendChild(s1Tag);
+      }
+      box.appendChild(strip);
+    }
+
     const sc = findScorecardForMatch(detail, match);
     if (!sc || (!sc.batting.length && !sc.bowling.length)) {
       const emp = document.createElement('div');
@@ -1396,6 +1417,19 @@ export function createCoachingHub(container, {
       resLine.style.cssText = 'font-size:0.75rem; color:var(--text);';
       resLine.textContent = m.result || 'Result pending';
 
+      const innMetaCard = detail?.matchInningsMap?.get(mk);
+      let scoreSummaryEl = null;
+      if (innMetaCard?.innings?.length) {
+        scoreSummaryEl = document.createElement('span');
+        scoreSummaryEl.className = 'finding-meta';
+        scoreSummaryEl.style.color = 'var(--text)';
+        scoreSummaryEl.textContent = innMetaCard.innings
+          .map((inn) => inn.isStage1
+            ? `${inn.displayScore} (${inn.oversText})`
+            : `${inn.displayScore}/${inn.ownWickets} (${inn.oversText})`)
+          .join(' vs ');
+      }
+
       const foot = document.createElement('span');
       foot.className = 'finding-meta';
       foot.textContent = [m.grade, m.venue, isAct ? 'Hide scorecard' : 'Scorecard'].filter(Boolean).join(' · ');
@@ -1408,7 +1442,8 @@ export function createCoachingHub(container, {
         foot.appendChild(vDot);
       }
 
-      btn.append(top, opp, resLine, foot);
+      if (scoreSummaryEl) btn.append(top, opp, scoreSummaryEl, resLine, foot);
+      else btn.append(top, opp, resLine, foot);
       btn.addEventListener('click', () => {
         ch.selectedMatchKey = isAct ? '' : mk;
         render();

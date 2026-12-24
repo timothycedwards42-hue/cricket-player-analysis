@@ -7,6 +7,14 @@ import {
   computeInningsStats,
   buildScorecardText
 } from './scorebookEngine.js';
+import {
+  formatBallsToOvers,
+  summarizeDeliveries,
+  isStage1MatchFeed,
+  computeStage1InningsDisplay,
+  fetchTeamPlayCricketMatches,
+  fetchLiveMatchFeed
+} from './liveFeedEngine.js';
 
 function getTodayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -38,8 +46,54 @@ export function createGameDayPanel(container, {
     teamName: '',
     creating: false,
     checklistOpen: true,
-    rotationOpen: true
+    rotationOpen: true,
+    liveLoading: false,
+    liveMatch: null,
+    liveFeed: null,
+    liveTeamKey: '',
+    liveError: ''
   };
+
+  function normInitialKey(raw) {
+    const parts = String(raw || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '';
+    if (parts.length === 1) return parts[0];
+    return `${parts[0][0]} ${parts[parts.length - 1]}`;
+  }
+
+  async function pullLiveRotationForTeam(team) {
+    if (!team || !team.name) return;
+    const online = getState?.().online !== false;
+    if (!online) {
+      onToast?.('Connect online to pull live PlayCricket stats');
+      return;
+    }
+    local.liveLoading = true;
+    local.liveError = '';
+    render();
+    try {
+      const pcMatches = await fetchTeamPlayCricketMatches(team.name, 10);
+      const latest = pcMatches[0] || null;
+      if (!latest) {
+        local.liveMatch = null;
+        local.liveFeed = null;
+        local.liveTeamKey = team.name.toLowerCase();
+        onToast?.('No PlayCricket matches found for this team');
+        return;
+      }
+      const feed = await fetchLiveMatchFeed(latest.id);
+      local.liveMatch = latest;
+      local.liveFeed = feed;
+      local.liveTeamKey = team.name.toLowerCase();
+      onToast?.(`Loaded live stats vs ${latest.opponent || 'Opposition'}`);
+    } catch (err) {
+      local.liveError = err?.message || 'Could not pull live PlayCricket stats.';
+      onToast?.(local.liveError);
+    } finally {
+      local.liveLoading = false;
+      render();
+    }
+  }
 
   function getSelectedTeamAndMatch() {
     const st = getState?.() || {};
@@ -62,27 +116,89 @@ export function createGameDayPanel(container, {
     return { st, teams, team, matches, match };
   }
 
-  function buildPlayerRotationMap(match) {
-    const map = new Map();
-    if (!match || !Array.isArray(match.innings)) return map;
+  function buildPlayerRotationMap(match, team) {
+    const byExact = new Map();
+    const byInit = new Map();
+    const upsert = (rawName, patch) => {
+      const clean = String(rawName || '').trim();
+      if (!clean) return;
+      const exact = clean.toLowerCase();
+      const init = normInitialKey(clean);
+      const prev = byExact.get(exact) || byInit.get(init) || { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 };
+      const next = { ...prev, ...patch };
+      byExact.set(exact, next);
+      if (init) byInit.set(init, next);
+    };
+
+    // Prefer live PlayCricket feed data when loaded for this team
+    if (local.liveFeed && team && local.liveTeamKey === team.name.toLowerCase()) {
+      const pms = Array.isArray(local.liveFeed.playerStats) ? local.liveFeed.playerStats : [];
+      const teamLow = team.name.toLowerCase();
+      for (const p of pms) {
+        if (!p || String(p.team || '').toLowerCase() !== teamLow) continue;
+        const patch = {};
+        if (p.batted) {
+          patch.batted = true;
+          patch.batSummary = `${Number(p.runs) || 0}(${Number(p.balls) || 0})`;
+        }
+        if (p.bowled) {
+          patch.bowledOvers = formatBallsToOvers(p.balls_bowled);
+          patch.wickets = Number(p.wickets) || 0;
+        }
+        upsert(p.player_name, patch);
+      }
+
+      // Overlay any live deliveries (if player_match_stats isn't populated mid-game)
+      const delivs = Array.isArray(local.liveFeed.deliveries) ? local.liveFeed.deliveries : [];
+      for (const innNum of [1, 2]) {
+        const subset = delivs.filter((d) => Number(d.innings_number) === innNum);
+        if (!subset.length) continue;
+        const sum = summarizeDeliveries(subset);
+        for (const b of sum.batters) {
+          if (!byExact.has(b.name.toLowerCase()) && !byInit.has(normInitialKey(b.name))) {
+            upsert(b.name, { batted: true, batSummary: `${b.runs}(${b.balls})` });
+          }
+        }
+        for (const bw of sum.bowlers) {
+          if (!byExact.has(bw.name.toLowerCase()) && !byInit.has(normInitialKey(bw.name))) {
+            upsert(bw.name, { bowledOvers: bw.oversText, wickets: bw.wickets });
+          }
+        }
+      }
+      return {
+        get(name) {
+          const clean = String(name || '').trim();
+          return byExact.get(clean.toLowerCase()) || byInit.get(normInitialKey(clean)) || null;
+        }
+      };
+    }
+
+    if (!match || !Array.isArray(match.innings)) {
+      return { get: () => null };
+    }
     for (const inn of match.innings) {
       const stats = computeInningsStats(inn);
       for (const b of stats.batters) {
-        if (!map.has(b.name)) map.set(b.name, { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 });
         if (b.balls > 0 || b.runs > 0 || b.dismissed || b.retired) {
-          const rec = map.get(b.name);
-          rec.batted = true;
-          rec.batSummary = `${b.runs}(${b.balls})${b.retired ? ' ret' : ''}`;
+          upsert(b.name, {
+            batted: true,
+            batSummary: `${b.runs}(${b.balls})${b.retired ? ' ret' : ''}`
+          });
         }
       }
       for (const bw of stats.bowlers) {
-        if (!map.has(bw.name)) map.set(bw.name, { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 });
-        const rec = map.get(bw.name);
-        rec.bowledOvers = bw.oversText;
-        rec.wickets = bw.wickets;
+        upsert(bw.name, {
+          bowledOvers: bw.oversText,
+          wickets: bw.wickets
+        });
       }
     }
-    return map;
+    return {
+      get(name) {
+        const clean = String(name || '').trim();
+        return byExact.get(clean.toLowerCase()) || byInit.get(normInitialKey(clean)) || null;
+      }
+    };
   }
 
   function render() {
@@ -585,7 +701,7 @@ export function createGameDayPanel(container, {
     }
     rightCol.appendChild(xiCard);
 
-    // Fair Rotation Board (live from Scorebook)
+    // Fair Rotation Board (pulls live from PlayCricket feed)
     const rotCard = document.createElement('section');
     rotCard.className = 'card';
     const rotDet = document.createElement('details');
@@ -593,9 +709,50 @@ export function createGameDayPanel(container, {
     rotDet.open = Boolean(local.rotationOpen);
     rotDet.addEventListener('toggle', () => { local.rotationOpen = rotDet.open; });
     const rotSum = document.createElement('summary');
-    rotSum.textContent = 'Fair Rotation & Overs Board';
+    rotSum.textContent = 'Fair Rotation & Overs Board (Live)';
     rotDet.appendChild(rotSum);
-    const rotMap = buildPlayerRotationMap(match);
+
+    const rotActs = document.createElement('div');
+    rotActs.className = 'card-head';
+    rotActs.style.marginBottom = '8px';
+    const rotInfo = document.createElement('span');
+    rotInfo.className = 'muted';
+    const hasLiveForTeam = Boolean(local.liveMatch && local.liveTeamKey === team.name.toLowerCase());
+    if (hasLiveForTeam) {
+      const m = local.liveMatch;
+      const stage1 = isStage1MatchFeed(m, local.liveFeed?.innings || []);
+      let scoreTxt = '';
+      if (local.liveFeed?.innings?.length) {
+        const inn1 = local.liveFeed.innings.find((r) => Number(r.innings_number) === 1) || null;
+        const inn2 = local.liveFeed.innings.find((r) => Number(r.innings_number) === 2) || null;
+        const d1 = inn1 ? computeStage1InningsDisplay({
+          stage1, inningsNumber: 1, innRow: inn1,
+          innSummary: summarizeDeliveries((local.liveFeed.deliveries || []).filter((d) => Number(d.innings_number) === 1)),
+          oppRow: inn2,
+          oppSummary: summarizeDeliveries((local.liveFeed.deliveries || []).filter((d) => Number(d.innings_number) === 2))
+        }) : null;
+        const d2 = inn2 ? computeStage1InningsDisplay({
+          stage1, inningsNumber: 2, innRow: inn2,
+          innSummary: summarizeDeliveries((local.liveFeed.deliveries || []).filter((d) => Number(d.innings_number) === 2)),
+          oppRow: inn1,
+          oppSummary: summarizeDeliveries((local.liveFeed.deliveries || []).filter((d) => Number(d.innings_number) === 1))
+        }) : null;
+        scoreTxt = [d1, d2].filter(Boolean).map((x) => stage1 ? `${x.displayScore}` : `${x.displayScore}/${x.ownWicketsLost}`).join(' vs ');
+      }
+      rotInfo.textContent = `Live: vs ${m.opponent || 'Opp'}${m.match_date ? ` (${m.match_date})` : ''}${scoreTxt ? ` · ${scoreTxt}` : ''}`;
+    } else {
+      rotInfo.textContent = 'Pull live PlayCricket batting & bowling figures for this team.';
+    }
+    const pullBtn = document.createElement('button');
+    pullBtn.type = 'button';
+    pullBtn.className = 'btn btn-primary';
+    pullBtn.disabled = local.liveLoading || st.online === false;
+    pullBtn.textContent = local.liveLoading ? 'Pulling...' : (hasLiveForTeam ? 'Refresh Live' : 'Pull Live Stats');
+    pullBtn.addEventListener('click', () => pullLiveRotationForTeam(team));
+    rotActs.append(rotInfo, pullBtn);
+    rotDet.appendChild(rotActs);
+
+    const rotMap = buildPlayerRotationMap(match, team);
     const xiArr = Array.from(xiSet);
     if (!xiArr.length) {
       const emp = document.createElement('p');
