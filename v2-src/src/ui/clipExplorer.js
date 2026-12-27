@@ -17,10 +17,14 @@ function extractClipFlags(clip) {
   for (const cf of coachFlags) {
     const label = String(cf?.label || '').trim();
     if (!label) continue;
+    const tone = normalizeTone(cf.tone);
     out.push({
       key: normalizeFlagKey(label),
       label,
-      tone: normalizeTone(cf.tone),
+      tone,
+      bucket: tone,
+      pillar: 'Coach Flags',
+      impactScore: null,
       source: 'coach',
       frameIdx: Number.isFinite(Number(cf.frameIdx)) ? Number(cf.frameIdx) : null,
       timestampSec: cf.timestampSec !== null && cf.timestampSec !== undefined && Number.isFinite(Number(cf.timestampSec))
@@ -34,10 +38,22 @@ function extractClipFlags(clip) {
   for (const f of findings) {
     const label = String(f?.themeKey || f?.title || '').trim();
     if (!label) continue;
+    const tone = normalizeTone(f.category);
+    const impRaw = f?.impactScore;
+    const impactScore = impRaw !== null && impRaw !== undefined && impRaw !== '' && Number.isFinite(Number(impRaw))
+      ? Number(impRaw)
+      : null;
+    const bucket = (tone === 'risk' || (tone === 'issue' && impactScore !== null && impactScore >= 8))
+      ? 'risk'
+      : tone;
+    const pillar = String(f?.pillar || '').trim() || 'General';
     out.push({
       key: normalizeFlagKey(label),
       label,
-      tone: normalizeTone(f.category),
+      tone,
+      bucket,
+      pillar,
+      impactScore,
       source: 'ai',
       frameIdx: null,
       timestampSec: null,
@@ -160,6 +176,9 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     onlyRated: false,
     onlyNotes: false
   };
+  let flagViewMode = 'grouped'; // 'grouped' | 'flat'
+  const expandedTones = new Set(); // starts fully collapsed (3 compact rows)
+  const expandedPillars = new Set(); // `${bucket}::${pillar}`
 
   function hasActiveFilter() {
     return Boolean(
@@ -222,31 +241,88 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
       filters.dateFilter = 'all';
     }
 
-    // Build flag cloud aggregated from enriched clips (respecting source + tone + date + shot filters)
+    // Build flag cloud & 3-level hierarchy (Tone/Bucket -> Pillar -> Theme)
     const cloudMap = new Map();
+    const treeMap = new Map(); // bucket -> { clipIds: Set, pillars: Map(pillar -> { clipIds: Set, themes: Map(key -> entry) }) }
+    const qTokens = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
     for (const item of enriched) {
       if (filters.shotFilter !== 'all' && item.clip.clipType !== filters.shotFilter) continue;
       if (filters.dateFilter !== 'all' && item.clip.dateKey !== filters.dateFilter) continue;
       const seenInClip = new Set();
+      const seenBucketClip = new Set();
+      const seenPillarClip = new Set();
+      const seenThemeBucketClip = new Set();
       for (const fl of item.flags) {
         if (filters.sourceFilter !== 'all' && fl.source !== filters.sourceFilter) continue;
-        if (filters.toneFilter !== 'all' && fl.tone !== filters.toneFilter) continue;
+        if (filters.toneFilter !== 'all' && fl.bucket !== filters.toneFilter) continue;
+        if (qTokens.length && !qTokens.every((t) => item.hay.includes(t))) continue;
+
         if (!cloudMap.has(fl.key)) {
           cloudMap.set(fl.key, {
             key: fl.key,
             label: fl.label,
-            tone: fl.tone,
+            tone: fl.bucket,
+            pillar: fl.pillar,
             coachCount: 0,
             aiCount: 0,
-            clipCount: 0
+            clipCount: 0,
+            impactSum: 0,
+            impactCount: 0
           });
         }
         const entry = cloudMap.get(fl.key);
         if (fl.source === 'coach') entry.coachCount += 1;
         else entry.aiCount += 1;
+        if (fl.impactScore !== null) {
+          entry.impactSum += fl.impactScore;
+          entry.impactCount += 1;
+        }
         if (!seenInClip.has(fl.key)) {
           seenInClip.add(fl.key);
           entry.clipCount += 1;
+        }
+
+        // Populate 3-level tree bucket -> pillar -> theme
+        const bKey = fl.bucket;
+        if (!treeMap.has(bKey)) treeMap.set(bKey, { clipIds: new Set(), pillars: new Map() });
+        const bNode = treeMap.get(bKey);
+        if (!seenBucketClip.has(bKey)) {
+          seenBucketClip.add(bKey);
+          bNode.clipIds.add(item.clip.id);
+        }
+        const pKey = fl.pillar || 'General';
+        if (!bNode.pillars.has(pKey)) bNode.pillars.set(pKey, { clipIds: new Set(), themes: new Map() });
+        const pNode = bNode.pillars.get(pKey);
+        const bpKey = `${bKey}::${pKey}`;
+        if (!seenPillarClip.has(bpKey)) {
+          seenPillarClip.add(bpKey);
+          pNode.clipIds.add(item.clip.id);
+        }
+        if (!pNode.themes.has(fl.key)) {
+          pNode.themes.set(fl.key, {
+            key: fl.key,
+            label: fl.label,
+            tone: bKey,
+            pillar: pKey,
+            coachCount: 0,
+            aiCount: 0,
+            clipCount: 0,
+            impactSum: 0,
+            impactCount: 0
+          });
+        }
+        const tEntry = pNode.themes.get(fl.key);
+        if (fl.source === 'coach') tEntry.coachCount += 1;
+        else tEntry.aiCount += 1;
+        if (fl.impactScore !== null) {
+          tEntry.impactSum += fl.impactScore;
+          tEntry.impactCount += 1;
+        }
+        const bptKey = `${bpKey}::${fl.key}`;
+        if (!seenThemeBucketClip.has(bptKey)) {
+          seenThemeBucketClip.add(bptKey);
+          tEntry.clipCount += 1;
         }
       }
     }
@@ -254,7 +330,6 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
       .sort((a, b) => (b.clipCount - a.clipCount) || a.label.localeCompare(b.label));
 
     // Filter clips
-    const qTokens = filters.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matching = enriched.filter(({ clip, flags, hay }) => {
       if (filters.shotFilter !== 'all' && clip.clipType !== filters.shotFilter) return false;
       if (filters.dateFilter !== 'all' && clip.dateKey !== filters.dateFilter) return false;
@@ -265,13 +340,13 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         const hit = flags.some((fl) => (
           fl.key === filters.selectedFlagKey
           && (filters.sourceFilter === 'all' || fl.source === filters.sourceFilter)
-          && (filters.toneFilter === 'all' || fl.tone === filters.toneFilter)
+          && (filters.toneFilter === 'all' || fl.bucket === filters.toneFilter)
         ));
         if (!hit) return false;
       } else if (filters.sourceFilter !== 'all' || filters.toneFilter !== 'all') {
         const hit = flags.some((fl) => (
           (filters.sourceFilter === 'all' || fl.source === filters.sourceFilter)
-          && (filters.toneFilter === 'all' || fl.tone === filters.toneFilter)
+          && (filters.toneFilter === 'all' || fl.bucket === filters.toneFilter)
         ));
         if (!hit) return false;
       }
@@ -527,7 +602,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     }
     shell.appendChild(trendCard);
 
-    // === 3. Flag & Theme Cloud ===
+    // === 3. Flag & Theme Cloud (3-level Grouped tree or Flat cloud) ===
     const cloudCard = document.createElement('div');
     cloudCard.className = 'explorer-cloud-card';
     const cloudHead = document.createElement('div');
@@ -538,6 +613,23 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
 
     const cloudFilters = document.createElement('div');
     cloudFilters.className = 'btn-group';
+
+    const viewSeg = document.createElement('div');
+    viewSeg.className = 'segmented';
+    viewSeg.setAttribute('role', 'group');
+    viewSeg.setAttribute('aria-label', 'Theme view mode');
+    for (const [val, lbl] of [['grouped', 'Grouped'], ['flat', 'Flat']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${flagViewMode === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.setAttribute('aria-pressed', String(flagViewMode === val));
+      b.addEventListener('click', () => {
+        flagViewMode = val;
+        render();
+      });
+      viewSeg.appendChild(b);
+    }
 
     const srcSeg = document.createElement('div');
     srcSeg.className = 'segmented';
@@ -553,53 +645,188 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
       srcSeg.appendChild(b);
     }
 
-    const toneSeg = document.createElement('div');
-    toneSeg.className = 'segmented';
-    for (const [val, lbl] of [['all', 'All'], ['positive', 'Strengths'], ['issue', 'Weaknesses'], ['risk', 'Risks']]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `seg-btn${filters.toneFilter === val ? ' active' : ''}`;
-      b.textContent = lbl;
-      b.addEventListener('click', () => {
-        filters.toneFilter = val;
-        render();
-      });
-      toneSeg.appendChild(b);
+    cloudFilters.append(viewSeg, srcSeg);
+
+    if (flagViewMode === 'flat') {
+      const toneSeg = document.createElement('div');
+      toneSeg.className = 'segmented';
+      for (const [val, lbl] of [['all', 'All'], ['positive', 'Strengths'], ['issue', 'Weaknesses'], ['risk', 'Risks / Critical']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `seg-btn${filters.toneFilter === val ? ' active' : ''}`;
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          filters.toneFilter = val;
+          render();
+        });
+        toneSeg.appendChild(b);
+      }
+      cloudFilters.appendChild(toneSeg);
     }
-    cloudFilters.append(srcSeg, toneSeg);
+
     cloudHead.append(cloudTitle, cloudFilters);
     cloudCard.appendChild(cloudHead);
 
-    const cloud = document.createElement('div');
-    cloud.className = 'explorer-flag-cloud';
+    const makeThemeChip = (item) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      const isActive = filters.selectedFlagKey === item.key;
+      chip.className = `explorer-flag-chip ${item.tone}${isActive ? ' active' : ''}`;
+      const srcTag = item.coachCount > 0 && item.aiCount > 0
+        ? 'C/AI'
+        : (item.coachCount > 0 ? 'Coach' : 'AI');
+      chip.textContent = `${item.label} · ${item.clipCount}`;
+      if (item.impactCount > 0) {
+        const impSpan = document.createElement('span');
+        impSpan.className = 'explorer-flag-imp';
+        impSpan.textContent = `Imp ${(item.impactSum / item.impactCount).toFixed(1)}`;
+        chip.appendChild(impSpan);
+      }
+      const srcSpan = document.createElement('span');
+      srcSpan.className = 'explorer-flag-src';
+      srcSpan.textContent = srcTag;
+      chip.appendChild(srcSpan);
+      const impTitle = item.impactCount > 0 ? `, avg impact ${(item.impactSum / item.impactCount).toFixed(1)}/10` : '';
+      chip.title = `${item.label} across ${item.clipCount} clip${item.clipCount === 1 ? '' : 's'} (${item.coachCount} coach, ${item.aiCount} AI${impTitle})`;
+      chip.addEventListener('click', () => {
+        filters.selectedFlagKey = isActive ? '' : item.key;
+        render();
+      });
+      return chip;
+    };
+
     if (!cloudItems.length) {
       const emp = document.createElement('div');
       emp.className = 'kpi-sub';
       emp.textContent = 'No coach flags or AI themes match the current filter.';
-      cloud.appendChild(emp);
+      cloudCard.appendChild(emp);
+    } else if (flagViewMode === 'flat') {
+      const cloud = document.createElement('div');
+      cloud.className = 'explorer-flag-cloud';
+      for (const item of cloudItems.slice(0, 60)) {
+        cloud.appendChild(makeThemeChip(item));
+      }
+      cloudCard.appendChild(cloud);
     } else {
-      for (const item of cloudItems.slice(0, 48)) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        const isActive = filters.selectedFlagKey === item.key;
-        chip.className = `explorer-flag-chip ${item.tone}${isActive ? ' active' : ''}`;
-        const srcTag = item.coachCount > 0 && item.aiCount > 0
-          ? 'C/AI'
-          : (item.coachCount > 0 ? 'Coach' : 'AI');
-        chip.textContent = `${item.label} · ${item.clipCount}`;
-        const srcSpan = document.createElement('span');
-        srcSpan.className = 'explorer-flag-src';
-        srcSpan.textContent = srcTag;
-        chip.appendChild(srcSpan);
-        chip.title = `${item.label} across ${item.clipCount} clip${item.clipCount === 1 ? '' : 's'} (${item.coachCount} coach, ${item.aiCount} AI)`;
-        chip.addEventListener('click', () => {
-          filters.selectedFlagKey = isActive ? '' : item.key;
+      const treeEl = document.createElement('div');
+      treeEl.className = 'flag-tree';
+      const autoExpand = qTokens.length > 0;
+      const bucketDefs = [
+        ['positive', 'Strengths'],
+        ['issue', 'Weaknesses'],
+        ['risk', 'Risks / Critical (risks + impact ≥ 8)']
+      ];
+
+      for (const [bKey, bLabel] of bucketDefs) {
+        const bNode = treeMap.get(bKey);
+        if (!bNode || !bNode.pillars.size) continue;
+
+        let uniqueThemesCount = 0;
+        const pillarEntries = Array.from(bNode.pillars.entries())
+          .map(([pName, pNode]) => {
+            uniqueThemesCount += pNode.themes.size;
+            return { pName, pNode };
+          })
+          .sort((a, b) => (b.pNode.clipIds.size - a.pNode.clipIds.size) || a.pName.localeCompare(b.pName));
+
+        const hasActiveInside = Boolean(
+          filters.selectedFlagKey && pillarEntries.some(({ pNode }) => pNode.themes.has(filters.selectedFlagKey))
+        );
+        const isToneOpen = autoExpand || hasActiveInside || expandedTones.has(bKey);
+
+        const toneBox = document.createElement('div');
+        toneBox.className = `flag-tree-tone ${bKey}`;
+
+        const toneHead = document.createElement('button');
+        toneHead.type = 'button';
+        toneHead.className = 'flag-tree-tone-head';
+        toneHead.setAttribute('aria-expanded', String(isToneOpen));
+
+        const tLeft = document.createElement('span');
+        tLeft.className = 'flag-tree-label-wrap';
+        const tCaret = document.createElement('span');
+        tCaret.className = 'flag-tree-caret';
+        tCaret.textContent = isToneOpen ? '▾' : '▸';
+        const tTxt = document.createElement('span');
+        tTxt.textContent = bLabel;
+        tLeft.append(tCaret, tTxt);
+
+        const tMeta = document.createElement('span');
+        tMeta.className = 'flag-tree-meta';
+        tMeta.textContent = `${uniqueThemesCount} theme${uniqueThemesCount === 1 ? '' : 's'} · ${bNode.clipIds.size} clip${bNode.clipIds.size === 1 ? '' : 's'}`;
+
+        toneHead.append(tLeft, tMeta);
+        toneHead.addEventListener('click', () => {
+          if (expandedTones.has(bKey)) expandedTones.delete(bKey);
+          else expandedTones.add(bKey);
           render();
         });
-        cloud.appendChild(chip);
+        toneBox.appendChild(toneHead);
+
+        if (isToneOpen) {
+          const toneBody = document.createElement('div');
+          toneBody.className = 'flag-tree-tone-body';
+
+          for (const { pName, pNode } of pillarEntries) {
+            const bpKey = `${bKey}::${pName}`;
+            const pHasActive = Boolean(filters.selectedFlagKey && pNode.themes.has(filters.selectedFlagKey));
+            const isPillarOpen = autoExpand || pHasActive || expandedPillars.has(bpKey);
+
+            const pBox = document.createElement('div');
+            pBox.className = 'flag-tree-pillar';
+
+            const pHead = document.createElement('button');
+            pHead.type = 'button';
+            pHead.className = 'flag-tree-pillar-head';
+            pHead.setAttribute('aria-expanded', String(isPillarOpen));
+
+            const pLeft = document.createElement('span');
+            pLeft.className = 'flag-tree-label-wrap';
+            const pCaret = document.createElement('span');
+            pCaret.className = 'flag-tree-caret';
+            pCaret.textContent = isPillarOpen ? '▾' : '▸';
+            const pTxt = document.createElement('span');
+            pTxt.textContent = pName;
+            pLeft.append(pCaret, pTxt);
+
+            const pMeta = document.createElement('span');
+            pMeta.className = 'flag-tree-meta';
+            pMeta.textContent = `${pNode.themes.size} theme${pNode.themes.size === 1 ? '' : 's'} · ${pNode.clipIds.size} clip${pNode.clipIds.size === 1 ? '' : 's'}`;
+
+            pHead.append(pLeft, pMeta);
+            pHead.addEventListener('click', () => {
+              if (expandedPillars.has(bpKey)) expandedPillars.delete(bpKey);
+              else expandedPillars.add(bpKey);
+              render();
+            });
+            pBox.appendChild(pHead);
+
+            if (isPillarOpen) {
+              const pBody = document.createElement('div');
+              pBody.className = 'flag-tree-pillar-body';
+              const sortedThemes = Array.from(pNode.themes.values()).sort((a, b) => {
+                if (b.clipCount !== a.clipCount) return b.clipCount - a.clipCount;
+                const impA = a.impactCount ? a.impactSum / a.impactCount : -1;
+                const impB = b.impactCount ? b.impactSum / b.impactCount : -1;
+                if (impB !== impA) return impB - impA;
+                return a.label.localeCompare(b.label);
+              });
+              for (const tItem of sortedThemes) {
+                pBody.appendChild(makeThemeChip(tItem));
+              }
+              pBox.appendChild(pBody);
+            }
+
+            toneBody.appendChild(pBox);
+          }
+
+          toneBox.appendChild(toneBody);
+        }
+
+        treeEl.appendChild(toneBox);
       }
+      cloudCard.appendChild(treeEl);
     }
-    cloudCard.appendChild(cloud);
     shell.appendChild(cloudCard);
 
     // === 4. Matching Clips Grid ===
