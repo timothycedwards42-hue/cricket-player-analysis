@@ -1,4 +1,5 @@
 import './fieldStyles.css';
+import { confirmDialog } from '../ui/dialogs.js';
 import {
   resolveAccessSession,
   isSupabaseAuthCallbackHash,
@@ -34,6 +35,21 @@ const TABS = [
   { id: 'score', label: 'Live' }
 ];
 
+const IOS_HINT_KEY = 'cpa_field_ios_hint_dismissed_v1';
+const SUNLIGHT_KEY = 'cpa_field_sunlight_mode_v1';
+
+function readBoolPref(key) {
+  try { return localStorage.getItem(key) === '1'; } catch { return false; }
+}
+
+function writeBoolPref(key, val) {
+  try { localStorage.setItem(key, val ? '1' : '0'); } catch {}
+}
+
+function applySunlightTheme(enabled) {
+  document.documentElement.dataset.theme = enabled ? 'sunlight' : 'dark';
+}
+
 const state = {
   access: null,
   online: navigator.onLine !== false,
@@ -47,8 +63,11 @@ const state = {
   players: [],
   outbox: [],
   installPrompt: null,
-  iosHintDismissed: false
+  iosHintDismissed: readBoolPref(IOS_HINT_KEY),
+  sunlightMode: readBoolPref(SUNLIGHT_KEY)
 };
+
+applySunlightTheme(state.sunlightMode);
 
 let toastEl = null;
 let toastTimer = null;
@@ -387,7 +406,13 @@ function renderShell() {
   back.textContent = '← Studio';
   const brand = document.createElement('span');
   brand.className = 'field-brand';
-  brand.textContent = 'Cricket Studio · Field Mode';
+  const brandFull = document.createElement('span');
+  brandFull.className = 'field-brand-full';
+  brandFull.textContent = 'Cricket Studio · Field Mode';
+  const brandShort = document.createElement('span');
+  brandShort.className = 'field-brand-short';
+  brandShort.textContent = 'Field';
+  brand.append(brandFull, brandShort);
   left.append(back, brand);
 
   const right = document.createElement('div');
@@ -402,21 +427,64 @@ function renderShell() {
   syncBtn.className = 'btn';
   syncBtn.addEventListener('click', () => runSyncNow({ silent: false }));
 
+  const sunBtn = document.createElement('button');
+  sunBtn.type = 'button';
+  sunBtn.className = `btn${state.sunlightMode ? ' btn-primary' : ''}`;
+  sunBtn.setAttribute('aria-pressed', String(state.sunlightMode));
+  sunBtn.title = 'Toggle high-contrast Sunlight mode for outdoor viewing';
+  sunBtn.textContent = state.sunlightMode ? 'Dark' : 'Sun';
+  sunBtn.addEventListener('click', () => {
+    state.sunlightMode = !state.sunlightMode;
+    writeBoolPref(SUNLIGHT_KEY, state.sunlightMode);
+    applySunlightTheme(state.sunlightMode);
+    sunBtn.className = `btn${state.sunlightMode ? ' btn-primary' : ''}`;
+    sunBtn.setAttribute('aria-pressed', String(state.sunlightMode));
+    sunBtn.textContent = state.sunlightMode ? 'Dark' : 'Sun';
+    showToast(state.sunlightMode ? 'Sunlight contrast on' : 'Dark mode on');
+  });
+
+  // Compact More menu for Refresh, Install, and Sign Out
+  const menuWrap = document.createElement('div');
+  menuWrap.className = 'field-menu-wrap';
+  const menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.className = 'btn';
+  menuBtn.setAttribute('aria-haspopup', 'menu');
+  menuBtn.setAttribute('aria-expanded', 'false');
+  menuBtn.textContent = 'More ▾';
+  menuBtn.title = 'Refresh, install app, or sign out';
+
+  const menuPanel = document.createElement('div');
+  menuPanel.className = 'field-menu-panel';
+  menuPanel.setAttribute('role', 'menu');
+  menuPanel.hidden = true;
+
+  const closeFieldMenu = () => {
+    menuPanel.hidden = true;
+    menuBtn.setAttribute('aria-expanded', 'false');
+  };
+
   const refreshBtn = document.createElement('button');
   refreshBtn.id = 'fieldRefreshBtn';
   refreshBtn.type = 'button';
-  refreshBtn.className = 'btn';
+  refreshBtn.className = 'field-menu-item';
+  refreshBtn.setAttribute('role', 'menuitem');
   refreshBtn.textContent = 'Refresh';
   refreshBtn.title = 'Pull latest teams, sessions, and players from cloud';
-  refreshBtn.addEventListener('click', () => refreshFromCloud({ silent: false }));
+  refreshBtn.addEventListener('click', () => {
+    closeFieldMenu();
+    refreshFromCloud({ silent: false });
+  });
 
   const installBtn = document.createElement('button');
   installBtn.id = 'fieldInstallBtn';
   installBtn.type = 'button';
-  installBtn.className = 'btn btn-primary';
+  installBtn.className = 'field-menu-item primary';
+  installBtn.setAttribute('role', 'menuitem');
   installBtn.textContent = 'Install';
   installBtn.hidden = !state.installPrompt;
   installBtn.addEventListener('click', async () => {
+    closeFieldMenu();
     if (!state.installPrompt) return;
     try {
       state.installPrompt.prompt();
@@ -426,16 +494,20 @@ function renderShell() {
     updateHeaderStatus();
   });
 
-  right.append(connPill, syncBtn, refreshBtn, installBtn);
+  menuPanel.append(refreshBtn, installBtn);
   if (state.access?.source === 'auth') {
+    const sep = document.createElement('div');
+    sep.className = 'field-menu-sep';
     const outBtn = document.createElement('button');
     outBtn.type = 'button';
-    outBtn.className = 'btn';
+    outBtn.className = 'field-menu-item danger';
+    outBtn.setAttribute('role', 'menuitem');
     outBtn.textContent = 'Sign Out';
     outBtn.addEventListener('click', async () => {
+      closeFieldMenu();
       const pending = state.outbox.length;
       if (pending > 0) {
-        const ok = window.confirm(`You have ${pending} unsynced offline item${pending === 1 ? '' : 's'}. Sign out and clear offline cached data?`);
+        const ok = await confirmDialog(`You have ${pending} unsynced offline item${pending === 1 ? '' : 's'}. Sign out and clear offline cached data?`, { danger: true, title: 'Sign Out', confirmLabel: 'Sign Out' });
         if (!ok) return;
       }
       try {
@@ -447,8 +519,27 @@ function renderShell() {
       }
       window.location.reload();
     });
-    right.appendChild(outBtn);
+    menuPanel.append(sep, outBtn);
   }
+
+  menuBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const willOpen = menuPanel.hidden;
+    menuPanel.hidden = !willOpen;
+    menuBtn.setAttribute('aria-expanded', String(willOpen));
+  });
+  menuPanel.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      closeFieldMenu();
+      menuBtn.focus();
+    }
+  });
+  document.addEventListener('click', (ev) => {
+    if (!menuWrap.contains(ev.target)) closeFieldMenu();
+  });
+
+  menuWrap.append(menuBtn, menuPanel);
+  right.append(connPill, syncBtn, sunBtn, menuWrap);
   header.append(left, right);
 
   // Tablist
@@ -508,6 +599,7 @@ function renderShell() {
     dismiss.textContent = 'Dismiss';
     dismiss.addEventListener('click', () => {
       state.iosHintDismissed = true;
+      writeBoolPref(IOS_HINT_KEY, true);
       hint.remove();
     });
     hint.append(txt, dismiss);

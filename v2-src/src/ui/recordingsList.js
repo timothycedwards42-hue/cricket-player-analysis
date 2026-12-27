@@ -1,5 +1,6 @@
 import { resolveRecordingPlaybackUrl } from '../data/supabaseClient.js';
 import { isRecordingVisibleToAudience } from '../data/audience.js';
+import { confirmDialog } from './dialogs.js';
 
 function formatBytes(bytes) {
   const b = Number(bytes || 0);
@@ -196,9 +197,9 @@ export function renderRecordingsList({
       delBtn.type = 'button';
       delBtn.className = 'btn btn-danger-soft';
       delBtn.textContent = 'Delete';
-      delBtn.addEventListener('click', () => {
+      delBtn.addEventListener('click', async () => {
         const lbl = r.title || r.clipTag || 'this recording';
-        if (!window.confirm(`Delete "${lbl}"?`)) return;
+        if (!(await confirmDialog(`Delete "${lbl}"?`, { danger: true, title: 'Delete Recording' }))) return;
         closePlayer();
         onDelete(r);
       });

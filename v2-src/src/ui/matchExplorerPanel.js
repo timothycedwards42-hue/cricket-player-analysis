@@ -1,3 +1,4 @@
+import { confirmDialog, promptDialog } from './dialogs.js';
 import {
   loadExplorerMetaAndCatalog,
   runExplorerReadonlySql,
@@ -465,8 +466,8 @@ export function createMatchExplorerPanel({
       clr.type = 'button';
       clr.className = 'link-btn';
       clr.textContent = 'Clear all';
-      clr.addEventListener('click', () => {
-        if (!window.confirm('Clear all locally saved Match Explorer chats?')) return;
+      clr.addEventListener('click', async () => {
+        if (!(await confirmDialog('Clear all locally saved Match Explorer chats?', { danger: true, title: 'Clear Saved Chats', confirmLabel: 'Clear all' }))) return;
         mx.sessions = [];
         mx.activeSessionId = null;
         saveLocalExplorerSessions(mx.sessions);
@@ -598,7 +599,7 @@ export function createMatchExplorerPanel({
     saveChatBtn.type = 'button';
     saveChatBtn.className = 'btn';
     saveChatBtn.textContent = 'Save Chat';
-    saveChatBtn.addEventListener('click', () => {
+    saveChatBtn.addEventListener('click', async () => {
       const sess = mx.activeSession;
       if (!sess.messages.length) {
         onToast?.('Run a query or ask a question before saving.');
@@ -606,7 +607,7 @@ export function createMatchExplorerPanel({
       }
       const existingIdx = mx.sessions.findIndex((x) => x.id === sess.id);
       const def = sess.title && sess.title !== 'Current Query' ? sess.title : (sess.messages[0]?.text || 'Saved Query').slice(0, 42);
-      const nm = window.prompt(existingIdx >= 0 ? 'Update saved chat name:' : 'Name this saved chat (stored in this browser):', def);
+      const nm = await promptDialog(existingIdx >= 0 ? 'Update saved chat name:' : 'Name this saved chat (stored in this browser):', def, { title: existingIdx >= 0 ? 'Rename Saved Chat' : 'Save Chat' });
       if (!nm || !nm.trim()) return;
       const snap = {
         ...sess,
@@ -714,8 +715,8 @@ export function createMatchExplorerPanel({
           saveQBtn.type = 'button';
           saveQBtn.className = 'btn';
           saveQBtn.textContent = 'Save Query';
-          saveQBtn.addEventListener('click', () => {
-            const nm = window.prompt('Name this saved query:', (mx.activeSession?.title || 'Saved Query').slice(0, 40));
+          saveQBtn.addEventListener('click', async () => {
+            const nm = await promptDialog('Name this saved query:', (mx.activeSession?.title || 'Saved Query').slice(0, 40), { title: 'Save Query' });
             if (!nm || !nm.trim()) return;
             mx.localSavedQueries.unshift({ name: nm.trim(), sql: msg.sql });
             saveLocalSavedQueries(mx.localSavedQueries);

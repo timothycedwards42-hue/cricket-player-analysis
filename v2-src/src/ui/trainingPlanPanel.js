@@ -1,4 +1,5 @@
 import { isDrillVisibleToAudience } from '../data/audience.js';
+import { confirmDialog } from './dialogs.js';
 
 const CATEGORIES = ['Batting', 'Bowling', 'Fielding', 'Fitness'];
 
@@ -655,9 +656,9 @@ export function renderTrainingPlanPanel(state, audience, handlers) {
         delBtn.type = 'button';
         delBtn.className = 'btn btn-danger-soft';
         delBtn.textContent = 'Delete';
-        delBtn.addEventListener('click', () => {
+        delBtn.addEventListener('click', async () => {
           const nm = d.name || d.title || 'this drill';
-          if (!window.confirm(`Delete "${nm}" from ${state.selectedPlayer || 'this player'}'s training plan?`)) return;
+          if (!(await confirmDialog(`Delete "${nm}" from ${state.selectedPlayer || 'this player'}'s training plan?`, { danger: true, title: 'Delete Drill' }))) return;
           const nextDrills = allDrills.filter((_, i) => i !== rawIdx);
           handlers.onSaveTrainingPlan?.(nextDrills, 'Drill deleted');
         });

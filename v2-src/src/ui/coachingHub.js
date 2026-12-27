@@ -1,3 +1,4 @@
+import { confirmDialog } from './dialogs.js';
 import {
   TTP_CATEGORY_META,
   TTP_VENUE_LABELS,
@@ -847,7 +848,7 @@ export function createCoachingHub(container, {
       delBtn.className = 'btn btn-danger-soft';
       delBtn.textContent = 'Delete Team';
       delBtn.addEventListener('click', async () => {
-        if (!window.confirm(`Delete custom team "${ed.name}"?`)) return;
+        if (!(await confirmDialog(`Delete custom team "${ed.name}"?`, { danger: true, title: 'Delete Custom Team' }))) return;
         try {
           await deleteCoachTeam(ed.id);
           ch.teams = ch.teams.filter((x) => x.id !== ed.id);
@@ -2678,7 +2679,7 @@ export function createCoachingHub(container, {
       delSessBtn.className = 'btn btn-danger-soft';
       delSessBtn.textContent = 'Delete Session';
       delSessBtn.addEventListener('click', async () => {
-        if (!window.confirm(`Delete session ${activeSess.date}?`)) return;
+        if (!(await confirmDialog(`Delete session ${activeSess.date}?`, { danger: true, title: 'Delete Session' }))) return;
         const nextSessions = activeTeam.trainingSessions.filter((s) => s.id !== activeSess.id);
         const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
         upsertTeamLocal(saved);
@@ -3521,7 +3522,7 @@ export function createCoachingHub(container, {
         delBtn.className = 'btn btn-danger-soft';
         delBtn.textContent = 'Delete';
         delBtn.addEventListener('click', async () => {
-          if (!window.confirm(`Delete custom drill "${d.title}"?`)) return;
+          if (!(await confirmDialog(`Delete custom drill "${d.title}"?`, { danger: true, title: 'Delete Custom Drill' }))) return;
           const next = ch.customDrills.filter((x) => x.id !== d.id);
           await saveCustomDrillLibrary(next);
           ch.customDrills = next;

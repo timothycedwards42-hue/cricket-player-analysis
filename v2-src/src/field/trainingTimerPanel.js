@@ -1,4 +1,5 @@
 import { TTP_CATEGORY_META, TTP_VENUE_LABELS, TTP_LEVEL_LABELS } from '../data/teamDrillLibrary.js';
+import { confirmDialog } from '../ui/dialogs.js';
 
 const TIMER_STORAGE_KEY = 'cpa_v2_field_timer_state';
 
@@ -504,7 +505,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       delSessBtn.className = 'btn btn-danger-soft';
       delSessBtn.textContent = 'Delete Session';
       delSessBtn.addEventListener('click', async () => {
-        if (!window.confirm(`Delete "${session.title || 'Training Session'}" (${session.date || 'undated'})?`)) return;
+        if (!(await confirmDialog(`Delete "${session.title || 'Training Session'}" (${session.date || 'undated'})?`, { danger: true, title: 'Delete Session' }))) return;
         const delId = session.id;
         local.sessionId = '';
         local.activeIdx = 0;

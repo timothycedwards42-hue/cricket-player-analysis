@@ -1,3 +1,5 @@
+import { confirmDialog } from '../ui/dialogs.js';
+
 const QUICK_TAGS = ['Batting', 'Bowling', 'Fielding', 'Game Sense', 'Next Session'];
 
 function getTodayISO() {
@@ -530,7 +532,7 @@ export function createVoiceMemoPanel(container, {
         rmBtn.className = 'btn btn-danger-soft';
         rmBtn.textContent = 'Remove';
         rmBtn.addEventListener('click', async () => {
-          if (!window.confirm('Remove this queued item?')) return;
+          if (!(await confirmDialog('Remove this queued item?', { danger: true, title: 'Remove Queued Item', confirmLabel: 'Remove' }))) return;
           await onDeleteOutboxItem?.(item.id);
         });
         acts.appendChild(rmBtn);

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../ui/dialogs.js';
 import {
   MATCH_FORMAT_PRESETS,
   TOSS_OPTIONS,
@@ -312,7 +313,7 @@ export function createGameDayPanel(container, {
       delBtn.className = 'btn btn-danger-soft';
       delBtn.textContent = 'Delete Match';
       delBtn.addEventListener('click', async () => {
-        if (!window.confirm(`Delete match vs ${match.opponent || 'Opposition'} (${match.date || 'undated'})?`)) return;
+        if (!(await confirmDialog(`Delete match vs ${match.opponent || 'Opposition'} (${match.date || 'undated'})?`, { danger: true, title: 'Delete Match' }))) return;
         await onSaveMatch?.(team.name, match, 'delete', true);
         onSelectMatch?.(team.name, '');
         render();

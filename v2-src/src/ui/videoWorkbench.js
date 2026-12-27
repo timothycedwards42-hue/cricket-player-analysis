@@ -1,4 +1,5 @@
 import { getLocalItem, setLocalItem } from '../config.js';
+import { confirmDialog } from './dialogs.js';
 import {
   saveClipCorrection,
   saveClipComments,
@@ -641,7 +642,16 @@ export function createVideoWorkbench(container, {
       if (isAct) activeCard = el;
     }
     if (activeCard && wb.showFrameStrip && !wb.playing) {
-      activeCard.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      const strip = activeCard.parentElement;
+      if (strip && strip.scrollWidth > strip.clientWidth) {
+        const cardLeft = activeCard.offsetLeft;
+        const cardRight = cardLeft + activeCard.offsetWidth;
+        if (cardLeft < strip.scrollLeft) {
+          strip.scrollTo({ left: Math.max(0, cardLeft - 8), behavior: 'smooth' });
+        } else if (cardRight > strip.scrollLeft + strip.clientWidth) {
+          strip.scrollTo({ left: cardRight - strip.clientWidth + 8, behavior: 'smooth' });
+        }
+      }
     }
   }
 
@@ -2022,7 +2032,7 @@ export function createVideoWorkbench(container, {
       });
 
       delClipBtn.addEventListener('click', async () => {
-        const ok = window.confirm('Delete this clip permanently? This cannot be undone.');
+        const ok = await confirmDialog('Delete this clip permanently? This cannot be undone.', { danger: true, title: 'Delete Clip', confirmLabel: 'Delete Clip' });
         if (!ok) return;
         saveMetaBtn.disabled = true;
         delClipBtn.disabled = true;
@@ -2584,6 +2594,54 @@ export function createVideoWorkbench(container, {
     wb.sessionRecordings = Array.isArray(list) ? list : [];
     render();
   }
+
+  function handleWorkbenchKeydown(ev) {
+    if (!wb.clip || !wb.frames.length) return;
+    if (!container.isConnected || container.offsetParent === null) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const tag = ev.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.target?.isContentEditable) return;
+
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      if (wb.playing) stopPlayback();
+      else startPlayback();
+      return;
+    }
+
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      stopPlayback();
+      const step = (ev.shiftKey ? 5 : 1) * (ev.key === 'ArrowLeft' ? -1 : 1);
+      loadActiveFrame(wb.frameIdx + step);
+      return;
+    }
+
+    const low = String(ev.key || '').toLowerCase();
+    if (low === 'j' || low === 'l') {
+      const { flagsMap } = buildFrameFlagsData(wb.clip, wb.frames);
+      const idxs = Array.from(flagsMap.keys()).sort((a, b) => a - b);
+      if (!idxs.length) return;
+      ev.preventDefault();
+      stopPlayback();
+      if (low === 'l') {
+        const next = idxs.find((i) => i > wb.frameIdx);
+        loadActiveFrame(next !== undefined ? next : idxs[0]);
+      } else {
+        const prev = [...idxs].reverse().find((i) => i < wb.frameIdx);
+        loadActiveFrame(prev !== undefined ? prev : idxs[idxs.length - 1]);
+      }
+      return;
+    }
+
+    if (low === 'f' && flagInputEl && !flagInputEl.disabled) {
+      ev.preventDefault();
+      flagInputEl.focus();
+    }
+  }
+
+  document.addEventListener('keydown', handleWorkbenchKeydown);
 
   return {
     setClip,

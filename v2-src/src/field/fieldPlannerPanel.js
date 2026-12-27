@@ -1,3 +1,4 @@
+import { confirmDialog } from '../ui/dialogs.js';
 import {
   BOUNDARY_RADIUS,
   INNER_RING_RADIUS,
@@ -725,7 +726,7 @@ export function createFieldPlannerPanel(container, { getState, onSaveTeamFieldPl
         delBtn.setAttribute('aria-label', `Delete plan ${p.name}`);
         delBtn.textContent = '×';
         delBtn.addEventListener('click', async () => {
-          if (!team || !window.confirm(`Delete field plan "${p.name}"?`)) return;
+          if (!team || !(await confirmDialog(`Delete field plan "${p.name}"?`, { danger: true, title: 'Delete Field Plan' }))) return;
           if (local.activePlanId === p.id) local.activePlanId = '';
           await onSaveTeamFieldPlan?.(team.name, p, 'delete');
           render();

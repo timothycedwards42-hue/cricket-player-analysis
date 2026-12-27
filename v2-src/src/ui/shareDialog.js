@@ -1,4 +1,5 @@
 import { buildShareUrl } from '../data/audience.js';
+import { confirmDialog } from './dialogs.js';
 import {
   createShareToken,
   listShareTokens,
@@ -509,7 +510,7 @@ export function createShareDialog({ getState, onPreviewMode, onOpenSignIn, onRef
             revBtn.className = 'btn btn-danger-soft';
             revBtn.textContent = 'Revoke';
             revBtn.addEventListener('click', async () => {
-              if (!window.confirm(`Revoke share link "${t.label || t.token_prefix}"? Anyone using it will lose access immediately.`)) return;
+              if (!(await confirmDialog(`Revoke share link "${t.label || t.token_prefix}"? Anyone using it will lose access immediately.`, { danger: true, title: 'Revoke Share Link', confirmLabel: 'Revoke' }))) return;
               revBtn.disabled = true;
               try {
                 await revokeShareToken(t.id);
@@ -682,7 +683,7 @@ export function createShareDialog({ getState, onPreviewMode, onOpenSignIn, onRef
         delBtn.className = 'btn btn-danger-soft';
         delBtn.textContent = 'Remove';
         delBtn.addEventListener('click', async () => {
-          if (!window.confirm(`Remove access for ${r.email}?`)) return;
+          if (!(await confirmDialog(`Remove access for ${r.email}?`, { danger: true, title: 'Remove Access', confirmLabel: 'Remove' }))) return;
           delBtn.disabled = true;
           try {
             await deleteUserRole(r.id);
