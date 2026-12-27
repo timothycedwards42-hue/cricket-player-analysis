@@ -165,10 +165,11 @@ export function renderTopBar(container, state, handlers) {
   };
 
   // 1. Tools menu (active workflows)
+  const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
   const pendingJobs = Number(state.pendingBatchJobs || 0);
   const toolsMenu = createDropdown(pendingJobs > 0 ? `Tools (${pendingJobs}) ▾` : 'Tools ▾', {
-    title: 'Active tools: Field Mode, Capture & Cut, Go Live, Batch Jobs',
-    primary: pendingJobs > 0
+    title: 'Active tools: Field Mode, Capture & Cut, Ideal Library, Go Live, Batch Jobs',
+    primary: pendingJobs > 0 || state.activeView === 'ideal' || state.activeView === 'capture'
   });
 
   if (audience.canSeeCoachingHub) {
@@ -189,6 +190,11 @@ export function renderTopBar(container, state, handlers) {
       itemPrimary: state.activeView === 'capture'
     });
   }
+
+  toolsMenu.addButton(`Ideal Library (${modelCount})`, () => handlers.onSelectView('ideal'), {
+    itemTitle: 'Open Ideal Reference Library of model batting & bowling shots',
+    itemPrimary: state.activeView === 'ideal'
+  });
 
   if (audience.canGoLive && !liveActive) {
     toolsMenu.addButton('Go Live', () => handlers.onStartLive?.(), {
@@ -271,12 +277,10 @@ export function renderTopBar(container, state, handlers) {
     viewSeg.className = 'segmented sub-tabs';
     viewSeg.setAttribute('role', 'tablist');
     viewSeg.setAttribute('aria-label', 'Player portal view');
-    const modelCount = Array.isArray(state.modelClips) ? state.modelClips.length : 0;
     const viewTabs = [
       ['studio', 'Studio'],
       ['explorer', 'Explorer'],
-      ['split', 'Split View'],
-      ['ideal', `Ideal Library (${modelCount})`]
+      ['split', 'Split View']
     ];
 
     for (const [val, label] of viewTabs) {
