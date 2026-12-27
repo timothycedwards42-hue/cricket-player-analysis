@@ -482,6 +482,9 @@ const clipExplorer = createClipExplorer(explorerMount, {
   },
   onCompareSplit: (leftClipId, rightClipId) => {
     openSplitView(leftClipId, rightClipId);
+  },
+  onSelectDiscipline: (disc) => {
+    handlers.onSelectDiscipline(disc);
   }
 });
 

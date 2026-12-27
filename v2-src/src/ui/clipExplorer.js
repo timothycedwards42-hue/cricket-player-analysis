@@ -145,7 +145,7 @@ function buildSparklineSvg(ratedChrono, onOpenClip) {
   return svg;
 }
 
-export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
+export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSelectDiscipline }) {
   let currentState = null;
   let lastPlayer = '';
   const filters = {
@@ -163,7 +163,8 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
 
   function hasActiveFilter() {
     return Boolean(
-      filters.search.trim()
+      (currentState && currentState.discipline && currentState.discipline !== 'all')
+      || filters.search.trim()
       || filters.selectedFlagKey
       || filters.sourceFilter !== 'all'
       || filters.toneFilter !== 'all'
@@ -185,6 +186,10 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
     filters.onlyFlagged = false;
     filters.onlyRated = false;
     filters.onlyNotes = false;
+    if (currentState && currentState.discipline !== 'all' && typeof onSelectDiscipline === 'function') {
+      onSelectDiscipline('all');
+      return;
+    }
     render();
   }
 
@@ -415,7 +420,34 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit }) {
       render();
     });
 
-    controls.append(searchIn, shotSel, dateSel, sortSel, toggleFlagged, toggleRated, toggleNotes);
+    const discSeg = document.createElement('div');
+    discSeg.className = 'segmented';
+    discSeg.setAttribute('role', 'group');
+    discSeg.setAttribute('aria-label', 'Filter discipline');
+    const batCount = rawClips.filter((c) => c.role === 'batting').length;
+    const bowlCount = rawClips.filter((c) => c.role === 'bowling').length;
+    for (const [val, lbl] of [
+      ['all', `All (${rawClips.length})`],
+      ['batting', `Batting (${batCount})`],
+      ['bowling', `Bowling (${bowlCount})`]
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${st.discipline === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.setAttribute('aria-pressed', String(st.discipline === val));
+      b.addEventListener('click', () => {
+        if (typeof onSelectDiscipline === 'function') {
+          onSelectDiscipline(val);
+        } else {
+          st.discipline = val;
+          render();
+        }
+      });
+      discSeg.appendChild(b);
+    }
+
+    controls.append(searchIn, discSeg, shotSel, dateSel, sortSel, toggleFlagged, toggleRated, toggleNotes);
     bar.append(barTop, controls);
     shell.appendChild(bar);
 
