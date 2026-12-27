@@ -1258,6 +1258,12 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     matchInningsMap.set(mk, { isStage1, innings: items });
   }
 
+  const playedMatchesCount = matches.filter((m) => {
+    const id = String(m.id || '');
+    const isUpcomingPlaceholder = id.includes('/upcoming-') && !String(m.result || '').trim() && !matchInningsMap.has(id);
+    return !isUpcomingPlaceholder;
+  }).length;
+
   const rosterNames = Array.from(new Set(playersStats.map((p) => p.name))).sort((a, b) => a.localeCompare(b));
   const detail = {
     teamName: cleanTeam,
@@ -1269,7 +1275,7 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     matchScorecards,
     matchInningsMap,
     teamSummary: {
-      matchesCount: matches.length,
+      matchesCount: playedMatchesCount,
       wins,
       losses,
       draws,
