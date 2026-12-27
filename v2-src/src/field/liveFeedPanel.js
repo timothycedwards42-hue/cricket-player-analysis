@@ -7,6 +7,8 @@ import {
   isStage1MatchFeed,
   computeStage1InningsDisplay,
   buildLiveMatchSummaryText,
+  classifyMatchState,
+  mergeAndSortLiveMatches,
   fetchTeamPlayCricketMatches,
   fetchLiveMatchFeed
 } from './liveFeedEngine.js';
@@ -63,6 +65,25 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   let pollTimer = null;
   let tickTimer = null;
   let statusEl = null;
+  let statePillEl = null;
+
+  function getActiveMatch() {
+    return local.matches.find((m) => m.id === local.matchId) || null;
+  }
+
+  function getActiveMatchState() {
+    const m = getActiveMatch();
+    if (!m) return null;
+    return classifyMatchState(m, {
+      feed: local.feed,
+      watchControl: local.watcherControl
+    });
+  }
+
+  function isWatcherActiveNow() {
+    const st = String(local.watcherControl?.status || '').toLowerCase();
+    return st === 'watching' || st === 'starting';
+  }
 
   function getPlayCricketTeams() {
     const teams = getState?.().teams || [];
@@ -105,17 +126,35 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   }
 
   function updateStatusText() {
+    const mState = getActiveMatchState();
+    if (statePillEl) {
+      if (mState) {
+        statePillEl.hidden = false;
+        statePillEl.className = `pill ${mState.badgeClass}`;
+        statePillEl.textContent = mState.label;
+      } else {
+        statePillEl.hidden = true;
+      }
+    }
     if (!statusEl) return;
     const online = getState?.().online !== false;
     const ageMs = local.lastUpdatedAt ? Date.now() - local.lastUpdatedAt : Infinity;
-    const isStale = Boolean(local.lastUpdatedAt && ageMs > 120000);
-    statusEl.classList.toggle('feed-stale', !online || local.pollMs <= 0 || isStale);
+    const isStale = Boolean(mState?.state === 'live' && local.lastUpdatedAt && ageMs > 120000);
+    statusEl.classList.toggle('feed-stale', !online || (mState?.state === 'live' && (local.pollMs <= 0 || isStale)));
     if (!online) {
       statusEl.textContent = `Offline · Last updated ${formatAgeShort(local.lastUpdatedAt)} (${formatTimeShort(local.lastUpdatedAt)})`;
       return;
     }
     if (local.loadingFeed || local.loadingMatches) {
       statusEl.textContent = 'Checking PlayCricket feed...';
+      return;
+    }
+    if (mState?.state === 'upcoming' && !isWatcherActiveNow()) {
+      statusEl.textContent = 'Waiting for match to begin · Switches to Live automatically once play starts';
+      return;
+    }
+    if (mState?.state === 'completed' && !isWatcherActiveNow()) {
+      statusEl.textContent = `Final scorecard · Auto-poll idle (Updated ${formatAgeShort(local.lastUpdatedAt)})`;
       return;
     }
     if (local.pollMs <= 0) {
@@ -130,7 +169,14 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   function scheduleNextPoll() {
     clearTimers();
     const online = getState?.().online !== false;
-    if (!online || local.pollMs <= 0 || document.visibilityState !== 'visible') {
+    const mState = getActiveMatchState();
+    const shouldAutoPoll = Boolean(
+      online
+      && local.pollMs > 0
+      && document.visibilityState === 'visible'
+      && (mState?.state === 'live' || isWatcherActiveNow())
+    );
+    if (!shouldAutoPoll) {
       local.nextPollAt = 0;
       updateStatusText();
       return;
@@ -168,8 +214,12 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     if (!online) {
       const snap = await loadFieldSnapshot('live_feed_last');
       if (snap?.teamName === team.name && Array.isArray(snap.matches)) {
-        local.matches = snap.matches;
-        local.matchId = snap.matchId || snap.matches[0]?.id || '';
+        const merged = mergeAndSortLiveMatches(snap.matches, team.gameDays, {
+          teamName: team.name,
+          watchControl: local.watcherControl
+        });
+        local.matches = merged.matches;
+        local.matchId = snap.matchId || merged.defaultMatchId || '';
         local.feed = snap.feed || { innings: [], deliveries: [], playerStats: [] };
         local.lastUpdatedAt = snap.lastUpdatedAt || 0;
       }
@@ -181,10 +231,18 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     local.errorMsg = '';
     updateStatusText();
     try {
-      const rows = await fetchTeamPlayCricketMatches(team.name, 25);
-      local.matches = rows;
-      if (!keepMatch || !rows.some((m) => m.id === local.matchId)) {
-        local.matchId = rows[0]?.id || '';
+      const [rows, ctrl] = await Promise.all([
+        fetchTeamPlayCricketMatches(team.name, 25),
+        fetchLiveWatchControl().catch(() => null)
+      ]);
+      if (ctrl) local.watcherControl = ctrl;
+      const merged = mergeAndSortLiveMatches(rows, team.gameDays, {
+        teamName: team.name,
+        watchControl: local.watcherControl
+      });
+      local.matches = merged.matches;
+      if (!keepMatch || !merged.matches.some((m) => m.id === local.matchId)) {
+        local.matchId = merged.defaultMatchId;
       }
       if (local.matchId) {
         await loadFeed({ silent: true });
@@ -212,6 +270,14 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       scheduleNextPoll();
       return;
     }
+    const active = getActiveMatch();
+    if (active?.isLocalGameDay) {
+      local.feed = { innings: [], deliveries: [], playerStats: [] };
+      local.lastUpdatedAt = Date.now();
+      render();
+      scheduleNextPoll();
+      return;
+    }
     local.loadingFeed = true;
     local.errorMsg = '';
     updateStatusText();
@@ -230,7 +296,7 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
         local.activeInnings = 2;
       }
       await persistSnapshot();
-      if (!silent) onToast?.('Live feed updated');
+      if (!silent) onToast?.('Feed updated');
     } catch (err) {
       local.errorMsg = err?.message || 'Could not refresh live feed.';
       if (!silent) onToast?.(local.errorMsg);
@@ -313,7 +379,10 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       for (const m of local.matches) {
         const o = document.createElement('option');
         o.value = m.id;
-        o.textContent = `${m.match_date || m.date_display || 'Match'} vs ${m.opponent || 'Opp'}${m.round ? ` (R${m.round})` : ''}`;
+        const stTag = m._matchState?.state === 'live'
+          ? '[Live] '
+          : (m._matchState?.state === 'upcoming' ? '[Upcoming] ' : '');
+        o.textContent = `${stTag}${m.match_date || m.date_display || 'Match'} vs ${m.opponent || 'Opp'}${m.round ? ` (R${m.round})` : ''}`;
         if (m.id === local.matchId) o.selected = true;
         mSel.appendChild(o);
       }
@@ -405,9 +474,15 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     }
     pollBar.append(seg, rightActs);
 
+    const statusRow = document.createElement('div');
+    statusRow.className = 'live-status-row';
+    statePillEl = document.createElement('span');
+    statePillEl.className = 'pill';
+    statePillEl.hidden = true;
     statusEl = document.createElement('div');
     statusEl.className = 'muted';
-    ctrlCard.append(selRow, pollBar, statusEl);
+    statusRow.append(statePillEl, statusEl);
+    ctrlCard.append(selRow, pollBar, statusRow);
     wrap.appendChild(ctrlCard);
 
     // Live Match Watcher Adapter (PlayCricket -> sca-scorebook-generator -> Supabase)
@@ -646,6 +721,42 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       emp.className = 'empty-box';
       emp.textContent = 'Select a PlayCricket team to pull live match scores from Supabase every minute.';
       wrap.appendChild(emp);
+      container.appendChild(wrap);
+      updateStatusText();
+      return;
+    }
+
+    const activeState = getActiveMatchState();
+    const hasAnyScoreData = (local.feed.deliveries?.length || 0) > 0
+      || (local.feed.innings || []).some((r) => Number(r.total_score) > 0 || Number(r.total_wickets) > 0 || Number(r.total_overs) > 0);
+    if (activeState?.state === 'upcoming' && !hasAnyScoreData) {
+      const upCard = document.createElement('section');
+      upCard.className = 'card score-hero';
+      const upHead = document.createElement('div');
+      upHead.className = 'card-head';
+      const upTitle = document.createElement('strong');
+      upTitle.textContent = `${activeMatch.team || team?.name || 'Team'} vs ${activeMatch.opponent || 'Opposition'}`;
+      const upPill = document.createElement('span');
+      upPill.className = 'pill pill-accent';
+      upPill.textContent = 'Upcoming';
+      upHead.append(upTitle, upPill);
+
+      const upMeta = document.createElement('div');
+      upMeta.className = 'muted';
+      upMeta.textContent = [
+        activeMatch.match_date || activeMatch.date_display || 'Date TBC',
+        activeMatch.round ? `Round ${activeMatch.round}` : '',
+        activeMatch.venue || '',
+        activeMatch.grade || ''
+      ].filter(Boolean).join(' · ');
+
+      const upNote = document.createElement('div');
+      upNote.className = 'muted';
+      upNote.style.marginTop = '8px';
+      upNote.textContent = 'This match has not started yet. Auto-polling stays idle until play begins — start the Live Watcher Adapter above on match day and the feed will switch to Live automatically.';
+
+      upCard.append(upHead, upMeta, upNote);
+      wrap.appendChild(upCard);
       container.appendChild(wrap);
       updateStatusText();
       return;

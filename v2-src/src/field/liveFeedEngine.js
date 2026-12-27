@@ -264,6 +264,133 @@ export function buildLiveMatchSummaryText(match, inningsRows = [], deliveriesByI
   return lines.join('\n').trim();
 }
 
+export function getLocalIsoDate(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Classifies a PlayCricket or GameDay match into 'upcoming' | 'live' | 'completed'.
+ */
+export function classifyMatchState(match, { feed = null, watchControl = null, todayIso = getLocalIsoDate() } = {}) {
+  if (!match) {
+    return { state: 'upcoming', label: 'Upcoming', badgeClass: 'pill-accent' };
+  }
+  const resText = String(match.result || '').trim();
+  const isFinalResult = Boolean(resText && !/^(upcoming|scheduled|fixture|tbc|in progress|live)$/i.test(resText));
+  if (isFinalResult) {
+    return { state: 'completed', label: 'Completed', badgeClass: 'pill-muted' };
+  }
+
+  const wcStatus = String(watchControl?.status || '').toLowerCase();
+  const wcActive = wcStatus === 'watching' || wcStatus === 'starting';
+  const wcMatchesThis = wcActive && (
+    (watchControl?.matchId && match.match_id && String(watchControl.matchId) === String(match.match_id))
+    || (!watchControl?.matchId && watchControl?.team && match.team && String(watchControl.team).toLowerCase() === String(match.team).toLowerCase() && match.match_date === todayIso)
+  );
+  if (wcMatchesThis) {
+    return { state: 'live', label: 'Live', badgeClass: 'pill-batting' };
+  }
+
+  const mDate = String(match.match_date || '').slice(0, 10);
+  if (mDate && mDate > todayIso) {
+    return { state: 'upcoming', label: 'Upcoming', badgeClass: 'pill-accent' };
+  }
+
+  const hasDeliveries = Boolean(feed && Array.isArray(feed.deliveries) && feed.deliveries.length > 0);
+  const hasInningsData = Boolean(
+    feed && Array.isArray(feed.innings) && feed.innings.some((r) => Number(r.total_score) > 0 || Number(r.total_wickets) > 0 || Number(r.total_overs) > 0)
+  );
+  if (hasDeliveries || hasInningsData) {
+    if (!mDate || mDate >= todayIso) {
+      return { state: 'live', label: 'Live', badgeClass: 'pill-batting' };
+    }
+    return { state: 'completed', label: 'Completed', badgeClass: 'pill-muted' };
+  }
+
+  if (match.isLocalGameDay) {
+    if (String(match.status || '').toLowerCase() === 'live') {
+      return { state: 'live', label: 'Live', badgeClass: 'pill-batting' };
+    }
+    if (String(match.status || '').toLowerCase() === 'completed') {
+      return { state: 'completed', label: 'Completed', badgeClass: 'pill-muted' };
+    }
+    return { state: 'upcoming', label: 'Upcoming', badgeClass: 'pill-accent' };
+  }
+
+  if (!mDate || mDate >= todayIso) {
+    return { state: 'upcoming', label: 'Upcoming', badgeClass: 'pill-accent' };
+  }
+  return { state: 'completed', label: 'Completed', badgeClass: 'pill-muted' };
+}
+
+/**
+ * Merges PlayCricket matches with upcoming local GameDay fixtures, classifies
+ * each match, and sorts: Live first -> soonest Upcoming -> most recent Completed.
+ */
+export function mergeAndSortLiveMatches(pcMatches = [], gameDays = [], { teamName = '', watchControl = null, todayIso = getLocalIsoDate() } = {}) {
+  const list = (Array.isArray(pcMatches) ? pcMatches : []).map((m) => ({
+    ...m,
+    _matchState: classifyMatchState(m, { watchControl, todayIso })
+  }));
+
+  const seenDateOpp = new Set(
+    list.map((m) => `${String(m.match_date || '').slice(0, 10)}|${String(m.opponent || '').trim().toLowerCase()}`)
+  );
+
+  for (const gd of (Array.isArray(gameDays) ? gameDays : [])) {
+    if (!gd) continue;
+    const dt = String(gd.date || '').slice(0, 10);
+    const opp = String(gd.opponent || '').trim() || 'Opposition';
+    const key = `${dt}|${opp.toLowerCase()}`;
+    if (seenDateOpp.has(key)) continue;
+    if (dt && dt < todayIso && String(gd.status || '').toLowerCase() !== 'live') continue;
+    const synth = {
+      id: `gd:${gd.id}`,
+      match_id: null,
+      season: '',
+      team: teamName || '',
+      opponent: opp,
+      grade: gd.formatId || '',
+      round: gd.round || null,
+      match_date: dt,
+      date_display: dt,
+      result: '',
+      venue: gd.venue || '',
+      status: gd.status || 'upcoming',
+      isLocalGameDay: true
+    };
+    synth._matchState = classifyMatchState(synth, { watchControl, todayIso });
+    list.push(synth);
+    seenDateOpp.add(key);
+  }
+
+  const rank = { live: 0, upcoming: 1, completed: 2 };
+  list.sort((a, b) => {
+    const ra = rank[a._matchState?.state] ?? 2;
+    const rb = rank[b._matchState?.state] ?? 2;
+    if (ra !== rb) return ra - rb;
+    const da = String(a.match_date || '');
+    const db = String(b.match_date || '');
+    // Upcoming: soonest first; Live & Completed: most recent first
+    if (ra === 1) return da.localeCompare(db);
+    return db.localeCompare(da);
+  });
+
+  const defaultMatch = list.find((m) => m._matchState?.state === 'live')
+    || list.find((m) => m._matchState?.state === 'upcoming')
+    || list[0]
+    || null;
+
+  return {
+    matches: list,
+    defaultMatchId: defaultMatch ? defaultMatch.id : ''
+  };
+}
+
 export async function fetchTeamPlayCricketMatches(teamName, limit = 25) {
   const cleanTeam = String(teamName || '').trim();
   if (!cleanTeam) return [];

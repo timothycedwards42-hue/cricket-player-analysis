@@ -1401,6 +1401,19 @@ a.btn:hover {
   font-weight: 600;
 }
 
+.live-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill-muted {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--muted);
+}
+
 @media print {
   :root {
     color-scheme: light;

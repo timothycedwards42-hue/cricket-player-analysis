@@ -188,6 +188,30 @@ async function run() {
   assert.ok(coachingHubSrc.includes('gameDays'), 'coachingHub.js must preserve gameDays');
   pass('Data persistence, outbox wiring, and Live PlayCricket tab integration verified');
 
+  // Verify Upcoming / Live / Completed match state classification & sorting
+  const today = '2026-12-27';
+  const stUp = liveEng.classifyMatchState({ id: 'm1', match_date: '2027-01-17', result: '' }, { todayIso: today });
+  assert.strictEqual(stUp.state, 'upcoming');
+  const stLive = liveEng.classifyMatchState(
+    { id: 'm2', match_date: today, result: '' },
+    { feed: { innings: [{ total_score: 42 }], deliveries: [] }, todayIso: today }
+  );
+  assert.strictEqual(stLive.state, 'live');
+  const stDone = liveEng.classifyMatchState({ id: 'm3', match_date: '2026-12-12', result: 'Won by 52 runs' }, { todayIso: today });
+  assert.strictEqual(stDone.state, 'completed');
+  const merged = liveEng.mergeAndSortLiveMatches(
+    [
+      { id: 'done1', match_date: '2026-12-12', opponent: 'Konstas', result: 'Won' },
+      { id: 'up2', match_date: '2027-01-24', opponent: 'Starc', result: '' },
+      { id: 'up1', match_date: '2027-01-17', opponent: 'Cummins', result: '' }
+    ],
+    [{ id: 'gd1', date: '2027-01-31', opponent: 'Lyon', status: 'upcoming' }],
+    { teamName: 'Mosman U10 Boland', todayIso: today }
+  );
+  assert.strictEqual(merged.defaultMatchId, 'up1', 'Next soonest upcoming match should be selected by default');
+  assert.deepStrictEqual(merged.matches.map((m) => m.id), ['up1', 'up2', 'gd:gd1', 'done1']);
+  pass('Upcoming / Live / Completed match state classification and sorting verified');
+
   const emojiFiles = [
     path.join(v2SrcRoot, 'src/field/scorebookEngine.js'),
     path.join(v2SrcRoot, 'src/field/gameDayPanel.js'),
