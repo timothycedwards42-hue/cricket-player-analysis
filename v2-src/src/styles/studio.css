@@ -5313,5 +5313,25 @@ dialog::backdrop {
   margin-left: 4px;
 }
 
+/* Unified Explorer Filter Bar Row 2 & Compact Top 5 Themes Strip */
+.explorer-controls-sub {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.explorer-theme-select {
+  max-width: 280px;
+}
+
+.explorer-top-themes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+
 
 

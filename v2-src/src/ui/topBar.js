@@ -310,51 +310,53 @@ export function renderTopBar(container, state, handlers) {
       filters.appendChild(locked);
     }
 
-    const seg = document.createElement('div');
-    seg.className = 'segmented';
-    seg.setAttribute('role', 'group');
-    seg.setAttribute('aria-label', 'Filter discipline');
-    const allClips = state.workspace?.clips || [];
-    const dateScopedClips = state.selectedDate && state.selectedDate !== 'all'
-      ? allClips.filter((c) => c.dateKey === state.selectedDate)
-      : allClips;
-    const batCount = dateScopedClips.filter((c) => c.role === 'batting').length;
-    const bowlCount = dateScopedClips.filter((c) => c.role === 'bowling').length;
-    for (const [val, label] of [
-      ['all', `All (${dateScopedClips.length})`],
-      ['batting', `Batting (${batCount})`],
-      ['bowling', `Bowling (${bowlCount})`]
-    ]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
-      b.textContent = label;
-      b.disabled = Boolean(state.loadingWorkspace);
-      b.addEventListener('click', () => handlers.onSelectDiscipline(val));
-      seg.appendChild(b);
-    }
+    if (state.activeView !== 'explorer') {
+      const seg = document.createElement('div');
+      seg.className = 'segmented';
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', 'Filter discipline');
+      const allClips = state.workspace?.clips || [];
+      const dateScopedClips = state.selectedDate && state.selectedDate !== 'all'
+        ? allClips.filter((c) => c.dateKey === state.selectedDate)
+        : allClips;
+      const batCount = dateScopedClips.filter((c) => c.role === 'batting').length;
+      const bowlCount = dateScopedClips.filter((c) => c.role === 'bowling').length;
+      for (const [val, label] of [
+        ['all', `All (${dateScopedClips.length})`],
+        ['batting', `Batting (${batCount})`],
+        ['bowling', `Bowling (${bowlCount})`]
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `seg-btn${state.discipline === val ? ' active' : ''}`;
+        b.textContent = label;
+        b.disabled = Boolean(state.loadingWorkspace);
+        b.addEventListener('click', () => handlers.onSelectDiscipline(val));
+        seg.appendChild(b);
+      }
 
-    const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
-    const dateSel = document.createElement('select');
-    dateSel.className = 'ctrl-select';
-    dateSel.setAttribute('aria-label', 'Filter session date');
-    dateSel.disabled = Boolean(state.loadingWorkspace);
-    const allOpt = document.createElement('option');
-    allOpt.value = 'all';
-    allOpt.textContent = `All Dates (${disciplineClips.length})`;
-    if (state.selectedDate === 'all') allOpt.selected = true;
-    dateSel.appendChild(allOpt);
-    for (const dk of state.availableDates) {
-      const dkCount = disciplineClips.filter((c) => c.dateKey === dk).length;
-      const o = document.createElement('option');
-      o.value = dk;
-      o.textContent = `${dk} (${dkCount})`;
-      if (dk === state.selectedDate) o.selected = true;
-      dateSel.appendChild(o);
-    }
-    dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
+      const disciplineClips = allClips.filter((c) => state.discipline === 'all' || c.role === state.discipline);
+      const dateSel = document.createElement('select');
+      dateSel.className = 'ctrl-select';
+      dateSel.setAttribute('aria-label', 'Filter session date');
+      dateSel.disabled = Boolean(state.loadingWorkspace);
+      const allOpt = document.createElement('option');
+      allOpt.value = 'all';
+      allOpt.textContent = `All Dates (${disciplineClips.length})`;
+      if (state.selectedDate === 'all') allOpt.selected = true;
+      dateSel.appendChild(allOpt);
+      for (const dk of state.availableDates) {
+        const dkCount = disciplineClips.filter((c) => c.dateKey === dk).length;
+        const o = document.createElement('option');
+        o.value = dk;
+        o.textContent = `${dk} (${dkCount})`;
+        if (dk === state.selectedDate) o.selected = true;
+        dateSel.appendChild(o);
+      }
+      dateSel.addEventListener('change', () => handlers.onSelectDate(dateSel.value));
 
-    filters.append(seg, dateSel);
+      filters.append(seg, dateSel);
+    }
     subRow.append(viewSeg, filters);
     bar.appendChild(subRow);
   }
