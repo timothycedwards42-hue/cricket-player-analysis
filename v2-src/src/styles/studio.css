@@ -816,6 +816,8 @@ button {
 }
 
 .stage-fs-dialog {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -823,54 +825,60 @@ button {
   height: 100dvh;
   max-width: 100vw;
   max-height: 100dvh;
-  background: #05080d;
+  background: #000000;
   color: var(--text);
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
   touch-action: manipulation;
 }
 
 .stage-fs-dialog::backdrop {
-  background: #05080d;
+  background: #000000;
 }
 
 .stage-fs-head {
-  flex: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
-  background: rgba(11, 15, 23, 0.94);
-  border-bottom: 1px solid var(--border);
+  padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 14px max(12px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(to bottom, rgba(5, 8, 13, 0.78), rgba(5, 8, 13, 0));
+  pointer-events: none;
 }
 
 .stage-fs-title {
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .stage-fs-close {
+  pointer-events: auto;
   flex: none;
   min-height: 36px;
-  padding: 6px 14px;
+  padding: 5px 14px;
   font-weight: 700;
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(148, 163, 184, 0.42);
 }
 
 .stage-fs-body {
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 
 .stage-fs-body .stage-wrap.is-fullscreen {
@@ -880,7 +888,12 @@ button {
   min-height: 0;
   border: 0;
   border-radius: 0;
-  background: #05080d;
+  background: #000000;
+}
+
+.stage-fs-body .stage-wrap.is-fullscreen .stage-badge,
+.stage-fs-body .stage-wrap.is-fullscreen .stage-flags {
+  top: max(46px, calc(env(safe-area-inset-top, 0px) + 42px));
 }
 
 .stage-fs-body .stage-wrap.is-fullscreen .stage-fs-btn {
@@ -892,33 +905,58 @@ button {
 }
 
 .stage-fs-foot {
-  flex: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
-  background: rgba(11, 15, 23, 0.96);
-  border-top: 1px solid var(--border);
+  gap: 8px;
+  padding: 14px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(to top, rgba(5, 8, 13, 0.86) 60%, rgba(5, 8, 13, 0));
 }
 
 .stage-fs-scrubber {
   width: 100%;
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .stage-fs-btn-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .stage-fs-act {
-  min-width: 56px;
-  min-height: 40px;
+  min-width: 52px;
+  min-height: 36px;
   justify-content: center;
   font-weight: 700;
   touch-action: manipulation;
+  background: rgba(15, 23, 42, 0.82);
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage-fs-foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    padding: 8px max(14px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  }
+  .stage-fs-scrubber {
+    flex: 1;
+    min-width: 0;
+  }
+  .stage-fs-btn-row {
+    flex: none;
+  }
+  .stage-fs-act {
+    min-width: 44px;
+    min-height: 32px;
+    padding: 4px 10px;
+  }
 }
 
 body.stage-fs-lock {

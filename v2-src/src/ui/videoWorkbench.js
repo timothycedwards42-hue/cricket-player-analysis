@@ -370,9 +370,12 @@ export function createVideoWorkbench(container, {
     const iw = wb.activeImg.naturalWidth;
     const ih = wb.activeImg.naturalHeight;
     const full = isStageFullscreen();
-    const maxW = stageWrapEl.clientWidth || window.innerWidth;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const maxW = full
+      ? Math.round(vv?.width || window.innerWidth || stageWrapEl.clientWidth)
+      : stageWrapEl.clientWidth;
     const maxH = full
-      ? (stageWrapEl.clientHeight || Math.max(240, window.innerHeight - 150))
+      ? Math.round(vv?.height || window.innerHeight || stageWrapEl.clientHeight)
       : Math.max(300, Math.round(window.innerHeight * 0.82) - 2);
     if (!maxW || !maxH) return;
     const scale = Math.min(maxW / iw, maxH / ih);
@@ -381,6 +384,11 @@ export function createVideoWorkbench(container, {
   }
 
   window.addEventListener('resize', fitCanvasDisplaySize);
+  window.addEventListener('orientationchange', () => {
+    setTimeout(fitCanvasDisplaySize, 120);
+    setTimeout(fitCanvasDisplaySize, 320);
+  });
+  window.visualViewport?.addEventListener('resize', fitCanvasDisplaySize);
 
   function stopPlayback() {
     wb.playing = false;
