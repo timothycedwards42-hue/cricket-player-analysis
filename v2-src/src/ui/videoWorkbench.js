@@ -126,6 +126,8 @@ export function createVideoWorkbench(container, {
     playTimer: null,
     speed: 0.5,
     zoom: 1,
+    panX: 0.5,
+    panY: 0.5,
     drawMode: false,
     drawTool: 'pen', // 'pen' | 'line' | 'arrow' | 'circle' | 'plumb' | 'angle'
     drawColor: '#38bdf8',
@@ -184,18 +186,16 @@ export function createVideoWorkbench(container, {
   let screenBtnEl = null;
   let voiceBtnEl = null;
   let fsBtnEl = null;
+  let fsDialogEl = null;
   let fsPlayBtnEl = null;
-  let pseudoFullscreen = false;
+  let fsScrubEl = null;
+  let fsZoomBtnEl = null;
+  let stageSlotEl = null;
   let findingCardEls = [];
   let commentThreadHandle = null;
 
-  function isNativeStageFullscreen() {
-    const fsEl = document.fullscreenElement || document.webkitFullscreenElement || null;
-    return Boolean(stageWrapEl && fsEl === stageWrapEl);
-  }
-
   function isStageFullscreen() {
-    return isNativeStageFullscreen() || pseudoFullscreen;
+    return Boolean(fsDialogEl && fsDialogEl.open);
   }
 
   function setFsIcon(btn, active) {
@@ -207,48 +207,153 @@ export function createVideoWorkbench(container, {
       : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
   }
 
-  function syncFullscreenUI() {
-    const active = isStageFullscreen();
-    if (stageWrapEl) {
-      stageWrapEl.classList.toggle('pseudo-fullscreen', pseudoFullscreen);
-      stageWrapEl.classList.toggle('is-fullscreen', active);
+  function syncZoomUI() {
+    const z = Math.max(1, Math.min(4, Number(wb.zoom) || 1));
+    wb.zoom = z;
+    if (z <= 1.01) {
+      wb.zoom = 1;
+      wb.panX = 0.5;
+      wb.panY = 0.5;
+    } else {
+      const half = 0.5 / wb.zoom;
+      wb.panX = Math.max(half, Math.min(1 - half, wb.panX));
+      wb.panY = Math.max(half, Math.min(1 - half, wb.panY));
     }
-    document.body.classList.toggle('stage-fs-lock', pseudoFullscreen);
-    setFsIcon(fsBtnEl, active);
+    if (fsZoomBtnEl) {
+      fsZoomBtnEl.textContent = wb.zoom > 1.01 ? `${wb.zoom.toFixed(1)}x` : '1x';
+      fsZoomBtnEl.classList.toggle('btn-primary', wb.zoom > 1.01);
+    }
+    if (zoomSelEl) {
+      const nearest = wb.zoom >= 2.5 ? '3' : (wb.zoom >= 1.5 ? '2' : '1');
+      zoomSelEl.value = nearest;
+    }
+  }
+
+  function exitStageFullscreen() {
+    if (stageWrapEl && stageSlotEl && stageWrapEl.parentElement !== stageSlotEl) {
+      stageSlotEl.appendChild(stageWrapEl);
+    }
+    if (stageWrapEl) {
+      stageWrapEl.classList.remove('is-fullscreen');
+    }
+    if (fsDialogEl) {
+      try { if (fsDialogEl.open) fsDialogEl.close(); } catch {}
+      fsDialogEl.remove();
+      fsDialogEl = null;
+    }
+    fsPlayBtnEl = null;
+    fsScrubEl = null;
+    fsZoomBtnEl = null;
+    document.body.classList.remove('stage-fs-lock');
+    setFsIcon(fsBtnEl, false);
     requestAnimationFrame(() => fitCanvasDisplaySize());
   }
 
-  async function enterStageFullscreen() {
-    if (!stageWrapEl) return;
-    const req = stageWrapEl.requestFullscreen || stageWrapEl.webkitRequestFullscreen;
-    if (typeof req === 'function') {
-      try {
-        const res = req.call(stageWrapEl);
-        if (res && typeof res.then === 'function') await res;
-        if (isNativeStageFullscreen()) {
-          pseudoFullscreen = false;
-          syncFullscreenUI();
-          return;
-        }
-      } catch {}
-    }
-    // Fallback for iOS Safari / browsers without Element Fullscreen API
-    pseudoFullscreen = true;
-    syncFullscreenUI();
-  }
+  function enterStageFullscreen() {
+    if (!stageWrapEl || !wb.frames.length) return;
+    if (isStageFullscreen()) return;
 
-  async function exitStageFullscreen() {
-    if (isNativeStageFullscreen()) {
-      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
-      if (typeof exitFn === 'function') {
-        try {
-          const res = exitFn.call(document);
-          if (res && typeof res.then === 'function') await res;
-        } catch {}
-      }
+    const dlg = document.createElement('dialog');
+    dlg.className = 'stage-fs-dialog';
+    dlg.setAttribute('aria-label', 'Fullscreen video viewer');
+
+    const head = document.createElement('div');
+    head.className = 'stage-fs-head';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'stage-fs-title';
+    titleEl.textContent = wb.clip?.clipType || wb.clip?.sessionTag || 'Video Viewer';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn stage-fs-close';
+    closeBtn.textContent = 'Exit';
+    closeBtn.setAttribute('aria-label', 'Exit fullscreen');
+    closeBtn.addEventListener('click', () => exitStageFullscreen());
+    head.append(titleEl, closeBtn);
+
+    const body = document.createElement('div');
+    body.className = 'stage-fs-body';
+    stageWrapEl.classList.add('is-fullscreen');
+    body.appendChild(stageWrapEl);
+
+    const foot = document.createElement('div');
+    foot.className = 'stage-fs-foot';
+
+    const scrub = document.createElement('input');
+    scrub.type = 'range';
+    scrub.className = 'scrubber-range stage-fs-scrubber';
+    scrub.min = '0';
+    scrub.max = String(Math.max(0, wb.frames.length - 1));
+    scrub.value = String(wb.frameIdx);
+    scrub.setAttribute('aria-label', 'Fullscreen frame scrubber');
+    scrub.addEventListener('input', () => {
+      stopPlayback();
+      loadActiveFrame(Number(scrub.value));
+    });
+    fsScrubEl = scrub;
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'stage-fs-btn-row';
+
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'btn stage-fs-act';
+    prevBtn.textContent = '←';
+    prevBtn.setAttribute('aria-label', 'Previous frame');
+    prevBtn.addEventListener('click', () => {
+      stopPlayback();
+      loadActiveFrame(wb.frameIdx - 1);
+    });
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn btn-primary stage-fs-act';
+    playBtn.textContent = wb.playing ? 'Pause' : 'Play';
+    playBtn.addEventListener('click', () => {
+      if (wb.playing) stopPlayback();
+      else startPlayback();
+    });
+    fsPlayBtnEl = playBtn;
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'btn stage-fs-act';
+    nextBtn.textContent = '→';
+    nextBtn.setAttribute('aria-label', 'Next frame');
+    nextBtn.addEventListener('click', () => {
+      stopPlayback();
+      loadActiveFrame(wb.frameIdx + 1);
+    });
+
+    const zoomBtn = document.createElement('button');
+    zoomBtn.type = 'button';
+    zoomBtn.className = `btn stage-fs-act${wb.zoom > 1.01 ? ' btn-primary' : ''}`;
+    zoomBtn.textContent = wb.zoom > 1.01 ? `${wb.zoom.toFixed(1)}x` : '1x';
+    zoomBtn.title = 'Cycle video zoom (or pinch video with two fingers)';
+    zoomBtn.addEventListener('click', () => {
+      wb.zoom = wb.zoom < 1.5 ? 2 : (wb.zoom < 2.5 ? 3 : 1);
+      syncZoomUI();
+      drawCanvas();
+    });
+    fsZoomBtnEl = zoomBtn;
+
+    btnRow.append(prevBtn, playBtn, nextBtn, zoomBtn);
+    foot.append(scrub, btnRow);
+
+    dlg.append(head, body, foot);
+    dlg.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      exitStageFullscreen();
+    });
+    document.body.appendChild(dlg);
+    fsDialogEl = dlg;
+    document.body.classList.add('stage-fs-lock');
+    setFsIcon(fsBtnEl, true);
+    try {
+      dlg.showModal();
+    } catch {
+      dlg.setAttribute('open', '');
     }
-    pseudoFullscreen = false;
-    syncFullscreenUI();
+    requestAnimationFrame(() => fitCanvasDisplaySize());
   }
 
   function toggleStageFullscreen() {
@@ -261,9 +366,9 @@ export function createVideoWorkbench(container, {
     const iw = wb.activeImg.naturalWidth;
     const ih = wb.activeImg.naturalHeight;
     const full = isStageFullscreen();
-    const maxW = full ? (stageWrapEl.clientWidth || window.innerWidth) : stageWrapEl.clientWidth;
+    const maxW = stageWrapEl.clientWidth || window.innerWidth;
     const maxH = full
-      ? (stageWrapEl.clientHeight || window.innerHeight)
+      ? (stageWrapEl.clientHeight || Math.max(240, window.innerHeight - 150))
       : Math.max(300, Math.round(window.innerHeight * 0.82) - 2);
     if (!maxW || !maxH) return;
     const scale = Math.min(maxW / iw, maxH / ih);
@@ -272,11 +377,6 @@ export function createVideoWorkbench(container, {
   }
 
   window.addEventListener('resize', fitCanvasDisplaySize);
-  document.addEventListener('fullscreenchange', () => {
-    if (!isNativeStageFullscreen() && !pseudoFullscreen) syncFullscreenUI();
-    else syncFullscreenUI();
-  });
-  document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
 
   function stopPlayback() {
     wb.playing = false;
@@ -335,8 +435,11 @@ export function createVideoWorkbench(container, {
     const z = Math.max(1, wb.zoom);
     const sw = iw / z;
     const sh = ih / z;
-    const sx = (iw - sw) / 2;
-    const sy = (ih - sh) / 2;
+    const half = 0.5 / z;
+    const px = z > 1 ? Math.max(half, Math.min(1 - half, wb.panX)) : 0.5;
+    const py = z > 1 ? Math.max(half, Math.min(1 - half, wb.panY)) : 0.5;
+    const sx = Math.max(0, Math.min(iw - sw, px * iw - sw / 2));
+    const sy = Math.max(0, Math.min(ih - sh, py * ih - sh / 2));
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, iw, ih);
 
     if (wb.ghostImg && wb.ghostImg.naturalWidth && wb.ghostOpacity > 0) {
@@ -729,6 +832,7 @@ export function createVideoWorkbench(container, {
     if (!wb.frames.length) return;
     wb.frameIdx = Math.max(0, Math.min(wb.frames.length - 1, idx));
     if (scrubberEl) scrubberEl.value = String(wb.frameIdx);
+    if (fsScrubEl) fsScrubEl.value = String(wb.frameIdx);
     const f = wb.frames[wb.frameIdx];
     const token = ++frameLoadToken;
     const expectedClipId = wb.clip?.id || '';
@@ -899,8 +1003,7 @@ export function createVideoWorkbench(container, {
   function render() {
     stopPlayback();
     stopRecording();
-    pseudoFullscreen = false;
-    document.body.classList.remove('stage-fs-lock');
+    exitStageFullscreen();
     container.innerHTML = '';
     findingCardEls = [];
 
@@ -925,15 +1028,22 @@ export function createVideoWorkbench(container, {
       stageObserver.disconnect();
       stageObserver = null;
     }
+    const stageSlot = document.createElement('div');
+    stageSlot.className = 'stage-slot';
+    stageSlotEl = stageSlot;
+
     const stageWrap = document.createElement('div');
     stageWrap.className = 'stage-wrap';
     stageWrapEl = stageWrap;
     if (typeof ResizeObserver !== 'undefined') {
       let lastWidth = 0;
+      let lastHeight = 0;
       stageObserver = new ResizeObserver(() => {
         const w = stageWrap.clientWidth;
-        if (w && w !== lastWidth) {
+        const h = stageWrap.clientHeight;
+        if ((w && w !== lastWidth) || (isStageFullscreen() && h && h !== lastHeight)) {
           lastWidth = w;
+          lastHeight = h;
           fitCanvasDisplaySize();
         }
       });
@@ -960,40 +1070,7 @@ export function createVideoWorkbench(container, {
       toggleStageFullscreen();
     });
 
-    const fsControls = document.createElement('div');
-    fsControls.className = 'stage-fs-controls';
-    const fsPrev = document.createElement('button');
-    fsPrev.type = 'button';
-    fsPrev.className = 'btn';
-    fsPrev.textContent = '←';
-    fsPrev.setAttribute('aria-label', 'Previous frame');
-    fsPrev.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      stopPlayback();
-      loadActiveFrame(wb.frameIdx - 1);
-    });
-    fsPlayBtnEl = document.createElement('button');
-    fsPlayBtnEl.type = 'button';
-    fsPlayBtnEl.className = 'btn btn-primary';
-    fsPlayBtnEl.textContent = wb.playing ? 'Pause' : 'Play';
-    fsPlayBtnEl.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (wb.playing) stopPlayback();
-      else startPlayback();
-    });
-    const fsNext = document.createElement('button');
-    fsNext.type = 'button';
-    fsNext.className = 'btn';
-    fsNext.textContent = '→';
-    fsNext.setAttribute('aria-label', 'Next frame');
-    fsNext.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      stopPlayback();
-      loadActiveFrame(wb.frameIdx + 1);
-    });
-    fsControls.append(fsPrev, fsPlayBtnEl, fsNext);
-
-    stageWrap.append(canvasEl, badgeEl, stageFlagsEl, fsControls, fsBtnEl);
+    stageWrap.append(canvasEl, badgeEl, stageFlagsEl, fsBtnEl);
     if (!wb.frames.length) {
       const ov = document.createElement('div');
       ov.className = 'stage-empty';
@@ -1005,7 +1082,7 @@ export function createVideoWorkbench(container, {
       stageWrap.appendChild(ov);
     }
 
-    // Canvas drawing & tap-to-play/pause handlers
+    // Canvas drawing, pinch-to-zoom, pan & tap-to-play/pause handlers
     const getNormPos = (ev) => {
       const rect = canvasEl.getBoundingClientRect();
       return {
@@ -1031,6 +1108,10 @@ export function createVideoWorkbench(container, {
       }
     };
     let tapStart = null;
+    let panDrag = null;
+    const activePointers = new Map();
+    let pinchState = null;
+
     canvasEl.classList.toggle('laser', wb.laserMode);
     canvasEl.addEventListener('pointerdown', (ev) => {
       if (!wb.frames.length) return;
@@ -1043,8 +1124,29 @@ export function createVideoWorkbench(container, {
         return;
       }
       if (!wb.drawMode) {
+        activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activePointers.size === 2) {
+          tapStart = null;
+          panDrag = null;
+          const pts = Array.from(activePointers.values());
+          const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          pinchState = { startDist: dist, startZoom: Math.max(1, wb.zoom) };
+          try { canvasEl.setPointerCapture(ev.pointerId); } catch {}
+          return;
+        }
         if (ev.button === 0 || ev.pointerType === 'touch' || ev.pointerType === 'pen') {
           tapStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+          if (wb.zoom > 1.01) {
+            panDrag = {
+              pointerId: ev.pointerId,
+              startX: ev.clientX,
+              startY: ev.clientY,
+              startPanX: wb.panX,
+              startPanY: wb.panY,
+              moved: false
+            };
+            try { canvasEl.setPointerCapture(ev.pointerId); } catch {}
+          }
         }
         return;
       }
@@ -1104,10 +1206,37 @@ export function createVideoWorkbench(container, {
         drawCanvas();
         return;
       }
-      if (tapStart && Math.hypot(ev.clientX - tapStart.x, ev.clientY - tapStart.y) >= 10) {
-        tapStart = null;
+      if (!wb.drawMode) {
+        if (activePointers.has(ev.pointerId)) {
+          activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        }
+        if (pinchState && activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          wb.zoom = Math.max(1, Math.min(4, pinchState.startZoom * (dist / pinchState.startDist)));
+          syncZoomUI();
+          drawCanvas();
+          return;
+        }
+        if (tapStart && Math.hypot(ev.clientX - tapStart.x, ev.clientY - tapStart.y) >= 10) {
+          tapStart = null;
+        }
+        if (panDrag && panDrag.pointerId === ev.pointerId && wb.zoom > 1.01) {
+          const rect = canvasEl.getBoundingClientRect();
+          if (rect.width && rect.height) {
+            const dx = ev.clientX - panDrag.startX;
+            const dy = ev.clientY - panDrag.startY;
+            if (Math.hypot(dx, dy) >= 5) panDrag.moved = true;
+            if (panDrag.moved) {
+              const half = 0.5 / wb.zoom;
+              wb.panX = Math.max(half, Math.min(1 - half, panDrag.startPanX - dx / (rect.width * wb.zoom)));
+              wb.panY = Math.max(half, Math.min(1 - half, panDrag.startPanY - dy / (rect.height * wb.zoom)));
+              drawCanvas();
+            }
+          }
+        }
+        return;
       }
-      if (!wb.drawMode) return;
       if (wb.drawTool === 'angle' && wb.pendingAngle.length > 0) {
         wb.hoverPoint = getNormPos(ev);
         drawCanvas();
@@ -1127,6 +1256,16 @@ export function createVideoWorkbench(container, {
       }
     });
     canvasEl.addEventListener('pointerup', (ev) => {
+      activePointers.delete(ev.pointerId);
+      if (activePointers.size < 2) pinchState = null;
+      if (panDrag && panDrag.pointerId === ev.pointerId) {
+        const wasMoved = panDrag.moved;
+        panDrag = null;
+        if (wasMoved) {
+          tapStart = null;
+          return;
+        }
+      }
       if (tapStart && !wb.drawMode && !wb.laserMode) {
         const dt = Date.now() - tapStart.t;
         const dist = Math.hypot(ev.clientX - tapStart.x, ev.clientY - tapStart.y);
@@ -1140,7 +1279,10 @@ export function createVideoWorkbench(container, {
       tapStart = null;
       commitDraft();
     });
-    canvasEl.addEventListener('pointercancel', () => {
+    canvasEl.addEventListener('pointercancel', (ev) => {
+      activePointers.delete(ev.pointerId);
+      if (activePointers.size < 2) pinchState = null;
+      if (panDrag && panDrag.pointerId === ev.pointerId) panDrag = null;
       tapStart = null;
       commitDraft();
       if (wb.localLaser) {
@@ -1163,7 +1305,8 @@ export function createVideoWorkbench(container, {
       if (dirty) drawCanvas();
     });
 
-    leftPanel.appendChild(stageWrap);
+    stageSlot.appendChild(stageWrap);
+    leftPanel.appendChild(stageSlot);
 
     // Scrubber + semantic finding markers
     const scrubWrap = document.createElement('div');
