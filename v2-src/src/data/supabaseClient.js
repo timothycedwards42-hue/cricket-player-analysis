@@ -546,6 +546,17 @@ export async function fetchPlayerRecentMatches(playerName) {
         .limit(300);
       data = res.data;
       error = res.error;
+      // If direct RLS-filtered query hits statement timeout, retry via SECURITY DEFINER RPC
+      if (error && /statement timeout|canceling statement/i.test(String(error.message || ''))) {
+        const fallback = await supabase.rpc('cpa_player_matches', {
+          p_player_name: clean,
+          p_token: getActiveShareToken() || null
+        });
+        if (!fallback.error) {
+          data = fallback.data;
+          error = null;
+        }
+      }
     }
 
     if (error) return { matches: [], error: error.message };

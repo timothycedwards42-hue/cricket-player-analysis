@@ -126,7 +126,7 @@ begin
         execute format('drop policy if exists %I on public.%I', pol.policyname, v_tbl);
       end loop;
       execute format(
-        'create policy %I on public.%I for select to anon, authenticated using (public.cpa_is_coach_or_owner())',
+        'create policy %I on public.%I for select to anon, authenticated using ((select public.cpa_is_coach_or_owner()))',
         'cpa_' || v_tbl || '_coach_select',
         v_tbl
       );
@@ -151,7 +151,7 @@ begin
     loop
       execute format('drop policy if exists %I on public.player_season_stats', pol.policyname);
     end loop;
-    execute 'create policy "cpa_player_season_stats_coach_select" on public.player_season_stats for select to anon, authenticated using (public.cpa_is_coach_or_owner())';
+    execute 'create policy "cpa_player_season_stats_coach_select" on public.player_season_stats for select to anon, authenticated using ((select public.cpa_is_coach_or_owner()))';
   elsif v_relkind = 'm' then
     execute 'revoke select on public.player_season_stats from anon, public';
   end if;
