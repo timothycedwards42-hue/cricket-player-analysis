@@ -38,6 +38,13 @@ html, body {
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  max-width: 100%;
+  touch-action: manipulation;
+}
+
+button, select, input, a {
+  touch-action: manipulation;
 }
 
 button, select, input {
@@ -47,7 +54,6 @@ button, select, input {
 
 button {
   cursor: pointer;
-  touch-action: manipulation;
 }
 
 :focus-visible {
@@ -5155,25 +5161,41 @@ dialog::backdrop {
 }
 
 @media (max-width: 720px) {
+  .topbar.topbar-structured {
+    max-width: 100%;
+  }
   .topbar-row {
-    padding-left: max(10px, env(safe-area-inset-left, 0px));
-    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding: 6px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+    max-width: 100%;
+  }
+  .topbar-left,
+  .topbar-right {
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
   }
   .topbar-search-btn .kbd {
     display: none;
   }
   .topbar-sub {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: none;
-  }
-  .topbar-sub::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 6px;
   }
   .topbar-sub .sub-tabs,
   .topbar-sub .topbar-filters {
-    flex-wrap: nowrap;
-    flex: none;
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .topbar-sub .ctrl-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .segmented {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 }
 
