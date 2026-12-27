@@ -58,6 +58,8 @@ export function createCommandPalette({ getState, handlers }) {
           window.location.href = tok ? `./field/#token=${encodeURIComponent(tok)}` : './field/';
         }
       });
+      out.push({ label: 'Open Coaching Philosophy & AI', sub: 'Settings', hay: 'settings coaching philosophy ai directives prompt', run: () => handlers.onOpenCoachSettingsTab?.('philosophy') });
+      out.push({ label: 'Open Drill Library', sub: 'Settings', hay: 'settings drill library custom drills training', run: () => handlers.onOpenCoachSettingsTab?.('library') });
     }
     if (audience.canUseCapture) {
       out.push({ label: 'Switch to Capture & Cut', sub: 'View', hay: 'switch capture cut youtube trim autofind', run: () => handlers.onSelectView('capture') });

@@ -1594,6 +1594,15 @@ const handlers = {
     coachingHub.setContext({ state });
     coachingHub.openSubTab('explorer');
   },
+  onOpenCoachSettingsTab: (subTab) => {
+    if (!state.audience.canSeeCoachingHub) return;
+    state.activeView = 'coaching';
+    syncViewVisibility();
+    updateHash();
+    renderTopBar(topMount, state, handlers);
+    coachingHub.setContext({ state });
+    coachingHub.openSubTab(subTab === 'library' ? 'library' : 'philosophy');
+  },
   onRefresh: async () => {
     await bootstrap(true);
     showToast('Synced with Supabase');

@@ -108,47 +108,81 @@ export function renderTopBar(container, state, handlers) {
   refBtn.disabled = state.loadingWorkspace;
   refBtn.addEventListener('click', () => handlers.onRefresh());
 
-  // Overflow Tools menu for secondary Owner/Coach/Auth controls
-  const menuWrap = document.createElement('div');
-  menuWrap.className = 'topbar-menu-wrap';
-  const pendingJobs = Number(state.pendingBatchJobs || 0);
-  const menuBtn = document.createElement('button');
-  menuBtn.type = 'button';
-  menuBtn.className = `btn topbar-menu-trigger${pendingJobs > 0 ? ' btn-primary' : ''}`;
-  menuBtn.setAttribute('aria-haspopup', 'menu');
-  menuBtn.setAttribute('aria-expanded', 'false');
-  menuBtn.textContent = pendingJobs > 0 ? `Tools (${pendingJobs}) ▾` : 'Tools ▾';
-  menuBtn.title = 'Open tools, Field Mode, Capture, Access & account menu';
+  // Dropdown menu builder (Tools for active workflows, Settings for configuration)
+  const closeAllMenus = [];
+  const createDropdown = (triggerLabel, { title = '', primary = false } = {}) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'topbar-menu-wrap';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn topbar-menu-trigger${primary ? ' btn-primary' : ''}`;
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.textContent = triggerLabel;
+    if (title) btn.title = title;
 
-  const menuPanel = document.createElement('div');
-  menuPanel.className = 'topbar-menu-panel';
-  menuPanel.setAttribute('role', 'menu');
-  menuPanel.hidden = true;
+    const panel = document.createElement('div');
+    panel.className = 'topbar-menu-panel';
+    panel.setAttribute('role', 'menu');
+    panel.hidden = true;
 
-  const closeMenu = () => {
-    menuPanel.hidden = true;
-    menuBtn.setAttribute('aria-expanded', 'false');
-  };
+    const close = () => {
+      panel.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    };
+    closeAllMenus.push(close);
 
-  const addMenuButton = (label, onClick, { title = '', dotClass = '', primary = false, danger = false } = {}) => {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = `topbar-menu-item${primary ? ' primary' : ''}${danger ? ' danger' : ''}`;
-    item.setAttribute('role', 'menuitem');
-    if (title) item.title = title;
-    if (dotClass) {
-      const s = document.createElement('span');
-      s.className = `status-dot ${dotClass}`;
-      item.appendChild(s);
-    }
-    item.appendChild(document.createTextNode(label));
-    item.addEventListener('click', () => {
-      closeMenu();
-      onClick?.();
+    const addButton = (label, onClick, { itemTitle = '', dotClass = '', itemPrimary = false, danger = false } = {}) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `topbar-menu-item${itemPrimary ? ' primary' : ''}${danger ? ' danger' : ''}`;
+      item.setAttribute('role', 'menuitem');
+      if (itemTitle) item.title = itemTitle;
+      if (dotClass) {
+        const s = document.createElement('span');
+        s.className = `status-dot ${dotClass}`;
+        item.appendChild(s);
+      }
+      item.appendChild(document.createTextNode(label));
+      item.addEventListener('click', () => {
+        close();
+        onClick?.();
+      });
+      panel.appendChild(item);
+      return item;
+    };
+
+    const addSep = () => {
+      if (!panel.children.length) return;
+      const sep = document.createElement('div');
+      sep.className = 'topbar-menu-sep';
+      panel.appendChild(sep);
+    };
+
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const willOpen = panel.hidden;
+      closeAllMenus.forEach((fn) => fn());
+      panel.hidden = !willOpen;
+      btn.setAttribute('aria-expanded', String(willOpen));
     });
-    menuPanel.appendChild(item);
-    return item;
+    panel.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        close();
+        btn.focus();
+      }
+    });
+
+    wrap.append(btn, panel);
+    return { wrap, panel, close, addButton, addSep };
   };
+
+  // 1. Tools menu (active workflows)
+  const pendingJobs = Number(state.pendingBatchJobs || 0);
+  const toolsMenu = createDropdown(pendingJobs > 0 ? `Tools (${pendingJobs}) ▾` : 'Tools ▾', {
+    title: 'Active tools: Field Mode, Capture & Cut, Go Live, Batch Jobs',
+    primary: pendingJobs > 0
+  });
 
   if (audience.canSeeCoachingHub) {
     const fieldLink = document.createElement('a');
@@ -158,87 +192,85 @@ export function renderTopBar(container, state, handlers) {
     fieldLink.href = tok ? `./field/#token=${encodeURIComponent(tok)}` : './field/';
     fieldLink.textContent = 'Field Mode';
     fieldLink.title = 'Open offline-first Field Mode PWA (Timer, Voice Memos & Field Planner)';
-    fieldLink.addEventListener('click', () => closeMenu());
-    menuPanel.appendChild(fieldLink);
+    fieldLink.addEventListener('click', () => toolsMenu.close());
+    toolsMenu.panel.appendChild(fieldLink);
   }
 
   if (audience.canUseCapture) {
-    addMenuButton('Capture & Cut', () => handlers.onSelectView('capture'), {
-      title: 'Open video ingest, YouTube bridge & Auto-Find cutter',
-      primary: state.activeView === 'capture'
-    });
-  }
-
-  if (audience.canShare) {
-    addMenuButton('Access', () => handlers.onOpenShare?.(), {
-      title: 'Manage share links and team access control'
+    toolsMenu.addButton('Capture & Cut', () => handlers.onSelectView('capture'), {
+      itemTitle: 'Open video ingest, YouTube bridge & Auto-Find cutter',
+      itemPrimary: state.activeView === 'capture'
     });
   }
 
   if (audience.canGoLive && !liveActive) {
-    addMenuButton('Go Live', () => handlers.onStartLive?.(), {
-      title: 'Start a live synced coaching room with voice'
+    toolsMenu.addButton('Go Live', () => handlers.onStartLive?.(), {
+      itemTitle: 'Start a live synced coaching room with voice'
     });
   }
 
   if (audience.canRunAi) {
-    const sep = document.createElement('div');
-    sep.className = 'topbar-menu-sep';
-    menuPanel.appendChild(sep);
+    toolsMenu.addSep();
+    toolsMenu.addButton(pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs', () => handlers.onOpenBatchJobs?.(), {
+      itemTitle: 'Manage Gemini Batch API (50% Off) jobs',
+      itemPrimary: pendingJobs > 0
+    });
+  }
 
-    addMenuButton('AI Key', () => handlers.onOpenAiSettings?.(), {
-      title: state.hasAiKey ? 'Gemini API key configured — click to edit' : 'Add Gemini API key for AI analysis & summaries',
+  // 2. Settings menu (configuration & account)
+  const settingsMenu = createDropdown('Settings ▾', {
+    title: 'Coaching Philosophy & AI, Drill Library, AI Key, Access & Account'
+  });
+
+  if (audience.canSeeCoachingHub) {
+    settingsMenu.addButton('Coaching Philosophy & AI', () => handlers.onOpenCoachSettingsTab?.('philosophy'), {
+      itemTitle: 'Configure coaching philosophy and AI directives'
+    });
+    settingsMenu.addButton('Drill Library', () => handlers.onOpenCoachSettingsTab?.('library'), {
+      itemTitle: 'Manage curated and custom coaching drills'
+    });
+  }
+
+  if (audience.canRunAi || audience.canShare) {
+    settingsMenu.addSep();
+  }
+
+  if (audience.canRunAi) {
+    settingsMenu.addButton('AI Key', () => handlers.onOpenAiSettings?.(), {
+      itemTitle: state.hasAiKey ? 'Gemini API key configured — click to edit' : 'Add Gemini API key for AI analysis & summaries',
       dotClass: state.hasAiKey ? 'ok' : ''
     });
+  }
 
-    addMenuButton(pendingJobs > 0 ? `Batch Jobs (${pendingJobs})` : 'Batch Jobs', () => handlers.onOpenBatchJobs?.(), {
-      title: 'Manage Gemini Batch API (50% Off) jobs',
-      primary: pendingJobs > 0
+  if (audience.canShare) {
+    settingsMenu.addButton('Access', () => handlers.onOpenShare?.(), {
+      itemTitle: 'Manage share links and team access control'
     });
   }
 
   if (state.access?.source === 'auth') {
-    const sep = document.createElement('div');
-    sep.className = 'topbar-menu-sep';
-    menuPanel.appendChild(sep);
-
+    settingsMenu.addSep();
     const accMeta = document.createElement('div');
     accMeta.className = 'topbar-menu-meta';
     accMeta.textContent = `${audience.label}${state.access.user?.email ? ` · ${state.access.user.email}` : ''}`;
-    menuPanel.appendChild(accMeta);
-
-    addMenuButton('Sign Out', () => handlers.onSignOut?.(), { danger: true });
+    settingsMenu.panel.appendChild(accMeta);
+    settingsMenu.addButton('Sign Out', () => handlers.onSignOut?.(), { danger: true });
   } else if (state.access?.source === 'legacy_open' && !state.lockedShareMode) {
-    const sep = document.createElement('div');
-    sep.className = 'topbar-menu-sep';
-    menuPanel.appendChild(sep);
-    addMenuButton('Sign In', () => handlers.onOpenSignIn?.(), {
-      title: 'Sign in as Owner or Coach'
+    settingsMenu.addSep();
+    settingsMenu.addButton('Sign In', () => handlers.onOpenSignIn?.(), {
+      itemTitle: 'Sign in as Owner or Coach'
     });
   }
 
-  if (menuPanel.children.length > 0) {
-    menuBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const willOpen = menuPanel.hidden;
-      menuPanel.hidden = !willOpen;
-      menuBtn.setAttribute('aria-expanded', String(willOpen));
-    });
-    menuPanel.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') {
-        closeMenu();
-        menuBtn.focus();
-      }
-    });
-    outsideClickHandler = (ev) => {
-      if (!menuWrap.contains(ev.target)) closeMenu();
-    };
-    document.addEventListener('click', outsideClickHandler);
-    menuWrap.append(menuBtn, menuPanel);
-  }
+  outsideClickHandler = (ev) => {
+    if (!toolsMenu.wrap.contains(ev.target)) toolsMenu.close();
+    if (!settingsMenu.wrap.contains(ev.target)) settingsMenu.close();
+  };
+  document.addEventListener('click', outsideClickHandler);
 
   right.append(cmdBtn, dot, refBtn);
-  if (menuWrap.children.length > 0) right.appendChild(menuWrap);
+  if (toolsMenu.panel.children.length > 0) right.appendChild(toolsMenu.wrap);
+  if (settingsMenu.panel.children.length > 0) right.appendChild(settingsMenu.wrap);
 
   mainRow.append(left, right);
   bar.appendChild(mainRow);

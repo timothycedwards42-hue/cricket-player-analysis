@@ -3710,13 +3710,10 @@ export function createCoachingHub(container, {
 
     const seg = document.createElement('div');
     seg.className = 'segmented';
-    const libTotal = COACH_TRAINING_LIBRARY.length + ch.customDrills.length;
     const pinnedCount = ch.teams.filter((t) => t.isFavorite || !t.isPlayCricket).length;
     for (const [val, lbl] of [
       ['teams', `Teams & Plans (${pinnedCount})`],
-      ['explorer', 'Match Explorer'],
-      ['library', `Drill Library (${libTotal})`],
-      ['philosophy', 'Philosophy & AI']
+      ['explorer', 'Match Explorer']
     ]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3730,6 +3727,18 @@ export function createCoachingHub(container, {
       seg.appendChild(b);
     }
 
+    const headLeft = document.createElement('div');
+    headLeft.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    headLeft.appendChild(seg);
+    if (ch.subTab === 'library' || ch.subTab === 'philosophy') {
+      const ctxPill = document.createElement('span');
+      ctxPill.className = 'pill pill-accent';
+      ctxPill.textContent = ch.subTab === 'library'
+        ? `Settings · Drill Library (${COACH_TRAINING_LIBRARY.length + ch.customDrills.length})`
+        : 'Settings · Coaching Philosophy & AI';
+      headLeft.appendChild(ctxPill);
+    }
+
     const rActs = document.createElement('div');
     rActs.className = 'btn-group';
     const refBtn = document.createElement('button');
@@ -3740,7 +3749,7 @@ export function createCoachingHub(container, {
     refBtn.addEventListener('click', refresh);
     rActs.appendChild(refBtn);
 
-    head.append(seg, rActs);
+    head.append(headLeft, rActs);
     shell.appendChild(head);
 
     if (ch.subTab === 'teams') shell.appendChild(renderTeamsTab());
