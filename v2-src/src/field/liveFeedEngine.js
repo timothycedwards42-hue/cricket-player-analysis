@@ -183,15 +183,30 @@ export function getCurrentCreaseBatters(deliveries = [], summary = null, { stage
     .filter((b) => stage1 || !b.dismissed)
     .sort((a, b) => (lastSeen.get(b.name) ?? -1) - (lastSeen.get(a.name) ?? -1));
 
-  const active = pool.slice(0, 2).map((b) => ({
-    name: b.name,
-    runs: Number(b.runs) || 0,
-    balls: Number(b.balls) || 0,
-    fours: Number(b.fours) || 0,
-    sixes: Number(b.sixes) || 0,
-    sr: b.sr || (b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0'),
-    onStrike: false
-  }));
+  const officialByName = new Map();
+  if (Array.isArray(fallbackBatters)) {
+    for (const fb of fallbackBatters) {
+      const nm = String(fb?.name || fb?.player_name || '').trim();
+      if (nm) officialByName.set(nm.toLowerCase(), fb);
+    }
+  }
+
+  const active = pool.slice(0, 2).map((b) => {
+    const off = officialByName.get(b.name.toLowerCase());
+    const runs = off && off.runs !== undefined ? Number(off.runs) || 0 : Number(b.runs) || 0;
+    const balls = off && off.balls !== undefined ? Number(off.balls) || 0 : Number(b.balls) || 0;
+    const fours = off && off.fours !== undefined ? Number(off.fours) || 0 : Number(b.fours) || 0;
+    const sixes = off && off.sixes !== undefined ? Number(off.sixes) || 0 : Number(b.sixes) || 0;
+    return {
+      name: b.name,
+      runs,
+      balls,
+      fours,
+      sixes,
+      sr: balls > 0 ? ((runs / balls) * 100).toFixed(1) : '0.0',
+      onStrike: false
+    };
+  });
 
   if (active.length < 2 && Array.isArray(fallbackBatters) && fallbackBatters.length) {
     const have = new Set(active.map((b) => b.name.toLowerCase()));

@@ -1010,21 +1010,23 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       leftCol.appendChild(fowCard);
     }
 
-    // Right: Batting & Bowling scorecards (prefer live deliveries summary; fall back to player_match_stats)
+    // Right: Batting & Bowling scorecards (prefer official player_match_stats scorecard when available; fall back to deliveries summary)
     const rightCol = document.createElement('div');
     rightCol.className = 'field-panel-wrap';
 
-    const batters = sum.batters.length
-      ? sum.batters.map((b) => (stage1 ? { ...b, status: 'not out (pairs)' } : b))
-      : pmsBat.map((p) => ({
+    const batters = pmsBat.length
+      ? pmsBat.map((p) => ({
           name: p.player_name,
-          status: stage1 ? 'not out (pairs)' : (p.not_out ? 'not out' : (p.dismissal || 'out')),
+          status: p.dismissal
+            ? String(p.dismissal)
+            : (p.not_out ? 'not out' : (stage1 ? 'not out (pairs)' : 'out')),
           runs: Number(p.runs) || 0,
           balls: Number(p.balls) || 0,
           fours: Number(p.fours) || 0,
           sixes: Number(p.sixes) || 0,
           sr: Number(p.balls) > 0 ? (((Number(p.runs) || 0) / Number(p.balls)) * 100).toFixed(1) : '0.0'
-        }));
+        }))
+      : sum.batters.map((b) => (stage1 ? { ...b, status: 'not out (pairs)' } : b));
 
     const batCard = document.createElement('section');
     batCard.className = 'card';
@@ -1065,9 +1067,8 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
 
     const pmsBowl = (local.feed.playerStats || [])
       .filter((p) => p.bowled && String(p.team || '').toLowerCase() !== batTeamName.toLowerCase());
-    const bowlers = sum.bowlers.length
-      ? sum.bowlers
-      : pmsBowl.map((p) => ({
+    const bowlers = pmsBowl.length
+      ? pmsBowl.map((p) => ({
           name: p.player_name,
           oversText: formatBallsToOvers(p.balls_bowled),
           runs: Number(p.runs_conceded) || 0,
@@ -1075,7 +1076,8 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
           econ: Number(p.balls_bowled) > 0 ? ((Number(p.runs_conceded) || 0) / (Number(p.balls_bowled) / 6)).toFixed(2) : '0.00',
           wides: Number(p.wides) || 0,
           noBalls: Number(p.no_balls) || 0
-        }));
+        }))
+      : sum.bowlers;
 
     const bowlCard = document.createElement('section');
     bowlCard.className = 'card';
