@@ -246,7 +246,11 @@ export function createVideoWorkbench(container, {
     fsZoomBtnEl = null;
     document.body.classList.remove('stage-fs-lock');
     setFsIcon(fsBtnEl, false);
-    requestAnimationFrame(() => fitCanvasDisplaySize());
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => fitCanvasDisplaySize());
+    } else {
+      fitCanvasDisplaySize();
+    }
   }
 
   function enterStageFullscreen() {
