@@ -457,7 +457,15 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     const ratedChrono = matching
       .map((m) => m.clip)
       .filter((c) => c.rating !== null)
-      .sort((a, b) => new Date(a.savedAt || 0) - new Date(b.savedAt || 0));
+      .sort((a, b) => {
+        const dkA = a.dateKey && a.dateKey !== 'unknown' ? a.dateKey : '';
+        const dkB = b.dateKey && b.dateKey !== 'unknown' ? b.dateKey : '';
+        if (dkA !== dkB) return dkA.localeCompare(dkB);
+        const tA = new Date(a.savedAt || 0).getTime() || 0;
+        const tB = new Date(b.savedAt || 0).getTime() || 0;
+        if (tA !== tB) return tA - tB;
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      });
     const flaggedClipsCount = matching.filter((m) => m.flags.length > 0).length;
 
     const kpiRow = document.createElement('div');
@@ -510,7 +518,11 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     if (ratedChrono.length) {
       const chartWrap = document.createElement('div');
       chartWrap.className = 'explorer-chart-wrap';
-      chartWrap.appendChild(buildSparklineSvg(ratedChrono, onOpenClip));
+      const chartLbl = document.createElement('div');
+      chartLbl.className = 'section-label';
+      chartLbl.style.marginBottom = '4px';
+      chartLbl.textContent = 'Rating Trend (chronological · cards below follow Sort)';
+      chartWrap.append(chartLbl, buildSparklineSvg(ratedChrono, onOpenClip));
       trendCard.appendChild(chartWrap);
     }
     shell.appendChild(trendCard);
