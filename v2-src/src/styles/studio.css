@@ -5156,3 +5156,31 @@ dialog::backdrop {
   }
 }
 
+/* Split View Active Keyboard Target Scrubber Highlight */
+.split-scrub-row,
+.split-sync-row {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 4px 6px;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+
+.split-scrub-row.split-key-target,
+.split-sync-row.split-key-target {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(56, 189, 248, 0.09);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+}
+
+.split-scrub-row.split-key-target .scrubber-range,
+.split-sync-row.split-key-target .scrubber-range {
+  accent-color: #38bdf8;
+}
+
+.split-key-target-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+

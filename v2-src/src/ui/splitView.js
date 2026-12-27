@@ -64,6 +64,7 @@ export function createSplitView(container, {
     syncA: 0,
     syncB: 0,
     syncPos: 0,
+    keyTarget: 'both', // 'left' | 'both' | 'right'
     leftSearch: '',
     leftSessionOnly: false,
     leftId: '',
@@ -1397,14 +1398,72 @@ export function createSplitView(container, {
     });
   }
 
-  // Spacebar toggles Play Both when Split View is visible and no form element has focus
+  function updateKeyTargetUI() {
+    const t = s.keyTarget || 'both';
+    refs.leftScrubRow?.classList.toggle('split-key-target', t === 'left');
+    refs.rightScrubRow?.classList.toggle('split-key-target', t === 'right');
+    refs.syncScrubRow?.classList.toggle('split-key-target', t === 'both');
+    if (refs.keyTargetBtns) {
+      for (const [val, btn] of Object.entries(refs.keyTargetBtns)) {
+        const active = val === t;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      }
+    }
+  }
+
+  function setKeyTarget(target, { notify = false } = {}) {
+    const next = target === 'left' || target === 'right' ? target : 'both';
+    s.keyTarget = next;
+    updateKeyTargetUI();
+    if (notify) {
+      const label = next === 'left' ? 'Left video' : (next === 'right' ? 'Right video' : 'Both videos');
+      onToast?.(`Keyboard control: ${label}`);
+    }
+  }
+
+  // Target-aware keyboard controls for Split View (Space play/pause, ←/→ step, Shift ±5, 1/2/3 select target)
   document.addEventListener('keydown', (ev) => {
-    if (ev.code !== 'Space' || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (!container.offsetParent) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
     const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') return;
-    ev.preventDefault();
-    togglePlayBoth();
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+
+    if (ev.code === 'Space') {
+      if (tag === 'BUTTON') return;
+      ev.preventDefault();
+      if (s.keyTarget === 'left') toggleSinglePlay('left');
+      else if (s.keyTarget === 'right') toggleSinglePlay('right');
+      else togglePlayBoth();
+      return;
+    }
+
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      const delta = (ev.shiftKey ? 5 : 1) * (ev.key === 'ArrowLeft' ? -1 : 1);
+      if (s.keyTarget === 'left') {
+        pause();
+        if (s.leftFrames.length) loadFrame('left', s.leftIdx + delta);
+      } else if (s.keyTarget === 'right') {
+        pause();
+        if (s.rightFrames.length) loadFrame('right', s.rightIdx + delta);
+      } else {
+        stepBoth(delta);
+      }
+      return;
+    }
+
+    if (ev.key === '1') {
+      ev.preventDefault();
+      setKeyTarget('left', { notify: true });
+    } else if (ev.key === '2') {
+      ev.preventDefault();
+      setKeyTarget('right', { notify: true });
+    } else if (ev.key === '3') {
+      ev.preventDefault();
+      setKeyTarget('both', { notify: true });
+    }
   });
 
   // Re-fit active panes / overlay on viewport resize
@@ -2127,7 +2186,9 @@ export function createSplitView(container, {
       const frames = side === 'left' ? s.leftFrames : s.rightFrames;
       const idx = side === 'left' ? s.leftIdx : s.rightIdx;
       const row = document.createElement('div');
-      row.className = 'split-scrub-row';
+      row.className = `split-scrub-row${s.keyTarget === side ? ' split-key-target' : ''}`;
+      row.title = `Click to target ${side} clip with keyboard (Space, ←/→, Shift+←/→)`;
+      row.addEventListener('pointerdown', () => setKeyTarget(side));
 
       const indPlay = document.createElement('button');
       indPlay.type = 'button';
@@ -2135,7 +2196,10 @@ export function createSplitView(container, {
       indPlay.textContent = 'Play';
       indPlay.title = `Play or pause ${side} clip`;
       indPlay.disabled = frames.length < 2;
-      indPlay.addEventListener('click', () => toggleSinglePlay(side));
+      indPlay.addEventListener('click', () => {
+        setKeyTarget(side);
+        toggleSinglePlay(side);
+      });
 
       const prev = document.createElement('button');
       prev.type = 'button';
@@ -2144,6 +2208,7 @@ export function createSplitView(container, {
       prev.title = `Previous ${side} frame`;
       prev.setAttribute('aria-label', `Previous ${side} frame`);
       prev.addEventListener('click', () => {
+        setKeyTarget(side);
         pause();
         loadFrame(side, (side === 'left' ? s.leftIdx : s.rightIdx) - 1);
       });
@@ -2156,6 +2221,7 @@ export function createSplitView(container, {
       scrub.value = String(idx);
       scrub.disabled = frames.length < 2;
       scrub.addEventListener('input', () => {
+        setKeyTarget(side);
         pause();
         loadFrame(side, Number(scrub.value));
       });
@@ -2167,15 +2233,18 @@ export function createSplitView(container, {
       next.title = `Next ${side} frame`;
       next.setAttribute('aria-label', `Next ${side} frame`);
       next.addEventListener('click', () => {
+        setKeyTarget(side);
         pause();
         loadFrame(side, (side === 'left' ? s.leftIdx : s.rightIdx) + 1);
       });
 
       if (side === 'left') {
         refs.leftScrub = scrub;
+        refs.leftScrubRow = row;
         refs.leftPlayBtn = indPlay;
       } else {
         refs.rightScrub = scrub;
+        refs.rightScrubRow = row;
         refs.rightPlayBtn = indPlay;
       }
 
@@ -2188,7 +2257,11 @@ export function createSplitView(container, {
       panel.className = 'panel split-sync-panel';
 
       const syncRow = document.createElement('div');
-      syncRow.className = 'split-sync-row';
+      syncRow.className = `split-sync-row${s.keyTarget === 'both' ? ' split-key-target' : ''}`;
+      syncRow.title = 'Click to target both clips with keyboard (Space, ←/→, Shift+←/→)';
+      syncRow.addEventListener('pointerdown', () => setKeyTarget('both'));
+      refs.syncScrubRow = syncRow;
+
       const syncLbl = document.createElement('span');
       syncLbl.className = 'section-label';
       syncLbl.style.whiteSpace = 'nowrap';
@@ -2202,6 +2275,7 @@ export function createSplitView(container, {
       syncScrub.value = '0';
       syncScrub.setAttribute('aria-label', 'Synchronized timeline scrubber');
       syncScrub.addEventListener('input', () => {
+        setKeyTarget('both');
         pause();
         const val = Number(syncScrub.value) || 0;
         if (s.syncLocked && s.leftFrames.length && s.rightFrames.length) {
@@ -2230,20 +2304,29 @@ export function createSplitView(container, {
       prevBoth.type = 'button';
       prevBoth.className = 'btn';
       prevBoth.textContent = '← Both';
-      prevBoth.addEventListener('click', () => stepBoth(-1));
+      prevBoth.addEventListener('click', () => {
+        setKeyTarget('both');
+        stepBoth(-1);
+      });
 
       const bottomPlayBtn = document.createElement('button');
       bottomPlayBtn.type = 'button';
       bottomPlayBtn.className = 'btn btn-primary';
       bottomPlayBtn.textContent = 'Play Both';
-      bottomPlayBtn.addEventListener('click', togglePlayBoth);
+      bottomPlayBtn.addEventListener('click', () => {
+        setKeyTarget('both');
+        togglePlayBoth();
+      });
       refs.bottomPlayBtn = bottomPlayBtn;
 
       const nextBoth = document.createElement('button');
       nextBoth.type = 'button';
       nextBoth.className = 'btn';
       nextBoth.textContent = 'Both →';
-      nextBoth.addEventListener('click', () => stepBoth(1));
+      nextBoth.addEventListener('click', () => {
+        setKeyTarget('both');
+        stepBoth(1);
+      });
 
       const speedSel = document.createElement('select');
       speedSel.className = 'ctrl-select';
@@ -2265,6 +2348,34 @@ export function createSplitView(container, {
 
       const rightGroup = document.createElement('div');
       rightGroup.className = 'btn-group';
+
+      const keyWrap = document.createElement('div');
+      keyWrap.className = 'split-key-target-wrap';
+      const keyLbl = document.createElement('span');
+      keyLbl.className = 'section-label';
+      keyLbl.textContent = 'Keys';
+      const keySeg = document.createElement('div');
+      keySeg.className = 'segmented';
+      keySeg.setAttribute('role', 'group');
+      keySeg.setAttribute('aria-label', 'Keyboard playback target');
+      refs.keyTargetBtns = {};
+      for (const [val, label, tip] of [
+        ['left', 'Left', 'Control left video with keyboard (shortcut: 1)'],
+        ['both', 'Both', 'Control both videos with keyboard (shortcut: 3)'],
+        ['right', 'Right', 'Control right video with keyboard (shortcut: 2)']
+      ]) {
+        const kb = document.createElement('button');
+        kb.type = 'button';
+        kb.className = `seg-btn${s.keyTarget === val ? ' active' : ''}`;
+        kb.textContent = label;
+        kb.title = tip;
+        kb.setAttribute('aria-pressed', String(s.keyTarget === val));
+        kb.addEventListener('click', () => setKeyTarget(val, { notify: false }));
+        refs.keyTargetBtns[val] = kb;
+        keySeg.appendChild(kb);
+      }
+      keyWrap.append(keyLbl, keySeg);
+
       const lockBtn = document.createElement('button');
       lockBtn.type = 'button';
       lockBtn.className = `btn${s.syncLocked ? ' btn-primary' : ''}`;
@@ -2277,7 +2388,7 @@ export function createSplitView(container, {
       syncPill.style.display = s.syncLocked ? '' : 'none';
       refs.syncPill = syncPill;
 
-      rightGroup.append(lockBtn, syncPill);
+      rightGroup.append(keyWrap, lockBtn, syncPill);
       ctrlRow.append(leftGroup, rightGroup);
       panel.append(syncRow, ctrlRow);
       return panel;
