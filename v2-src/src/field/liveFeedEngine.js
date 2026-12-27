@@ -165,6 +165,94 @@ export function summarizeDeliveries(deliveries = []) {
   };
 }
 
+/**
+ * Determines the current batters at the crease (up to 2) and who is currently
+ * on strike from ball-by-ball deliveries (accounting for odd runs, end-of-over
+ * rotation, dismissals, and Stage 1 pairs rules).
+ */
+export function getCurrentCreaseBatters(deliveries = [], summary = null, { stage1 = false, fallbackBatters = [] } = {}) {
+  const delivs = Array.isArray(deliveries) ? deliveries : [];
+  const sum = summary || summarizeDeliveries(delivs);
+  const lastSeen = new Map();
+  for (let i = 0; i < delivs.length; i++) {
+    const name = String(delivs[i]?.batter_name || '').trim();
+    if (name) lastSeen.set(name, i);
+  }
+
+  const pool = (Array.isArray(sum.batters) ? sum.batters : [])
+    .filter((b) => stage1 || !b.dismissed)
+    .sort((a, b) => (lastSeen.get(b.name) ?? -1) - (lastSeen.get(a.name) ?? -1));
+
+  const active = pool.slice(0, 2).map((b) => ({
+    name: b.name,
+    runs: Number(b.runs) || 0,
+    balls: Number(b.balls) || 0,
+    fours: Number(b.fours) || 0,
+    sixes: Number(b.sixes) || 0,
+    sr: b.sr || (b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0'),
+    onStrike: false
+  }));
+
+  if (active.length < 2 && Array.isArray(fallbackBatters) && fallbackBatters.length) {
+    const have = new Set(active.map((b) => b.name.toLowerCase()));
+    for (const fb of fallbackBatters) {
+      if (active.length >= 2) break;
+      const name = String(fb?.name || fb?.player_name || '').trim();
+      if (!name || have.has(name.toLowerCase())) continue;
+      const isNotOut = stage1 || fb.not_out === true || fb.dismissed === false || /^not out/i.test(String(fb.status || ''));
+      if (!isNotOut) continue;
+      const runs = Number(fb.runs) || 0;
+      const balls = Number(fb.balls) || 0;
+      active.push({
+        name,
+        runs,
+        balls,
+        fours: Number(fb.fours) || 0,
+        sixes: Number(fb.sixes) || 0,
+        sr: balls > 0 ? ((runs / balls) * 100).toFixed(1) : '0.0',
+        onStrike: false
+      });
+      have.add(name.toLowerCase());
+    }
+  }
+
+  if (!active.length) return [];
+
+  let strikerName = '';
+  if (delivs.length > 0) {
+    const lastD = delivs[delivs.length - 1];
+    const lastBatter = String(lastD?.batter_name || '').trim();
+    const batRuns = Math.max(0, Number(lastD?.batter_runs) || 0);
+    const wd = Math.max(0, Number(lastD?.wide_runs) || 0);
+    const bye = Math.max(0, Number(lastD?.bye_runs) || 0);
+    const lb = Math.max(0, Number(lastD?.leg_bye_runs) || 0);
+    const runsCrossed = batRuns + bye + lb + (wd > 1 ? wd - 1 : 0);
+    const crossed = (runsCrossed % 2) === 1;
+    const latestOv = sum.overs && sum.overs.length ? sum.overs[sum.overs.length - 1] : null;
+    const overEnded = Boolean(lastD?.is_legal && latestOv && latestOv.legalBalls > 0 && (latestOv.legalBalls % 6 === 0));
+    const swapped = crossed !== overEnded;
+
+    if (!stage1 && lastD?.is_wicket) {
+      if (overEnded && active.length >= 1) {
+        strikerName = active[0].name;
+      }
+    } else if (!swapped) {
+      if (active.some((b) => b.name === lastBatter)) {
+        strikerName = lastBatter;
+      }
+    } else {
+      const partner = active.find((b) => b.name !== lastBatter);
+      if (partner) strikerName = partner.name;
+    }
+  }
+
+  for (const b of active) {
+    b.onStrike = Boolean(strikerName && b.name === strikerName);
+  }
+  active.sort((a, b) => Number(b.onStrike) - Number(a.onStrike));
+  return active;
+}
+
 export function isStage1MatchFeed(match, inningsRows = []) {
   if (Array.isArray(inningsRows) && inningsRows.some((r) => Boolean(r?.is_stage_1))) {
     return true;

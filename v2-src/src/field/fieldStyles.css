@@ -1414,6 +1414,88 @@ a.btn:hover {
   color: var(--muted);
 }
 
+.live-crease-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.live-crease-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.live-batter-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.live-batter-card.striker {
+  background: var(--batting-dim);
+  border-color: var(--batting);
+  box-shadow: inset 3px 0 0 var(--batting);
+}
+
+.live-batter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.live-batter-name {
+  font-size: 0.9rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-strike-pill {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  flex-shrink: 0;
+}
+
+.live-batter-stats {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-batter-score {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.live-batter-balls {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.live-batter-meta {
+  font-size: 0.75rem;
+  margin-left: auto;
+}
+
+.score-table tr.striker-row {
+  background: var(--batting-dim);
+}
+
+.score-table tr.striker-row td:first-child {
+  box-shadow: inset 3px 0 0 var(--batting);
+}
+
 @media print {
   :root {
     color-scheme: light;

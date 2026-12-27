@@ -212,6 +212,38 @@ async function run() {
   assert.deepStrictEqual(merged.matches.map((m) => m.id), ['up1', 'up2', 'gd:gd1', 'done1']);
   pass('Upcoming / Live / Completed match state classification and sorting verified');
 
+  // Current crease batters & strike rotation
+  const creaseDelivs = [
+    { over_number: 1, seq: 1, batter_name: 'Theo Edwards', bowler_name: 'B1', batter_runs: 1, is_legal: true, is_wicket: false },
+    { over_number: 1, seq: 2, batter_name: 'Sam Patel', bowler_name: 'B1', batter_runs: 4, is_legal: true, is_wicket: false },
+    { over_number: 1, seq: 3, batter_name: 'Sam Patel', bowler_name: 'B1', batter_runs: 1, is_legal: true, is_wicket: false }
+  ];
+  const creaseAfterOdd = liveEng.getCurrentCreaseBatters(creaseDelivs);
+  assert.strictEqual(creaseAfterOdd.length, 2);
+  assert.strictEqual(creaseAfterOdd[0].name, 'Theo Edwards', 'Odd run mid-over should put partner on strike');
+  assert.strictEqual(creaseAfterOdd[0].onStrike, true);
+  assert.strictEqual(creaseAfterOdd[0].runs, 1);
+  assert.strictEqual(creaseAfterOdd[0].balls, 1);
+  assert.strictEqual(creaseAfterOdd[1].name, 'Sam Patel');
+  assert.strictEqual(creaseAfterOdd[1].onStrike, false);
+  assert.strictEqual(creaseAfterOdd[1].runs, 5);
+  assert.strictEqual(creaseAfterOdd[1].balls, 2);
+
+  // End of over after dot ball swaps strike
+  const endOverDelivs = [
+    ...creaseDelivs,
+    { over_number: 1, seq: 4, batter_name: 'Theo Edwards', bowler_name: 'B1', batter_runs: 0, is_legal: true, is_wicket: false },
+    { over_number: 1, seq: 5, batter_name: 'Theo Edwards', bowler_name: 'B1', batter_runs: 2, is_legal: true, is_wicket: false },
+    { over_number: 1, seq: 6, batter_name: 'Theo Edwards', bowler_name: 'B1', batter_runs: 0, is_legal: true, is_wicket: false }
+  ];
+  const creaseEndOver = liveEng.getCurrentCreaseBatters(endOverDelivs);
+  assert.strictEqual(creaseEndOver[0].name, 'Sam Patel', 'End of over after even/dot ball should rotate strike');
+  assert.strictEqual(creaseEndOver[0].onStrike, true);
+  assert.strictEqual(creaseEndOver[1].name, 'Theo Edwards');
+  assert.strictEqual(creaseEndOver[1].runs, 3);
+  assert.strictEqual(creaseEndOver[1].balls, 4);
+  pass('Current crease batters (runs/balls) and strike rotation verified');
+
   const emojiFiles = [
     path.join(v2SrcRoot, 'src/field/scorebookEngine.js'),
     path.join(v2SrcRoot, 'src/field/gameDayPanel.js'),

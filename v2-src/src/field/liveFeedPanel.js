@@ -4,6 +4,7 @@ import {
   formatDeliveryChip,
   deliveryChipClass,
   summarizeDeliveries,
+  getCurrentCreaseBatters,
   isStage1MatchFeed,
   computeStage1InningsDisplay,
   buildLiveMatchSummaryText,
@@ -784,6 +785,11 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
 
     const totalExtras = innRow && innRow.total_extras !== null && innRow.total_extras !== undefined ? Number(innRow.total_extras) : sum.extras;
     const batTeamName = innRow?.batting_team || (local.activeInnings === 1 ? activeMatch.team : activeMatch.opponent) || `Innings ${local.activeInnings}`;
+    const pmsBat = (local.feed.playerStats || [])
+      .filter((p) => p.batted && String(p.team || '').toLowerCase() === batTeamName.toLowerCase())
+      .sort((a, b) => (Number(a.batting_order) || 99) - (Number(b.batting_order) || 99));
+    const creaseBatters = getCurrentCreaseBatters(innDelivs, sum, { stage1, fallbackBatters: pmsBat });
+    const strikerName = creaseBatters.find((b) => b.onStrike)?.name || '';
 
     // Innings Hero
     const hero = document.createElement('section');
@@ -865,6 +871,53 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
           : `Target ${target} · Need ${need} more run${need === 1 ? '' : 's'}`;
         hero.appendChild(chase);
       }
+    }
+
+    if (creaseBatters.length) {
+      const creaseWrap = document.createElement('div');
+      creaseWrap.className = 'live-crease-wrap';
+      const creaseLbl = document.createElement('span');
+      creaseLbl.className = 'section-label';
+      creaseLbl.textContent = activeState?.state === 'completed' ? 'Batters at Close' : 'At the Crease';
+      creaseWrap.appendChild(creaseLbl);
+
+      const creaseRow = document.createElement('div');
+      creaseRow.className = 'live-crease-row';
+      for (const cb of creaseBatters) {
+        const card = document.createElement('div');
+        card.className = `live-batter-card${cb.onStrike ? ' striker' : ''}`;
+        const nameRow = document.createElement('div');
+        nameRow.className = 'live-batter-head';
+        const nm = document.createElement('strong');
+        nm.className = 'live-batter-name';
+        nm.textContent = cb.onStrike ? `${cb.name} *` : cb.name;
+        nameRow.appendChild(nm);
+        if (cb.onStrike) {
+          const stBadge = document.createElement('span');
+          stBadge.className = 'pill pill-batting live-strike-pill';
+          stBadge.textContent = 'On Strike';
+          nameRow.appendChild(stBadge);
+        }
+        const statRow = document.createElement('div');
+        statRow.className = 'live-batter-stats';
+        const sc = document.createElement('span');
+        sc.className = 'live-batter-score';
+        sc.textContent = `${cb.runs}`;
+        const bl = document.createElement('span');
+        bl.className = 'live-batter-balls';
+        bl.textContent = `(${cb.balls}b)`;
+        statRow.append(sc, bl);
+        if (cb.fours > 0 || cb.sixes > 0) {
+          const bnd = document.createElement('span');
+          bnd.className = 'muted live-batter-meta';
+          bnd.textContent = [cb.fours ? `${cb.fours}×4` : '', cb.sixes ? `${cb.sixes}×6` : ''].filter(Boolean).join(' · ');
+          statRow.appendChild(bnd);
+        }
+        card.append(nameRow, statRow);
+        creaseRow.appendChild(card);
+      }
+      creaseWrap.appendChild(creaseRow);
+      hero.appendChild(creaseWrap);
     }
 
     if (sum.overs.length) {
@@ -961,9 +1014,6 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const rightCol = document.createElement('div');
     rightCol.className = 'field-panel-wrap';
 
-    const pmsBat = (local.feed.playerStats || [])
-      .filter((p) => p.batted && String(p.team || '').toLowerCase() === batTeamName.toLowerCase())
-      .sort((a, b) => (Number(a.batting_order) || 99) - (Number(b.batting_order) || 99));
     const batters = sum.batters.length
       ? sum.batters.map((b) => (stage1 ? { ...b, status: 'not out (pairs)' } : b))
       : pmsBat.map((p) => ({
@@ -988,10 +1038,12 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       batBody.innerHTML = '<tr><td colspan="7" class="muted">No batting entries yet.</td></tr>';
     } else {
       for (const b of batters) {
+        const isStriker = Boolean(strikerName && b.name === strikerName);
         const tr = document.createElement('tr');
+        if (isStriker) tr.className = 'striker-row';
         const tdN = document.createElement('td');
         const stN = document.createElement('strong');
-        stN.textContent = b.name;
+        stN.textContent = isStriker ? `${b.name} *` : b.name;
         tdN.appendChild(stN);
         const tdS = document.createElement('td');
         tdS.className = 'muted';
