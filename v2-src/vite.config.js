@@ -55,6 +55,15 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         field: resolve(__dirname, 'field/index.html')
+      },
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/@supabase/')) return 'vendor-supabase';
+          if (id.includes('node_modules/')) return 'vendor';
+          if (id.includes('/src/ui/coachingHub.js') || id.includes('/src/ui/matchExplorerPanel.js')) {
+            return 'coach-portal';
+          }
+        }
       }
     }
   },

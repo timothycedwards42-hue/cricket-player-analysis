@@ -2205,6 +2205,45 @@ export function createCoachingHub(container, {
         pillRow.appendChild(btn);
       }
       sessCard.appendChild(pillRow);
+
+      const trackedSessions = activeTeam.trainingSessions.filter(
+        (s) => Array.isArray(s.attendance) && s.attendance.length > 0
+      );
+      if (trackedSessions.length) {
+        const counts = new Map();
+        const squad = Array.isArray(activeTeam.players) ? activeTeam.players : [];
+        for (const p of squad) counts.set(p, 0);
+        for (const sess of trackedSessions) {
+          for (const raw of sess.attendance) {
+            const nm = String(raw || '').trim();
+            if (!nm) continue;
+            counts.set(nm, (counts.get(nm) || 0) + 1);
+          }
+        }
+        const rows = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const attDet = document.createElement('details');
+        attDet.className = 'att-rollup-details';
+        const attSum = document.createElement('summary');
+        attSum.textContent = `Season Attendance (${trackedSessions.length} tracked session${trackedSessions.length === 1 ? '' : 's'})`;
+        const attGrid = document.createElement('div');
+        attGrid.className = 'att-rollup-grid';
+        for (const [nm, n] of rows) {
+          const pct = Math.round((n / trackedSessions.length) * 100);
+          const chip = document.createElement('div');
+          chip.className = 'att-rollup-item';
+          const nameEl = document.createElement('span');
+          nameEl.className = 'att-rollup-name';
+          nameEl.textContent = nm;
+          const statEl = document.createElement('span');
+          statEl.className = `att-rollup-pct${pct >= 75 ? ' high' : (pct >= 40 ? ' mid' : ' low')}`;
+          statEl.textContent = `${n}/${trackedSessions.length} (${pct}%)`;
+          chip.append(nameEl, statEl);
+          attGrid.appendChild(chip);
+        }
+        attDet.append(attSum, attGrid);
+        sessCard.appendChild(attDet);
+      }
     }
 
     // Inline + New Session Form

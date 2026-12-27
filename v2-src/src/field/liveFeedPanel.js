@@ -94,11 +94,24 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     }
   }
 
+  function formatAgeShort(ts) {
+    if (!ts) return 'never';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return `${diffSec}s ago`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    return `${diffHr}h ${diffMin % 60}m ago`;
+  }
+
   function updateStatusText() {
     if (!statusEl) return;
     const online = getState?.().online !== false;
+    const ageMs = local.lastUpdatedAt ? Date.now() - local.lastUpdatedAt : Infinity;
+    const isStale = Boolean(local.lastUpdatedAt && ageMs > 120000);
+    statusEl.classList.toggle('feed-stale', !online || local.pollMs <= 0 || isStale);
     if (!online) {
-      statusEl.textContent = `Offline · Last updated ${formatTimeShort(local.lastUpdatedAt)}`;
+      statusEl.textContent = `Offline · Last updated ${formatAgeShort(local.lastUpdatedAt)} (${formatTimeShort(local.lastUpdatedAt)})`;
       return;
     }
     if (local.loadingFeed || local.loadingMatches) {
@@ -106,11 +119,12 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       return;
     }
     if (local.pollMs <= 0) {
-      statusEl.textContent = `Auto-poll paused · Updated ${formatTimeShort(local.lastUpdatedAt)}`;
+      statusEl.textContent = `Auto-poll paused · Updated ${formatAgeShort(local.lastUpdatedAt)}`;
       return;
     }
     const secs = local.nextPollAt ? Math.max(0, Math.ceil((local.nextPollAt - Date.now()) / 1000)) : Math.round(local.pollMs / 1000);
-    statusEl.textContent = `Updated ${formatTimeShort(local.lastUpdatedAt)} · Next in ${secs}s`;
+    const staleTag = isStale ? ' (stale)' : '';
+    statusEl.textContent = `Updated ${formatAgeShort(local.lastUpdatedAt)}${staleTag} · Next in ${secs}s`;
   }
 
   function scheduleNextPoll() {
@@ -340,25 +354,54 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     rightActs.appendChild(refBtn);
 
     if (activeMatch) {
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'btn';
-      copyBtn.textContent = 'Copy Summary';
-      copyBtn.addEventListener('click', async () => {
+      const getSummaryText = () => {
         const byInn = new Map();
         for (const d of local.feed.deliveries || []) {
           const k = Number(d.innings_number) || 1;
           if (!byInn.has(k)) byInn.set(k, []);
           byInn.get(k).push(d);
         }
+        return buildLiveMatchSummaryText(activeMatch, local.feed.innings, byInn);
+      };
+
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'btn btn-primary';
+      shareBtn.textContent = 'Share Summary';
+      shareBtn.title = 'Share formatted scorecard summary to WhatsApp, Messages, or copy';
+      shareBtn.addEventListener('click', async () => {
+        const text = getSummaryText();
+        const title = `${activeMatch.team || 'Match'} vs ${activeMatch.opponent || 'Opposition'}`;
+        if (typeof navigator.share === 'function') {
+          try {
+            await navigator.share({ title, text });
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') return;
+          }
+        }
         try {
-          await navigator.clipboard.writeText(buildLiveMatchSummaryText(activeMatch, local.feed.innings, byInn));
+          await navigator.clipboard.writeText(text);
+          onToast?.('Scorecard summary copied — ready to paste');
+        } catch {
+          onToast?.('Could not share summary');
+        }
+      });
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.title = 'Copy formatted scorecard summary';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(getSummaryText());
           onToast?.('Live summary copied');
         } catch {
           onToast?.('Could not copy summary');
         }
       });
-      rightActs.appendChild(copyBtn);
+      rightActs.append(shareBtn, copyBtn);
     }
     pollBar.append(seg, rightActs);
 

@@ -82,7 +82,8 @@ let pendingHashTeam = '';
 let pendingHashSession = '';
 let initializedShell = false;
 
-function showToast(msg) {
+function showToast(msg, opts = {}) {
+  const { actionLabel = '', onAction = null, duration = actionLabel ? 5500 : 2800 } = opts || {};
   if (!toastEl) {
     toastEl = document.createElement('div');
     toastEl.className = 'toast';
@@ -90,10 +91,25 @@ function showToast(msg) {
     toastEl.setAttribute('aria-live', 'polite');
     document.body.appendChild(toastEl);
   }
-  toastEl.textContent = String(msg || '');
+  toastEl.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = String(msg || '');
+  toastEl.appendChild(span);
+  if (actionLabel && typeof onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action-btn';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', () => {
+      toastEl?.classList.remove('show');
+      if (toastTimer) window.clearTimeout(toastTimer);
+      onAction();
+    });
+    toastEl.appendChild(btn);
+  }
   toastEl.classList.add('show');
   if (toastTimer) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl?.classList.remove('show'), 2800);
+  toastTimer = window.setTimeout(() => toastEl?.classList.remove('show'), duration);
 }
 
 function parseHashParams() {
@@ -205,8 +221,11 @@ async function handleSaveSessionUpdate(teamName, nextSession) {
 
 async function handleDeleteSession(teamName, sessionId) {
   if (!teamName || !sessionId) return;
+  let removed = null;
   updateTeamLocal(teamName, (team) => {
     const list = Array.isArray(team.trainingSessions) ? team.trainingSessions : [];
+    const hit = list.find((s) => s && s.id === sessionId);
+    if (hit) removed = JSON.parse(JSON.stringify(hit));
     team.trainingSessions = list.filter((s) => s && s.id !== sessionId);
   });
   await enqueueOutbox({
@@ -215,11 +234,22 @@ async function handleDeleteSession(teamName, sessionId) {
     sessionId
   });
   await refreshOutboxState();
+  const undoOpts = removed
+    ? {
+        actionLabel: 'Undo',
+        duration: 6000,
+        onAction: async () => {
+          await handleSaveSession(teamName, removed);
+          timerPanel?.render();
+          showToast('Session restored');
+        }
+      }
+    : {};
   if (state.online) {
     await runSyncNow({ silent: true });
-    showToast('Session deleted');
+    showToast('Session deleted', undoOpts);
   } else {
-    showToast('Deleted offline — queued to sync');
+    showToast('Deleted offline — queued to sync', undoOpts);
   }
 }
 

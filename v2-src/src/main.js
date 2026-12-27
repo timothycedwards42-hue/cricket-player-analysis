@@ -85,11 +85,27 @@ toastEl.className = 'toast';
 app.append(authGateMount, topMount, audienceBannerMount, liveMount, aiBarMount, shell, toastEl);
 
 let toastTimer = null;
-function showToast(msg) {
-  toastEl.textContent = msg;
+function showToast(msg, opts = {}) {
+  const { actionLabel = '', onAction = null, duration = actionLabel ? 5500 : 2800 } = opts || {};
+  toastEl.textContent = '';
+  const span = document.createElement('span');
+  span.textContent = String(msg || '');
+  toastEl.appendChild(span);
+  if (actionLabel && typeof onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action-btn';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', () => {
+      toastEl.classList.remove('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      onAction();
+    });
+    toastEl.appendChild(btn);
+  }
   toastEl.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
 }
 
 const state = {
@@ -1712,7 +1728,16 @@ const handlers = {
     try {
       await savePlayerTrainingPlan(state.selectedPlayer, nextDrills, legacyIds);
       state.workspace.trainingPlanLegacyIds = [];
-      showToast(toastMsg);
+      showToast(
+        toastMsg,
+        toastMsg === 'Drill deleted'
+          ? {
+              actionLabel: 'Undo',
+              duration: 6000,
+              onAction: () => handlers.onSaveTrainingPlan(prev, 'Drill restored')
+            }
+          : {}
+      );
     } catch (err) {
       state.workspace.trainingPlan = prev;
       renderCoachBrief(briefMount, state, handlers);

@@ -1,9 +1,12 @@
 {
-  "version": "v-6a6ea09919",
+  "version": "v-3a879249fc",
   "urls": [
-    "./assets/authGate-5Rdj7jkg.js",
-    "./assets/field-CMrWIyH-.css",
-    "./assets/field-DXP6PzO2.js",
+    "./assets/authGate-B5KZh1h2.js",
+    "./assets/coach-portal-CI_LcD97.js",
+    "./assets/field-B4EOwMyy.js",
+    "./assets/field-C5nySw3y.css",
+    "./assets/vendor-Cgi6DKmr.js",
+    "./assets/vendor-supabase-CGga-ZSU.js",
     "./field/",
     "./field/icon-192.png",
     "./field/icon-512.png",

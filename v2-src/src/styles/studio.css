@@ -5038,3 +5038,121 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* Toast action button (Undo) */
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toast-action-btn {
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-action-btn:hover {
+  background: rgba(56, 189, 248, 0.3);
+}
+
+/* Coach Portal Season Attendance Rollup */
+.att-rollup-details {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(24, 34, 52, 0.55);
+  padding: 8px 10px;
+}
+
+.att-rollup-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.att-rollup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.att-rollup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+}
+
+.att-rollup-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-rollup-pct {
+  font-family: var(--mono);
+  font-weight: 700;
+  flex: none;
+}
+
+.att-rollup-pct.high { color: var(--batting); }
+.att-rollup-pct.mid { color: var(--bowling); }
+.att-rollup-pct.low { color: var(--danger); }
+
+/* Clean Printable / PDF Session Plan & Report Styling */
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --surface-3: #e2e8f0;
+    --border: #cbd5e1;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --muted: #334155;
+    --subtle: #475569;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .topbar,
+  .toast,
+  .live-bar,
+  .ai-status-bar,
+  .audience-banner,
+  .btn,
+  button,
+  dialog {
+    display: none !important;
+  }
+
+  .shell {
+    padding: 0 !important;
+  }
+
+  .brief-expand-panel,
+  .kpi-card,
+  .card {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+}
+
