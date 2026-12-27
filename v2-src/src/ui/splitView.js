@@ -1239,6 +1239,7 @@ export function createSplitView(container, {
       onLiveLaser?.(localLaser);
       drawPane(side);
     };
+    let tapStart = null;
     cv.addEventListener('pointerdown', (ev) => {
       if (laserMode) {
         emitLaserPos(ev);
@@ -1247,7 +1248,11 @@ export function createSplitView(container, {
       if (handleDrawPointer(side, cv, ev, 'down')) return;
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
-      if (zoom <= 1) return;
+      if (zoom <= 1) {
+        tapStart = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+        return;
+      }
+      tapStart = null;
       cv.setPointerCapture(ev.pointerId);
       drag = {
         startX: ev.clientX,
@@ -1263,6 +1268,9 @@ export function createSplitView(container, {
         return;
       }
       if (handleDrawPointer(side, cv, ev, 'move')) return;
+      if (tapStart && Math.hypot(ev.clientX - tapStart.x, ev.clientY - tapStart.y) >= 10) {
+        tapStart = null;
+      }
       if (!drag) return;
       const isLeft = side === 'left';
       const zoom = isLeft ? s.leftZoom : s.rightZoom;
@@ -1282,6 +1290,16 @@ export function createSplitView(container, {
     });
     const endDrag = (ev) => {
       if (handleDrawPointer(side, cv, ev, 'up')) return;
+      if (tapStart) {
+        const dt = Date.now() - tapStart.t;
+        const dist = Math.hypot(ev.clientX - tapStart.x, ev.clientY - tapStart.y);
+        tapStart = null;
+        if (dist < 10 && dt < 350) {
+          setKeyTarget(side);
+          toggleSinglePlay(side);
+        }
+        return;
+      }
       if (!drag) return;
       const wasClick = !drag.moved;
       drag = null;
@@ -1307,6 +1325,7 @@ export function createSplitView(container, {
     };
     cv.addEventListener('pointerup', endDrag);
     cv.addEventListener('pointercancel', (ev) => {
+      tapStart = null;
       handleDrawPointer(side, cv, ev, 'cancel');
       drag = null;
     });

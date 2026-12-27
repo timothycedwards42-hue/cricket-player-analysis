@@ -808,19 +808,101 @@ button {
   justify-content: center;
 }
 
-.stage-wrap:fullscreen {
+.stage-wrap:fullscreen,
+.stage-wrap:-webkit-full-screen {
+  width: 100vw;
   height: 100vh;
   max-height: 100vh;
   border-radius: 0;
   border: none;
 }
 
-.stage-canvas {
-  display: block;
-  touch-action: none;
+.stage-wrap.pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: none;
+  background: #05080d;
 }
 
-.stage-canvas.drawing {
+body.stage-fs-lock {
+  overflow: hidden;
+}
+
+.stage-fs-controls {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 10;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(11, 15, 23, 0.86);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+}
+
+.stage-wrap.is-fullscreen .stage-fs-controls,
+.stage-wrap:fullscreen .stage-fs-controls,
+.stage-wrap:-webkit-full-screen .stage-fs-controls {
+  display: flex;
+}
+
+.stage-fs-btn {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  z-index: 11;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(11, 15, 23, 0.72);
+  color: var(--text);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s, border-color 0.14s, transform 0.12s;
+}
+
+.stage-fs-btn:hover,
+.stage-fs-btn:focus-visible {
+  background: rgba(17, 24, 39, 0.92);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.stage-fs-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .stage-fs-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.stage-canvas {
+  display: block;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.stage-canvas.drawing,
+.stage-canvas.laser {
+  touch-action: none;
   cursor: crosshair;
 }
 
