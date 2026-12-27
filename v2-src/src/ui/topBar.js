@@ -52,19 +52,6 @@ export function renderTopBar(container, state, handlers) {
     left.appendChild(portalSeg);
   }
 
-  if (isCoachPortal) {
-    const jumpPlayer = state.selectedPlayer || state.players[0]?.name || '';
-    if (jumpPlayer) {
-      const jumpBtn = document.createElement('button');
-      jumpBtn.type = 'button';
-      jumpBtn.className = 'btn';
-      jumpBtn.textContent = `Open ${jumpPlayer} →`;
-      jumpBtn.title = `Jump back to ${jumpPlayer} in Player Portal`;
-      jumpBtn.addEventListener('click', () => handlers.onSelectPortal?.('player'));
-      left.appendChild(jumpBtn);
-    }
-  }
-
   const right = document.createElement('div');
   right.className = 'topbar-right';
 
