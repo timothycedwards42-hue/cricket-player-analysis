@@ -359,6 +359,8 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
             coachCount: 0,
             aiCount: 0,
             clipCount: 0,
+            batCount: 0,
+            bowlCount: 0,
             impactSum: 0,
             impactCount: 0
           });
@@ -373,6 +375,8 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         if (!seenInClip.has(fl.key)) {
           seenInClip.add(fl.key);
           entry.clipCount += 1;
+          if (item.clip.role === 'bowling') entry.bowlCount += 1;
+          else entry.batCount += 1;
         }
 
         // Populate 3-level tree bucket -> pillar -> theme
@@ -420,6 +424,10 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     }
     const cloudItems = Array.from(cloudMap.values())
       .sort((a, b) => (b.clipCount - a.clipCount) || a.label.localeCompare(b.label));
+
+    if (filters.selectedFlagKey && !cloudMap.has(filters.selectedFlagKey)) {
+      filters.selectedFlagKey = '';
+    }
 
     // Filter clips
     const matching = enriched.filter(({ clip, flags, hay }) => {
@@ -881,10 +889,14 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         if (flags.length) {
           const flRow = document.createElement('div');
           flRow.className = 'explorer-clip-flags';
-          for (const fl of flags.slice(0, 6)) {
+          const orderedFlags = filters.selectedFlagKey
+            ? [...flags].sort((a, b) => Number(b.key === filters.selectedFlagKey) - Number(a.key === filters.selectedFlagKey))
+            : flags;
+          for (const fl of orderedFlags.slice(0, 6)) {
             const chip = document.createElement('button');
             chip.type = 'button';
-            chip.className = `explorer-flag-chip compact ${fl.tone}`;
+            const isMatch = Boolean(filters.selectedFlagKey && fl.key === filters.selectedFlagKey);
+            chip.className = `explorer-flag-chip compact ${fl.tone}${isMatch ? ' active' : ''}`;
             chip.textContent = fl.source === 'coach' && fl.frameIdx !== null
               ? `${fl.label} (F${fl.frameIdx + 1})`
               : (fl.timestamp ? `${fl.label} (${fl.timestamp})` : fl.label);
@@ -900,10 +912,10 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
             });
             flRow.appendChild(chip);
           }
-          if (flags.length > 6) {
+          if (orderedFlags.length > 6) {
             const more = document.createElement('span');
             more.className = 'pill';
-            more.textContent = `+${flags.length - 6}`;
+            more.textContent = `+${orderedFlags.length - 6}`;
             flRow.appendChild(more);
           }
           info.appendChild(flRow);
