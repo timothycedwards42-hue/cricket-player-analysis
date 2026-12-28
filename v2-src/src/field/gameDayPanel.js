@@ -1,4 +1,4 @@
-import { confirmDialog } from '../ui/dialogs.js';
+import { confirmDialog, promptDialog } from '../ui/dialogs.js';
 import {
   MATCH_FORMAT_PRESETS,
   TOSS_OPTIONS,
@@ -16,8 +16,34 @@ import {
   getLocalIsoDate,
   classifyMatchState,
   fetchTeamPlayCricketMatches,
+  fetchTeamSeasonRoster,
   fetchLiveMatchFeed
 } from './liveFeedEngine.js';
+
+const ROSTER_CACHE_KEY = 'cpa_field_season_rosters_v1';
+
+function readCachedRoster(teamName) {
+  try {
+    const raw = localStorage.getItem(ROSTER_CACHE_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    const key = String(teamName || '').trim().toLowerCase();
+    return Array.isArray(obj?.[key]) ? obj[key] : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRoster(teamName, names) {
+  try {
+    const key = String(teamName || '').trim().toLowerCase();
+    if (!key) return;
+    const raw = localStorage.getItem(ROSTER_CACHE_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    obj[key] = Array.isArray(names) ? names : [];
+    localStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify(obj));
+  } catch {}
+}
 
 function getTodayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -32,12 +58,14 @@ function inferFormatIdFromFixture(fx) {
   return MATCH_FORMAT_PRESETS[0]?.id || 'sca_u14_40';
 }
 
-function getSquadNames(team, dirPlayers = []) {
+function getSquadNames(team, seasonRoster = [], match = null) {
+  const fromSeason = Array.isArray(seasonRoster) ? seasonRoster : [];
   const fromTeam = Array.isArray(team?.players) ? team.players : [];
-  const fromDir = Array.isArray(dirPlayers) ? dirPlayers.map((p) => p?.name).filter(Boolean) : [];
+  const fromCustom = Array.isArray(match?.customPlayers) ? match.customPlayers : [];
+  const fromSelected = Array.isArray(match?.selectedPlayers) ? match.selectedPlayers : [];
   const seen = new Set();
   const out = [];
-  for (const nm of [...fromTeam, ...fromDir]) {
+  for (const nm of [...fromSeason, ...fromTeam, ...fromCustom, ...fromSelected]) {
     const clean = String(nm || '').trim();
     const low = clean.toLowerCase();
     if (!clean || seen.has(low)) continue;
@@ -58,6 +86,8 @@ export function createGameDayPanel(container, {
     teamName: '',
     creating: false,
     importingUpcoming: false,
+    rosterLoadingKey: '',
+    seasonRosterByTeam: new Map(),
     checklistOpen: true,
     rotationOpen: true,
     liveLoading: false,
@@ -66,6 +96,45 @@ export function createGameDayPanel(container, {
     liveTeamKey: '',
     liveError: ''
   };
+
+  function getLoadedSeasonRoster(teamName) {
+    const key = String(teamName || '').trim().toLowerCase();
+    if (!key) return [];
+    if (local.seasonRosterByTeam.has(key)) {
+      return local.seasonRosterByTeam.get(key) || [];
+    }
+    const cached = readCachedRoster(key);
+    return Array.isArray(cached) ? cached : [];
+  }
+
+  async function ensureSeasonRoster(team, { force = false } = {}) {
+    const name = String(team?.name || '').trim();
+    const key = name.toLowerCase();
+    if (!key) return [];
+    if (!force && local.seasonRosterByTeam.has(key)) {
+      return local.seasonRosterByTeam.get(key) || [];
+    }
+    if (local.rosterLoadingKey === key) return getLoadedSeasonRoster(name);
+    if (getState?.().online === false) {
+      const cached = readCachedRoster(key) || [];
+      local.seasonRosterByTeam.set(key, cached);
+      return cached;
+    }
+    local.rosterLoadingKey = key;
+    try {
+      const names = await fetchTeamSeasonRoster(name);
+      local.seasonRosterByTeam.set(key, names);
+      if (names.length) writeCachedRoster(name, names);
+      return names;
+    } catch {
+      const cached = readCachedRoster(key) || [];
+      local.seasonRosterByTeam.set(key, cached);
+      return cached;
+    } finally {
+      if (local.rosterLoadingKey === key) local.rosterLoadingKey = '';
+      render();
+    }
+  }
 
   async function importUpcomingFixtures(team) {
     if (!team || !team.name) return;
@@ -77,7 +146,10 @@ export function createGameDayPanel(container, {
     local.importingUpcoming = true;
     render();
     try {
-      const pcMatches = await fetchTeamPlayCricketMatches(team.name, 30);
+      const [pcMatches, seasonRoster] = await Promise.all([
+        fetchTeamPlayCricketMatches(team.name, 30),
+        ensureSeasonRoster(team)
+      ]);
       const todayIso = getLocalIsoDate();
       const upcoming = pcMatches
         .filter((m) => classifyMatchState(m, { todayIso }).state === 'upcoming')
@@ -95,7 +167,7 @@ export function createGameDayPanel(container, {
 
       let addedCount = 0;
       let firstAddedId = '';
-      const defaultXI = Array.isArray(team.players) ? team.players.slice(0, 11) : [];
+      const defaultXI = getSquadNames(team, seasonRoster).slice(0, 11);
 
       for (const fx of upcoming) {
         const dt = String(fx.match_date || '').slice(0, 10) || todayIso;
@@ -474,7 +546,7 @@ export function createGameDayPanel(container, {
           venue: venIn.value.trim(),
           date: dtIn.value || getTodayISO(),
           formatId: fmtSel.value,
-          selectedPlayers: Array.isArray(team.players) ? team.players.slice(0, 11) : []
+          selectedPlayers: getSquadNames(team, getLoadedSeasonRoster(team.name)).slice(0, 11)
         });
         local.creating = false;
         onSelectMatch?.(team.name, nextMatch.id);
@@ -768,14 +840,47 @@ export function createGameDayPanel(container, {
 
     const xiCard = document.createElement('section');
     xiCard.className = 'card';
-    const squad = getSquadNames(team, st.players);
+    const teamKeyLow = String(team?.name || '').trim().toLowerCase();
+    if (team && teamKeyLow && !local.seasonRosterByTeam.has(teamKeyLow) && local.rosterLoadingKey !== teamKeyLow) {
+      ensureSeasonRoster(team);
+    }
+    const seasonRoster = getLoadedSeasonRoster(team?.name);
+    const squad = getSquadNames(team, seasonRoster, match);
     const xiSet = new Set(Array.isArray(match.selectedPlayers) ? match.selectedPlayers : []);
     const xiHead = document.createElement('div');
     xiHead.className = 'card-head';
     const xiTitle = document.createElement('span');
     xiTitle.className = 'section-label';
-    xiTitle.textContent = `Match-Day Squad (${xiSet.size} selected)`;
-    xiHead.appendChild(xiTitle);
+    xiTitle.textContent = local.rosterLoadingKey === teamKeyLow
+      ? `Match-Day Squad (${xiSet.size} selected · Loading season squad...)`
+      : `Match-Day Squad (${xiSet.size}/${squad.length} selected)`;
+
+    const addPlayerBtn = document.createElement('button');
+    addPlayerBtn.type = 'button';
+    addPlayerBtn.className = 'btn';
+    addPlayerBtn.textContent = '+ Add Player';
+    addPlayerBtn.addEventListener('click', async () => {
+      const entered = await promptDialog({
+        title: 'Add Custom Player',
+        message: `Add a fill-in or custom player to ${team.name} for this match:`,
+        placeholder: 'Player name',
+        confirmLabel: 'Add Player'
+      });
+      const clean = String(entered || '').trim();
+      if (!clean) return;
+      const nextCustom = Array.isArray(match.customPlayers) ? [...match.customPlayers] : [];
+      if (!nextCustom.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        nextCustom.push(clean);
+      }
+      const nextSelected = Array.isArray(match.selectedPlayers) ? [...match.selectedPlayers] : [];
+      if (!nextSelected.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        nextSelected.push(clean);
+      }
+      persistMatch({ customPlayers: nextCustom, selectedPlayers: nextSelected }, true);
+      onToast?.(`Added ${clean} to match squad`);
+      render();
+    });
+    xiHead.append(xiTitle, addPlayerBtn);
     xiCard.appendChild(xiHead);
 
     const roleRow = document.createElement('div');

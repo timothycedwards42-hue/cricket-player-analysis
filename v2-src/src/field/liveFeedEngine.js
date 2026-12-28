@@ -701,6 +701,34 @@ export async function fetchTeamPlayCricketMatches(teamName, limit = 25) {
   return Array.isArray(fb.data) ? fb.data : [];
 }
 
+/**
+ * Fetches the unique list of players who have played for `teamName` in its
+ * latest season (from public.player_match_stats), sorted alphabetically.
+ */
+export async function fetchTeamSeasonRoster(teamName) {
+  const cleanTeam = String(teamName || '').trim();
+  if (!cleanTeam) return [];
+  const { data, error } = await supabase
+    .from('player_match_stats')
+    .select('player_name, season')
+    .eq('team', cleanTeam)
+    .order('season', { ascending: false })
+    .limit(500);
+  if (error || !Array.isArray(data) || !data.length) return [];
+  const latestSeason = String(data[0]?.season || '').trim();
+  const seen = new Set();
+  const names = [];
+  for (const row of data) {
+    if (latestSeason && String(row?.season || '').trim() !== latestSeason) continue;
+    const nm = String(row?.player_name || '').trim();
+    const low = nm.toLowerCase();
+    if (!nm || seen.has(low)) continue;
+    seen.add(low);
+    names.push(nm);
+  }
+  return names.sort((a, b) => a.localeCompare(b));
+}
+
 export async function fetchLiveMatchFeed(matchKey) {
   const cleanKey = String(matchKey || '').trim();
   if (!cleanKey) {
