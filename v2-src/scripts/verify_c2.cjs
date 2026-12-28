@@ -209,7 +209,7 @@ async function run() {
     { teamName: 'Mosman U10 Boland', todayIso: today }
   );
   assert.strictEqual(merged.defaultMatchId, 'up1', 'Next soonest upcoming match should be selected by default');
-  assert.deepStrictEqual(merged.matches.map((m) => m.id), ['done1', 'up1', 'up2', 'gd:gd1']);
+  assert.deepStrictEqual(merged.matches.map((m) => m.id), ['gd:gd1', 'up2', 'up1', 'done1']);
   pass('Upcoming / Live / Completed match state classification and sorting verified');
 
   // Current crease batters & strike rotation

@@ -471,17 +471,18 @@ export function mergeAndSortLiveMatches(pcMatches = [], gameDays = [], { teamNam
     seenDateOpp.add(key);
   }
 
-  // Sort all matches chronologically ascending by date (oldest -> newest)
+  // Sort all matches newest -> oldest (descending by date)
   list.sort((a, b) => {
-    const da = String(a.match_date || '9999-99-99');
-    const db = String(b.match_date || '9999-99-99');
-    if (da !== db) return da.localeCompare(db);
-    return Number(a.round || 0) - Number(b.round || 0);
+    const da = String(a.match_date || '0000-00-00');
+    const db = String(b.match_date || '0000-00-00');
+    if (da !== db) return db.localeCompare(da);
+    return Number(b.round || 0) - Number(a.round || 0);
   });
 
+  const upcomingList = list.filter((m) => m._matchState?.state === 'upcoming');
   const defaultMatch = list.find((m) => m._matchState?.state === 'live')
-    || list.find((m) => m._matchState?.state === 'upcoming')
-    || list[list.length - 1]
+    || (upcomingList.length ? upcomingList[upcomingList.length - 1] : null)
+    || list[0]
     || null;
 
   return {
