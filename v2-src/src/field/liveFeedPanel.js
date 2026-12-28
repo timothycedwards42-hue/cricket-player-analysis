@@ -42,6 +42,7 @@ function formatTimeShort(ts) {
 export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   const local = {
     teamName: '',
+    teamFilter: '',
     matches: [],
     matchId: '',
     activeInnings: 1, // 1 | 2
@@ -335,34 +336,98 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const selRow = document.createElement('div');
     selRow.className = 'field-row';
 
-    const tLbl = document.createElement('label');
+    const tLbl = document.createElement('div');
     tLbl.className = 'field-label';
-    tLbl.textContent = 'PlayCricket Team';
+    const tLblText = document.createElement('span');
+    tLblText.textContent = 'PlayCricket Team';
+
+    const tFilter = document.createElement('input');
+    tFilter.type = 'search';
+    tFilter.className = 'ctrl-input live-team-filter';
+    tFilter.placeholder = 'Filter teams (e.g. Mosman, U10)...';
+    tFilter.setAttribute('aria-label', 'Filter PlayCricket teams');
+    tFilter.value = local.teamFilter;
+
     const tSel = document.createElement('select');
     tSel.className = 'ctrl-select';
     tSel.setAttribute('aria-label', 'Select PlayCricket team');
-    if (!teams.length) {
-      const o = document.createElement('option');
-      o.value = '';
-      o.textContent = 'No cached teams';
-      tSel.appendChild(o);
-      tSel.disabled = true;
-    } else {
-      for (const t of teams) {
+
+    const populateTeamOptions = () => {
+      const q = String(local.teamFilter || '').trim().toLowerCase();
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const filtered = tokens.length
+        ? teams.filter((t) => {
+            const hay = String(t.name || '').toLowerCase();
+            return tokens.every((tok) => hay.includes(tok));
+          })
+        : teams;
+
+      tLblText.textContent = tokens.length
+        ? `PlayCricket Team (${filtered.length}/${teams.length})`
+        : 'PlayCricket Team';
+
+      tSel.innerHTML = '';
+      if (!teams.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = 'No cached teams';
+        tSel.appendChild(o);
+        tSel.disabled = true;
+        return;
+      }
+      if (!filtered.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = `No teams match "${local.teamFilter.trim()}"`;
+        tSel.appendChild(o);
+        tSel.disabled = true;
+        return;
+      }
+
+      tSel.disabled = false;
+      const activeInFiltered = Boolean(team && filtered.some((t) => t.name === team.name));
+      if (tokens.length && !activeInFiltered) {
+        const ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = `Select matching team (${filtered.length})...`;
+        ph.selected = true;
+        tSel.appendChild(ph);
+      }
+      for (const t of filtered) {
         const o = document.createElement('option');
         o.value = t.name;
         o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
         if (team && t.name === team.name) o.selected = true;
         tSel.appendChild(o);
       }
-    }
+    };
+
+    populateTeamOptions();
+
+    tFilter.addEventListener('input', () => {
+      local.teamFilter = tFilter.value;
+      populateTeamOptions();
+    });
+    tFilter.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const realOpts = Array.from(tSel.options).filter((o) => o.value);
+      if (realOpts.length === 1 && realOpts[0].value !== local.teamName) {
+        e.preventDefault();
+        local.teamName = realOpts[0].value;
+        local.matchId = '';
+        local.activeInnings = 1;
+        loadMatches({ keepMatch: false });
+      }
+    });
+
     tSel.addEventListener('change', () => {
+      if (!tSel.value) return;
       local.teamName = tSel.value;
       local.matchId = '';
       local.activeInnings = 1;
       loadMatches({ keepMatch: false });
     });
-    tLbl.appendChild(tSel);
+    tLbl.append(tLblText, tFilter, tSel);
 
     const mLbl = document.createElement('label');
     mLbl.className = 'field-label';
