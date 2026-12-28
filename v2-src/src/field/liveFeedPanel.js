@@ -736,6 +736,15 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
         }
       });
       rightActs.append(shareBtn, copyBtn);
+      if (activeMatch.match_id) {
+        const pcLink = document.createElement('a');
+        pcLink.className = 'btn';
+        pcLink.href = `https://play.cricket.com.au/match/${activeMatch.match_id}`;
+        pcLink.target = '_blank';
+        pcLink.rel = 'noopener noreferrer';
+        pcLink.textContent = 'PlayCricket →';
+        rightActs.appendChild(pcLink);
+      }
     }
     pollBar.append(seg, rightActs);
 
@@ -788,61 +797,17 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const hasAnyScoreData = (local.feed.deliveries?.length || 0) > 0
       || (local.feed.innings || []).some((r) => Number(r.total_score) > 0 || Number(r.total_wickets) > 0 || Number(r.total_overs) > 0);
     if (activeState?.state === 'upcoming' && !hasAnyScoreData) {
-      const upCard = document.createElement('section');
-      upCard.className = 'card score-hero';
-      const upHead = document.createElement('div');
-      upHead.className = 'card-head';
-      const upTitle = document.createElement('strong');
-      upTitle.textContent = `${activeMatch.team || team?.name || 'Team'} vs ${activeMatch.opponent || 'Opposition'}`;
-      const upPill = document.createElement('span');
-      upPill.className = 'pill pill-accent';
-      upPill.textContent = 'Upcoming';
-      upHead.append(upTitle, upPill);
-
-      const upMeta = document.createElement('div');
-      upMeta.className = 'muted';
-      upMeta.textContent = [
-        activeMatch.match_date || activeMatch.date_display || 'Date TBC',
+      const upMetaBits = [
         activeMatch.round ? `Round ${activeMatch.round}` : '',
         activeMatch.venue || '',
         activeMatch.grade || ''
-      ].filter(Boolean).join(' · ');
-
-      const upNote = document.createElement('div');
-      upNote.className = 'muted';
-      upNote.style.marginTop = '8px';
-      upNote.textContent = activeMatch.match_id
-        ? 'This match has not started yet. Auto-polling stays idle until play begins — tap Start Live Watch on match day and the feed will switch to Live automatically.'
-        : 'This match has not started yet. Auto-polling stays idle until play begins — once the next PlayCricket sync runs (or you paste the match link), tap Start Live Watch on match day.';
-
-      const upActs = document.createElement('div');
-      upActs.className = 'btn-group';
-      upActs.style.marginTop = '10px';
-      const watchBtn = document.createElement('button');
-      watchBtn.type = 'button';
-      watchBtn.className = 'btn btn-emerald';
-      watchBtn.disabled = !online || local.watcherBusy;
-      watchBtn.textContent = local.watcherBusy ? 'Starting...' : 'Start Live Watch';
-      watchBtn.addEventListener('click', () => {
-        triggerStartLiveWatch({
-          teamName: activeMatch.team || team?.name || '',
-          matchUrl: activeMatch.match_id ? `https://play.cricket.com.au/match/${activeMatch.match_id}` : local.watcherMatchUrl
-        });
-      });
-      upActs.appendChild(watchBtn);
-
-      if (activeMatch.match_id) {
-        const pcLink = document.createElement('a');
-        pcLink.className = 'btn';
-        pcLink.href = `https://play.cricket.com.au/match/${activeMatch.match_id}`;
-        pcLink.target = '_blank';
-        pcLink.rel = 'noopener noreferrer';
-        pcLink.textContent = 'Open on PlayCricket →';
-        upActs.appendChild(pcLink);
+      ].filter(Boolean);
+      if (upMetaBits.length) {
+        const metaSpan = document.createElement('span');
+        metaSpan.className = 'muted';
+        metaSpan.textContent = `· ${upMetaBits.join(' · ')}`;
+        statusRow.appendChild(metaSpan);
       }
-
-      upCard.append(upHead, upMeta, upNote, upActs);
-      wrap.appendChild(upCard);
       container.appendChild(wrap);
       updateStatusText();
       return;
