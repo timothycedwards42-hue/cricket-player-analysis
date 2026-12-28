@@ -604,7 +604,7 @@ export function computeLiveMatchInsights(deliveries = [], summary = null, {
   if (stage1 && Array.isArray(creaseBatters) && creaseBatters.length) {
     const runs = creaseBatters.reduce((acc, b) => acc + (Number(b.runs) || 0), 0);
     const balls = creaseBatters.reduce((acc, b) => acc + (Number(b.balls) || 0), 0);
-    partnership = { runs, balls, label: 'Current Pair' };
+    partnership = { runs, balls, label: 'Partnership' };
   } else if (delivs.length) {
     const seg = delivs.slice(lastWktIdx + 1);
     if (seg.length) {

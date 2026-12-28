@@ -875,7 +875,7 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const resPill = document.createElement('span');
     resPill.className = `pill ${activeMatch.result ? 'pill-accent' : 'pill-ok'}`;
     resPill.textContent = stage1
-      ? (activeMatch.result ? `Stage 1 · ${activeMatch.result}` : 'Stage 1 Pairs')
+      ? (activeMatch.result ? `Stage 1 · ${activeMatch.result}` : 'Stage 1')
       : (activeMatch.result || (local.pollMs > 0 ? 'Live Polling' : 'Snapshot'));
     innSeg.append(tabs, resPill);
 
@@ -1184,19 +1184,31 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const rightCol = document.createElement('div');
     rightCol.className = 'field-panel-wrap';
 
+    const creaseNameSet = new Set(
+      creaseBatters.map((b) => String(b.name || '').trim().toLowerCase())
+    );
+    const stage1StatusFor = (name, dismissal, isNotOut) => {
+      const d = String(dismissal || '').trim();
+      if (/retired/i.test(d)) return 'retired not out';
+      const isAtEnd = creaseNameSet.has(String(name || '').trim().toLowerCase());
+      if (isAtEnd) return 'not out';
+      if (isNotOut && !creaseNameSet.size) return 'not out';
+      return 'retired not out';
+    };
+
     const batters = pmsBat.length
       ? pmsBat.map((p) => ({
           name: p.player_name,
-          status: p.dismissal
-            ? String(p.dismissal)
-            : (p.not_out ? 'not out' : (stage1 ? 'not out (pairs)' : 'out')),
+          status: stage1
+            ? stage1StatusFor(p.player_name, p.dismissal, p.not_out)
+            : (p.dismissal ? String(p.dismissal) : (p.not_out ? 'not out' : 'out')),
           runs: Number(p.runs) || 0,
           balls: Number(p.balls) || 0,
           fours: Number(p.fours) || 0,
           sixes: Number(p.sixes) || 0,
           sr: Number(p.balls) > 0 ? (((Number(p.runs) || 0) / Number(p.balls)) * 100).toFixed(1) : '0.0'
         }))
-      : sum.batters.map((b) => (stage1 ? { ...b, status: 'not out (pairs)' } : b));
+      : sum.batters.map((b) => (stage1 ? { ...b, status: stage1StatusFor(b.name, b.status, !b.dismissed) } : b));
 
     const batCard = document.createElement('section');
     batCard.className = 'card';

@@ -224,11 +224,10 @@ export function createGameDayPanel(container, {
 
     const xi = Array.isArray(match.selectedPlayers) ? match.selectedPlayers : [];
     if (xi.length) {
-      lines.push(isS1 ? `Playing Squad & Batting Pairs (${xi.length}):` : `Playing XI / Batting Order (${xi.length}):`);
+      lines.push(`Playing Squad / Batting Order (${xi.length}):`);
       xi.forEach((nm, idx) => {
         const roles = [nm === match.captain ? 'C' : '', nm === match.keeper ? 'WK' : ''].filter(Boolean).join('/');
-        const pairTag = isS1 ? ` [Pair ${Math.floor(idx / 2) + 1}]` : '';
-        lines.push(`${idx + 1}. ${nm}${roles ? ` (${roles})` : ''}${pairTag}`);
+        lines.push(`${idx + 1}. ${nm}${roles ? ` (${roles})` : ''}`);
       });
     } else {
       lines.push('Playing XI: TBC');
@@ -1192,12 +1191,11 @@ export function createGameDayPanel(container, {
 
     const xiArr = Array.isArray(match.selectedPlayers) ? match.selectedPlayers.filter(Boolean) : [];
     if (xiArr.length) {
-      const isStage1Team = /\b(stage\s*1|s1|u10)\b/i.test(`${team?.name || ''} ${match.opponent || ''}`);
       const ordWrap = document.createElement('div');
       ordWrap.className = 'gd-order-wrap';
       const ordLbl = document.createElement('span');
       ordLbl.className = 'section-label';
-      ordLbl.textContent = isStage1Team ? 'Batting Order & Pairs' : 'Batting Order';
+      ordLbl.textContent = 'Batting Order';
       ordWrap.appendChild(ordLbl);
 
       const ordList = document.createElement('div');
@@ -1213,13 +1211,6 @@ export function createGameDayPanel(container, {
         const roles = [nm === match.captain ? 'C' : '', nm === match.keeper ? 'WK' : ''].filter(Boolean).join('/');
         nameEl.textContent = roles ? `${nm} (${roles})` : nm;
         row.append(num, nameEl);
-
-        if (isStage1Team) {
-          const pTag = document.createElement('span');
-          pTag.className = 'pill gd-pair-pill';
-          pTag.textContent = `Pair ${Math.floor(idx / 2) + 1}`;
-          row.appendChild(pTag);
-        }
 
         const btns = document.createElement('div');
         btns.className = 'gd-order-btns';

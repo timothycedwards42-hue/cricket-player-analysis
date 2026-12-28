@@ -1180,7 +1180,7 @@ export function createCoachingHub(container, {
       if (innMeta.isStage1) {
         const s1Tag = document.createElement('span');
         s1Tag.className = 'pill';
-        s1Tag.textContent = 'Stage 1 Pairs (+4 bonus per opp wicket)';
+        s1Tag.textContent = 'Stage 1 (+4 bonus per opp wicket)';
         strip.appendChild(s1Tag);
       }
       box.appendChild(strip);
