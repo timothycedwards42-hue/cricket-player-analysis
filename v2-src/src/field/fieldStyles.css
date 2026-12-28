@@ -1496,6 +1496,142 @@ a.btn:hover {
   box-shadow: inset 3px 0 0 var(--batting);
 }
 
+.live-pc-link {
+  text-decoration: none;
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.live-pc-link:hover {
+  background: var(--accent-dim);
+}
+
+.live-toss-line {
+  font-size: 0.8rem;
+}
+
+.live-bowler-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.7rem;
+}
+
+.live-bowler-name {
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.live-bowler-figs {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-insights-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.live-insight-item {
+  font-variant-numeric: tabular-nums;
+}
+
+.live-worm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.live-worm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.worm-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.worm-legend-item::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.worm-leg-1::before {
+  background: var(--accent);
+}
+
+.worm-leg-2::before {
+  background: var(--batting);
+}
+
+.worm-leg-w::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--danger);
+}
+
+.live-worm-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.worm-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.worm-axis-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.worm-line {
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.worm-inn1 {
+  stroke: var(--accent);
+}
+
+.worm-inn2 {
+  stroke: var(--batting);
+}
+
+.worm-wicket-dot {
+  fill: var(--danger);
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+
 @media print {
   :root {
     color-scheme: light;

@@ -5,6 +5,9 @@ import {
   deliveryChipClass,
   summarizeDeliveries,
   getCurrentCreaseBatters,
+  getCurrentBowler,
+  computeLiveMatchInsights,
+  buildWormSeries,
   isStage1MatchFeed,
   computeStage1InningsDisplay,
   buildLiveMatchSummaryText,
@@ -39,6 +42,94 @@ function formatTimeShort(ts) {
   }
 }
 
+function buildScoreWormSvg(pts1, pts2) {
+  const maxOver = Math.max(
+    1,
+    pts1.length ? pts1[pts1.length - 1].over : 0,
+    pts2.length ? pts2[pts2.length - 1].over : 0
+  );
+  const maxRuns = Math.max(
+    10,
+    ...pts1.map((p) => p.runs),
+    ...pts2.map((p) => p.runs)
+  );
+  const yCeil = Math.ceil(maxRuns / 20) * 20;
+  const W = 360;
+  const H = 152;
+  const padL = 34;
+  const padR = 12;
+  const padT = 12;
+  const padB = 24;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const xFor = (ov) => padL + (ov / maxOver) * plotW;
+  const yFor = (r) => padT + plotH - (r / yCeil) * plotH;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', 'live-worm-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Score worm comparing innings cumulative runs over by over');
+
+  const yTicks = [0, Math.round(yCeil / 2), yCeil];
+  for (const r of yTicks) {
+    const y = yFor(r);
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', String(padL));
+    line.setAttribute('x2', String(W - padR));
+    line.setAttribute('y1', y.toFixed(1));
+    line.setAttribute('y2', y.toFixed(1));
+    line.setAttribute('class', 'worm-grid');
+    svg.appendChild(line);
+
+    const lbl = document.createElementNS(ns, 'text');
+    lbl.setAttribute('x', String(padL - 5));
+    lbl.setAttribute('y', (y + 3).toFixed(1));
+    lbl.setAttribute('text-anchor', 'end');
+    lbl.setAttribute('class', 'worm-axis-label');
+    lbl.textContent = String(r);
+    svg.appendChild(lbl);
+  }
+
+  const xStep = maxOver <= 10 ? 2 : maxOver <= 25 ? 5 : 10;
+  for (let ov = 0; ov <= maxOver; ov += xStep) {
+    const x = xFor(ov);
+    const lbl = document.createElementNS(ns, 'text');
+    lbl.setAttribute('x', x.toFixed(1));
+    lbl.setAttribute('y', String(H - 6));
+    lbl.setAttribute('text-anchor', 'middle');
+    lbl.setAttribute('class', 'worm-axis-label');
+    lbl.textContent = `${ov}`;
+    svg.appendChild(lbl);
+  }
+
+  const drawSeries = (pts, strokeCls) => {
+    if (pts.length < 2) return;
+    const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${xFor(p.over).toFixed(1)},${yFor(p.runs).toFixed(1)}`).join(' ');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('class', `worm-line ${strokeCls}`);
+    svg.appendChild(path);
+
+    for (const p of pts) {
+      if (p.overWickets > 0) {
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('cx', xFor(p.over).toFixed(1));
+        dot.setAttribute('cy', yFor(p.runs).toFixed(1));
+        dot.setAttribute('r', '3.3');
+        dot.setAttribute('class', 'worm-wicket-dot');
+        svg.appendChild(dot);
+      }
+    }
+  };
+
+  drawSeries(pts1, 'worm-inn1');
+  drawSeries(pts2, 'worm-inn2');
+  return svg;
+}
+
 export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   const local = {
     teamName: '',
@@ -53,6 +144,7 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     lastUpdatedAt: 0,
     nextPollAt: 0,
     errorMsg: '',
+    wormOpen: false,
     watcherOpen: false,
     watcherBusy: false,
     watcherControl: null,
@@ -819,9 +911,41 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       const upNote = document.createElement('div');
       upNote.className = 'muted';
       upNote.style.marginTop = '8px';
-      upNote.textContent = 'This match has not started yet. Auto-polling stays idle until play begins — start the Live Watcher Adapter above on match day and the feed will switch to Live automatically.';
+      upNote.textContent = 'This match has not started yet. Auto-polling stays idle until play begins — tap below on match day to pre-fill the Live Watcher Adapter and switch to Live automatically.';
 
-      upCard.append(upHead, upMeta, upNote);
+      const upActs = document.createElement('div');
+      upActs.className = 'btn-group';
+      upActs.style.marginTop = '10px';
+      const watchBtn = document.createElement('button');
+      watchBtn.type = 'button';
+      watchBtn.className = 'btn btn-emerald';
+      watchBtn.textContent = 'Watch This Match';
+      watchBtn.addEventListener('click', () => {
+        local.watcherTeam = activeMatch.team || team?.name || '';
+        if (activeMatch.match_id) {
+          local.watcherMatchUrl = `https://play.cricket.com.au/match/${activeMatch.match_id}`;
+        }
+        local.watcherOpen = true;
+        render();
+        onToast?.(
+          activeMatch.match_id
+            ? 'Live Watcher pre-filled — tap Start Live Watch when play begins'
+            : 'Live Watcher opened — paste the PlayCricket match link when available'
+        );
+      });
+      upActs.appendChild(watchBtn);
+
+      if (activeMatch.match_id) {
+        const pcLink = document.createElement('a');
+        pcLink.className = 'btn';
+        pcLink.href = `https://play.cricket.com.au/match/${activeMatch.match_id}`;
+        pcLink.target = '_blank';
+        pcLink.rel = 'noopener noreferrer';
+        pcLink.textContent = 'Open on PlayCricket →';
+        upActs.appendChild(pcLink);
+      }
+
+      upCard.append(upHead, upMeta, upNote, upActs);
       wrap.appendChild(upCard);
       container.appendChild(wrap);
       updateStatusText();
@@ -853,8 +977,17 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const pmsBat = (local.feed.playerStats || [])
       .filter((p) => p.batted && String(p.team || '').toLowerCase() === batTeamName.toLowerCase())
       .sort((a, b) => (Number(a.batting_order) || 99) - (Number(b.batting_order) || 99));
+    const pmsBowlEarly = (local.feed.playerStats || [])
+      .filter((p) => p.bowled && String(p.team || '').toLowerCase() !== batTeamName.toLowerCase());
     const creaseBatters = getCurrentCreaseBatters(innDelivs, sum, { stage1, fallbackBatters: pmsBat });
     const strikerName = creaseBatters.find((b) => b.onStrike)?.name || '';
+    const currentBowler = getCurrentBowler(innDelivs, sum, { fallbackBowlers: pmsBowlEarly });
+    const insights = computeLiveMatchInsights(innDelivs, sum, {
+      stage1,
+      creaseBatters,
+      innRow,
+      match: activeMatch
+    });
 
     // Innings Hero
     const hero = document.createElement('section');
@@ -913,7 +1046,9 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     crrP.textContent = `CRR ${sum.crr}`;
     const extP = document.createElement('span');
     extP.className = 'pill';
-    extP.textContent = `Extras ${totalExtras}`;
+    extP.textContent = insights.extrasDetailText
+      ? `Extras ${totalExtras} (${insights.extrasDetailText})`
+      : `Extras ${totalExtras}`;
     metaRow.append(crrP, extP);
     if (activeMatch.venue) {
       const vp = document.createElement('span');
@@ -921,8 +1056,24 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       vp.textContent = activeMatch.venue;
       metaRow.appendChild(vp);
     }
+    if (activeMatch.match_id) {
+      const pcA = document.createElement('a');
+      pcA.className = 'pill live-pc-link';
+      pcA.href = `https://play.cricket.com.au/match/${activeMatch.match_id}`;
+      pcA.target = '_blank';
+      pcA.rel = 'noopener noreferrer';
+      pcA.textContent = 'PlayCricket →';
+      metaRow.appendChild(pcA);
+    }
 
     hero.append(innSeg, scoreRow, metaRow);
+
+    if (activeMatch.toss) {
+      const tossEl = document.createElement('div');
+      tossEl.className = 'muted live-toss-line';
+      tossEl.textContent = `Toss: ${activeMatch.toss}`;
+      hero.appendChild(tossEl);
+    }
 
     if (local.activeInnings === 2) {
       const firstScore = disp1.displayScore;
@@ -931,9 +1082,18 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
         const need = Math.max(0, target - disp2.displayScore);
         const chase = document.createElement('div');
         chase.className = 'banner';
-        chase.textContent = need === 0
-          ? `Target ${target} reached!`
-          : `Target ${target} · Need ${need} more run${need === 1 ? '' : 's'}`;
+        if (need === 0) {
+          chase.textContent = `Target ${target} reached!`;
+        } else if (insights.scheduledOvers) {
+          const totalBallsSched = insights.scheduledOvers * 6;
+          const ballsRem = Math.max(0, totalBallsSched - sum.legalBalls);
+          const rrr = ballsRem > 0 ? (need / (ballsRem / 6)).toFixed(2) : null;
+          chase.textContent = ballsRem > 0
+            ? `Target ${target} · Need ${need} off ${ballsRem} ball${ballsRem === 1 ? '' : 's'} · RRR ${rrr}`
+            : `Target ${target} · Need ${need} more run${need === 1 ? '' : 's'}`;
+        } else {
+          chase.textContent = `Target ${target} · Need ${need} more run${need === 1 ? '' : 's'}`;
+        }
         hero.appendChild(chase);
       }
     }
@@ -985,6 +1145,46 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       hero.appendChild(creaseWrap);
     }
 
+    if (currentBowler) {
+      const bowlBar = document.createElement('div');
+      bowlBar.className = 'live-bowler-bar';
+      const bLbl = document.createElement('span');
+      bLbl.className = 'section-label';
+      bLbl.textContent = activeState?.state === 'completed' ? 'Last Bowler' : 'Bowling';
+      const bName = document.createElement('strong');
+      bName.className = 'live-bowler-name';
+      bName.textContent = currentBowler.name;
+      const bFigs = document.createElement('span');
+      bFigs.className = 'live-bowler-figs';
+      bFigs.textContent = `${currentBowler.oversText}-${currentBowler.maidens}-${currentBowler.runs}-${currentBowler.wickets} (Econ ${currentBowler.econ})`;
+      bowlBar.append(bLbl, bName, bFigs);
+      hero.appendChild(bowlBar);
+    }
+
+    const insightChips = [];
+    if (insights.partnership) {
+      insightChips.push(`${insights.partnership.label}: ${insights.partnership.runs} (${insights.partnership.balls}b)`);
+    }
+    if (insights.recent3) {
+      insightChips.push(`Last ${insights.recent3.overs} ov: ${insights.recent3.runs}/${insights.recent3.wickets}`);
+    }
+    if (insights.lastWicket) {
+      const lw = insights.lastWicket;
+      const batPart = lw.runs !== null ? ` ${lw.runs} (${lw.balls}b)` : '';
+      insightChips.push(`Last Wkt: ${lw.batter}${batPart} · ${lw.oversText} ov`);
+    }
+    if (insightChips.length) {
+      const insRow = document.createElement('div');
+      insRow.className = 'live-insights-row';
+      for (const txt of insightChips) {
+        const sp = document.createElement('span');
+        sp.className = 'live-insight-item';
+        sp.textContent = txt;
+        insRow.appendChild(sp);
+      }
+      hero.appendChild(insRow);
+    }
+
     if (sum.overs.length) {
       const latestOv = sum.overs[sum.overs.length - 1];
       const ovStrip = document.createElement('div');
@@ -1003,6 +1203,49 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     }
 
     wrap.appendChild(hero);
+
+    // Collapsible Score Worm (1st vs 2nd Innings)
+    const worm1 = buildWormSeries(sum1);
+    const worm2 = buildWormSeries(sum2);
+    if (worm1.length >= 2 || worm2.length >= 2) {
+      const wormCard = document.createElement('section');
+      wormCard.className = 'card';
+      const wDet = document.createElement('details');
+      wDet.className = 'field-details';
+      wDet.open = Boolean(local.wormOpen);
+      wDet.addEventListener('toggle', () => { local.wormOpen = wDet.open; });
+      const wSum = document.createElement('summary');
+      wSum.textContent = 'Score Worm (Run Progression & Wickets)';
+      wDet.appendChild(wSum);
+
+      const wBody = document.createElement('div');
+      wBody.className = 'live-worm-body';
+      const legend = document.createElement('div');
+      legend.className = 'live-worm-legend';
+      const inn1Name = innRow1?.batting_team || activeMatch.team || '1st Innings';
+      const inn2Name = innRow2?.batting_team || activeMatch.opponent || '2nd Innings';
+      if (worm1.length >= 2) {
+        const l1 = document.createElement('span');
+        l1.className = 'worm-legend-item worm-leg-1';
+        l1.textContent = `1st: ${inn1Name}`;
+        legend.appendChild(l1);
+      }
+      if (worm2.length >= 2) {
+        const l2 = document.createElement('span');
+        l2.className = 'worm-legend-item worm-leg-2';
+        l2.textContent = `2nd: ${inn2Name}`;
+        legend.appendChild(l2);
+      }
+      const lw = document.createElement('span');
+      lw.className = 'worm-legend-item worm-leg-w';
+      lw.textContent = 'Red dot = Wicket';
+      legend.appendChild(lw);
+
+      wBody.append(legend, buildScoreWormSvg(worm1, worm2));
+      wDet.appendChild(wBody);
+      wormCard.appendChild(wDet);
+      wrap.appendChild(wormCard);
+    }
 
     if (!innDelivs.length && !innRow && !local.feed.playerStats.length) {
       const info = document.createElement('div');

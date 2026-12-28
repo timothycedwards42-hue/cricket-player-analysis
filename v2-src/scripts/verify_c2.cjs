@@ -244,6 +244,23 @@ async function run() {
   assert.strictEqual(creaseEndOver[1].balls, 4);
   pass('Current crease batters (runs/balls) and strike rotation verified');
 
+  // Broadcast essentials & Score Worm
+  const curBowl = liveEng.getCurrentBowler(endOverDelivs);
+  assert.strictEqual(curBowl.name, 'B1');
+  assert.strictEqual(curBowl.oversText, '1.0');
+  assert.strictEqual(curBowl.runs, 8);
+  const bIns = liveEng.computeLiveMatchInsights(endOverDelivs, null, {
+    match: { grade: 'Saturday U10 North Stage 1' },
+    stage1: false
+  });
+  assert.strictEqual(bIns.partnership.runs, 8);
+  assert.strictEqual(bIns.partnership.balls, 6);
+  assert.strictEqual(bIns.scheduledOvers, 20);
+  const wormPts = liveEng.buildWormSeries(liveEng.summarizeDeliveries(endOverDelivs));
+  assert.strictEqual(wormPts.length, 2);
+  assert.strictEqual(wormPts[1].runs, 8);
+  pass('Broadcast essentials (current bowler, partnership, RRR overs, Score Worm) verified');
+
   const emojiFiles = [
     path.join(v2SrcRoot, 'src/field/scorebookEngine.js'),
     path.join(v2SrcRoot, 'src/field/gameDayPanel.js'),

@@ -491,17 +491,214 @@ export function mergeAndSortLiveMatches(pcMatches = [], gameDays = [], { teamNam
   };
 }
 
+/**
+ * Returns the active/most recent bowler and their figures (preferring official
+ * player_match_stats when present, falling back to delivery summary).
+ */
+export function getCurrentBowler(deliveries = [], summary = null, { fallbackBowlers = [] } = {}) {
+  const delivs = Array.isArray(deliveries) ? deliveries : [];
+  const sum = summary || summarizeDeliveries(delivs);
+  let name = '';
+  for (let i = delivs.length - 1; i >= 0; i--) {
+    const bn = String(delivs[i]?.bowler_name || '').trim();
+    if (bn) {
+      name = bn;
+      break;
+    }
+  }
+  if (!name && Array.isArray(sum.bowlers) && sum.bowlers.length) {
+    name = sum.bowlers[sum.bowlers.length - 1].name;
+  }
+  if (!name) return null;
+
+  const off = (Array.isArray(fallbackBowlers) ? fallbackBowlers : []).find(
+    (bw) => String(bw?.player_name || bw?.name || '').trim().toLowerCase() === name.toLowerCase()
+  );
+  if (off) {
+    const balls = Number(off.balls_bowled) || 0;
+    const runs = Number(off.runs_conceded ?? off.runs) || 0;
+    const wickets = Number(off.wickets) || 0;
+    const maidens = Number(off.maidens) || 0;
+    return {
+      name: String(off.player_name || off.name || name).trim(),
+      oversText: off.oversText || formatBallsToOvers(balls),
+      maidens,
+      runs,
+      wickets,
+      econ: off.econ || (balls > 0 ? (runs / (balls / 6)).toFixed(2) : '0.00')
+    };
+  }
+
+  const fromSum = (Array.isArray(sum.bowlers) ? sum.bowlers : []).find(
+    (bw) => String(bw.name || '').trim().toLowerCase() === name.toLowerCase()
+  );
+  if (!fromSum) return null;
+  const maidens = (Array.isArray(sum.overs) ? sum.overs : []).filter(
+    (ov) => String(ov.bowler || '').trim().toLowerCase() === name.toLowerCase() && ov.legalBalls >= 6 && ov.runs === 0
+  ).length;
+  return {
+    name: fromSum.name,
+    oversText: fromSum.oversText,
+    maidens,
+    runs: Number(fromSum.runs) || 0,
+    wickets: Number(fromSum.wickets) || 0,
+    econ: fromSum.econ || '0.00'
+  };
+}
+
+/**
+ * Infers scheduled overs per innings from match grade / format metadata.
+ * Returns null if the format cannot be determined reliably.
+ */
+export function inferScheduledOvers(match, { stage1 = false } = {}) {
+  const hay = `${match?.grade || ''} ${match?.competition_level || ''} ${match?.team || ''}`;
+  const mExplicit = hay.match(/\b(\d{2})\s*(?:ov|over|overs)\b/i);
+  if (mExplicit) {
+    const n = Number(mExplicit[1]);
+    if (n >= 10 && n <= 60) return n;
+  }
+  if (/\b(t20|twenty20)\b/i.test(hay)) return 20;
+  if (stage1 || /\b(stage\s*1|s1)\b/i.test(hay)) return 20;
+  if (/\b(one\s*day|limited[\s-]*overs|50[\s-]*over)\b/i.test(hay)) return 50;
+  return null;
+}
+
+/**
+ * Computes broadcast-style live insights: current partnership, last wicket,
+ * last 3 overs momentum, extras breakdown text, and chase RRR/balls remaining.
+ */
+export function computeLiveMatchInsights(deliveries = [], summary = null, {
+  stage1 = false,
+  creaseBatters = [],
+  innRow = null,
+  match = null
+} = {}) {
+  const delivs = Array.isArray(deliveries) ? deliveries : [];
+  const sum = summary || summarizeDeliveries(delivs);
+
+  // Partnership
+  let partnership = null;
+  if (stage1 && Array.isArray(creaseBatters) && creaseBatters.length) {
+    const runs = creaseBatters.reduce((acc, b) => acc + (Number(b.runs) || 0), 0);
+    const balls = creaseBatters.reduce((acc, b) => acc + (Number(b.balls) || 0), 0);
+    partnership = { runs, balls, label: 'Current Pair' };
+  } else if (delivs.length) {
+    let lastWktIdx = -1;
+    for (let i = delivs.length - 1; i >= 0; i--) {
+      if (delivs[i]?.is_wicket) {
+        lastWktIdx = i;
+        break;
+      }
+    }
+    const seg = delivs.slice(lastWktIdx + 1);
+    if (seg.length) {
+      let pRuns = 0;
+      let pBalls = 0;
+      for (const d of seg) {
+        pRuns += (Number(d.batter_runs) || 0) + (Number(d.wide_runs) || 0) + (Number(d.no_ball_runs) || 0) + (Number(d.bye_runs) || 0) + (Number(d.leg_bye_runs) || 0);
+        if (d.is_legal) pBalls += 1;
+      }
+      partnership = { runs: pRuns, balls: pBalls, label: 'Partnership' };
+    }
+  }
+
+  // Last wicket
+  let lastWicket = null;
+  if (Array.isArray(sum.fow) && sum.fow.length) {
+    const fw = sum.fow[sum.fow.length - 1];
+    const batRec = (Array.isArray(sum.batters) ? sum.batters : []).find(
+      (b) => String(b.name || '').trim().toLowerCase() === String(fw.batter || '').trim().toLowerCase()
+    );
+    lastWicket = {
+      batter: fw.batter,
+      runs: batRec ? Number(batRec.runs) || 0 : null,
+      balls: batRec ? Number(batRec.balls) || 0 : null,
+      oversText: fw.oversText,
+      teamScore: fw.runs,
+      wicketNum: fw.wicket
+    };
+  }
+
+  // Last 3 overs momentum
+  let recent3 = null;
+  if (Array.isArray(sum.overs) && sum.overs.length) {
+    const slice = sum.overs.slice(-3);
+    const r = slice.reduce((acc, o) => acc + (Number(o.runs) || 0), 0);
+    const w = slice.reduce((acc, o) => acc + (Number(o.wickets) || 0), 0);
+    recent3 = { overs: slice.length, runs: r, wickets: w };
+  }
+
+  // Extras breakdown
+  const hasInnExt = innRow && (
+    innRow.wides !== null && innRow.wides !== undefined
+    || innRow.no_balls !== null && innRow.no_balls !== undefined
+    || innRow.byes !== null && innRow.byes !== undefined
+    || innRow.leg_byes !== null && innRow.leg_byes !== undefined
+  );
+  const wd = hasInnExt ? Number(innRow.wides || 0) : Number(sum.extrasBreakdown?.wd || 0);
+  const nb = hasInnExt ? Number(innRow.no_balls || 0) : Number(sum.extrasBreakdown?.nb || 0);
+  const b = hasInnExt ? Number(innRow.byes || 0) : Number(sum.extrasBreakdown?.b || 0);
+  const lb = hasInnExt ? Number(innRow.leg_byes || 0) : Number(sum.extrasBreakdown?.lb || 0);
+  const extParts = [
+    wd > 0 ? `w ${wd}` : '',
+    nb > 0 ? `nb ${nb}` : '',
+    b > 0 ? `b ${b}` : '',
+    lb > 0 ? `lb ${lb}` : ''
+  ].filter(Boolean);
+
+  const scheduledOvers = inferScheduledOvers(match, { stage1 });
+
+  return {
+    partnership,
+    lastWicket,
+    recent3,
+    extrasDetailText: extParts.join(', '),
+    scheduledOvers
+  };
+}
+
+/**
+ * Builds cumulative over-by-over points for an inline SVG Score Worm.
+ */
+export function buildWormSeries(summary = null) {
+  const overs = Array.isArray(summary?.overs) ? summary.overs : [];
+  if (!overs.length) return [];
+  const pts = [{ over: 0, runs: 0, wickets: 0, overWickets: 0 }];
+  let cumRuns = 0;
+  let cumWkts = 0;
+  for (const ov of overs) {
+    cumRuns += Number(ov.runs) || 0;
+    const ow = Number(ov.wickets) || 0;
+    cumWkts += ow;
+    pts.push({
+      over: Number(ov.overNumber) || pts.length,
+      runs: cumRuns,
+      wickets: cumWkts,
+      overWickets: ow
+    });
+  }
+  return pts;
+}
+
 export async function fetchTeamPlayCricketMatches(teamName, limit = 25) {
   const cleanTeam = String(teamName || '').trim();
   if (!cleanTeam) return [];
-  const { data, error } = await supabase
+  const res = await supabase
+    .from('matches')
+    .select('id, match_id, season, team, opponent, grade, competition_level, round, match_date, date_display, result, venue, toss')
+    .eq('team', cleanTeam)
+    .order('match_date', { ascending: false })
+    .limit(limit);
+  if (!res.error) return Array.isArray(res.data) ? res.data : [];
+  // Safe fallback if toss column does not exist in an older schema
+  const fb = await supabase
     .from('matches')
     .select('id, match_id, season, team, opponent, grade, competition_level, round, match_date, date_display, result, venue')
     .eq('team', cleanTeam)
     .order('match_date', { ascending: false })
     .limit(limit);
-  if (error) throw error;
-  return Array.isArray(data) ? data : [];
+  if (fb.error) throw fb.error;
+  return Array.isArray(fb.data) ? fb.data : [];
 }
 
 export async function fetchLiveMatchFeed(matchKey) {
