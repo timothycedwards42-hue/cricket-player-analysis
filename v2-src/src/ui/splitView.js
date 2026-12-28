@@ -1170,7 +1170,7 @@ export function createSplitView(container, {
     }
   }
 
-  function renderSelectOptions(selectEl, items, selectedId, emptyText) {
+  function renderSelectOptions(selectEl, items, selectedId, emptyText, { allowEmpty = false, placeholder = '' } = {}) {
     if (!selectEl) return { id: '', label: '' };
     selectEl.innerHTML = '';
     if (!items.length) {
@@ -1181,6 +1181,14 @@ export function createSplitView(container, {
       return { id: '', label: '' };
     }
     let matched = null;
+    let ph = null;
+    if (allowEmpty) {
+      ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = placeholder || 'Select clip...';
+      if (!selectedId) ph.selected = true;
+      selectEl.appendChild(ph);
+    }
     for (const it of items) {
       const o = document.createElement('option');
       o.value = it.id;
@@ -1190,6 +1198,10 @@ export function createSplitView(container, {
         matched = it;
       }
       selectEl.appendChild(o);
+    }
+    if (allowEmpty) {
+      if (!matched && ph) ph.selected = true;
+      return matched || { id: '', label: '' };
     }
     return matched || items[0];
   }
@@ -1215,7 +1227,10 @@ export function createSplitView(container, {
   function refreshRightSelect(triggerLoad = true, autoLoadIfEmpty = false) {
     const items = getRightCandidates();
     const emptyMsg = s.rightSource === 'models' ? 'No matching Model / Reference clips' : 'No matching clips';
-    const picked = renderSelectOptions(refs.rightSel, items, s.rightId, emptyMsg);
+    const picked = renderSelectOptions(refs.rightSel, items, s.rightId, emptyMsg, {
+      allowEmpty: true,
+      placeholder: 'Select comparison clip...'
+    });
     s.rightLabel = picked.label || '';
     updatePaneTitle('right');
     if (triggerLoad && picked.id !== s.rightId) {
@@ -2506,7 +2521,7 @@ export function createSplitView(container, {
     updateSyncTimelineUI();
   }
 
-  function setContext({ state, leftClipId = '', rightClipId = '' } = {}) {
+  function setContext({ state, leftClipId = '', rightClipId = '', clearRightIfEmpty = false } = {}) {
     s.appState = state;
     const nextPlayer = String(state?.selectedPlayer || '').trim();
     const playerChanged = nextPlayer !== lastPlayerName;
@@ -2525,17 +2540,14 @@ export function createSplitView(container, {
       if ((state?.modelClips || []).some((m) => m.id === rightClipId)) {
         s.rightSource = 'models';
       }
+    } else if (clearRightIfEmpty) {
+      s.rightId = '';
     } else if (playerChanged) {
       const modelList = state?.modelClips || [];
-      const playerList = state?.workspace?.clips || [];
       const keepRightModel = s.rightSource !== 'player' && modelList.some((m) => m.id === s.rightId);
       if (!keepRightModel) {
-        s.rightId = s.rightSource === 'player'
-          ? (playerList[0]?.id || '')
-          : (modelList[0]?.id || playerList[0]?.id || '');
+        s.rightId = '';
       }
-    } else if (!s.rightId) {
-      s.rightId = (state?.modelClips || [])[0]?.id || '';
     }
 
     if (s.leftId !== prevLeft || (playerChanged && !s.leftId)) {

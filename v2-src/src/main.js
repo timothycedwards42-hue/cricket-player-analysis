@@ -1382,7 +1382,12 @@ function openSplitView(leftClipId = '', rightClipId = '') {
   syncViewVisibility();
   updateHash();
   renderTopBar(topMount, state, handlers);
-  splitView.setContext({ state, leftClipId: leftClipId || state.activeClipId, rightClipId });
+  splitView.setContext({
+    state,
+    leftClipId: leftClipId || state.activeClipId,
+    rightClipId,
+    clearRightIfEmpty: !rightClipId
+  });
   broadcastSnapshotIfHost();
 }
 
