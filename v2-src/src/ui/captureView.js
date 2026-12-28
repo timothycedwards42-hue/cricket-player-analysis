@@ -48,6 +48,22 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   let contextSelectedPlayer = '';
   let hasInitializedDefaults = false;
   const savedSegmentsBySource = new Map(); // sourceId -> Array<{ start, end }>
+  const PHASE_DEFS_BY_ROLE = {
+    bowling: [
+      { key: 'BFC', label: 'BFC', title: 'Tag Back-Foot Contact at current time' },
+      { key: 'FFC', label: 'FFC', title: 'Tag Front-Foot Contact at current time' },
+      { key: 'Release', label: 'Release', title: 'Tag Ball Release at current time' },
+      { key: 'Follow-Through', label: 'Follow-Through', title: 'Tag Follow-Through at current time' }
+    ],
+    batting: [
+      { key: 'Stance', label: 'Stance', title: 'Tag Stance at current time' },
+      { key: 'Trigger', label: 'Trigger', title: 'Tag Trigger Movement at current time' },
+      { key: 'Stride', label: 'Stride', title: 'Tag Stride / Downswing at current time' },
+      { key: 'Impact', label: 'Impact', title: 'Tag Ball Impact at current time' },
+      { key: 'Follow-Through', label: 'Follow-Through', title: 'Tag Follow-Through at current time' }
+    ]
+  };
+  const taggedPhases = new Map(); // phaseKey -> absolute video seconds
 
   const autoFind = {
     scanning: false,
@@ -184,8 +200,14 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   videoEl.preload = 'auto';
   videoEl.muted = false;
   videoEl.style.display = 'none';
+  const stageTimeHud = el('div', 'capture-time-hud');
+  stageTimeHud.style.display = 'none';
+  const stageTimeMain = el('span', 'capture-time-hud-main', '0:00.00');
+  const stageTimeDur = el('span', 'capture-time-hud-dur', '/ 0:00.00');
+  const stageTimeClip = el('span', 'capture-time-hud-clip', '');
+  stageTimeHud.append(stageTimeMain, stageTimeDur, stageTimeClip);
   const stageEmpty = el('div', 'stage-empty', 'Load a video file or pull one from the YouTube Bridge above to start trimming.');
-  stage.append(videoEl, stageEmpty);
+  stage.append(videoEl, stageTimeHud, stageEmpty);
 
   // Full-video timeline overview (saved portions + Auto-Find clips + zoom viewport)
   const overviewWrap = el('div', 'timeline-overview-wrap');
@@ -234,6 +256,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const trimSavedLayer = el('div', 'trim-saved-layer');
   const trimRangeFill = el('div', 'trim-range-fill');
   trimRangeFill.title = 'Drag to slide clip window';
+  const trimPhasePinsLayer = el('div', 'trim-phase-pins-layer');
   const trimPlayheadLine = el('div', 'trim-playhead-line');
   const startHandle = el('button', 'trim-handle start', '[');
   startHandle.type = 'button';
@@ -241,7 +264,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const endHandle = el('button', 'trim-handle end', ']');
   endHandle.type = 'button';
   endHandle.setAttribute('aria-label', 'Drag to adjust clip end');
-  trimHandlesBar.append(trimSavedLayer, trimRangeFill, trimPlayheadLine, startHandle, endHandle);
+  trimHandlesBar.append(trimSavedLayer, trimRangeFill, trimPhasePinsLayer, trimPlayheadLine, startHandle, endHandle);
 
   const trimBoundsRow = el('div', 'trim-bounds-row');
   const trimBoundLeft = el('span', '', '');
@@ -287,6 +310,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   });
 
   transportLeft.append(playBtn, ...skipBtns, speedSel);
+  const transportTimeReadout = el('div', 'capture-time-readout', '0:00.00 / 0:00.00');
+  transportTimeReadout.style.display = 'none';
 
   // Dedicated colour-matched Start / End marker row with independent shift buttons
   const markersRow = el('div', 'trim-markers-row');
@@ -344,7 +369,22 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   });
   trimRight.append(previewTrimBtn, resetTrimBtn, frameCountSel);
   markersRow.append(startGroup, endGroup, trimRight);
-  transportRow.append(transportLeft);
+  transportRow.append(transportLeft, transportTimeReadout);
+
+  // Key Phase quick-tag bar (BFC / FFC / Release for bowling; Stance / Trigger / Stride / Impact for batting)
+  const phaseMarkersRow = el('div', 'capture-phases-row');
+  const phaseRowLabel = el('span', 'section-label', 'Key Phases');
+  const phaseBtnsWrap = el('div', 'btn-group capture-phases-btns');
+  const clearPhasesBtn = el('button', 'btn trim-shift-btn', 'Clear');
+  clearPhasesBtn.type = 'button';
+  clearPhasesBtn.title = 'Clear tagged phase markers';
+  clearPhasesBtn.style.display = 'none';
+  clearPhasesBtn.addEventListener('click', () => {
+    taggedPhases.clear();
+    renderPhaseTagBar();
+    updateTrimUi();
+  });
+  phaseMarkersRow.append(phaseRowLabel, phaseBtnsWrap, clearPhasesBtn);
 
   // Save form
   const saveDivider = el('div', 'capture-save-grid');
@@ -366,6 +406,14 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     o.value = v;
     roleSel.appendChild(o);
   }
+  roleSel.addEventListener('change', () => {
+    const allowed = new Set((PHASE_DEFS_BY_ROLE[roleSel.value] || []).map((d) => d.key));
+    for (const k of Array.from(taggedPhases.keys())) {
+      if (!allowed.has(k)) taggedPhases.delete(k);
+    }
+    renderPhaseTagBar();
+    updateTrimUi();
+  });
   roleField.appendChild(roleSel);
 
   const dateField = el('label', 'ai-field');
@@ -409,7 +457,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const saveStatus = el('span', 'kpi-sub', '');
   saveActionRow.append(saveBtns, afBannerBtns, saveStatus);
 
-  cutterPanel.append(cutterHead, afBanner, stage, overviewWrap, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, markersRow, saveDivider, saveActionRow);
+  cutterPanel.append(cutterHead, afBanner, stage, overviewWrap, scrubWrap, trimHandlesBar, trimBoundsRow, transportRow, markersRow, phaseMarkersRow, saveDivider, saveActionRow);
   root.appendChild(cutterPanel);
 
   // --- 3. AUTO-FIND TRIAGE PANEL ---
@@ -641,6 +689,70 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     return '';
   }
 
+  function getActivePhaseDefs() {
+    return PHASE_DEFS_BY_ROLE[roleSel.value === 'bowling' ? 'bowling' : 'batting'] || PHASE_DEFS_BY_ROLE.batting;
+  }
+
+  function renderPhaseTagBar() {
+    const ready = Boolean(getActiveSource() && duration > 0);
+    const lock = busy || autoFind.scanning;
+    const defs = getActivePhaseDefs();
+    phaseBtnsWrap.innerHTML = '';
+    for (const def of defs) {
+      const stamped = taggedPhases.has(def.key) ? taggedPhases.get(def.key) : null;
+      const btn = el('button', `btn phase-tag-btn${stamped !== null ? ' active' : ''}`);
+      btn.type = 'button';
+      btn.disabled = !ready || lock;
+      btn.textContent = stamped !== null ? `${def.label} · ${fmtMinSec(stamped)}` : `+ ${def.label}`;
+      btn.title = stamped !== null
+        ? `${def.label} tagged at ${fmtMinSec(stamped)} — click to re-stamp at current time (Alt+click to jump)`
+        : def.title;
+      btn.addEventListener('click', (ev) => {
+        if (!ready || lock) return;
+        if (ev.altKey && stamped !== null) {
+          pauseVideo();
+          videoEl.currentTime = Math.max(0, Math.min(duration, stamped));
+          updateTrimUi();
+          return;
+        }
+        const cur = Number(Math.max(0, Math.min(duration, Number(videoEl.currentTime) || 0)).toFixed(2));
+        if (stamped !== null && Math.abs(stamped - cur) < 0.04) {
+          taggedPhases.delete(def.key);
+        } else {
+          taggedPhases.set(def.key, cur);
+        }
+        renderPhaseTagBar();
+        updateTrimUi();
+      });
+      phaseBtnsWrap.appendChild(btn);
+    }
+    clearPhasesBtn.style.display = taggedPhases.size ? '' : 'none';
+    clearPhasesBtn.disabled = !ready || lock;
+  }
+
+  function renderPhasePins(viewMin, viewSpan) {
+    trimPhasePinsLayer.innerHTML = '';
+    if (duration <= 0 || !taggedPhases.size) return;
+    const defs = getActivePhaseDefs();
+    const orderMap = new Map(defs.map((d, i) => [d.key, i]));
+    const entries = Array.from(taggedPhases.entries()).sort((a, b) => (orderMap.get(a[0]) ?? 99) - (orderMap.get(b[0]) ?? 99));
+    for (const [key, sec] of entries) {
+      const pct = ((sec - viewMin) / viewSpan) * 100;
+      if (pct < -1 || pct > 101) continue;
+      const pin = el('button', 'trim-phase-pin', key === 'Follow-Through' ? 'FT' : key);
+      pin.type = 'button';
+      pin.style.left = `${Math.max(0, Math.min(100, pct))}%`;
+      pin.title = `${key} @ ${fmtMinSec(sec)} — click to jump`;
+      pin.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        pauseVideo();
+        videoEl.currentTime = Math.max(0, Math.min(duration, sec));
+        updateTrimUi();
+      });
+      trimPhasePinsLayer.appendChild(pin);
+    }
+  }
+
   function updateControlsEnabled() {
     const ready = Boolean(getActiveSource() && duration > 0);
     const lock = busy || autoFind.scanning;
@@ -670,6 +782,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     afGrid.querySelectorAll('.autofind-qsave-btn').forEach((b) => {
       b.disabled = !ready || lock;
     });
+    renderPhaseTagBar();
   }
 
   function getVisibleAutoFindCandidates() {
@@ -781,12 +894,15 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   function updateTrimUi() {
     if (duration <= 0) {
       cutterMeta.textContent = 'No video loaded';
+      stageTimeHud.style.display = 'none';
+      transportTimeReadout.style.display = 'none';
       trimHighlight.style.left = '0%';
       trimHighlight.style.width = '0%';
       startHandle.style.display = 'none';
       endHandle.style.display = 'none';
       trimRangeFill.style.display = 'none';
       trimPlayheadLine.style.display = 'none';
+      trimPhasePinsLayer.innerHTML = '';
       setStartBtn.textContent = '[ Start';
       setEndBtn.textContent = 'End ]';
       resetTrimBtn.textContent = 'Reset Trim';
@@ -823,6 +939,16 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     endHandle.title = `Clip End: ${fmtMinSec(trimEnd)} (click to jump, drag to move)`;
     trimPlayheadLine.style.left = `${clampedCur}%`;
     const span = Math.max(0, trimEnd - trimStart);
+    const relInClip = cur >= trimStart - 0.01 && cur <= trimEnd + 0.01
+      ? Math.max(0, cur - trimStart)
+      : null;
+    stageTimeHud.style.display = '';
+    stageTimeMain.textContent = fmtMinSec(cur);
+    stageTimeDur.textContent = `/ ${fmtMinSec(duration)}`;
+    stageTimeClip.textContent = relInClip !== null ? `Clip +${relInClip.toFixed(2)}s` : '';
+    stageTimeClip.style.display = relInClip !== null ? '' : 'none';
+    transportTimeReadout.style.display = '';
+    transportTimeReadout.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)} · Clip ${span.toFixed(1)}s`;
     cutterMeta.textContent = `${fmtMinSec(cur)} / ${fmtMinSec(duration)}  |  Trim: ${fmtMinSec(trimStart)} - ${fmtMinSec(trimEnd)} (${span.toFixed(1)}s)`;
     setStartBtn.textContent = `[ Start (${fmtMinSec(trimStart)})`;
     setEndBtn.textContent = `End (${fmtMinSec(trimEnd)}) ]`;
@@ -830,6 +956,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimBoundsRow.classList.toggle('zoomed', zoomActive);
     trimBoundLeft.textContent = zoomActive ? `Zoomed: ${fmtMinSec(viewMin)}` : fmtMinSec(0);
     trimBoundRight.textContent = zoomActive ? fmtMinSec(viewMax) : fmtMinSec(duration);
+    renderPhasePins(viewMin, viewSpan);
     renderTimelineOverview();
   }
 
@@ -954,6 +1081,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimStart = 0;
     trimEnd = 0;
     exitClipZoom();
+    taggedPhases.clear();
     autoFind.editingId = '';
     updateActiveBanner();
     stageEmpty.style.display = 'none';
@@ -1589,6 +1717,19 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     const matchesContextPlayer = !saveAsModel
       && contextSelectedPlayer
       && targetPlayer.toLowerCase() === contextSelectedPlayer.toLowerCase();
+    const phasesForClip = [];
+    for (const [phaseKey, absSec] of taggedPhases.entries()) {
+      if (absSec >= startSec - 0.05 && absSec <= endSec + 0.05) {
+        const relSec = Math.max(0, Math.min(span, absSec - startSec));
+        phasesForClip.push({
+          phase: phaseKey,
+          timestampSec: Number(relSec.toFixed(2)),
+          observation: `Coach-tagged ${phaseKey}`
+        });
+      }
+    }
+    phasesForClip.sort((a, b) => a.timestampSec - b.timestampSec);
+
     const result = await createStoredClip({
       playerName: targetPlayer,
       role: roleSel.value,
@@ -1600,7 +1741,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       frames,
       thumbnail,
       duration: span,
-      saveAsModel
+      saveAsModel,
+      phases: phasesForClip
     });
 
     // Record saved window on the full-video timeline for this source
@@ -1639,6 +1781,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
 
     if (!silentFinish) {
       noteIn.value = '';
+      taggedPhases.clear();
+      renderPhaseTagBar();
       if (nextCandidateId) {
         await loadAutoFindCandidate(nextCandidateId, { skipPrevThumb: true });
       } else {

@@ -717,12 +717,15 @@ export function createVideoWorkbench(container, {
       }
     });
 
-    const phasesList = Array.isArray(clip.report?.phases) ? clip.report.phases : [];
-    phasesList.forEach((ph) => {
-      const ts = parseTimestampSec(ph.timestamp);
+    const coachPhases = Array.isArray(clip.report?._coachPhases) ? clip.report._coachPhases : [];
+    const aiPhases = Array.isArray(clip.report?.phases) ? clip.report.phases : [];
+    [...coachPhases, ...aiPhases].forEach((ph) => {
+      const ts = Number.isFinite(Number(ph?.timestampSec))
+        ? Number(ph.timestampSec)
+        : parseTimestampSec(ph?.timestamp);
       if (ts === null) return;
       const fIdx = findClosestFrameIndex(frames, ts);
-      if (!phaseByFrame.has(fIdx) && ph.phase) {
+      if (!phaseByFrame.has(fIdx) && ph?.phase) {
         phaseByFrame.set(fIdx, String(ph.phase).trim());
       }
     });

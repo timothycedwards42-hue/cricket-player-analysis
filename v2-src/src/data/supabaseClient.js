@@ -1077,7 +1077,8 @@ export async function createStoredClip({
   frames = [],
   thumbnail = '',
   duration = 0,
-  saveAsModel = false
+  saveAsModel = false,
+  phases = []
 } = {}) {
   if (!Array.isArray(frames) || !frames.length) {
     throw new Error('No frames extracted for this clip.');
@@ -1114,6 +1115,21 @@ export async function createStoredClip({
     };
   });
 
+  const normalizedPhases = Array.isArray(phases)
+    ? phases
+        .filter((p) => p && String(p.phase || '').trim() && Number.isFinite(Number(p.timestampSec)))
+        .map((p) => {
+          const t = Number(Math.max(0, Number(p.timestampSec)).toFixed(2));
+          const lbl = String(p.phase).trim();
+          return {
+            phase: lbl,
+            timestamp: `${t.toFixed(2)}s`,
+            timestampSec: t,
+            observation: String(p.observation || `Coach-tagged ${lbl}`).trim()
+          };
+        })
+    : [];
+
   const clipTitle = cleanTag || (saveAsModel ? 'Model Reference Clip' : `${cleanRole === 'bowling' ? 'Bowling' : 'Batting'} Clip`);
   const clipsMeta = [
     {
@@ -1129,6 +1145,7 @@ export async function createStoredClip({
   if (saveAsModel) {
     report = {
       _framesOnly: true,
+      ...(normalizedPhases.length ? { phases: normalizedPhases, _coachPhases: normalizedPhases } : {}),
       _modelMeta: {
         isModelClip: true,
         idealShotKey: '',
@@ -1159,7 +1176,8 @@ export async function createStoredClip({
         ...(mirror ? { coachNotes: mirror } : {})
       },
       ...(mirror ? { _note: mirror } : {}),
-      ...(comments.length ? { _comments: comments } : {})
+      ...(comments.length ? { _comments: comments } : {}),
+      ...(normalizedPhases.length ? { phases: normalizedPhases, _coachPhases: normalizedPhases } : {})
     };
   }
 
