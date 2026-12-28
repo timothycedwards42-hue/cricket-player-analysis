@@ -242,7 +242,26 @@ async function run() {
   assert.strictEqual(creaseEndOver[1].name, 'Theo Edwards');
   assert.strictEqual(creaseEndOver[1].runs, 3);
   assert.strictEqual(creaseEndOver[1].balls, 4);
-  pass('Current crease batters (runs/balls) and strike rotation verified');
+
+  // Non-striker run-out reconciliation (striker not out in official player_match_stats)
+  const nsRunOutDelivs = [
+    { over_number: 33, seq: 1, batter_name: 'Harvey Atkinson', bowler_name: 'V Rajput', batter_runs: 2, is_legal: true, is_wicket: false },
+    { over_number: 34, seq: 1, batter_name: 'Roman Edwards', bowler_name: 'Kabir Gohel', batter_runs: 0, is_legal: true, is_wicket: true }
+  ];
+  const nsPms = [
+    { player_name: 'Roman Edwards', runs: 23, balls: 33, not_out: true, dismissal: 'Not out' },
+    { player_name: 'Harvey Atkinson', runs: 13, balls: 24, not_out: false, dismissal: 'run out' }
+  ];
+  const nsSum = liveEng.summarizeDeliveries(nsRunOutDelivs);
+  const nsCrease = liveEng.getCurrentCreaseBatters(nsRunOutDelivs, nsSum, { stage1: false, fallbackBatters: nsPms });
+  assert.strictEqual(nsCrease.length, 1, 'Only the officially not-out batter should remain at close');
+  assert.strictEqual(nsCrease[0].name, 'Roman Edwards');
+  assert.strictEqual(nsCrease[0].runs, 23);
+  const nsIns = liveEng.computeLiveMatchInsights(nsRunOutDelivs, nsSum, { stage1: false, fallbackBatters: nsPms });
+  assert.strictEqual(nsIns.lastWicket.batter, 'Harvey Atkinson', 'Last Wkt should resolve to the run-out non-striker');
+  assert.strictEqual(nsIns.lastWicket.runs, 13);
+  assert.strictEqual(nsIns.lastWicket.balls, 24);
+  pass('Current crease batters (runs/balls), strike rotation, and non-striker run-outs verified');
 
   // Broadcast essentials & Score Worm
   const curBowl = liveEng.getCurrentBowler(endOverDelivs);

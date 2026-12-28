@@ -847,7 +847,8 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       stage1,
       creaseBatters,
       innRow,
-      match: activeMatch
+      match: activeMatch,
+      fallbackBatters: pmsBat
     });
 
     // Innings Hero

@@ -179,10 +179,6 @@ export function getCurrentCreaseBatters(deliveries = [], summary = null, { stage
     if (name) lastSeen.set(name, i);
   }
 
-  const pool = (Array.isArray(sum.batters) ? sum.batters : [])
-    .filter((b) => stage1 || !b.dismissed)
-    .sort((a, b) => (lastSeen.get(b.name) ?? -1) - (lastSeen.get(a.name) ?? -1));
-
   const officialByName = new Map();
   if (Array.isArray(fallbackBatters)) {
     for (const fb of fallbackBatters) {
@@ -190,6 +186,25 @@ export function getCurrentCreaseBatters(deliveries = [], summary = null, { stage
       if (nm) officialByName.set(nm.toLowerCase(), fb);
     }
   }
+
+  const isOffNotOut = (off) => Boolean(
+    off && (off.not_out === true || off.dismissed === false || /^not out/i.test(String(off.dismissal || off.status || '')))
+  );
+  const isOffOut = (off) => Boolean(
+    off && (off.not_out === false || (Boolean(off.dismissal) && !/^not out/i.test(String(off.dismissal))))
+  );
+
+  const pool = (Array.isArray(sum.batters) ? sum.batters : [])
+    .filter((b) => {
+      if (stage1) return true;
+      const off = officialByName.get(b.name.toLowerCase());
+      if (off) {
+        if (isOffOut(off)) return false;
+        if (isOffNotOut(off)) return true;
+      }
+      return !b.dismissed;
+    })
+    .sort((a, b) => (lastSeen.get(b.name) ?? -1) - (lastSeen.get(a.name) ?? -1));
 
   const active = pool.slice(0, 2).map((b) => {
     const off = officialByName.get(b.name.toLowerCase());
@@ -571,25 +586,26 @@ export function computeLiveMatchInsights(deliveries = [], summary = null, {
   stage1 = false,
   creaseBatters = [],
   innRow = null,
-  match = null
+  match = null,
+  fallbackBatters = []
 } = {}) {
   const delivs = Array.isArray(deliveries) ? deliveries : [];
   const sum = summary || summarizeDeliveries(delivs);
 
   // Partnership
   let partnership = null;
+  let lastWktIdx = -1;
+  for (let i = delivs.length - 1; i >= 0; i--) {
+    if (delivs[i]?.is_wicket) {
+      lastWktIdx = i;
+      break;
+    }
+  }
   if (stage1 && Array.isArray(creaseBatters) && creaseBatters.length) {
     const runs = creaseBatters.reduce((acc, b) => acc + (Number(b.runs) || 0), 0);
     const balls = creaseBatters.reduce((acc, b) => acc + (Number(b.balls) || 0), 0);
     partnership = { runs, balls, label: 'Current Pair' };
   } else if (delivs.length) {
-    let lastWktIdx = -1;
-    for (let i = delivs.length - 1; i >= 0; i--) {
-      if (delivs[i]?.is_wicket) {
-        lastWktIdx = i;
-        break;
-      }
-    }
     const seg = delivs.slice(lastWktIdx + 1);
     if (seg.length) {
       let pRuns = 0;
@@ -602,17 +618,57 @@ export function computeLiveMatchInsights(deliveries = [], summary = null, {
     }
   }
 
-  // Last wicket
+  // Last wicket (reconcile non-striker run-outs when striker is officially not out)
   let lastWicket = null;
   if (Array.isArray(sum.fow) && sum.fow.length) {
     const fw = sum.fow[sum.fow.length - 1];
+    const officialByName = new Map();
+    if (Array.isArray(fallbackBatters)) {
+      for (const fb of fallbackBatters) {
+        const nm = String(fb?.name || fb?.player_name || '').trim();
+        if (nm) officialByName.set(nm.toLowerCase(), fb);
+      }
+    }
+    const isOffNotOut = (off) => Boolean(
+      off && (off.not_out === true || off.dismissed === false || /^not out/i.test(String(off.dismissal || off.status || '')))
+    );
+    const isOffOut = (off) => Boolean(
+      off && (off.not_out === false || (Boolean(off.dismissal) && !/^not out/i.test(String(off.dismissal))))
+    );
+
+    let wktBatter = String(fw.batter || '').trim();
+    const fwOff = officialByName.get(wktBatter.toLowerCase());
+    if (!stage1 && fwOff && isOffNotOut(fwOff) && officialByName.size > 0) {
+      // Striker was not out -> non-striker was run out on this delivery.
+      // Scan backwards from lastWktIdx for the partner at the crease who is officially out.
+      const scanStart = lastWktIdx >= 0 ? lastWktIdx : delivs.length - 1;
+      let resolvedName = '';
+      for (let i = scanStart; i >= 0; i--) {
+        const cand = String(delivs[i]?.batter_name || '').trim();
+        if (!cand || cand.toLowerCase() === wktBatter.toLowerCase()) continue;
+        const cOff = officialByName.get(cand.toLowerCase());
+        if (cOff && isOffOut(cOff)) {
+          resolvedName = cand;
+          break;
+        }
+      }
+      if (!resolvedName) {
+        const runOutFb = fallbackBatters.find(
+          (fb) => isOffOut(fb) && /run\s*out/i.test(String(fb.dismissal || fb.status || ''))
+        );
+        if (runOutFb) resolvedName = String(runOutFb.name || runOutFb.player_name || '').trim();
+      }
+      if (resolvedName) wktBatter = resolvedName;
+    }
+
+    const offRec = officialByName.get(wktBatter.toLowerCase());
     const batRec = (Array.isArray(sum.batters) ? sum.batters : []).find(
-      (b) => String(b.name || '').trim().toLowerCase() === String(fw.batter || '').trim().toLowerCase()
+      (b) => String(b.name || '').trim().toLowerCase() === wktBatter.toLowerCase()
     );
     lastWicket = {
-      batter: fw.batter,
-      runs: batRec ? Number(batRec.runs) || 0 : null,
-      balls: batRec ? Number(batRec.balls) || 0 : null,
+      batter: wktBatter,
+      runs: offRec && offRec.runs !== undefined ? Number(offRec.runs) || 0 : (batRec ? Number(batRec.runs) || 0 : null),
+      balls: offRec && offRec.balls !== undefined ? Number(offRec.balls) || 0 : (batRec ? Number(batRec.balls) || 0 : null),
       oversText: fw.oversText,
       teamScore: fw.runs,
       wicketNum: fw.wicket
