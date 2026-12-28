@@ -11,6 +11,7 @@ function normalizeFlagKey(label) {
 
 function extractClipFlags(clip) {
   const rep = clip?.report && typeof clip.report === 'object' ? clip.report : {};
+  const disc = clip?.role === 'bowling' ? 'bowling' : 'batting';
   const out = [];
 
   const coachFlags = Array.isArray(rep._frameFlags) ? rep._frameFlags : [];
@@ -18,8 +19,10 @@ function extractClipFlags(clip) {
     const label = String(cf?.label || '').trim();
     if (!label) continue;
     const tone = normalizeTone(cf.tone);
+    const labelKey = normalizeFlagKey(label);
     out.push({
-      key: normalizeFlagKey(label),
+      key: `${disc}::${tone}::${labelKey}`,
+      role: disc,
       label,
       tone,
       bucket: tone,
@@ -47,8 +50,10 @@ function extractClipFlags(clip) {
       ? 'risk'
       : tone;
     const pillar = String(f?.pillar || '').trim() || 'General';
+    const labelKey = normalizeFlagKey(label);
     out.push({
-      key: normalizeFlagKey(label),
+      key: `${disc}::${bucket}::${labelKey}`,
+      role: disc,
       label,
       tone,
       bucket,
@@ -353,14 +358,13 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         if (!cloudMap.has(fl.key)) {
           cloudMap.set(fl.key, {
             key: fl.key,
+            role: fl.role,
             label: fl.label,
             tone: fl.bucket,
             pillar: fl.pillar,
             coachCount: 0,
             aiCount: 0,
             clipCount: 0,
-            batCount: 0,
-            bowlCount: 0,
             impactSum: 0,
             impactCount: 0
           });
@@ -375,8 +379,6 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         if (!seenInClip.has(fl.key)) {
           seenInClip.add(fl.key);
           entry.clipCount += 1;
-          if (item.clip.role === 'bowling') entry.bowlCount += 1;
-          else entry.batCount += 1;
         }
 
         // Populate 3-level tree bucket -> pillar -> theme
@@ -662,6 +664,10 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
       ['issue', 'Weaknesses'],
       ['positive', 'Strengths']
     ];
+    const discPrefix = (role) => (st.disciplineFilter === 'all'
+      ? `${role === 'bowling' ? 'Bowling' : 'Batting'} · `
+      : '');
+
     for (const [bKey, bLabel] of bucketDefs) {
       const bucketItems = cloudItems.filter((it) => it.tone === bKey);
       if (!bucketItems.length) continue;
@@ -671,7 +677,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         const o = document.createElement('option');
         o.value = it.key;
         const impTxt = it.impactCount > 0 ? ` · Imp ${(it.impactSum / it.impactCount).toFixed(1)}` : '';
-        o.textContent = `${it.label} (${it.clipCount}${impTxt})`;
+        o.textContent = `${discPrefix(it.role)}${it.label} (${it.clipCount}${impTxt})`;
         if (filters.selectedFlagKey === it.key) o.selected = true;
         og.appendChild(o);
       }
@@ -735,9 +741,10 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         chip.type = 'button';
         const isActive = filters.selectedFlagKey === item.key;
         chip.className = `explorer-flag-chip compact ${item.tone}${isActive ? ' active' : ''}`;
-        chip.textContent = `${item.label} · ${item.clipCount}`;
+        chip.textContent = `${discPrefix(item.role)}${item.label} · ${item.clipCount}`;
         const impTitle = item.impactCount > 0 ? ` · avg impact ${(item.impactSum / item.impactCount).toFixed(1)}/10` : '';
-        chip.title = `${item.label} (${item.clipCount} clip${item.clipCount === 1 ? '' : 's'}${impTitle})`;
+        const roleLabel = item.role === 'bowling' ? 'Bowling' : 'Batting';
+        chip.title = `${roleLabel} · ${item.label} (${item.clipCount} clip${item.clipCount === 1 ? '' : 's'}${impTitle})`;
         chip.addEventListener('click', () => {
           filters.selectedFlagKey = isActive ? '' : item.key;
           render();
@@ -809,7 +816,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
       makeKpi('Matching Clips', String(matching.length)),
       makeKpi('Avg Rating', avgStr, deltaStr, deltaCls),
       makeKpi('Flagged Clips', String(flaggedClipsCount)),
-      makeKpi('Top Recurring Flag', topFlag ? `${topFlag.label}` : '—', topFlag ? `(${topFlag.clipCount})` : '')
+      makeKpi('Top Recurring Flag', topFlag ? `${discPrefix(topFlag.role)}${topFlag.label}` : '—', topFlag ? `(${topFlag.clipCount})` : '')
     );
     trendCard.appendChild(kpiRow);
 
@@ -912,7 +919,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
             const chip = document.createElement('button');
             chip.type = 'button';
             const isMatch = Boolean(filters.selectedFlagKey && fl.key === filters.selectedFlagKey);
-            chip.className = `explorer-flag-chip compact ${fl.tone}${isMatch ? ' active' : ''}`;
+            chip.className = `explorer-flag-chip compact ${fl.bucket}${isMatch ? ' active' : ''}`;
             chip.textContent = fl.source === 'coach' && fl.frameIdx !== null
               ? `${fl.label} (F${fl.frameIdx + 1})`
               : (fl.timestamp ? `${fl.label} (${fl.timestamp})` : fl.label);

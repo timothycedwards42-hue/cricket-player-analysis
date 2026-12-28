@@ -122,7 +122,7 @@ CALIBRATED 1-10 SCORING RUBRIC:
 
 IMPORTANT FOR CROSS-CLIP & CROSS-SESSION SYNTHESIS:
 - Use these exact 5 standardized scorecard pillars: ${c.join(", ")}.
-- In "rankedFindings", rank the 3 to 5 MOST IMPORTANT observations from #1 (highest coaching leverage / impact) down to #5. Use short canonical "themeKey" labels (2-5 words) and separate root causes from symptoms.
+- In "rankedFindings", rank the 3 to 5 MOST IMPORTANT observations from #1 (highest coaching leverage / impact) down to #5. Use short canonical "themeKey" labels (3-6 words) that are SPECIFIC to ${a?'batting (e.g. "Head falling off-side at impact", "Late front-foot stride", "Closed bat face on drive")':'bowling (e.g. "Head falling away at release", "Front-knee collapse at FFC", "Counter-rotation at back-foot contact")'} so batting and bowling themes never share ambiguous names, and separate root causes from symptoms.
 - Keep per-clip "quickCues" concise (1 to 3 short cues only; no long drill setups).${w}
 
 Return ONLY valid JSON matching this exact schema:
@@ -139,7 +139,7 @@ Return ONLY valid JSON matching this exact schema:
       "category": "weakness | strength | risk",
       "impactScore": 9,
       "pillar": "${c[0]}",
-      "themeKey": "Short canonical 2-5 word theme label",
+      "themeKey": "Short ${a?"batting-specific":"bowling-specific"} canonical theme label (3-6 words)",
       "timestamp": "e.g. 1.42s (exact timestamp of the key moment visible in frames)",
       "summary": "1 concise observational sentence citing exact timestamp (no stats or filler)",
       "rootCause": "Brief root-cause driver (or 'Anchor strength' if positive)",
