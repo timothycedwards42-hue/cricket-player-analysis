@@ -4,6 +4,7 @@ import {
   saveClipCorrection,
   saveClipComments,
   saveClipFrameFlags,
+  saveClipDrawings,
   updateClipMetadata,
   deleteStoredClip
 } from '../data/supabaseClient.js';
@@ -1757,7 +1758,151 @@ export function createVideoWorkbench(container, {
     });
 
     drawSubbar.append(widthSel, scopeBtn, undoBtn);
+
+    if (wb.audience.canAddFlags) {
+      const saveDrawBtn = document.createElement('button');
+      saveDrawBtn.type = 'button';
+      saveDrawBtn.className = 'btn';
+      const savedDrawCount = Array.isArray(wb.clip?.report?._drawings) ? wb.clip.report._drawings.length : 0;
+      saveDrawBtn.textContent = savedDrawCount ? `Save Drawings (${savedDrawCount})` : 'Save Drawings';
+      saveDrawBtn.title = 'Save current telestrator drawings onto this clip in Supabase (clear & save to remove)';
+      saveDrawBtn.disabled = !wb.frames.length;
+      saveDrawBtn.addEventListener('click', async () => {
+        if (!wb.clip?.id) return;
+        const prevText = saveDrawBtn.textContent;
+        saveDrawBtn.disabled = true;
+        saveDrawBtn.textContent = 'Saving...';
+        try {
+          const payload = wb.drawings.map((d) => ({ ...d }));
+          const updatedReport = await saveClipDrawings(wb.clip.id, wb.clip.report || {}, payload);
+          wb.clip.report = updatedReport;
+          onClipUpdated?.(wb.clip.id, updatedReport);
+          saveDrawBtn.textContent = payload.length ? `Save Drawings (${payload.length})` : 'Save Drawings';
+          onToast?.(payload.length
+            ? `Saved ${payload.length} drawing${payload.length === 1 ? '' : 's'} to clip`
+            : 'Cleared saved drawings from clip');
+        } catch (err) {
+          saveDrawBtn.textContent = prevText;
+          onToast?.(`Failed to save drawings: ${err?.message || err}`);
+        } finally {
+          saveDrawBtn.disabled = !wb.frames.length;
+        }
+      });
+      drawSubbar.appendChild(saveDrawBtn);
+    }
+
     leftPanel.appendChild(drawSubbar);
+
+    // Collapsible Biomechanics Lab Drawer (closed by default, placed above the flag area)
+    const lab = document.createElement('details');
+    lab.className = 'lab-drawer';
+    const labSum = document.createElement('summary');
+    labSum.innerHTML = '<span>Biomechanics Lab</span><span class="section-label">Zoom · Ghost · Timer · PNG</span>';
+    lab.appendChild(labSum);
+
+    const labGrid = document.createElement('div');
+    labGrid.className = 'lab-grid';
+
+    const zoomLbl = document.createElement('label');
+    zoomLbl.className = 'lab-field';
+    zoomLbl.textContent = 'Zoom';
+    const zoomSel = document.createElement('select');
+    zoomSel.className = 'ctrl-select';
+    for (const [z, txt] of [[1, '1x'], [1.5, '1.5x'], [2, '2x']]) {
+      const o = document.createElement('option');
+      o.value = String(z);
+      o.textContent = txt;
+      if (z === wb.zoom) o.selected = true;
+      zoomSel.appendChild(o);
+    }
+    zoomSel.addEventListener('change', () => {
+      wb.zoom = Number(zoomSel.value) || 1;
+      drawCanvas();
+      if (!applyingRemote) {
+        onLiveFrame?.({ clipId: wb.clip?.id || '', frameIdx: wb.frameIdx, zoom: wb.zoom });
+      }
+    });
+    zoomSelEl = zoomSel;
+    zoomLbl.appendChild(zoomSel);
+
+    const pinGhostBtn = document.createElement('button');
+    pinGhostBtn.type = 'button';
+    pinGhostBtn.className = 'btn';
+    pinGhostBtn.textContent = wb.ghostImg ? 'Replace Ghost' : 'Pin Ghost';
+    pinGhostBtn.disabled = !wb.frames.length;
+    pinGhostBtn.addEventListener('click', () => {
+      const cur = wb.frames[wb.frameIdx];
+      if (!cur) return;
+      const g = new Image();
+      g.onload = () => {
+        wb.ghostImg = g;
+        pinGhostBtn.textContent = 'Replace Ghost';
+        drawCanvas();
+        onToast(`Pinned Frame ${wb.frameIdx + 1} as ghost overlay`);
+      };
+      g.src = cur.dataUrl;
+    });
+
+    const clearGhostBtn = document.createElement('button');
+    clearGhostBtn.type = 'button';
+    clearGhostBtn.className = 'btn';
+    clearGhostBtn.textContent = 'Clear Ghost';
+    clearGhostBtn.addEventListener('click', () => {
+      wb.ghostImg = null;
+      pinGhostBtn.textContent = 'Pin Ghost';
+      drawCanvas();
+    });
+
+    const opLbl = document.createElement('label');
+    opLbl.className = 'lab-field';
+    opLbl.textContent = 'Ghost';
+    const opRange = document.createElement('input');
+    opRange.type = 'range';
+    opRange.min = '0.05';
+    opRange.max = '0.85';
+    opRange.step = '0.05';
+    opRange.value = String(wb.ghostOpacity);
+    opRange.style.width = '76px';
+    opRange.addEventListener('input', () => {
+      wb.ghostOpacity = Number(opRange.value);
+      drawCanvas();
+    });
+    opLbl.appendChild(opRange);
+
+    const markABtn = document.createElement('button');
+    markABtn.type = 'button';
+    markABtn.className = 'btn';
+    markABtn.textContent = 'Mark A';
+    markABtn.disabled = !wb.frames.length;
+    markABtn.addEventListener('click', () => { wb.markA = wb.frameIdx; updateStopwatchReadout(); });
+
+    const markBBtn = document.createElement('button');
+    markBBtn.type = 'button';
+    markBBtn.className = 'btn';
+    markBBtn.textContent = 'Mark B';
+    markBBtn.disabled = !wb.frames.length;
+    markBBtn.addEventListener('click', () => { wb.markB = wb.frameIdx; updateStopwatchReadout(); });
+
+    swReadoutEl = document.createElement('span');
+    swReadoutEl.style.fontFamily = 'var(--mono)';
+    updateStopwatchReadout();
+
+    const pngBtn = document.createElement('button');
+    pngBtn.type = 'button';
+    pngBtn.className = 'btn';
+    pngBtn.textContent = 'Export PNG';
+    pngBtn.disabled = !wb.frames.length;
+    pngBtn.addEventListener('click', () => {
+      if (!canvasEl) return;
+      const a = document.createElement('a');
+      a.href = canvasEl.toDataURL('image/png');
+      a.download = `${(wb.clip?.playerName || 'clip').replace(/\s+/g, '_')}-F${wb.frameIdx + 1}.png`;
+      a.click();
+    });
+
+    labGrid.append(zoomLbl, pinGhostBtn, clearGhostBtn, opLbl, markABtn, markBBtn, swReadoutEl, pngBtn);
+    lab.appendChild(labGrid);
+    leftPanel.appendChild(lab);
 
     // Expandable Quick Frame Flag Bar
     const flagSubbar = document.createElement('div');
@@ -1972,117 +2117,6 @@ export function createVideoWorkbench(container, {
     });
 
     refreshActiveFrameOverlays();
-
-    // Collapsible Biomechanics Lab Drawer (closed by default)
-    const lab = document.createElement('details');
-    lab.className = 'lab-drawer';
-    const labSum = document.createElement('summary');
-    labSum.innerHTML = '<span>Biomechanics Lab</span><span class="section-label">Zoom · Ghost · Timer · PNG</span>';
-    lab.appendChild(labSum);
-
-    const labGrid = document.createElement('div');
-    labGrid.className = 'lab-grid';
-
-    const zoomLbl = document.createElement('label');
-    zoomLbl.className = 'lab-field';
-    zoomLbl.textContent = 'Zoom';
-    const zoomSel = document.createElement('select');
-    zoomSel.className = 'ctrl-select';
-    for (const [z, txt] of [[1, '1x'], [1.5, '1.5x'], [2, '2x']]) {
-      const o = document.createElement('option');
-      o.value = String(z);
-      o.textContent = txt;
-      if (z === wb.zoom) o.selected = true;
-      zoomSel.appendChild(o);
-    }
-    zoomSel.addEventListener('change', () => {
-      wb.zoom = Number(zoomSel.value) || 1;
-      drawCanvas();
-      if (!applyingRemote) {
-        onLiveFrame?.({ clipId: wb.clip?.id || '', frameIdx: wb.frameIdx, zoom: wb.zoom });
-      }
-    });
-    zoomSelEl = zoomSel;
-    zoomLbl.appendChild(zoomSel);
-
-    const pinGhostBtn = document.createElement('button');
-    pinGhostBtn.type = 'button';
-    pinGhostBtn.className = 'btn';
-    pinGhostBtn.textContent = wb.ghostImg ? 'Replace Ghost' : 'Pin Ghost';
-    pinGhostBtn.disabled = !wb.frames.length;
-    pinGhostBtn.addEventListener('click', () => {
-      const cur = wb.frames[wb.frameIdx];
-      if (!cur) return;
-      const g = new Image();
-      g.onload = () => {
-        wb.ghostImg = g;
-        pinGhostBtn.textContent = 'Replace Ghost';
-        drawCanvas();
-        onToast(`Pinned Frame ${wb.frameIdx + 1} as ghost overlay`);
-      };
-      g.src = cur.dataUrl;
-    });
-
-    const clearGhostBtn = document.createElement('button');
-    clearGhostBtn.type = 'button';
-    clearGhostBtn.className = 'btn';
-    clearGhostBtn.textContent = 'Clear Ghost';
-    clearGhostBtn.addEventListener('click', () => {
-      wb.ghostImg = null;
-      pinGhostBtn.textContent = 'Pin Ghost';
-      drawCanvas();
-    });
-
-    const opLbl = document.createElement('label');
-    opLbl.className = 'lab-field';
-    opLbl.textContent = 'Ghost';
-    const opRange = document.createElement('input');
-    opRange.type = 'range';
-    opRange.min = '0.05';
-    opRange.max = '0.85';
-    opRange.step = '0.05';
-    opRange.value = String(wb.ghostOpacity);
-    opRange.style.width = '76px';
-    opRange.addEventListener('input', () => {
-      wb.ghostOpacity = Number(opRange.value);
-      drawCanvas();
-    });
-    opLbl.appendChild(opRange);
-
-    const markABtn = document.createElement('button');
-    markABtn.type = 'button';
-    markABtn.className = 'btn';
-    markABtn.textContent = 'Mark A';
-    markABtn.disabled = !wb.frames.length;
-    markABtn.addEventListener('click', () => { wb.markA = wb.frameIdx; updateStopwatchReadout(); });
-
-    const markBBtn = document.createElement('button');
-    markBBtn.type = 'button';
-    markBBtn.className = 'btn';
-    markBBtn.textContent = 'Mark B';
-    markBBtn.disabled = !wb.frames.length;
-    markBBtn.addEventListener('click', () => { wb.markB = wb.frameIdx; updateStopwatchReadout(); });
-
-    swReadoutEl = document.createElement('span');
-    swReadoutEl.style.fontFamily = 'var(--mono)';
-    updateStopwatchReadout();
-
-    const pngBtn = document.createElement('button');
-    pngBtn.type = 'button';
-    pngBtn.className = 'btn';
-    pngBtn.textContent = 'Export PNG';
-    pngBtn.disabled = !wb.frames.length;
-    pngBtn.addEventListener('click', () => {
-      if (!canvasEl) return;
-      const a = document.createElement('a');
-      a.href = canvasEl.toDataURL('image/png');
-      a.download = `${(wb.clip?.playerName || 'clip').replace(/\s+/g, '_')}-F${wb.frameIdx + 1}.png`;
-      a.click();
-    });
-
-    labGrid.append(zoomLbl, pinGhostBtn, clearGhostBtn, opLbl, markABtn, markBBtn, swReadoutEl, pngBtn);
-    lab.appendChild(labGrid);
-    leftPanel.appendChild(lab);
 
     // === RIGHT: EVIDENCE-LINKED AI REPORT ===
     const rightPanel = document.createElement('div');
@@ -2798,7 +2832,9 @@ export function createVideoWorkbench(container, {
       wb.frameStripFilter = 'all';
       wb.flagBarOpen = false;
       wb.editMetaOpen = false;
-      wb.drawings = [];
+      wb.drawings = Array.isArray(wb.clip?.report?._drawings)
+        ? wb.clip.report._drawings.map((d) => ({ ...d }))
+        : [];
       wb.draftShape = null;
       wb.pendingAngle = [];
       wb.hoverPoint = null;

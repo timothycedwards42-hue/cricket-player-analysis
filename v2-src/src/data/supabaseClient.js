@@ -722,6 +722,23 @@ export async function saveClipFrameFlags(sessionId, existingReport, nextFlags) {
   return nextReport;
 }
 
+export async function saveClipDrawings(sessionId, existingReport, nextDrawings) {
+  const baseReport = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
+  const cleanDrawings = Array.isArray(nextDrawings) ? nextDrawings : [];
+  const nextReport = {
+    ...baseReport,
+    _drawings: cleanDrawings
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .update({ report: nextReport })
+    .eq('id', sessionId);
+
+  if (error) throw error;
+  return nextReport;
+}
+
 export async function saveClipAiReport(sessionId, existingReport, aiReport) {
   const base = existingReport && typeof existingReport === 'object' ? { ...existingReport } : {};
   const preservedMeta = base._meta && typeof base._meta === 'object' ? { ...base._meta } : {};
@@ -737,6 +754,8 @@ export async function saveClipAiReport(sessionId, existingReport, aiReport) {
   }
   if (Array.isArray(base._comments)) nextReport._comments = base._comments;
   if (Array.isArray(base._frameFlags)) nextReport._frameFlags = base._frameFlags;
+  if (Array.isArray(base._drawings)) nextReport._drawings = base._drawings;
+  if (Array.isArray(base._coachPhases)) nextReport._coachPhases = base._coachPhases;
   if (base._aiCorrection) nextReport._aiCorrection = base._aiCorrection;
   if (base._modelMeta) nextReport._modelMeta = base._modelMeta;
   if (base._note !== undefined) nextReport._note = base._note;
