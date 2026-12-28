@@ -862,7 +862,23 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
           rBadge.textContent = clip.rating.toFixed(1);
           thumb.appendChild(rBadge);
         }
-        thumb.addEventListener('click', () => onOpenClip?.(clip.id, {}));
+        const matchedFlag = filters.selectedFlagKey
+          ? flags.find((fl) => fl.key === filters.selectedFlagKey) || null
+          : null;
+        const openClipTarget = () => {
+          if (matchedFlag) {
+            if (matchedFlag.source === 'coach' && matchedFlag.frameIdx !== null) {
+              onOpenClip?.(clip.id, { frameIdx: matchedFlag.frameIdx });
+              return;
+            }
+            if (matchedFlag.timestamp) {
+              onOpenClip?.(clip.id, { timestamp: matchedFlag.timestamp });
+              return;
+            }
+          }
+          onOpenClip?.(clip.id, {});
+        };
+        thumb.addEventListener('click', openClipTarget);
 
         const info = document.createElement('div');
         info.className = 'explorer-clip-info';
@@ -927,7 +943,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
         openBtn.type = 'button';
         openBtn.className = 'btn btn-primary';
         openBtn.textContent = 'Open in Studio';
-        openBtn.addEventListener('click', () => onOpenClip?.(clip.id, {}));
+        openBtn.addEventListener('click', openClipTarget);
         const splitBtn = document.createElement('button');
         splitBtn.type = 'button';
         splitBtn.className = 'btn';

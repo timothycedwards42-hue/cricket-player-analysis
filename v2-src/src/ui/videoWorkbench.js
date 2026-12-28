@@ -2527,11 +2527,43 @@ export function createVideoWorkbench(container, {
       return card;
     };
 
+    const buildCoachFlagsSection = () => {
+      const cFlags = Array.isArray(rep._frameFlags) ? rep._frameFlags.filter((cf) => cf && String(cf.label || '').trim()) : [];
+      if (!cFlags.length) return null;
+      const box = document.createElement('div');
+      box.className = 'coach-flags-report';
+      const lbl = document.createElement('span');
+      lbl.className = 'section-label';
+      lbl.textContent = `Coach Frame Flags (${cFlags.length})`;
+      const row = document.createElement('div');
+      row.className = 'explorer-clip-flags';
+      for (const cf of cFlags) {
+        const fIdx = Number.isFinite(Number(cf.frameIdx)) ? Number(cf.frameIdx) : null;
+        const tone = normalizeFlagTone(cf.tone);
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `explorer-flag-chip compact ${tone}`;
+        chip.textContent = fIdx !== null ? `${String(cf.label).trim()} · F${fIdx + 1}` : String(cf.label).trim();
+        chip.title = fIdx !== null ? `Jump to Frame ${fIdx + 1}` : String(cf.label).trim();
+        if (fIdx !== null) {
+          chip.addEventListener('click', () => {
+            stopPlayback();
+            loadActiveFrame(fIdx);
+          });
+        }
+        row.appendChild(chip);
+      }
+      box.append(lbl, row);
+      return box;
+    };
+
     if (!wb.clip.hasAnalysis) {
       const noAi = document.createElement('div');
       noAi.className = 'empty-box';
       noAi.textContent = 'Frames saved — no AI analysis yet. Click Run AI above (or Analyze Unanalyzed in the filmstrip) to populate findings here.';
       rightPanel.appendChild(noAi);
+      const cfSec = buildCoachFlagsSection();
+      if (cfSec) rightPanel.appendChild(cfSec);
       rightPanel.appendChild(buildClipCommentsCard());
       const recsCard = buildClipRecordingsCard();
       if (recsCard) rightPanel.appendChild(recsCard);
@@ -2552,6 +2584,9 @@ export function createVideoWorkbench(container, {
         ov.textContent = rep.overview;
         leftCol.appendChild(ov);
       }
+
+      const cfSec = buildCoachFlagsSection();
+      if (cfSec) leftCol.appendChild(cfSec);
 
       if (findings.length) {
         const fLbl = document.createElement('span');
