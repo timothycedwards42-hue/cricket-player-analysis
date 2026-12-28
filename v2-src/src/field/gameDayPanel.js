@@ -13,12 +13,23 @@ import {
   summarizeDeliveries,
   isStage1MatchFeed,
   computeStage1InningsDisplay,
+  getLocalIsoDate,
+  classifyMatchState,
   fetchTeamPlayCricketMatches,
   fetchLiveMatchFeed
 } from './liveFeedEngine.js';
 
 function getTodayISO() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function inferFormatIdFromFixture(fx) {
+  const hay = `${fx?.grade || ''} ${fx?.team || ''} ${fx?.opponent || ''}`;
+  if (/\b(stage\s*1|s1|u10|u11|t20|20\s*over)\b/i.test(hay)) return 't20';
+  if (/\b(30\s*over|u12)\b/i.test(hay)) return 'sca_u12_30';
+  if (/\b(40\s*over|u13|u14|u15)\b/i.test(hay)) return 'sca_u14_40';
+  if (/\b(50\s*over|one\s*day)\b/i.test(hay)) return 'od_50';
+  return MATCH_FORMAT_PRESETS[0]?.id || 'sca_u14_40';
 }
 
 function getSquadNames(team, dirPlayers = []) {
@@ -46,6 +57,7 @@ export function createGameDayPanel(container, {
   const local = {
     teamName: '',
     creating: false,
+    importingUpcoming: false,
     checklistOpen: true,
     rotationOpen: true,
     liveLoading: false,
@@ -54,6 +66,73 @@ export function createGameDayPanel(container, {
     liveTeamKey: '',
     liveError: ''
   };
+
+  async function importUpcomingFixtures(team) {
+    if (!team || !team.name) return;
+    const online = getState?.().online !== false;
+    if (!online) {
+      onToast?.('Connect online to import upcoming PlayCricket fixtures');
+      return;
+    }
+    local.importingUpcoming = true;
+    render();
+    try {
+      const pcMatches = await fetchTeamPlayCricketMatches(team.name, 30);
+      const todayIso = getLocalIsoDate();
+      const upcoming = pcMatches
+        .filter((m) => classifyMatchState(m, { todayIso }).state === 'upcoming')
+        .sort((a, b) => String(a.match_date || '').localeCompare(String(b.match_date || '')));
+
+      if (!upcoming.length) {
+        onToast?.(`No upcoming PlayCricket fixtures found for ${team.name}`);
+        return;
+      }
+
+      const existing = Array.isArray(team.gameDays) ? team.gameDays : [];
+      const existingKeys = new Set(
+        existing.map((m) => `${String(m.date || '').slice(0, 10)}|${String(m.opponent || '').trim().toLowerCase()}`)
+      );
+
+      let addedCount = 0;
+      let firstAddedId = '';
+      const defaultXI = Array.isArray(team.players) ? team.players.slice(0, 11) : [];
+
+      for (const fx of upcoming) {
+        const dt = String(fx.match_date || '').slice(0, 10) || todayIso;
+        const opp = String(fx.opponent || 'Opposition').trim();
+        const key = `${dt}|${opp.toLowerCase()}`;
+        if (existingKeys.has(key)) continue;
+
+        const rec = createMatchRecord({
+          teamName: team.name,
+          opponent: opp,
+          venue: fx.venue || '',
+          date: dt,
+          formatId: inferFormatIdFromFixture(fx),
+          selectedPlayers: defaultXI
+        });
+        if (fx.match_id) rec.playCricketMatchId = fx.match_id;
+        if (fx.round) rec.round = fx.round;
+
+        await onSaveMatch?.(team.name, rec, 'upsert', true);
+        if (!firstAddedId) firstAddedId = rec.id;
+        existingKeys.add(key);
+        addedCount += 1;
+      }
+
+      if (addedCount > 0) {
+        if (firstAddedId) onSelectMatch?.(team.name, firstAddedId);
+        onToast?.(`Imported ${addedCount} upcoming PlayCricket fixture${addedCount === 1 ? '' : 's'}`);
+      } else {
+        onToast?.('All upcoming PlayCricket fixtures are already in GameDay');
+      }
+    } catch (err) {
+      onToast?.(err?.message || 'Could not import upcoming fixtures');
+    } finally {
+      local.importingUpcoming = false;
+      render();
+    }
+  }
 
   function normInitialKey(raw) {
     const parts = String(raw || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -276,9 +355,18 @@ export function createGameDayPanel(container, {
 
     const acts = document.createElement('div');
     acts.className = 'btn-group';
+    const syncUpBtn = document.createElement('button');
+    syncUpBtn.type = 'button';
+    syncUpBtn.className = 'btn btn-primary';
+    syncUpBtn.textContent = local.importingUpcoming ? 'Syncing Upcoming...' : 'Sync Upcoming';
+    syncUpBtn.disabled = !team || local.importingUpcoming || st.online === false;
+    syncUpBtn.title = 'Pull upcoming PlayCricket fixtures into GameDay to set Playing XI and checklist';
+    syncUpBtn.addEventListener('click', () => importUpcomingFixtures(team));
+    acts.appendChild(syncUpBtn);
+
     const newBtn = document.createElement('button');
     newBtn.type = 'button';
-    newBtn.className = `btn${local.creating ? '' : ' btn-primary'}`;
+    newBtn.className = 'btn';
     newBtn.textContent = local.creating ? 'Cancel' : '+ New Match';
     newBtn.disabled = !team;
     newBtn.addEventListener('click', () => {
@@ -401,7 +489,7 @@ export function createGameDayPanel(container, {
     if (!team) {
       const emp = document.createElement('div');
       emp.className = 'empty-box';
-      emp.textContent = 'Connect online once to cache your teams for offline GameDay planning and scoring.';
+      emp.textContent = 'Connect online once to cache your teams for offline GameDay planning.';
       wrap.appendChild(emp);
       container.appendChild(wrap);
       return;
@@ -410,7 +498,7 @@ export function createGameDayPanel(container, {
     if (!match) {
       const emp = document.createElement('div');
       emp.className = 'empty-box';
-      emp.textContent = `No GameDay matches yet for ${team.name}. Tap "+ New Match" to set up your XI, checklist, and live SCA scorebook.`;
+      emp.textContent = `No GameDay matches yet for ${team.name}. Tap "Sync Upcoming" to pull your PlayCricket fixtures, or "+ New Match" to set up your Playing XI, checklist, and match notes.`;
       wrap.appendChild(emp);
       container.appendChild(wrap);
       return;
