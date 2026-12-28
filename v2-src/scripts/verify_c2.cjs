@@ -261,6 +261,27 @@ async function run() {
   assert.strictEqual(wormPts[1].runs, 8);
   pass('Broadcast essentials (current bowler, partnership, RRR overs, Score Worm) verified');
 
+  // Bowling Spells Planner (ordered spells, live bowled consumption, quota & unassigned math)
+  const spPlan = liveEng.computeBowlingSpellsPlan({
+    totalOvers: 20,
+    maxOversPerBowler: 4,
+    spells: [
+      { id: 's1', bowler: 'Harry', overs: 2 },
+      { id: 's2', bowler: 'Gustaaf', overs: 3 },
+      { id: 's3', bowler: 'Harry', overs: 2 }
+    ],
+    bowledBallsByBowler: { harry: 12, gustaaf: 9 }
+  });
+  assert.strictEqual(spPlan.spells[0].status, 'done', 'Harry spell 1 (2/2 ov) should be done');
+  assert.strictEqual(spPlan.spells[1].status, 'active', 'Gustaaf spell 2 (1.3/3 ov) should be active');
+  assert.strictEqual(spPlan.spells[1].remainingText, '1.3');
+  assert.strictEqual(spPlan.spells[2].status, 'upcoming', 'Harry spell 3 (2 ov) should still be upcoming');
+  assert.strictEqual(spPlan.totalBowledText, '3.3');
+  assert.strictEqual(spPlan.plannedRemainingText, '3.3');
+  assert.strictEqual(spPlan.unassignedText, '13.0', '20 - 3.3 bowled - 3.3 planned rem = 13.0 to fill');
+  assert.strictEqual(spPlan.spells[0].bowlerOverQuota, false);
+  pass('Bowling Spells Planner (live bowled consumption, remaining & unassigned overs) verified');
+
   const emojiFiles = [
     path.join(v2SrcRoot, 'src/field/scorebookEngine.js'),
     path.join(v2SrcRoot, 'src/field/gameDayPanel.js'),

@@ -14,7 +14,8 @@ import {
   classifyMatchState,
   fetchTeamPlayCricketMatches,
   fetchTeamSeasonRoster,
-  fetchLiveMatchFeed
+  fetchLiveMatchFeed,
+  computeBowlingSpellsPlan
 } from './liveFeedEngine.js';
 
 const ROSTER_CACHE_KEY = 'cpa_field_season_rosters_v1';
@@ -85,6 +86,9 @@ export function createGameDayPanel(container, {
     importingUpcoming: false,
     rosterLoadingKey: '',
     seasonRosterByTeam: new Map(),
+    spellsOpen: true,
+    newSpellBowler: '',
+    newSpellOvers: 2,
     checklistOpen: true,
     rotationOpen: true,
     liveLoading: false,
@@ -725,6 +729,307 @@ export function createGameDayPanel(container, {
     dGrid.append(oppLbl, venLbl, maxBwlLbl);
     detCard.append(dTitle, dGrid);
     leftCol.appendChild(detCard);
+
+    // Bowling Spells Planner (ordered spells with live bowled vs remaining overs accounting)
+    const teamKeyLowEarly = String(team?.name || '').trim().toLowerCase();
+    if (team && teamKeyLowEarly && !local.seasonRosterByTeam.has(teamKeyLowEarly) && local.rosterLoadingKey !== teamKeyLowEarly) {
+      ensureSeasonRoster(team);
+    }
+    const seasonRosterEarly = getLoadedSeasonRoster(team?.name);
+    const squadEarly = getSquadNames(team, seasonRosterEarly, match);
+    const xiOrdered = Array.isArray(match.selectedPlayers) && match.selectedPlayers.length
+      ? match.selectedPlayers.filter(Boolean)
+      : squadEarly;
+    const rotMapEarly = buildPlayerRotationMap(match, team);
+    const bowledBallsByBowler = new Map();
+    for (const [nm, info] of rotMapEarly.entries()) {
+      const b = parseOversToBalls(info?.bowledOvers);
+      if (b > 0) bowledBallsByBowler.set(nm.toLowerCase(), b);
+    }
+    const rawSpells = Array.isArray(match.bowlingSpells) ? match.bowlingSpells : [];
+    const totalInningsOvers = Math.max(1, Number(match.oversLimit) || 20);
+    const maxBowlerOv = Math.max(1, Number(match.maxOversPerBowler) || 4);
+    const spellsPlan = computeBowlingSpellsPlan({
+      spells: rawSpells,
+      totalOvers: totalInningsOvers,
+      maxOversPerBowler: maxBowlerOv,
+      bowledBallsByBowler
+    });
+
+    const spCard = document.createElement('section');
+    spCard.className = 'card';
+    const spDet = document.createElement('details');
+    spDet.className = 'field-details';
+    spDet.open = Boolean(local.spellsOpen);
+    spDet.addEventListener('toggle', () => { local.spellsOpen = spDet.open; });
+    const spSum = document.createElement('summary');
+    const fillBadgeTxt = spellsPlan.unassignedBalls === 0
+      ? `All ${totalInningsOvers} ov planned`
+      : spellsPlan.overAllocated
+        ? `+${spellsPlan.unassignedText} ov over`
+        : `${spellsPlan.unassignedText} ov to fill`;
+    spSum.textContent = `Bowling Spells Plan (${fillBadgeTxt})`;
+    spDet.appendChild(spSum);
+
+    const spBody = document.createElement('div');
+    spBody.className = 'gd-spells-body';
+
+    // Top summary pills + Innings Overs + Refresh Live + Copy Plan
+    const spHeaderRow = document.createElement('div');
+    spHeaderRow.className = 'gd-spells-top';
+
+    const spStats = document.createElement('div');
+    spStats.className = 'btn-group';
+    const pBowled = document.createElement('span');
+    pBowled.className = `pill ${spellsPlan.totalBowledBalls > 0 ? 'pill-ok' : ''}`;
+    pBowled.textContent = `Bowled: ${spellsPlan.totalBowledText}/${totalInningsOvers}`;
+    const pRem = document.createElement('span');
+    pRem.className = 'pill pill-accent';
+    pRem.textContent = `Planned Rem: ${spellsPlan.plannedRemainingText} ov`;
+    const pFill = document.createElement('span');
+    pFill.className = `pill ${spellsPlan.unassignedBalls === 0 ? 'pill-ok' : spellsPlan.overAllocated ? 'pill-err' : 'pill-warn'}`;
+    pFill.textContent = spellsPlan.unassignedBalls === 0
+      ? '0 ov left to fill'
+      : spellsPlan.overAllocated
+        ? `Over by ${spellsPlan.unassignedText} ov`
+        : `To Fill: ${spellsPlan.unassignedText} ov`;
+    spStats.append(pBowled, pRem, pFill);
+
+    const spTools = document.createElement('div');
+    spTools.className = 'gd-spells-tools';
+    const ovTotWrap = document.createElement('label');
+    ovTotWrap.className = 'gd-inline-num-lbl';
+    ovTotWrap.textContent = 'Total ov';
+    const ovTotIn = document.createElement('input');
+    ovTotIn.type = 'number';
+    ovTotIn.className = 'ctrl-input gd-inline-num';
+    ovTotIn.min = '1';
+    ovTotIn.max = '90';
+    ovTotIn.value = String(totalInningsOvers);
+    ovTotIn.setAttribute('aria-label', 'Total innings overs');
+    ovTotIn.addEventListener('change', () => {
+      const val = Math.max(1, Math.min(90, Number(ovTotIn.value) || 20));
+      persistMatch({ oversLimit: val }, true);
+      render();
+    });
+    ovTotWrap.appendChild(ovTotIn);
+
+    const spSyncBtn = document.createElement('button');
+    spSyncBtn.type = 'button';
+    spSyncBtn.className = 'btn';
+    spSyncBtn.disabled = local.liveLoading || st.online === false;
+    spSyncBtn.textContent = local.liveLoading ? 'Syncing...' : 'Sync Bowled';
+    spSyncBtn.title = 'Pull live overs bowled from PlayCricket to update completed vs remaining spells';
+    spSyncBtn.addEventListener('click', () => pullLiveRotationForTeam(team, match));
+
+    spTools.append(ovTotWrap, spSyncBtn);
+
+    if (spellsPlan.spells.length) {
+      const copyPlanBtn = document.createElement('button');
+      copyPlanBtn.type = 'button';
+      copyPlanBtn.className = 'btn';
+      copyPlanBtn.textContent = 'Copy Plan';
+      copyPlanBtn.addEventListener('click', async () => {
+        const lines = [
+          `Bowling Spells — ${team.name} vs ${match.opponent || 'Opposition'} (${totalInningsOvers} ov, max ${maxBowlerOv}/bowler)`,
+          `Bowled: ${spellsPlan.totalBowledText}/${totalInningsOvers} · Planned Rem: ${spellsPlan.plannedRemainingText} · ${spellsPlan.unassignedBalls === 0 ? 'All overs filled' : spellsPlan.overAllocated ? `Over by ${spellsPlan.unassignedText}` : `To fill: ${spellsPlan.unassignedText}`}`,
+          ''
+        ];
+        spellsPlan.spells.forEach((sp, i) => {
+          const stTxt = sp.status === 'done'
+            ? 'DONE'
+            : sp.status === 'active'
+              ? `${sp.bowledText} bowled, ${sp.remainingText} rem`
+              : `${sp.overs} ov`;
+          lines.push(`${i + 1}. ${sp.bowler} — ${sp.overs} ov (${stTxt})`);
+        });
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'));
+          onToast?.('Bowling spells plan copied');
+        } catch {
+          onToast?.('Could not copy bowling plan');
+        }
+      });
+      spTools.appendChild(copyPlanBtn);
+    }
+
+    spHeaderRow.append(spStats, spTools);
+    spBody.appendChild(spHeaderRow);
+
+    const saveSpells = (nextSpells) => {
+      persistMatch({ bowlingSpells: nextSpells }, true);
+      render();
+    };
+
+    if (!spellsPlan.spells.length) {
+      const emp = document.createElement('p');
+      emp.className = 'muted';
+      emp.style.margin = '0';
+      emp.textContent = `Add bowling spells below in order to allocate all ${totalInningsOvers} overs. As overs are bowled, spells update automatically to show remaining overs.`;
+      spBody.appendChild(emp);
+    } else {
+      const spList = document.createElement('div');
+      spList.className = 'gd-order-list';
+      spellsPlan.spells.forEach((sp, idx) => {
+        const row = document.createElement('div');
+        row.className = `gd-spell-row${sp.status === 'done' ? ' spell-done' : sp.status === 'active' ? ' spell-active' : ''}`;
+
+        const left = document.createElement('div');
+        left.className = 'gd-spell-main';
+        const num = document.createElement('span');
+        num.className = 'gd-order-num';
+        num.textContent = `${idx + 1}.`;
+        const bName = document.createElement('strong');
+        bName.className = 'gd-order-name';
+        bName.textContent = sp.bowler;
+        const stPill = document.createElement('span');
+        stPill.className = `pill gd-pair-pill ${sp.status === 'done' ? 'pill-ok' : sp.status === 'active' ? 'pill-warn' : ''}`;
+        stPill.textContent = sp.status === 'done'
+          ? `Done (${sp.bowledText}/${sp.overs})`
+          : sp.status === 'active'
+            ? `${sp.bowledText} bowled · ${sp.remainingText} rem`
+            : `${sp.overs} ov rem`;
+        left.append(num, bName, stPill);
+        if (sp.bowlerOverQuota) {
+          const qWarn = document.createElement('span');
+          qWarn.className = 'pill pill-err gd-pair-pill';
+          qWarn.textContent = `>${maxBowlerOv} max`;
+          left.appendChild(qWarn);
+        }
+
+        const ctrl = document.createElement('div');
+        ctrl.className = 'gd-order-btns';
+
+        const decB = document.createElement('button');
+        decB.type = 'button';
+        decB.className = 'btn gd-ord-btn';
+        decB.textContent = '−';
+        decB.setAttribute('aria-label', `Decrease overs for ${sp.bowler}`);
+        decB.disabled = sp.overs <= 1;
+        decB.addEventListener('click', () => {
+          const next = rawSpells.map((item, i) => (i === idx ? { ...item, overs: Math.max(1, (Number(item.overs) || 1) - 1) } : item));
+          saveSpells(next);
+        });
+
+        const ovDisp = document.createElement('span');
+        ovDisp.className = 'gd-spell-ov';
+        ovDisp.textContent = `${sp.overs}ov`;
+
+        const incB = document.createElement('button');
+        incB.type = 'button';
+        incB.className = 'btn gd-ord-btn';
+        incB.textContent = '+';
+        incB.setAttribute('aria-label', `Increase overs for ${sp.bowler}`);
+        incB.disabled = sp.overs >= totalInningsOvers;
+        incB.addEventListener('click', () => {
+          const next = rawSpells.map((item, i) => (i === idx ? { ...item, overs: Math.min(totalInningsOvers, (Number(item.overs) || 1) + 1) } : item));
+          saveSpells(next);
+        });
+
+        const upB = document.createElement('button');
+        upB.type = 'button';
+        upB.className = 'btn gd-ord-btn';
+        upB.textContent = '↑';
+        upB.setAttribute('aria-label', `Move spell ${idx + 1} up`);
+        upB.disabled = idx === 0;
+        upB.addEventListener('click', () => {
+          const next = [...rawSpells];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          saveSpells(next);
+        });
+
+        const dnB = document.createElement('button');
+        dnB.type = 'button';
+        dnB.className = 'btn gd-ord-btn';
+        dnB.textContent = '↓';
+        dnB.setAttribute('aria-label', `Move spell ${idx + 1} down`);
+        dnB.disabled = idx === rawSpells.length - 1;
+        dnB.addEventListener('click', () => {
+          const next = [...rawSpells];
+          [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+          saveSpells(next);
+        });
+
+        const rmB = document.createElement('button');
+        rmB.type = 'button';
+        rmB.className = 'btn btn-danger-soft gd-ord-btn';
+        rmB.textContent = '×';
+        rmB.setAttribute('aria-label', `Remove spell ${idx + 1}`);
+        rmB.addEventListener('click', () => {
+          saveSpells(rawSpells.filter((_, i) => i !== idx));
+        });
+
+        ctrl.append(decB, ovDisp, incB, upB, dnB, rmB);
+        row.append(left, ctrl);
+        spList.appendChild(row);
+      });
+      spBody.appendChild(spList);
+    }
+
+    // Add Spell bar
+    const addRow = document.createElement('div');
+    addRow.className = 'gd-spell-add-row';
+
+    const bSel = document.createElement('select');
+    bSel.className = 'ctrl-select';
+    bSel.setAttribute('aria-label', 'Select bowler for spell');
+    if (!xiOrdered.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'Select players in Squad first';
+      bSel.appendChild(o);
+      bSel.disabled = true;
+    } else {
+      for (const nm of xiOrdered) {
+        const o = document.createElement('option');
+        o.value = nm;
+        const bt = spellsPlan.bowlerTotals.get(nm.toLowerCase());
+        const plannedOv = bt ? formatBallsToOvers(bt.effectiveBalls) : '0';
+        o.textContent = `${nm} (${plannedOv}/${maxBowlerOv} ov)`;
+        if (local.newSpellBowler === nm) o.selected = true;
+        bSel.appendChild(o);
+      }
+      if (!local.newSpellBowler || !xiOrdered.includes(local.newSpellBowler)) {
+        local.newSpellBowler = xiOrdered[0];
+      }
+    }
+    bSel.addEventListener('change', () => { local.newSpellBowler = bSel.value; });
+
+    const ovSel = document.createElement('select');
+    ovSel.className = 'ctrl-select gd-spell-ov-sel';
+    ovSel.setAttribute('aria-label', 'Overs for spell');
+    const maxChoice = Math.min(10, Math.max(maxBowlerOv, 4));
+    for (let n = 1; n <= maxChoice; n++) {
+      const o = document.createElement('option');
+      o.value = String(n);
+      o.textContent = `${n} ov`;
+      if (Number(local.newSpellOvers) === n) o.selected = true;
+      ovSel.appendChild(o);
+    }
+    ovSel.addEventListener('change', () => { local.newSpellOvers = Number(ovSel.value) || 2; });
+
+    const addSpBtn = document.createElement('button');
+    addSpBtn.type = 'button';
+    addSpBtn.className = 'btn btn-primary';
+    addSpBtn.textContent = '+ Add Spell';
+    addSpBtn.disabled = !xiOrdered.length;
+    addSpBtn.addEventListener('click', () => {
+      const bowler = (bSel.value || local.newSpellBowler || '').trim();
+      if (!bowler) return;
+      const overs = Math.max(1, Number(ovSel.value) || Number(local.newSpellOvers) || 2);
+      const next = [
+        ...rawSpells,
+        { id: `sp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, bowler, overs }
+      ];
+      saveSpells(next);
+    });
+
+    addRow.append(bSel, ovSel, addSpBtn);
+    spBody.appendChild(addRow);
+
+    spDet.appendChild(spBody);
+    spCard.appendChild(spDet);
+    leftCol.appendChild(spCard);
 
     // Pre-Match Checklist
     const chkCard = document.createElement('section');

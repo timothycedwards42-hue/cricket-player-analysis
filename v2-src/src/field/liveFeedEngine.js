@@ -764,3 +764,114 @@ export async function fetchLiveMatchFeed(matchKey) {
     playerStats: !pmsRes.error && Array.isArray(pmsRes.data) ? pmsRes.data : []
   };
 }
+
+/**
+ * Evaluates an ordered list of planned bowling spells against actual live overs
+ * bowled so far, computing per-spell status ('done' | 'active' | 'upcoming'),
+ * per-bowler quota checks, and remaining unassigned innings overs.
+ */
+export function computeBowlingSpellsPlan({
+  spells = [],
+  totalOvers = 20,
+  maxOversPerBowler = 4,
+  bowledBallsByBowler = new Map()
+} = {}) {
+  const safeTotalOvers = Math.max(1, Number(totalOvers) || 20);
+  const safeMaxOvers = Math.max(1, Number(maxOversPerBowler) || 4);
+  const totalBalls = safeTotalOvers * 6;
+  const maxBowlerBalls = safeMaxOvers * 6;
+
+  const actualMap = new Map();
+  if (bowledBallsByBowler instanceof Map) {
+    for (const [k, v] of bowledBallsByBowler.entries()) {
+      const low = String(k || '').trim().toLowerCase();
+      if (low) actualMap.set(low, Math.max(0, Math.floor(Number(v) || 0)));
+    }
+  } else if (bowledBallsByBowler && typeof bowledBallsByBowler === 'object') {
+    for (const [k, v] of Object.entries(bowledBallsByBowler)) {
+      const low = String(k || '').trim().toLowerCase();
+      if (low) actualMap.set(low, Math.max(0, Math.floor(Number(v) || 0)));
+    }
+  }
+
+  let totalBowledBalls = 0;
+  for (const v of actualMap.values()) totalBowledBalls += v;
+
+  const remainingToConsume = new Map(actualMap);
+  const bowlerPlannedBalls = new Map();
+  const spellRows = [];
+  let plannedRemainingBalls = 0;
+  let totalPlannedBalls = 0;
+
+  for (const s of (Array.isArray(spells) ? spells : [])) {
+    if (!s || !String(s.bowler || '').trim()) continue;
+    const bowler = String(s.bowler).trim();
+    const low = bowler.toLowerCase();
+    const overs = Math.max(1, Math.floor(Number(s.overs) || 1));
+    const plannedBalls = overs * 6;
+    const availBowled = remainingToConsume.get(low) || 0;
+    const bowledBalls = Math.min(plannedBalls, availBowled);
+    remainingToConsume.set(low, Math.max(0, availBowled - bowledBalls));
+    const remainingBalls = Math.max(0, plannedBalls - bowledBalls);
+    const status = bowledBalls >= plannedBalls ? 'done' : bowledBalls > 0 ? 'active' : 'upcoming';
+
+    bowlerPlannedBalls.set(low, (bowlerPlannedBalls.get(low) || 0) + plannedBalls);
+    totalPlannedBalls += plannedBalls;
+    plannedRemainingBalls += remainingBalls;
+
+    spellRows.push({
+      id: s.id || `sp_${spellRows.length + 1}`,
+      bowler,
+      overs,
+      plannedBalls,
+      bowledBalls,
+      bowledText: formatBallsToOvers(bowledBalls),
+      remainingBalls,
+      remainingText: formatBallsToOvers(remainingBalls),
+      status
+    });
+  }
+
+  const bowlerTotals = new Map();
+  const allBowlerKeys = new Set([...actualMap.keys(), ...bowlerPlannedBalls.keys()]);
+  for (const low of allBowlerKeys) {
+    const actual = actualMap.get(low) || 0;
+    const planned = bowlerPlannedBalls.get(low) || 0;
+    const effective = Math.max(actual, planned);
+    bowlerTotals.set(low, {
+      bowledBalls: actual,
+      plannedBalls: planned,
+      effectiveBalls: effective,
+      overQuota: effective > maxBowlerBalls
+    });
+  }
+
+  for (const row of spellRows) {
+    const bt = bowlerTotals.get(row.bowler.toLowerCase());
+    row.bowlerOverQuota = Boolean(bt?.overQuota);
+    row.bowlerEffectiveOversText = formatBallsToOvers(bt?.effectiveBalls || row.plannedBalls);
+  }
+
+  const inningsRemainingBalls = Math.max(0, totalBalls - totalBowledBalls);
+  const accountedBalls = totalBowledBalls + plannedRemainingBalls;
+  const unassignedBalls = totalBalls - accountedBalls; // >0 to fill, 0 exact, <0 over-allocated
+
+  return {
+    totalOvers: safeTotalOvers,
+    maxOversPerBowler: safeMaxOvers,
+    totalBalls,
+    totalBowledBalls,
+    totalBowledText: formatBallsToOvers(totalBowledBalls),
+    totalPlannedBalls,
+    totalPlannedText: formatBallsToOvers(totalPlannedBalls),
+    inningsRemainingBalls,
+    inningsRemainingText: formatBallsToOvers(inningsRemainingBalls),
+    plannedRemainingBalls,
+    plannedRemainingText: formatBallsToOvers(plannedRemainingBalls),
+    unassignedBalls,
+    unassignedText: formatBallsToOvers(Math.abs(unassignedBalls)),
+    overAllocated: unassignedBalls < 0,
+    spells: spellRows,
+    bowlerTotals
+  };
+}
