@@ -27,7 +27,7 @@ export const TOSS_OPTIONS = [
 ];
 
 export const DEFAULT_MATCH_CHECKLIST = [
-  { id: 'kit', label: 'Kit, spare bats, balls & scorebook ready', done: false },
+  { id: 'kit', label: 'Kit, spare bats, balls & PlayCricket scorer ready', done: false },
   { id: 'pitch', label: 'Pitch, creases & boundary markers checked', done: false },
   { id: 'sheet', label: 'Team sheet & playing XI confirmed', done: false },
   { id: 'plan', label: 'Opening pair & bowling plan shared', done: false },

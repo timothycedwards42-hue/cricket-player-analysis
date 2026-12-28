@@ -1068,7 +1068,7 @@ a.btn:hover {
   }
 }
 
-/* GameDay & SCA Scorebook */
+/* GameDay & Live Feed */
 .gameday-grid {
   display: grid;
   grid-template-columns: 1fr;
