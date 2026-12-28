@@ -379,12 +379,13 @@ export function createGameDayPanel(container, {
         get(name) {
           const clean = String(name || '').trim();
           return byExact.get(clean.toLowerCase()) || byInit.get(normInitialKey(clean)) || null;
-        }
+        },
+        entries: () => byExact.entries()
       };
     }
 
     if (!match || !Array.isArray(match.innings)) {
-      return { get: () => null };
+      return { get: () => null, entries: () => [][Symbol.iterator]() };
     }
     for (const inn of match.innings) {
       const stats = computeInningsStats(inn);
@@ -407,7 +408,8 @@ export function createGameDayPanel(container, {
       get(name) {
         const clean = String(name || '').trim();
         return byExact.get(clean.toLowerCase()) || byInit.get(normInitialKey(clean)) || null;
-      }
+      },
+      entries: () => byExact.entries()
     };
   }
 
@@ -741,12 +743,24 @@ export function createGameDayPanel(container, {
       ? match.selectedPlayers.filter(Boolean)
       : squadEarly;
     const rotMapEarly = buildPlayerRotationMap(match, team);
-    const bowledBallsByBowler = new Map();
-    for (const [nm, info] of rotMapEarly.entries()) {
-      const b = parseOversToBalls(info?.bowledOvers);
-      if (b > 0) bowledBallsByBowler.set(nm.toLowerCase(), b);
-    }
     const rawSpells = Array.isArray(match.bowlingSpells) ? match.bowlingSpells : [];
+    const bowledBallsByBowler = new Map();
+    if (typeof rotMapEarly?.entries === 'function') {
+      for (const [nm, info] of rotMapEarly.entries()) {
+        const b = parseOversToBalls(info?.bowledOvers);
+        if (b > 0) bowledBallsByBowler.set(nm.toLowerCase(), b);
+      }
+    }
+    for (const sp of rawSpells) {
+      const nm = String(sp?.bowler || '').trim();
+      if (!nm) continue;
+      const low = nm.toLowerCase();
+      if (!bowledBallsByBowler.has(low)) {
+        const info = rotMapEarly?.get?.(nm);
+        const b = parseOversToBalls(info?.bowledOvers);
+        if (b > 0) bowledBallsByBowler.set(low, b);
+      }
+    }
     const totalInningsOvers = Math.max(1, Number(match.oversLimit) || 20);
     const maxBowlerOv = Math.max(1, Number(match.maxOversPerBowler) || 4);
     const spellsPlan = computeBowlingSpellsPlan({
