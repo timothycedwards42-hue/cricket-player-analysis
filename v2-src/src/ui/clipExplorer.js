@@ -46,9 +46,7 @@ function extractClipFlags(clip) {
     const impactScore = impRaw !== null && impRaw !== undefined && impRaw !== '' && Number.isFinite(Number(impRaw))
       ? Number(impRaw)
       : null;
-    const bucket = (tone === 'risk' || (tone === 'issue' && impactScore !== null && impactScore >= 8))
-      ? 'risk'
-      : tone;
+    const bucket = tone;
     const pillar = String(f?.pillar || '').trim() || 'General';
     const labelKey = normalizeFlagKey(label);
     out.push({
@@ -621,7 +619,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     toneSeg.className = 'segmented';
     toneSeg.setAttribute('role', 'group');
     toneSeg.setAttribute('aria-label', 'Filter severity');
-    for (const [val, lbl] of [['all', 'All'], ['positive', 'Strengths'], ['issue', 'Weaknesses'], ['risk', 'Risks / Critical']]) {
+    for (const [val, lbl] of [['all', 'All'], ['positive', 'Strengths'], ['issue', 'Weaknesses'], ['risk', 'Risks']]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `seg-btn${filters.toneFilter === val ? ' active' : ''}`;
@@ -660,7 +658,7 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
     allThemeOpt.textContent = `All Themes / Flags (${cloudItems.length})`;
     themeSel.appendChild(allThemeOpt);
     const bucketDefs = [
-      ['risk', 'Risks / Critical (impact ≥ 8)'],
+      ['risk', 'Risks'],
       ['issue', 'Weaknesses'],
       ['positive', 'Strengths']
     ];
