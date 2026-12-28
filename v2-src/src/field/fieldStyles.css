@@ -1632,6 +1632,70 @@ a.btn:hover {
   stroke-width: 1;
 }
 
+.gd-order-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.gd-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gd-order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+}
+
+.gd-order-num {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 22px;
+}
+
+.gd-order-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gd-pair-pill {
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+.gd-order-btns {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.gd-ord-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 7px;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
 @media print {
   :root {
     color-scheme: light;

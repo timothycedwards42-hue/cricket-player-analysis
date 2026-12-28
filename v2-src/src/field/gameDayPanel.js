@@ -1,11 +1,9 @@
 import { confirmDialog, promptDialog } from '../ui/dialogs.js';
 import {
   MATCH_FORMAT_PRESETS,
-  TOSS_OPTIONS,
   DEFAULT_MATCH_CHECKLIST,
   createMatchRecord,
-  computeInningsStats,
-  buildScorecardText
+  computeInningsStats
 } from './scorebookEngine.js';
 import {
   formatBallsToOvers,
@@ -205,6 +203,52 @@ export function createGameDayPanel(container, {
     }
   }
 
+  function buildTeamSheetText(team, match) {
+    if (!match) return '';
+    const teamName = team?.name || match.teamName || 'Team';
+    const opp = match.opponent || 'Opposition';
+    const isS1 = /\b(stage\s*1|s1|u10)\b/i.test(`${teamName} ${opp}`);
+    const lines = [];
+    lines.push(`${teamName} vs ${opp}`);
+    const meta = [
+      match.date || '',
+      match.round ? `Round ${match.round}` : '',
+      match.venue || ''
+    ].filter(Boolean).join(' · ');
+    if (meta) lines.push(meta);
+    lines.push('');
+
+    const xi = Array.isArray(match.selectedPlayers) ? match.selectedPlayers : [];
+    if (xi.length) {
+      lines.push(isS1 ? `Playing Squad & Batting Pairs (${xi.length}):` : `Playing XI / Batting Order (${xi.length}):`);
+      xi.forEach((nm, idx) => {
+        const roles = [nm === match.captain ? 'C' : '', nm === match.keeper ? 'WK' : ''].filter(Boolean).join('/');
+        const pairTag = isS1 ? ` [Pair ${Math.floor(idx / 2) + 1}]` : '';
+        lines.push(`${idx + 1}. ${nm}${roles ? ` (${roles})` : ''}${pairTag}`);
+      });
+    } else {
+      lines.push('Playing XI: TBC');
+    }
+
+    if (match.maxOversPerBowler) {
+      lines.push('');
+      lines.push(`Max overs per bowler: ${match.maxOversPerBowler}`);
+    }
+    if (match.notes && String(match.notes).trim()) {
+      lines.push('');
+      lines.push('Coach Notes:');
+      lines.push(String(match.notes).trim());
+    }
+    return lines.join('\n').trim();
+  }
+
+  function parseOversToBalls(oversText) {
+    const parts = String(oversText || '0').split('.');
+    const ov = Math.max(0, parseInt(parts[0], 10) || 0);
+    const b = Math.max(0, Math.min(5, parseInt(parts[1], 10) || 0));
+    return ov * 6 + b;
+  }
+
   function normInitialKey(raw) {
     const parts = String(raw || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!parts.length) return '';
@@ -212,7 +256,7 @@ export function createGameDayPanel(container, {
     return `${parts[0][0]} ${parts[parts.length - 1]}`;
   }
 
-  async function pullLiveRotationForTeam(team) {
+  async function pullLiveRotationForTeam(team, match = null) {
     if (!team || !team.name) return;
     const online = getState?.().online !== false;
     if (!online) {
@@ -223,20 +267,31 @@ export function createGameDayPanel(container, {
     local.liveError = '';
     render();
     try {
-      const pcMatches = await fetchTeamPlayCricketMatches(team.name, 10);
-      const latest = pcMatches[0] || null;
-      if (!latest) {
+      const pcMatches = await fetchTeamPlayCricketMatches(team.name, 20);
+      let target = null;
+      if (match) {
+        if (match.playCricketMatchId) {
+          target = pcMatches.find((m) => String(m.match_id || '') === String(match.playCricketMatchId)) || null;
+        }
+        if (!target && match.date) {
+          const dt = String(match.date).slice(0, 10);
+          const oppLow = String(match.opponent || '').trim().toLowerCase();
+          target = pcMatches.find((m) => String(m.match_date || '').slice(0, 10) === dt && (!oppLow || String(m.opponent || '').trim().toLowerCase() === oppLow)) || null;
+        }
+      }
+      if (!target) target = pcMatches[0] || null;
+      if (!target) {
         local.liveMatch = null;
         local.liveFeed = null;
         local.liveTeamKey = team.name.toLowerCase();
         onToast?.('No PlayCricket matches found for this team');
         return;
       }
-      const feed = await fetchLiveMatchFeed(latest.id);
-      local.liveMatch = latest;
+      const feed = await fetchLiveMatchFeed(target.id);
+      local.liveMatch = target;
       local.liveFeed = feed;
       local.liveTeamKey = team.name.toLowerCase();
-      onToast?.(`Loaded live stats vs ${latest.opponent || 'Opposition'}`);
+      onToast?.(`Loaded live rotation vs ${target.opponent || 'Opposition'}`);
     } catch (err) {
       local.liveError = err?.message || 'Could not pull live PlayCricket stats.';
       onToast?.(local.liveError);
@@ -455,16 +510,39 @@ export function createGameDayPanel(container, {
         onSelectMatch?.(team.name, match.id);
         onOpenScorebook?.();
       });
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'btn btn-primary';
+      shareBtn.textContent = 'Share Team Sheet';
+      shareBtn.title = 'Share Playing XI / Batting Order and match details';
+      shareBtn.addEventListener('click', async () => {
+        const text = buildTeamSheetText(team, match);
+        const title = `${team?.name || 'Team'} vs ${match.opponent || 'Opposition'}`;
+        if (typeof navigator.share === 'function') {
+          try {
+            await navigator.share({ title, text });
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          onToast?.('Team sheet copied — ready to paste');
+        } catch {
+          onToast?.('Could not share team sheet');
+        }
+      });
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'btn';
-      copyBtn.textContent = 'Copy Summary';
+      copyBtn.textContent = 'Copy Team Sheet';
       copyBtn.addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(buildScorecardText(match));
-          onToast?.('Match summary copied');
+          await navigator.clipboard.writeText(buildTeamSheetText(team, match));
+          onToast?.('Team sheet copied');
         } catch {
-          onToast?.('Could not copy summary');
+          onToast?.('Could not copy team sheet');
         }
       });
       const delBtn = document.createElement('button');
@@ -477,7 +555,7 @@ export function createGameDayPanel(container, {
         onSelectMatch?.(team.name, '');
         render();
       });
-      acts.append(openScoreBtn, copyBtn, delBtn);
+      acts.append(openScoreBtn, shareBtn, copyBtn, delBtn);
     }
 
     selCard.append(selRow, acts);
@@ -629,66 +707,6 @@ export function createGameDayPanel(container, {
     venLbl.textContent = 'Venue';
     venLbl.appendChild(venEdit);
 
-    const tossSel = document.createElement('select');
-    tossSel.className = 'ctrl-select';
-    for (const t of TOSS_OPTIONS) {
-      const o = document.createElement('option');
-      o.value = t.id;
-      o.textContent = t.label;
-      if ((match.toss || '') === t.id) o.selected = true;
-      tossSel.appendChild(o);
-    }
-    tossSel.addEventListener('change', () => {
-      const val = tossSel.value;
-      // Auto-align batting/bowling order if no balls bowled yet
-      const hasBalls = (match.innings || []).some((inn) => Array.isArray(inn?.balls) && inn.balls.length > 0);
-      let nextInns = match.innings;
-      if (!hasBalls && val) {
-        const weBatFirst = val === 'won_bat' || val === 'lost_bat';
-        nextInns = [
-          { ...(match.innings?.[0] || {}), battingTeam: weBatFirst ? team.name : (match.opponent || 'Opp'), bowlingTeam: weBatFirst ? (match.opponent || 'Opp') : team.name },
-          { ...(match.innings?.[1] || {}), battingTeam: weBatFirst ? (match.opponent || 'Opp') : team.name, bowlingTeam: weBatFirst ? team.name : (match.opponent || 'Opp') }
-        ];
-      }
-      persistMatch({ toss: val, innings: nextInns }, true);
-      render();
-    });
-    const tossLbl = document.createElement('label');
-    tossLbl.className = 'field-label';
-    tossLbl.textContent = 'Toss';
-    tossLbl.appendChild(tossSel);
-
-    const statusSel = document.createElement('select');
-    statusSel.className = 'ctrl-select';
-    for (const [val, lbl] of [['pre_match', 'Pre-Match'], ['in_progress', 'In Progress'], ['complete', 'Complete']]) {
-      const o = document.createElement('option');
-      o.value = val;
-      o.textContent = lbl;
-      if ((match.status || 'pre_match') === val) o.selected = true;
-      statusSel.appendChild(o);
-    }
-    statusSel.addEventListener('change', () => { persistMatch({ status: statusSel.value }, true); });
-    const statusLbl = document.createElement('label');
-    statusLbl.className = 'field-label';
-    statusLbl.textContent = 'Status';
-    statusLbl.appendChild(statusSel);
-
-    const ovIn = document.createElement('input');
-    ovIn.type = 'number';
-    ovIn.className = 'ctrl-input';
-    ovIn.min = '1';
-    ovIn.max = '90';
-    ovIn.value = String(match.oversLimit || 20);
-    ovIn.addEventListener('change', () => {
-      const val = Math.max(1, Number(ovIn.value) || 20);
-      const nextInns = (match.innings || []).map((inn) => ({ ...inn, oversLimit: val }));
-      persistMatch({ oversLimit: val, innings: nextInns }, true);
-    });
-    const ovLbl = document.createElement('label');
-    ovLbl.className = 'field-label';
-    ovLbl.textContent = 'Overs Limit';
-    ovLbl.appendChild(ovIn);
-
     const maxBwlIn = document.createElement('input');
     maxBwlIn.type = 'number';
     maxBwlIn.className = 'ctrl-input';
@@ -697,27 +715,14 @@ export function createGameDayPanel(container, {
     maxBwlIn.value = String(match.maxOversPerBowler || 4);
     maxBwlIn.addEventListener('change', () => {
       persistMatch({ maxOversPerBowler: Math.max(1, Number(maxBwlIn.value) || 4) }, true);
+      render();
     });
     const maxBwlLbl = document.createElement('label');
     maxBwlLbl.className = 'field-label';
     maxBwlLbl.textContent = 'Max Ov / Bowler';
     maxBwlLbl.appendChild(maxBwlIn);
 
-    const retIn = document.createElement('input');
-    retIn.type = 'number';
-    retIn.className = 'ctrl-input';
-    retIn.min = '0';
-    retIn.max = '200';
-    retIn.value = String(match.retireBalls || 0);
-    retIn.addEventListener('change', () => {
-      persistMatch({ retireBalls: Math.max(0, Number(retIn.value) || 0) }, true);
-    });
-    const retLbl = document.createElement('label');
-    retLbl.className = 'field-label';
-    retLbl.textContent = 'Retire Balls (0 = off)';
-    retLbl.appendChild(retIn);
-
-    dGrid.append(oppLbl, venLbl, tossLbl, statusLbl, ovLbl, maxBwlLbl, retLbl);
+    dGrid.append(oppLbl, venLbl, maxBwlLbl);
     detCard.append(dTitle, dGrid);
     leftCol.appendChild(detCard);
 
@@ -865,6 +870,71 @@ export function createGameDayPanel(container, {
       }
       xiCard.appendChild(chipWrap);
     }
+
+    const xiArr = Array.isArray(match.selectedPlayers) ? match.selectedPlayers.filter(Boolean) : [];
+    if (xiArr.length) {
+      const isStage1Team = /\b(stage\s*1|s1|u10)\b/i.test(`${team?.name || ''} ${match.opponent || ''}`);
+      const ordWrap = document.createElement('div');
+      ordWrap.className = 'gd-order-wrap';
+      const ordLbl = document.createElement('span');
+      ordLbl.className = 'section-label';
+      ordLbl.textContent = isStage1Team ? 'Batting Order & Pairs' : 'Batting Order';
+      ordWrap.appendChild(ordLbl);
+
+      const ordList = document.createElement('div');
+      ordList.className = 'gd-order-list';
+      xiArr.forEach((nm, idx) => {
+        const row = document.createElement('div');
+        row.className = 'gd-order-row';
+        const num = document.createElement('span');
+        num.className = 'gd-order-num';
+        num.textContent = `${idx + 1}.`;
+        const nameEl = document.createElement('span');
+        nameEl.className = 'gd-order-name';
+        const roles = [nm === match.captain ? 'C' : '', nm === match.keeper ? 'WK' : ''].filter(Boolean).join('/');
+        nameEl.textContent = roles ? `${nm} (${roles})` : nm;
+        row.append(num, nameEl);
+
+        if (isStage1Team) {
+          const pTag = document.createElement('span');
+          pTag.className = 'pill gd-pair-pill';
+          pTag.textContent = `Pair ${Math.floor(idx / 2) + 1}`;
+          row.appendChild(pTag);
+        }
+
+        const btns = document.createElement('div');
+        btns.className = 'gd-order-btns';
+        const upB = document.createElement('button');
+        upB.type = 'button';
+        upB.className = 'btn gd-ord-btn';
+        upB.textContent = '↑';
+        upB.setAttribute('aria-label', `Move ${nm} up`);
+        upB.disabled = idx === 0;
+        upB.addEventListener('click', () => {
+          const next = [...xiArr];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          persistMatch({ selectedPlayers: next }, true);
+          render();
+        });
+        const dnB = document.createElement('button');
+        dnB.type = 'button';
+        dnB.className = 'btn gd-ord-btn';
+        dnB.textContent = '↓';
+        dnB.setAttribute('aria-label', `Move ${nm} down`);
+        dnB.disabled = idx === xiArr.length - 1;
+        dnB.addEventListener('click', () => {
+          const next = [...xiArr];
+          [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+          persistMatch({ selectedPlayers: next }, true);
+          render();
+        });
+        btns.append(upB, dnB);
+        row.appendChild(btns);
+        ordList.appendChild(row);
+      });
+      ordWrap.appendChild(ordList);
+      xiCard.appendChild(ordWrap);
+    }
     rightCol.appendChild(xiCard);
 
     // Fair Rotation Board (pulls live from PlayCricket feed)
@@ -874,8 +944,9 @@ export function createGameDayPanel(container, {
     rotDet.className = 'field-details';
     rotDet.open = Boolean(local.rotationOpen);
     rotDet.addEventListener('toggle', () => { local.rotationOpen = rotDet.open; });
+    const maxBowlerOvers = Math.max(1, Number(match.maxOversPerBowler) || 4);
     const rotSum = document.createElement('summary');
-    rotSum.textContent = 'Fair Rotation & Overs Board (Live)';
+    rotSum.textContent = `Fair Rotation & Overs Board (Max ${maxBowlerOvers} ov/bowler)`;
     rotDet.appendChild(rotSum);
 
     const rotActs = document.createElement('div');
@@ -907,19 +978,18 @@ export function createGameDayPanel(container, {
       }
       rotInfo.textContent = `Live: vs ${m.opponent || 'Opp'}${m.match_date ? ` (${m.match_date})` : ''}${scoreTxt ? ` · ${scoreTxt}` : ''}`;
     } else {
-      rotInfo.textContent = 'Pull live PlayCricket batting & bowling figures for this team.';
+      rotInfo.textContent = 'Pull live PlayCricket batting & bowling figures to track fair overs.';
     }
     const pullBtn = document.createElement('button');
     pullBtn.type = 'button';
     pullBtn.className = 'btn btn-primary';
     pullBtn.disabled = local.liveLoading || st.online === false;
     pullBtn.textContent = local.liveLoading ? 'Pulling...' : (hasLiveForTeam ? 'Refresh Live' : 'Pull Live Stats');
-    pullBtn.addEventListener('click', () => pullLiveRotationForTeam(team));
+    pullBtn.addEventListener('click', () => pullLiveRotationForTeam(team, match));
     rotActs.append(rotInfo, pullBtn);
     rotDet.appendChild(rotActs);
 
     const rotMap = buildPlayerRotationMap(match, team);
-    const xiArr = Array.from(xiSet);
     if (!xiArr.length) {
       const emp = document.createElement('p');
       emp.className = 'muted';
@@ -927,10 +997,14 @@ export function createGameDayPanel(container, {
       emp.textContent = 'Select players above to track batting and bowling fairness during the match.';
       rotDet.appendChild(emp);
     } else {
+      const maxBalls = maxBowlerOvers * 6;
       const list = document.createElement('div');
       list.className = 'drill-queue';
       for (const nm of xiArr) {
         const info = rotMap.get(nm) || { batted: false, batSummary: '', bowledOvers: '0.0', wickets: 0 };
+        const ballsBowled = parseOversToBalls(info.bowledOvers);
+        const atMax = ballsBowled >= maxBalls;
+        const nearMax = !atMax && ballsBowled >= Math.max(6, maxBalls - 6);
         const row = document.createElement('div');
         row.className = 'drill-item';
         const head = document.createElement('div');
@@ -943,8 +1017,10 @@ export function createGameDayPanel(container, {
         batP.className = `pill ${info.batted ? 'pill-ok' : ''}`;
         batP.textContent = info.batted ? `Bat: ${info.batSummary}` : 'Yet to bat';
         const bowlP = document.createElement('span');
-        bowlP.className = `pill ${info.bowledOvers !== '0.0' ? 'pill-warn' : ''}`;
-        bowlP.textContent = info.bowledOvers !== '0.0' ? `Bowl: ${info.bowledOvers} ov (${info.wickets}w)` : '0.0 ov';
+        bowlP.className = `pill ${atMax ? 'pill-err' : nearMax ? 'pill-warn' : (ballsBowled > 0 ? 'pill-accent' : '')}`;
+        bowlP.textContent = ballsBowled > 0
+          ? `Bowl: ${info.bowledOvers}/${maxBowlerOvers} ov (${info.wickets}w)${atMax ? ' · MAX' : ''}`
+          : `0/${maxBowlerOvers} ov`;
         pills.append(batP, bowlP);
         head.append(leftN, pills);
         row.appendChild(head);
