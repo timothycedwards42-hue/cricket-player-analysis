@@ -12,6 +12,7 @@ import {
   flipFieldForHand,
   analyzeFieldSetup
 } from './fieldGeometry.js';
+import { fetchTeamSeasonRoster } from './liveFeedEngine.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -84,19 +85,71 @@ export function createFieldPlannerPanel(container, { getState, onSaveTeamFieldPl
     return { teams, team: pick };
   }
 
+  const seasonRosterByTeam = new Map();
+  let rosterLoadingKey = '';
+
+  function readCachedRoster(teamName) {
+    try {
+      const raw = localStorage.getItem(`cpa_gd_season_roster_v1:${String(teamName || '').trim().toLowerCase()}`);
+      const arr = raw ? JSON.parse(raw) : null;
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function ensureSeasonRoster(team) {
+    const name = String(team?.name || '').trim();
+    const key = name.toLowerCase();
+    if (!key || seasonRosterByTeam.has(key) || rosterLoadingKey === key) return;
+    const cached = readCachedRoster(name);
+    if (getState?.().online === false) {
+      seasonRosterByTeam.set(key, cached);
+      return;
+    }
+    rosterLoadingKey = key;
+    fetchTeamSeasonRoster(name)
+      .then((names) => {
+        const list = Array.isArray(names) && names.length ? names : cached;
+        seasonRosterByTeam.set(key, list);
+        if (list.length) {
+          try { localStorage.setItem(`cpa_gd_season_roster_v1:${key}`, JSON.stringify(list)); } catch {}
+        }
+      })
+      .catch(() => {
+        seasonRosterByTeam.set(key, cached);
+      })
+      .finally(() => {
+        if (rosterLoadingKey === key) rosterLoadingKey = '';
+        updateSelectedInspector();
+      });
+  }
+
   function getSquadNames(team) {
-    const fromTeam = Array.isArray(team?.players) ? team.players : [];
-    const fromDir = (getState?.().players || []).map((p) => p?.name).filter(Boolean);
+    if (!team) return [];
+    const key = String(team.name || '').trim().toLowerCase();
+    const fromTeam = Array.isArray(team.players) ? team.players : [];
+    const fromSeason = seasonRosterByTeam.has(key)
+      ? (seasonRosterByTeam.get(key) || [])
+      : readCachedRoster(team.name);
+    const fromGameDays = [];
+    if (Array.isArray(team.gameDays)) {
+      for (const m of team.gameDays) {
+        if (Array.isArray(m?.selectedPlayers)) fromGameDays.push(...m.selectedPlayers);
+        if (Array.isArray(m?.customPlayers)) fromGameDays.push(...m.customPlayers);
+      }
+    }
+    ensureSeasonRoster(team);
     const seen = new Set();
     const out = [];
-    for (const nm of [...fromTeam, ...fromDir]) {
+    for (const nm of [...fromTeam, ...fromSeason, ...fromGameDays]) {
       const clean = String(nm || '').trim();
       const low = clean.toLowerCase();
       if (!clean || seen.has(low)) continue;
       seen.add(low);
       out.push(clean);
     }
-    return out;
+    return out.sort((a, b) => a.localeCompare(b));
   }
 
   function getFielder(id) {
