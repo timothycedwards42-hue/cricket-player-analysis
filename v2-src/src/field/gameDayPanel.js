@@ -3,7 +3,6 @@ import {
   MATCH_FORMAT_PRESETS,
   TOSS_OPTIONS,
   DEFAULT_MATCH_CHECKLIST,
-  getFormatPreset,
   createMatchRecord,
   computeInningsStats,
   buildScorecardText
@@ -589,86 +588,9 @@ export function createGameDayPanel(container, {
     const grid = document.createElement('div');
     grid.className = 'gameday-grid';
 
-    // Left Column: Match Setup + Live Score Snapshot + Checklist
+    // Left Column: Match Details + Checklist
     const leftCol = document.createElement('div');
     leftCol.className = 'field-panel-wrap';
-
-    // Mini Score Snapshot (prefers live PlayCricket feed with Stage 1 +4 adjustment)
-    const snapCard = document.createElement('section');
-    snapCard.className = 'card score-hero';
-    const liveMatchesTeam = local.liveFeed && local.liveTeamKey === String(team.name || '').toLowerCase();
-    const liveInningsList = liveMatchesTeam && Array.isArray(local.liveFeed.innings) ? local.liveFeed.innings : [];
-    const liveStage1 = liveMatchesTeam ? isStage1MatchFeed(local.liveFeed) : false;
-
-    const buildScoreBox = (label, scoreText, metaText) => {
-      const box = document.createElement('div');
-      box.className = 'gd-inn-box';
-      const lbl = document.createElement('span');
-      lbl.className = 'section-label';
-      lbl.textContent = label;
-      const num = document.createElement('strong');
-      num.className = 'gd-score-num';
-      num.textContent = scoreText;
-      const meta = document.createElement('span');
-      meta.className = 'muted';
-      meta.textContent = metaText;
-      box.append(lbl, num, meta);
-      return box;
-    };
-
-    const snapHead = document.createElement('div');
-    snapHead.className = 'card-head';
-    const vsTitle = document.createElement('strong');
-    vsTitle.textContent = liveMatchesTeam && local.liveMatch?.opponent
-      ? `${team.name} vs ${local.liveMatch.opponent}`
-      : `${team.name} vs ${match.opponent || 'Opposition'}`;
-    const fmtPill = document.createElement('span');
-    fmtPill.className = `pill ${liveMatchesTeam ? 'pill-batting' : 'pill-accent'}`;
-    fmtPill.textContent = liveMatchesTeam
-      ? (liveStage1 ? 'Live · Stage 1' : 'Live PlayCricket')
-      : getFormatPreset(match.formatId).label;
-    snapHead.append(vsTitle, fmtPill);
-    snapCard.appendChild(snapHead);
-
-    const scoreRow = document.createElement('div');
-    scoreRow.className = 'gd-innings-strip';
-    if (liveInningsList.length) {
-      const delivs = Array.isArray(local.liveFeed.deliveries) ? local.liveFeed.deliveries : [];
-      liveInningsList.slice(0, 2).forEach((inn, idx) => {
-        const oppInn = liveInningsList[idx === 0 ? 1 : 0] || null;
-        const batName = inn.batting_team || (idx === 0 ? team.name : (local.liveMatch?.opponent || match.opponent || 'Opp'));
-        const calc = computeStage1InningsDisplay(inn, delivs, {
-          isStage1: liveStage1,
-          oppInningsNumber: oppInn?.innings_number
-        });
-        const bonusNote = calc.bonusRuns > 0 ? ` (+${calc.bonusRuns} bonus)` : '';
-        const ovText = inn.overs_faced ?? (calc.legalBalls ? formatBallsToOvers(calc.legalBalls) : '0.0');
-        scoreRow.appendChild(
-          buildScoreBox(
-            `${idx === 0 ? '1st' : '2nd'} · ${batName}`,
-            `${calc.displayScore}/${calc.displayWickets}`,
-            `${ovText} ov${bonusNote}`
-          )
-        );
-      });
-    } else {
-      const inn0 = computeInningsStats(match.innings?.[0]);
-      const inn1 = computeInningsStats(match.innings?.[1]);
-      scoreRow.append(
-        buildScoreBox(
-          `1st · ${match.innings?.[0]?.battingTeam || team.name}`,
-          `${inn0.runs}/${inn0.wickets}`,
-          `${inn0.oversText} ov · CRR ${inn0.crr}`
-        ),
-        buildScoreBox(
-          `2nd · ${match.innings?.[1]?.battingTeam || match.opponent || 'Opp'}`,
-          `${inn1.runs}/${inn1.wickets}`,
-          `${inn1.oversText} ov · CRR ${inn1.crr}`
-        )
-      );
-    }
-    snapCard.appendChild(scoreRow);
-    leftCol.appendChild(snapCard);
 
     // Match Details card
     const detCard = document.createElement('section');
