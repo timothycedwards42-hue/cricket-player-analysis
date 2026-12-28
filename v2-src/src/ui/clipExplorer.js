@@ -83,40 +83,83 @@ function buildClipSearchText(clip, flags) {
 
 function buildSparklineSvg(ratedChrono, onOpenClip) {
   const ns = 'http://www.w3.org/2000/svg';
-  const W = 540;
-  const H = 96;
-  const padL = 26;
-  const padR = 14;
-  const padT = 10;
-  const padB = 18;
+  const W = 560;
+  const H = 156;
+  const padL = 32;
+  const padR = 18;
+  const padT = 18;
+  const padB = 24;
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
+
+  const ratings = ratedChrono.map((c) => Math.max(0, Math.min(10, Number(c.rating || 0))));
+  const rawMin = Math.min(...ratings);
+  const rawMax = Math.max(...ratings);
+
+  // Tight dynamic Y-axis around actual min/max (0.5 step padding, minimum span 2.0)
+  let yMin = Math.max(0, Math.floor((rawMin - 0.4) * 2) / 2);
+  let yMax = Math.min(10, Math.ceil((rawMax + 0.4) * 2) / 2);
+  if (yMax - yMin < 2.0) {
+    const mid = (rawMin + rawMax) / 2;
+    yMin = Math.max(0, Math.floor((mid - 1.0) * 2) / 2);
+    yMax = Math.min(10, yMin + 2.0);
+    if (yMax === 10) yMin = Math.max(0, 10 - 2.0);
+  }
+  const span = Math.max(0.5, yMax - yMin);
+  const step = span <= 3.0 ? 0.5 : (span <= 6.0 ? 1.0 : 2.0);
+  const ticks = [];
+  for (let v = yMin; v <= yMax + 0.001; v += step) {
+    ticks.push(Number(v.toFixed(1)));
+  }
+
+  const yFor = (val) => padT + innerH * (1 - (val - yMin) / span);
 
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.classList.add('explorer-sparkline');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Rating trend across filtered clips');
+  svg.setAttribute('aria-label', `Rating trend across filtered clips (scale ${yMin.toFixed(1)} to ${yMax.toFixed(1)})`);
 
-  // Horizontal guide lines (0, 5, 10)
-  for (const val of [0, 5, 10]) {
-    const y = padT + innerH * (1 - val / 10);
+  // Subtle area fill gradient
+  const defs = document.createElementNS(ns, 'defs');
+  const gradId = `exp-spark-grad-${Math.random().toString(36).slice(2, 7)}`;
+  const grad = document.createElementNS(ns, 'linearGradient');
+  grad.setAttribute('id', gradId);
+  grad.setAttribute('x1', '0');
+  grad.setAttribute('y1', '0');
+  grad.setAttribute('x2', '0');
+  grad.setAttribute('y2', '1');
+  const st1 = document.createElementNS(ns, 'stop');
+  st1.setAttribute('offset', '0%');
+  st1.setAttribute('stop-color', '#38bdf8');
+  st1.setAttribute('stop-opacity', '0.22');
+  const st2 = document.createElementNS(ns, 'stop');
+  st2.setAttribute('offset', '100%');
+  st2.setAttribute('stop-color', '#38bdf8');
+  st2.setAttribute('stop-opacity', '0.01');
+  grad.append(st1, st2);
+  defs.appendChild(grad);
+  svg.appendChild(defs);
+
+  // Horizontal guide lines
+  for (const val of ticks) {
+    const y = yFor(val);
     const line = document.createElementNS(ns, 'line');
     line.setAttribute('x1', String(padL));
     line.setAttribute('x2', String(W - padR));
     line.setAttribute('y1', y.toFixed(1));
     line.setAttribute('y2', y.toFixed(1));
     line.setAttribute('stroke', 'rgba(148, 163, 184, 0.16)');
-    line.setAttribute('stroke-dasharray', val === 5 ? '3 3' : '');
+    line.setAttribute('stroke-dasharray', val % 1 !== 0 ? '2 3' : '');
     svg.appendChild(line);
 
     const lbl = document.createElementNS(ns, 'text');
     lbl.setAttribute('x', String(padL - 6));
     lbl.setAttribute('y', (y + 3).toFixed(1));
     lbl.setAttribute('text-anchor', 'end');
-    lbl.setAttribute('fill', '#64748b');
-    lbl.setAttribute('font-size', '9');
-    lbl.textContent = String(val);
+    lbl.setAttribute('fill', '#94a3b8');
+    lbl.setAttribute('font-size', '9.5');
+    lbl.textContent = step < 1 ? val.toFixed(1) : String(Math.round(val));
     svg.appendChild(lbl);
   }
 
@@ -124,29 +167,38 @@ function buildSparklineSvg(ratedChrono, onOpenClip) {
     const x = ratedChrono.length === 1
       ? padL + innerW / 2
       : padL + (idx / (ratedChrono.length - 1)) * innerW;
-    const clamped = Math.max(0, Math.min(10, Number(c.rating || 0)));
-    const y = padT + innerH * (1 - clamped / 10);
+    const clamped = ratings[idx];
+    const y = yFor(clamped);
     return { x, y, clip: c, rating: clamped };
   });
 
   if (pts.length >= 2) {
-    const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const baseY = (padT + innerH).toFixed(1);
+    const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`;
+    const area = document.createElementNS(ns, 'path');
+    area.setAttribute('d', areaD);
+    area.setAttribute('fill', `url(#${gradId})`);
+    svg.appendChild(area);
+
     const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', pathD);
+    path.setAttribute('d', lineD);
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', '#38bdf8');
-    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-width', '2.2');
     path.setAttribute('stroke-linejoin', 'round');
     path.setAttribute('stroke-linecap', 'round');
     svg.appendChild(path);
   }
 
-  for (const p of pts) {
+  const showPointLabels = pts.length <= 18;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
     const color = p.rating >= 7.3 ? '#10b981' : (p.rating >= 5.5 ? '#f59e0b' : '#ef4444');
     const dot = document.createElementNS(ns, 'circle');
     dot.setAttribute('cx', p.x.toFixed(1));
     dot.setAttribute('cy', p.y.toFixed(1));
-    dot.setAttribute('r', '5');
+    dot.setAttribute('r', '4.8');
     dot.setAttribute('fill', color);
     dot.setAttribute('stroke', '#0b0f14');
     dot.setAttribute('stroke-width', '1.5');
@@ -156,6 +208,46 @@ function buildSparklineSvg(ratedChrono, onOpenClip) {
     dot.appendChild(title);
     dot.addEventListener('click', () => onOpenClip?.(p.clip.id, {}));
     svg.appendChild(dot);
+
+    if (showPointLabels) {
+      const valLbl = document.createElementNS(ns, 'text');
+      valLbl.setAttribute('x', p.x.toFixed(1));
+      const placeBelow = p.y < padT + 14;
+      valLbl.setAttribute('y', (placeBelow ? p.y + 14 : p.y - 8).toFixed(1));
+      valLbl.setAttribute('text-anchor', 'middle');
+      valLbl.setAttribute('fill', '#cbd5e1');
+      valLbl.setAttribute('font-size', '8.5');
+      valLbl.setAttribute('font-weight', '600');
+      valLbl.style.pointerEvents = 'none';
+      valLbl.textContent = p.rating.toFixed(1);
+      svg.appendChild(valLbl);
+    }
+  }
+
+  // First & last session date labels along bottom X-axis
+  if (pts.length >= 1) {
+    const firstDate = String(pts[0].clip.dateKey || '').trim();
+    const lastDate = String(pts[pts.length - 1].clip.dateKey || '').trim();
+    if (firstDate) {
+      const d1 = document.createElementNS(ns, 'text');
+      d1.setAttribute('x', String(padL));
+      d1.setAttribute('y', String(H - 6));
+      d1.setAttribute('text-anchor', 'start');
+      d1.setAttribute('fill', '#64748b');
+      d1.setAttribute('font-size', '9');
+      d1.textContent = firstDate;
+      svg.appendChild(d1);
+    }
+    if (lastDate && lastDate !== firstDate) {
+      const d2 = document.createElementNS(ns, 'text');
+      d2.setAttribute('x', String(W - padR));
+      d2.setAttribute('y', String(H - 6));
+      d2.setAttribute('text-anchor', 'end');
+      d2.setAttribute('fill', '#64748b');
+      d2.setAttribute('font-size', '9');
+      d2.textContent = lastDate;
+      svg.appendChild(d2);
+    }
   }
 
   return svg;
