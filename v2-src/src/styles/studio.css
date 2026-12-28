@@ -1075,10 +1075,11 @@ body.stage-fs-lock {
   pointer-events: auto;
 }
 
-.scrubber-dot.strength { background: var(--batting); }
-.scrubber-dot.risk { background: var(--danger); }
-.scrubber-dot.comment { background: #a78bfa; }
-.scrubber-dot:hover { transform: translateX(-50%) scale(1.3); }
+.scrubber-dot.weakness { background: var(--bowling); z-index: 3; }
+.scrubber-dot.strength { background: var(--batting); z-index: 2; }
+.scrubber-dot.risk { background: var(--danger); z-index: 4; }
+.scrubber-dot.comment { background: #a78bfa; z-index: 1; }
+.scrubber-dot:hover { transform: translateX(-50%) scale(1.3); z-index: 6; }
 
 /* Primary Coaching Bar */
 .toolbar-row {

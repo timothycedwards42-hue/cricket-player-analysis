@@ -1343,41 +1343,82 @@ export function createVideoWorkbench(container, {
 
     const findings = Array.isArray(wb.clip.report?.rankedFindings) ? wb.clip.report.rankedFindings : [];
     if (wb.frames.length > 1) {
+      const markerList = [];
+      const catPriority = { risk: 0, weakness: 1, strength: 2, comment: 3 };
       findings.forEach((f, idx) => {
         const ts = parseTimestampSec(f.timestamp);
         if (ts === null) return;
         const fIdx = findClosestFrameIndex(wb.frames, ts);
-        const pct = (fIdx / Math.max(1, wb.frames.length - 1)) * 100;
-        const dot = document.createElement('button');
-        dot.type = 'button';
-        const cat = String(f.category || '').toLowerCase();
-        dot.className = `scrubber-dot ${cat}`;
-        dot.style.left = `${pct}%`;
-        dot.title = `${f.themeKey || 'Finding'} (${f.timestamp})`;
-        dot.addEventListener('click', () => {
-          stopPlayback();
-          loadActiveFrame(fIdx);
-          highlightFinding(idx);
+        const tone = normalizeFlagTone(f.category);
+        const cat = tone === 'risk' ? 'risk' : (tone === 'positive' ? 'strength' : 'weakness');
+        markerList.push({
+          fIdx,
+          cat,
+          title: `${f.themeKey || 'Finding'} (${f.timestamp})`,
+          onClick: () => {
+            stopPlayback();
+            loadActiveFrame(fIdx);
+            highlightFinding(idx);
+          }
         });
-        markersLayer.appendChild(dot);
+      });
+      const coachFlags = Array.isArray(wb.clip.report?._frameFlags) ? wb.clip.report._frameFlags : [];
+      coachFlags.forEach((cf) => {
+        if (!cf || !String(cf.label || '').trim()) return;
+        const fIdx = Number(cf.frameIdx);
+        if (!Number.isFinite(fIdx) || fIdx < 0 || fIdx >= wb.frames.length) return;
+        const tone = normalizeFlagTone(cf.tone);
+        const cat = tone === 'risk' ? 'risk' : (tone === 'positive' ? 'strength' : 'weakness');
+        markerList.push({
+          fIdx,
+          cat,
+          title: `Coach: ${String(cf.label).trim()} (F${fIdx + 1})`,
+          onClick: () => {
+            stopPlayback();
+            loadActiveFrame(fIdx);
+          }
+        });
       });
       const pinnedComments = Array.isArray(wb.clip.report?._comments) ? wb.clip.report._comments : [];
       pinnedComments.forEach((c) => {
         if (c.frameIdx === null || c.frameIdx === undefined) return;
         const fIdx = Number(c.frameIdx);
         if (!Number.isFinite(fIdx) || fIdx < 0 || fIdx >= wb.frames.length) return;
-        const pct = (fIdx / Math.max(1, wb.frames.length - 1)) * 100;
-        const dot = document.createElement('button');
-        dot.type = 'button';
-        dot.className = 'scrubber-dot comment';
-        dot.style.left = `${pct}%`;
-        dot.title = `${c.author || 'Coach'}: ${String(c.text || '').slice(0, 80)}`;
-        dot.addEventListener('click', () => {
-          stopPlayback();
-          loadActiveFrame(fIdx);
+        markerList.push({
+          fIdx,
+          cat: 'comment',
+          title: `${c.author || 'Coach'}: ${String(c.text || '').slice(0, 80)}`,
+          onClick: () => {
+            stopPlayback();
+            loadActiveFrame(fIdx);
+          }
         });
-        markersLayer.appendChild(dot);
       });
+
+      const byFrame = new Map();
+      for (const m of markerList) {
+        if (!byFrame.has(m.fIdx)) byFrame.set(m.fIdx, []);
+        byFrame.get(m.fIdx).push(m);
+      }
+
+      for (const [fIdx, group] of byFrame.entries()) {
+        group.sort((a, b) => (catPriority[a.cat] ?? 9) - (catPriority[b.cat] ?? 9));
+        const pct = (fIdx / Math.max(1, wb.frames.length - 1)) * 100;
+        const n = group.length;
+        group.forEach((m, i) => {
+          const dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = `scrubber-dot ${m.cat}`;
+          dot.style.left = `${pct}%`;
+          if (n > 1) {
+            const offsetPx = Math.round((i - (n - 1) / 2) * 11);
+            dot.style.marginLeft = `${offsetPx}px`;
+          }
+          dot.title = m.title;
+          dot.addEventListener('click', m.onClick);
+          markersLayer.appendChild(dot);
+        });
+      }
     }
     scrubWrap.append(markersLayer, scrubberEl);
     leftPanel.appendChild(scrubWrap);
