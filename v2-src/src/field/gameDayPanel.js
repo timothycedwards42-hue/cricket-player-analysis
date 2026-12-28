@@ -307,7 +307,7 @@ export function createGameDayPanel(container, {
   function getSelectedTeamAndMatch() {
     const st = getState?.() || {};
     const teams = Array.isArray(st.teams) ? st.teams : [];
-    const preferred = st.activeMatchTeam || local.teamName;
+    const preferred = st.activeTeamName || st.activeMatchTeam || local.teamName;
     let team = null;
     if (preferred) {
       const needle = preferred.toLowerCase();
@@ -424,37 +424,6 @@ export function createGameDayPanel(container, {
     const selRow = document.createElement('div');
     selRow.className = 'field-row';
 
-    const teamLbl = document.createElement('label');
-    teamLbl.className = 'field-label';
-    teamLbl.textContent = 'Team';
-    const teamSel = document.createElement('select');
-    teamSel.className = 'ctrl-select';
-    teamSel.setAttribute('aria-label', 'Select team for GameDay');
-    if (!teams.length) {
-      const o = document.createElement('option');
-      o.value = '';
-      o.textContent = 'No cached teams';
-      teamSel.appendChild(o);
-      teamSel.disabled = true;
-    } else {
-      for (const t of teams) {
-        const o = document.createElement('option');
-        o.value = t.name;
-        const cnt = Array.isArray(t.gameDays) ? t.gameDays.length : 0;
-        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}${cnt ? ` (${cnt})` : ''}`;
-        if (team && t.name === team.name) o.selected = true;
-        teamSel.appendChild(o);
-      }
-    }
-    teamSel.addEventListener('change', () => {
-      local.teamName = teamSel.value;
-      const nextTeam = teams.find((t) => t.name === teamSel.value);
-      const firstMatchId = nextTeam?.gameDays?.[0]?.id || '';
-      onSelectMatch?.(teamSel.value, firstMatchId);
-      render();
-    });
-    teamLbl.appendChild(teamSel);
-
     const matchLbl = document.createElement('label');
     matchLbl.className = 'field-label';
     matchLbl.textContent = 'Match';
@@ -482,7 +451,7 @@ export function createGameDayPanel(container, {
     });
     matchLbl.appendChild(matchSel);
 
-    selRow.append(teamLbl, matchLbl);
+    selRow.append(matchLbl);
 
     const acts = document.createElement('div');
     acts.className = 'btn-group';

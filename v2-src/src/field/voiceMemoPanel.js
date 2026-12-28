@@ -97,7 +97,9 @@ export function createVoiceMemoPanel(container, {
     const players = Array.isArray(st.players) ? st.players : [];
     const teams = Array.isArray(st.teams) ? st.teams : [];
     if (!draft.playerName && players.length) draft.playerName = players[0].name || '';
-    if (!draft.teamName && teams.length) {
+    if (st.activeTeamName && teams.some((t) => t?.name === st.activeTeamName)) {
+      draft.teamName = st.activeTeamName;
+    } else if (!draft.teamName && teams.length) {
       const fav = teams.find((t) => t?.isFavorite);
       draft.teamName = (fav || teams[0]).name || '';
     }

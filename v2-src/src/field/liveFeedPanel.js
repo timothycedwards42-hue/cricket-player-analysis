@@ -187,13 +187,26 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
   function ensureTeam() {
     const teams = getPlayCricketTeams();
     if (!teams.length) return null;
-    if (local.teamName) {
-      const found = teams.find((t) => t.name.toLowerCase() === local.teamName.toLowerCase());
-      if (found) return found;
+    const globalName = String(getState?.().activeTeamName || '').trim();
+    const desired = globalName || local.teamName;
+    let pick = null;
+    if (desired) {
+      pick = teams.find((t) => t.name.toLowerCase() === desired.toLowerCase()) || null;
     }
-    const fav = teams.find((t) => t.isFavorite);
-    const pick = fav || teams[0];
-    local.teamName = pick.name;
+    if (!pick) {
+      pick = teams.find((t) => t.isFavorite) || teams[0];
+    }
+    if (pick && pick.name.toLowerCase() !== local.teamName.toLowerCase()) {
+      const hadPrev = Boolean(local.teamName);
+      local.teamName = pick.name;
+      local.matchId = '';
+      local.activeInnings = 1;
+      local.matches = [];
+      local.feed = { innings: [], deliveries: [], playerStats: [] };
+      if (hadPrev) {
+        window.setTimeout(() => loadMatches({ keepMatch: false }), 0);
+      }
+    }
     return pick;
   }
 
@@ -427,99 +440,6 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
     const selRow = document.createElement('div');
     selRow.className = 'field-row';
 
-    const tLbl = document.createElement('div');
-    tLbl.className = 'field-label';
-    const tLblText = document.createElement('span');
-    tLblText.textContent = 'PlayCricket Team';
-
-    const tFilter = document.createElement('input');
-    tFilter.type = 'search';
-    tFilter.className = 'ctrl-input live-team-filter';
-    tFilter.placeholder = 'Filter teams (e.g. Mosman, U10)...';
-    tFilter.setAttribute('aria-label', 'Filter PlayCricket teams');
-    tFilter.value = local.teamFilter;
-
-    const tSel = document.createElement('select');
-    tSel.className = 'ctrl-select';
-    tSel.setAttribute('aria-label', 'Select PlayCricket team');
-
-    const populateTeamOptions = () => {
-      const q = String(local.teamFilter || '').trim().toLowerCase();
-      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
-      const filtered = tokens.length
-        ? teams.filter((t) => {
-            const hay = String(t.name || '').toLowerCase();
-            return tokens.every((tok) => hay.includes(tok));
-          })
-        : teams;
-
-      tLblText.textContent = tokens.length
-        ? `PlayCricket Team (${filtered.length}/${teams.length})`
-        : 'PlayCricket Team';
-
-      tSel.innerHTML = '';
-      if (!teams.length) {
-        const o = document.createElement('option');
-        o.value = '';
-        o.textContent = 'No cached teams';
-        tSel.appendChild(o);
-        tSel.disabled = true;
-        return;
-      }
-      if (!filtered.length) {
-        const o = document.createElement('option');
-        o.value = '';
-        o.textContent = `No teams match "${local.teamFilter.trim()}"`;
-        tSel.appendChild(o);
-        tSel.disabled = true;
-        return;
-      }
-
-      tSel.disabled = false;
-      const activeInFiltered = Boolean(team && filtered.some((t) => t.name === team.name));
-      if (tokens.length && !activeInFiltered) {
-        const ph = document.createElement('option');
-        ph.value = '';
-        ph.textContent = `Select matching team (${filtered.length})...`;
-        ph.selected = true;
-        tSel.appendChild(ph);
-      }
-      for (const t of filtered) {
-        const o = document.createElement('option');
-        o.value = t.name;
-        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
-        if (team && t.name === team.name) o.selected = true;
-        tSel.appendChild(o);
-      }
-    };
-
-    populateTeamOptions();
-
-    tFilter.addEventListener('input', () => {
-      local.teamFilter = tFilter.value;
-      populateTeamOptions();
-    });
-    tFilter.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      const realOpts = Array.from(tSel.options).filter((o) => o.value);
-      if (realOpts.length === 1 && realOpts[0].value !== local.teamName) {
-        e.preventDefault();
-        local.teamName = realOpts[0].value;
-        local.matchId = '';
-        local.activeInnings = 1;
-        loadMatches({ keepMatch: false });
-      }
-    });
-
-    tSel.addEventListener('change', () => {
-      if (!tSel.value) return;
-      local.teamName = tSel.value;
-      local.matchId = '';
-      local.activeInnings = 1;
-      loadMatches({ keepMatch: false });
-    });
-    tLbl.append(tLblText, tFilter, tSel);
-
     const mLbl = document.createElement('label');
     mLbl.className = 'field-label';
     mLbl.textContent = 'Match';
@@ -550,7 +470,7 @@ export function createLiveFeedPanel(container, { getState, onToast } = {}) {
       loadFeed({ silent: false });
     });
     mLbl.appendChild(mSel);
-    selRow.append(tLbl, mLbl);
+    selRow.append(mLbl);
 
     // Poll interval bar + refresh
     const pollBar = document.createElement('div');

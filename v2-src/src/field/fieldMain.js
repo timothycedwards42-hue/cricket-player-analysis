@@ -37,6 +37,7 @@ const TABS = [
 
 const IOS_HINT_KEY = 'cpa_field_ios_hint_dismissed_v1';
 const SUNLIGHT_KEY = 'cpa_field_sunlight_mode_v1';
+const ACTIVE_TEAM_KEY = 'cpa_field_active_team_v1';
 
 function readBoolPref(key) {
   try { return localStorage.getItem(key) === '1'; } catch { return false; }
@@ -44,6 +45,14 @@ function readBoolPref(key) {
 
 function writeBoolPref(key, val) {
   try { localStorage.setItem(key, val ? '1' : '0'); } catch {}
+}
+
+function readStrPref(key) {
+  try { return String(localStorage.getItem(key) || '').trim(); } catch { return ''; }
+}
+
+function writeStrPref(key, val) {
+  try { localStorage.setItem(key, String(val || '').trim()); } catch {}
 }
 
 function applySunlightTheme(enabled) {
@@ -57,6 +66,8 @@ const state = {
   syncing: false,
   refreshing: false,
   activeTab: 'timer',
+  activeTeamName: readStrPref(ACTIVE_TEAM_KEY),
+  teamFilter: '',
   activeMatchTeam: '',
   activeMatchId: '',
   teams: [],
@@ -343,6 +354,87 @@ async function handleDeleteOutboxItem(id) {
   showToast('Removed queued item');
 }
 
+function resolveActiveTeamName() {
+  const teams = Array.isArray(state.teams) ? state.teams : [];
+  if (!teams.length) return '';
+  if (state.activeTeamName) {
+    const found = teams.find((t) => t && String(t.name || '').toLowerCase() === state.activeTeamName.toLowerCase());
+    if (found) {
+      state.activeTeamName = found.name;
+      return found.name;
+    }
+  }
+  const fav = teams.find((t) => t?.isFavorite);
+  const pick = (fav || teams[0])?.name || '';
+  state.activeTeamName = pick;
+  if (pick) writeStrPref(ACTIVE_TEAM_KEY, pick);
+  return pick;
+}
+
+function syncGlobalTeamBar() {
+  const sel = document.getElementById('fieldGlobalTeamSel');
+  const lbl = document.getElementById('fieldGlobalTeamLbl');
+  if (!sel) return;
+  const teams = Array.isArray(state.teams) ? state.teams : [];
+  const activeName = resolveActiveTeamName();
+  const q = String(state.teamFilter || '').trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const filtered = tokens.length
+    ? teams.filter((t) => {
+        const hay = String(t?.name || '').toLowerCase();
+        return tokens.every((tok) => hay.includes(tok));
+      })
+    : teams;
+
+  if (lbl) {
+    lbl.textContent = tokens.length ? `Team (${filtered.length}/${teams.length})` : 'Team';
+  }
+  sel.innerHTML = '';
+  if (!teams.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = 'No teams cached';
+    sel.appendChild(o);
+    sel.disabled = true;
+    return;
+  }
+  if (!filtered.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = `No teams match "${state.teamFilter.trim()}"`;
+    sel.appendChild(o);
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  const activeInFiltered = Boolean(activeName && filtered.some((t) => t.name === activeName));
+  if (tokens.length && !activeInFiltered) {
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = `Select matching team (${filtered.length})...`;
+    ph.selected = true;
+    sel.appendChild(ph);
+  }
+  for (const t of filtered) {
+    const o = document.createElement('option');
+    o.value = t.name;
+    o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
+    if (activeName && t.name === activeName) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+function setActiveTeam(teamName) {
+  const clean = String(teamName || '').trim();
+  if (!clean) return;
+  state.activeTeamName = clean;
+  state.activeMatchTeam = clean;
+  state.activeMatchId = '';
+  writeStrPref(ACTIVE_TEAM_KEY, clean);
+  syncGlobalTeamBar();
+  renderActivePanel();
+}
+
 function updateHeaderStatus() {
   const pill = document.getElementById('fieldConnPill');
   if (pill) {
@@ -572,6 +664,46 @@ function renderShell() {
   right.append(connPill, syncBtn, sunBtn, menuWrap);
   header.append(left, right);
 
+  // Global Team Selector Bar (shared across Timer, Memos, Field, GameDay, Live)
+  const teamBar = document.createElement('div');
+  teamBar.className = 'field-team-bar';
+  const teamBarLbl = document.createElement('label');
+  teamBarLbl.id = 'fieldGlobalTeamLbl';
+  teamBarLbl.className = 'field-team-bar-label';
+  teamBarLbl.setAttribute('for', 'fieldGlobalTeamSel');
+  teamBarLbl.textContent = 'Team';
+
+  const teamFilterIn = document.createElement('input');
+  teamFilterIn.type = 'search';
+  teamFilterIn.className = 'ctrl-input field-team-filter';
+  teamFilterIn.placeholder = 'Filter teams...';
+  teamFilterIn.setAttribute('aria-label', 'Filter teams');
+  teamFilterIn.value = state.teamFilter;
+
+  const teamSel = document.createElement('select');
+  teamSel.id = 'fieldGlobalTeamSel';
+  teamSel.className = 'ctrl-select field-team-select';
+  teamSel.setAttribute('aria-label', 'Active team for Field Mode');
+
+  teamFilterIn.addEventListener('input', () => {
+    state.teamFilter = teamFilterIn.value;
+    syncGlobalTeamBar();
+  });
+  teamFilterIn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const realOpts = Array.from(teamSel.options).filter((o) => o.value);
+    if (realOpts.length === 1 && realOpts[0].value !== state.activeTeamName) {
+      e.preventDefault();
+      setActiveTeam(realOpts[0].value);
+    }
+  });
+  teamSel.addEventListener('change', () => {
+    if (!teamSel.value) return;
+    setActiveTeam(teamSel.value);
+  });
+
+  teamBar.append(teamBarLbl, teamFilterIn, teamSel);
+
   // Tablist
   const tablist = document.createElement('nav');
   tablist.className = 'field-tablist';
@@ -667,7 +799,7 @@ function renderShell() {
   pScore.hidden = state.activeTab !== 'score';
 
   main.append(pTimer, pMemo, pField, pGameDay, pScore);
-  shell.append(header, tablist, main);
+  shell.append(header, teamBar, tablist, main);
   root.appendChild(shell);
 
   timerPanel = createTrainingTimerPanel(pTimer, {
@@ -704,11 +836,17 @@ function renderShell() {
   });
 
   if (pendingHashTeam || pendingHashSession) {
+    if (pendingHashTeam) {
+      state.activeTeamName = pendingHashTeam;
+      state.activeMatchTeam = pendingHashTeam;
+      writeStrPref(ACTIVE_TEAM_KEY, pendingHashTeam);
+    }
     timerPanel.setHashSelection({ teamName: pendingHashTeam, sessionId: pendingHashSession });
     pendingHashTeam = '';
     pendingHashSession = '';
   }
 
+  syncGlobalTeamBar();
   updateHeaderStatus();
   renderActivePanel();
   initializedShell = true;
@@ -756,6 +894,7 @@ async function refreshFromCloud({ silent = false } = {}) {
     }
     state.offlineBoot = false;
     await loadDataForField();
+    syncGlobalTeamBar();
     renderActivePanel();
     if (!silent) showToast('Refreshed from cloud');
   } catch (err) {

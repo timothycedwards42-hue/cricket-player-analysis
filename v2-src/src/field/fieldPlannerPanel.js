@@ -60,16 +60,27 @@ export function createFieldPlannerPanel(container, { getState, onSaveTeamFieldPl
   }
 
   function getSelectedTeam() {
-    const teams = getState?.().teams || [];
+    const st = getState?.() || {};
+    const teams = st.teams || [];
     if (!teams.length) return { teams: [], team: null };
-    if (local.teamName) {
-      const needle = local.teamName.toLowerCase();
+    const preferred = st.activeTeamName || local.teamName;
+    if (preferred) {
+      const needle = preferred.toLowerCase();
       const found = teams.find((t) => t && String(t.name || '').toLowerCase() === needle);
-      if (found) return { teams, team: found };
+      if (found) {
+        if (found.name !== local.teamName) {
+          local.teamName = found.name;
+          local.activePlanId = '';
+        }
+        return { teams, team: found };
+      }
     }
     const fav = teams.find((t) => t?.isFavorite);
     const pick = fav || teams[0];
-    local.teamName = pick.name;
+    if (pick.name !== local.teamName) {
+      local.teamName = pick.name;
+      local.activePlanId = '';
+    }
     return { teams, team: pick };
   }
 
@@ -517,34 +528,6 @@ export function createFieldPlannerPanel(container, { getState, onSaveTeamFieldPl
     const topRow = document.createElement('div');
     topRow.className = 'field-row';
 
-    const teamLbl = document.createElement('label');
-    teamLbl.className = 'field-label';
-    teamLbl.textContent = 'Team';
-    const teamSel = document.createElement('select');
-    teamSel.className = 'ctrl-select';
-    teamSel.setAttribute('aria-label', 'Select team for field planner');
-    if (!teams.length) {
-      const o = document.createElement('option');
-      o.value = '';
-      o.textContent = 'No cached teams';
-      teamSel.appendChild(o);
-      teamSel.disabled = true;
-    } else {
-      for (const t of teams) {
-        const o = document.createElement('option');
-        o.value = t.name;
-        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}`;
-        if (team && t.name === team.name) o.selected = true;
-        teamSel.appendChild(o);
-      }
-    }
-    teamSel.addEventListener('change', () => {
-      local.teamName = teamSel.value;
-      local.activePlanId = '';
-      render();
-    });
-    teamLbl.appendChild(teamSel);
-
     const presetLbl = document.createElement('label');
     presetLbl.className = 'field-label';
     presetLbl.textContent = 'Preset';
@@ -567,7 +550,7 @@ export function createFieldPlannerPanel(container, { getState, onSaveTeamFieldPl
       render();
     });
     presetLbl.appendChild(presetSel);
-    topRow.append(teamLbl, presetLbl);
+    topRow.append(presetLbl);
 
     const bar2 = document.createElement('div');
     bar2.className = 'card-head';

@@ -172,10 +172,20 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
   }
 
   function getSelectedTeamAndSession() {
-    const teams = getState?.().teams || [];
-    const team = pickInitialTeam(teams, local.teamName);
+    const st = getState?.() || {};
+    const teams = st.teams || [];
+    const desired = st.activeTeamName || local.teamName;
+    const team = pickInitialTeam(teams, desired);
     if (team && team.name !== local.teamName) {
       local.teamName = team.name;
+      local.sessionId = '';
+      local.activeIdx = 0;
+      local.remainingSec = null;
+      local.running = false;
+      local.endAtMs = 0;
+      persist();
+      ensureInterval();
+      syncWakeLock();
     }
     const sessions = Array.isArray(team?.trainingSessions) ? team.trainingSessions : [];
     let session = sessions.find((s) => s && s.id === local.sessionId) || null;
@@ -404,42 +414,6 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     const selRow = document.createElement('div');
     selRow.className = 'field-row';
 
-    const teamLbl = document.createElement('label');
-    teamLbl.className = 'field-label';
-    teamLbl.textContent = 'Team';
-    const teamSel = document.createElement('select');
-    teamSel.className = 'ctrl-select';
-    teamSel.setAttribute('aria-label', 'Select team for training timer');
-    if (!teams.length) {
-      const o = document.createElement('option');
-      o.value = '';
-      o.textContent = 'No cached teams';
-      teamSel.appendChild(o);
-      teamSel.disabled = true;
-    } else {
-      for (const t of teams) {
-        const o = document.createElement('option');
-        o.value = t.name;
-        const cnt = Array.isArray(t.trainingSessions) ? t.trainingSessions.length : 0;
-        o.textContent = `${t.isFavorite ? '★ ' : ''}${t.name}${cnt ? ` (${cnt})` : ''}`;
-        if (team && t.name === team.name) o.selected = true;
-        teamSel.appendChild(o);
-      }
-    }
-    teamSel.addEventListener('change', () => {
-      local.teamName = teamSel.value;
-      local.sessionId = '';
-      local.activeIdx = 0;
-      local.remainingSec = null;
-      local.running = false;
-      local.endAtMs = 0;
-      persist();
-      ensureInterval();
-      syncWakeLock();
-      render();
-    });
-    teamLbl.appendChild(teamSel);
-
     const sessLbl = document.createElement('label');
     sessLbl.className = 'field-label';
     sessLbl.textContent = 'Session';
@@ -474,7 +448,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     });
     sessLbl.appendChild(sessSel);
 
-    selRow.append(teamLbl, sessLbl);
+    selRow.append(sessLbl);
 
     const selActs = document.createElement('div');
     selActs.className = 'btn-group';

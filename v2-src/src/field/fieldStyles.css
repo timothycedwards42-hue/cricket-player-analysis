@@ -1814,6 +1814,7 @@ a.btn:hover {
   }
 
   .field-header,
+  .field-team-bar,
   .field-tablist,
   .toast,
   .btn,
@@ -1831,6 +1832,58 @@ a.btn:hover {
     break-inside: avoid;
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
+  }
+}
+
+.field-team-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.field-team-bar-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.field-team-filter {
+  flex: 0 1 180px;
+  min-width: 120px;
+  padding: 5px 9px;
+  font-size: 0.82rem;
+}
+
+.field-team-select {
+  flex: 1 1 220px;
+  min-width: 170px;
+  padding: 5px 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+:root[data-theme="sunlight"] .field-team-bar {
+  background: #f1f5f9;
+  border-bottom-color: #cbd5e1;
+}
+
+@media (max-width: 600px) {
+  .field-team-bar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .field-team-filter {
+    flex: 1 1 110px;
+  }
+  .field-team-select {
+    flex: 2 1 160px;
   }
 }
 
