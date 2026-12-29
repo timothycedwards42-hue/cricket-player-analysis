@@ -847,13 +847,12 @@ export function createTeamAnalyticsPanel({
     right.appendChild(rTtl);
 
     const bowlers = b.players
-      .filter((p) => p.ballsBowled >= 12)
-      .sort((a, b2) => b2.extrasPct - a.extrasPct)
-      .slice(0, 8);
+      .filter((p) => p.ballsBowled >= 6)
+      .sort((a, b2) => b2.extrasPct - a.extrasPct || a.name.localeCompare(b2.name));
     if (!bowlers.length) {
       const emp = document.createElement('div');
       emp.className = 'kpi-sub';
-      emp.textContent = 'No bowlers with 2+ overs yet.';
+      emp.textContent = 'No bowlers with 1+ over yet.';
       right.appendChild(emp);
     } else {
       const maxPct = Math.max(15, ...bowlers.map((x) => x.extrasPct));
