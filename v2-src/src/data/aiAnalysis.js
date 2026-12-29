@@ -1,6 +1,6 @@
 import { getLocalItem, getLocalJson, setLocalItem } from '../config.js';
 import { getGeminiConfig } from './playerMessage.js';
-import { TTP_PHASE_GUIDES, TTP_VENUE_LABELS, TTP_LEVEL_LABELS, buildPhilosophyPromptSummary } from './teamDrillLibrary.js';
+import { TTP_PHASE_GUIDES, TTP_VENUE_LABELS, TTP_LEVEL_LABELS, TTP_LEVEL_STAGE_RULES, buildPhilosophyPromptSummary } from './teamDrillLibrary.js';
 import { COACHING_PHILOSOPHY_STORAGE_KEY } from './coachingData.js';
 
 export function loadSavedPhilosophyDirective() {
@@ -1033,6 +1033,7 @@ export async function generateAiTeamSessionDraft({
   const phaseGuide = TTP_PHASE_GUIDES[phase] || TTP_PHASE_GUIDES.in_season;
   const venueLabel = TTP_VENUE_LABELS[venue] || venue;
   const levelLabel = TTP_LEVEL_LABELS[level] || level;
+  const stageRules = TTP_LEVEL_STAGE_RULES[level] || TTP_LEVEL_STAGE_RULES.youth;
   const philSummary = philosophy
     ? buildPhilosophyPromptSummary(philosophy)
     : loadSavedPhilosophyDirective();
@@ -1050,11 +1051,12 @@ Recommended Mix: ${phaseGuide.mix}
 Phase Guidance: ${phaseGuide.guidance}
 Venue Available: ${venueLabel}
 Level: ${levelLabel}
+Stage & Safety Guidelines: ${stageRules}
 Total Target Duration: ${safeTarget} minutes
 ${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${teamScratchpad ? `\nTeam Training Plan Notes & Ongoing Scratchpad:\n${teamScratchpad}\n` : ''}${teamStatsContext ? `\nTeam Match Results & Season Stats Context:\n${teamStatsContext}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
 RULES:
 1. Build 4 to 7 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes.
-2. Every drill MUST realistically work at the specified venue (${venueLabel}) and suit ${levelLabel} players (respect junior bowling workloads).
+2. Every drill MUST realistically work at the specified venue (${venueLabel}) and strictly obey the Stage & Safety Guidelines above for ${levelLabel} (pitch length, ball type, fielding exclusion zones, and junior bowling workload caps).
 3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "reflection".
 4. Where Team Notes, Previous Review, or Match/Stats trends highlight specific issues (e.g. frequent bowled/LBW dismissals, high wides/no-balls, or recent match weaknesses), tailor drills and coaching cues directly to address them.
 5. Return ONLY valid JSON with this exact shape:

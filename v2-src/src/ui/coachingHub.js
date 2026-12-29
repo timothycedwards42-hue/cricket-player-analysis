@@ -5,6 +5,7 @@ import {
   TTP_LEVEL_LABELS,
   TTP_PHASE_GUIDES,
   COACH_TRAINING_LIBRARY,
+  formatDrillAgeBadge,
   COACHING_PHILOSOPHY_PRESETS,
   DEFAULT_COACHING_PHILOSOPHY,
   PHILOSOPHY_FIELDS
@@ -3460,7 +3461,7 @@ export function createCoachingHub(container, {
       if (ch.libVenue !== 'all' && !(d.venues || []).includes(ch.libVenue)) return false;
       if (ch.libLevel !== 'all' && !(d.levels || []).includes(ch.libLevel)) return false;
       if (q) {
-        const hay = `${d.title} ${d.setup || ''} ${d.cues || ''} ${d.cue || ''} ${d.source || ''}`.toLowerCase();
+        const hay = `${d.title} ${d.equipment || ''} ${d.setup || ''} ${d.cues || ''} ${d.cue || ''} ${d.source || ''}`.toLowerCase();
         if (!q.split(/\s+/).every((tok) => hay.includes(tok))) return false;
       }
       return true;
@@ -3482,7 +3483,7 @@ export function createCoachingHub(container, {
       card.className = `plan-card drill-lib-card drill-collapsed cat-${String(d.category || 'batting').toLowerCase()}`;
 
       const hasDetails = Boolean(
-        (d.venues && d.venues.length) || d.players || d.setup || d.cues || d.cue
+        (d.venues && d.venues.length) || d.players || d.equipment || d.setup || d.cues || d.cue
       );
 
       const head = document.createElement('button');
@@ -3508,19 +3509,24 @@ export function createCoachingHub(container, {
       const cp = document.createElement('span');
       cp.className = `pill ${cm.cls}`;
       cp.textContent = cm.label;
+      const ap = document.createElement('span');
+      ap.className = 'pill';
+      ap.textContent = formatDrillAgeBadge(d.levels);
+      ap.title = (d.levels || []).map((lv) => TTP_LEVEL_LABELS[lv] || lv).join(' · ');
       const dp = document.createElement('span');
       dp.className = 'pill';
       dp.textContent = `${d.durationMin}m`;
       const sp = document.createElement('span');
       sp.className = `pill ${d.isCustom ? 'pill-batting' : ''}`;
       sp.textContent = d.isCustom ? 'Custom' : (d.source || 'Library');
-      badges.append(cp, dp, sp);
+      badges.append(cp, ap, dp, sp);
       head.append(titleWrap, badges);
       card.appendChild(head);
 
       const detailsBox = document.createElement('div');
       detailsBox.className = 'drill-card-details';
       const metaBits = [
+        (d.levels || []).map((lv) => TTP_LEVEL_LABELS[lv] || lv).join(' · '),
         (d.venues || []).map((v) => TTP_VENUE_LABELS[v] || v).join(' / '),
         d.players || ''
       ].filter(Boolean).join(' · ');
@@ -3529,6 +3535,12 @@ export function createCoachingHub(container, {
         mt.className = 'finding-meta';
         mt.textContent = metaBits;
         detailsBox.appendChild(mt);
+      }
+      if (d.equipment) {
+        const eq = document.createElement('div');
+        eq.className = 'finding-meta';
+        eq.textContent = `Equipment: ${d.equipment}`;
+        detailsBox.appendChild(eq);
       }
       if (d.setup) {
         const st = document.createElement('div');
