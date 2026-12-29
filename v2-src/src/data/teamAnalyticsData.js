@@ -1,0 +1,813 @@
+import { runExplorerReadonlySql } from './matchExplorerData.js';
+
+function sqlStr(val) {
+  return `'${String(val || '').replace(/'/g, "''")}'`;
+}
+
+function num(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function median(values) {
+  const arr = (Array.isArray(values) ? values : [])
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v))
+    .sort((a, b) => a - b);
+  if (!arr.length) return null;
+  const mid = Math.floor(arr.length / 2);
+  return arr.length % 2 === 1 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
+}
+
+function percentileRank(values, target, { lowerIsBetter = false } = {}) {
+  const arr = (Array.isArray(values) ? values : [])
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v));
+  const t = Number(target);
+  if (!arr.length || !Number.isFinite(t)) return null;
+  if (arr.length === 1) return 50;
+  let betterOrEqual = 0;
+  for (const v of arr) {
+    if (lowerIsBetter ? v >= t : v <= t) betterOrEqual += 1;
+  }
+  return Math.max(0, Math.min(100, Math.round((betterOrEqual / arr.length) * 100)));
+}
+
+function oversToDecimal(oversVal) {
+  const o = Number(oversVal) || 0;
+  const whole = Math.floor(o);
+  const balls = Math.round((o - whole) * 10);
+  return whole + (Math.min(5, Math.max(0, balls)) / 6);
+}
+
+const analyticsCache = new Map();
+
+export function clearTeamAnalyticsCache() {
+  analyticsCache.clear();
+}
+
+function buildCohortWhereClause(scope, ctx, alias = 'm') {
+  const parts = [];
+  if (ctx.season && ctx.season !== 'all') {
+    parts.push(`${alias}.season = ${sqlStr(ctx.season)}`);
+  }
+  if (scope === 'grade' && ctx.grade) {
+    parts.push(`${alias}.grade = ${sqlStr(ctx.grade)}`);
+  } else if (scope === 'level' && ctx.competitionLevel) {
+    parts.push(`${alias}.competition_level = ${sqlStr(ctx.competitionLevel)}`);
+  }
+  // Exclude unplayed / upcoming rows where result is blank if needed? No — innings/deliveries/pms already only exist for played matches.
+  return parts.length ? parts.join(' AND ') : '1=1';
+}
+
+/**
+ * Fetches all 6 visual analytics datasets + cohort benchmarks for a team & season.
+ * cohortScope: 'grade' | 'level' | 'season'
+ */
+export async function fetchTeamAnalyticsBundle({
+  teamName = '',
+  season = 'all',
+  cohortScope = 'grade',
+  forceRefresh = false
+} = {}) {
+  const cleanTeam = String(teamName || '').trim();
+  const cleanSeason = String(season || 'all').trim() || 'all';
+  if (!cleanTeam) {
+    throw new Error('Select a PlayCricket team to view visual analytics.');
+  }
+
+  const cacheKey = `${cleanTeam.toLowerCase()}|${cleanSeason}|${cohortScope}`;
+  if (!forceRefresh && analyticsCache.has(cacheKey)) {
+    return analyticsCache.get(cacheKey);
+  }
+
+  const teamLit = sqlStr(cleanTeam);
+  const seasonFilterM = cleanSeason !== 'all' ? `AND m.season = ${sqlStr(cleanSeason)}` : '';
+
+  // Step 1: Discover team's grade, competition_level, and played match count
+  const metaSql = `
+    SELECT
+      m.grade,
+      m.competition_level,
+      m.season,
+      COUNT(*)::int AS match_cnt
+    FROM public.matches m
+    WHERE lower(trim(m.team)) = lower(trim(${teamLit}))
+      ${seasonFilterM}
+      AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
+    GROUP BY m.grade, m.competition_level, m.season
+    ORDER BY match_cnt DESC, m.season DESC
+    LIMIT 10
+  `;
+  const metaRows = await runExplorerReadonlySql(metaSql, 10);
+  const topMeta = metaRows[0] || {};
+  const resolvedSeason = cleanSeason !== 'all' ? cleanSeason : (topMeta.season || 'all');
+  const resolvedGrade = String(topMeta.grade || '').trim();
+  const resolvedLevel = String(topMeta.competition_level || '').trim();
+
+  // If user asked for 'grade' but team has no grade metadata, fall back cleanly
+  let effectiveScope = cohortScope;
+  if (effectiveScope === 'grade' && !resolvedGrade) {
+    effectiveScope = resolvedLevel ? 'level' : 'season';
+  } else if (effectiveScope === 'level' && !resolvedLevel) {
+    effectiveScope = 'season';
+  }
+
+  const ctx = {
+    teamName: cleanTeam,
+    season: resolvedSeason,
+    grade: resolvedGrade,
+    competitionLevel: resolvedLevel,
+    requestedScope: cohortScope,
+    effectiveScope,
+    cohortLabel: effectiveScope === 'grade'
+      ? `${resolvedGrade} (${resolvedSeason})`
+      : effectiveScope === 'level'
+        ? `All ${resolvedLevel.toUpperCase()} (${resolvedSeason})`
+        : `All Teams (${resolvedSeason === 'all' ? 'All Seasons' : resolvedSeason})`
+  };
+
+  const cohortWhere = buildCohortWhereClause(effectiveScope, ctx, 'm');
+
+  // Step 2: Run 5 focused read-only queries in parallel
+  // Q1: Team-level Innings & Extras across entire cohort (for Radar, Percentiles, Free Runs)
+  const qCohortInnings = `
+    WITH cohort_matches AS (
+      SELECT DISTINCT m.id, m.season, m.grade, m.competition_level
+      FROM public.matches m
+      WHERE ${cohortWhere}
+    ),
+    bat_agg AS (
+      SELECT
+        i.batting_team AS team_name,
+        COUNT(*)::int AS bat_inns,
+        SUM(COALESCE(i.total_score, 0))::numeric AS runs_for,
+        SUM(COALESCE(i.total_wickets, 0))::numeric AS wkts_lost,
+        SUM(COALESCE(i.total_overs, 0))::numeric AS overs_batted
+      FROM public.innings i
+      JOIN cohort_matches cm ON cm.id = i.match_key
+      WHERE i.batting_team IS NOT NULL AND trim(i.batting_team) <> ''
+      GROUP BY i.batting_team
+    ),
+    bowl_agg AS (
+      SELECT
+        i.bowling_team AS team_name,
+        COUNT(*)::int AS bowl_inns,
+        SUM(COALESCE(i.total_score, 0))::numeric AS runs_against,
+        SUM(COALESCE(i.total_wickets, 0))::numeric AS wkts_taken,
+        SUM(COALESCE(i.total_overs, 0))::numeric AS overs_bowled,
+        SUM(COALESCE(i.wides, 0))::numeric AS wides,
+        SUM(COALESCE(i.no_balls, 0))::numeric AS no_balls,
+        SUM(COALESCE(i.byes, 0))::numeric AS byes,
+        SUM(COALESCE(i.leg_byes, 0))::numeric AS leg_byes,
+        SUM(COALESCE(i.total_extras, COALESCE(i.wides,0)+COALESCE(i.no_balls,0)+COALESCE(i.byes,0)+COALESCE(i.leg_byes,0)))::numeric AS total_extras
+      FROM public.innings i
+      JOIN cohort_matches cm ON cm.id = i.match_key
+      WHERE i.bowling_team IS NOT NULL AND trim(i.bowling_team) <> ''
+      GROUP BY i.bowling_team
+    )
+    SELECT
+      COALESCE(b.team_name, w.team_name) AS team_name,
+      COALESCE(b.bat_inns, 0)::int AS bat_inns,
+      COALESCE(b.runs_for, 0)::numeric AS runs_for,
+      COALESCE(b.wkts_lost, 0)::numeric AS wkts_lost,
+      COALESCE(b.overs_batted, 0)::numeric AS overs_batted,
+      COALESCE(w.bowl_inns, 0)::int AS bowl_inns,
+      COALESCE(w.runs_against, 0)::numeric AS runs_against,
+      COALESCE(w.wkts_taken, 0)::numeric AS wkts_taken,
+      COALESCE(w.overs_bowled, 0)::numeric AS overs_bowled,
+      COALESCE(w.wides, 0)::numeric AS wides,
+      COALESCE(w.no_balls, 0)::numeric AS no_balls,
+      COALESCE(w.byes, 0)::numeric AS byes,
+      COALESCE(w.leg_byes, 0)::numeric AS leg_byes,
+      COALESCE(w.total_extras, 0)::numeric AS total_extras
+    FROM bat_agg b
+    FULL OUTER JOIN bowl_agg w ON lower(trim(b.team_name)) = lower(trim(w.team_name))
+    LIMIT 200
+  `;
+
+  // Q2: Active Team Player Stats (Quadrants, Extras Leaderboard, Fielding) + Cohort Player Benchmarks
+  const qTeamPlayers = `
+    WITH cohort_matches AS (
+      SELECT DISTINCT m.id
+      FROM public.matches m
+      WHERE ${cohortWhere}
+    )
+    SELECT
+      p.player_name,
+      COUNT(DISTINCT p.match_key)::int AS matches_played,
+      COUNT(*) FILTER (WHERE p.batted)::int AS bat_inns,
+      COUNT(*) FILTER (WHERE p.batted AND COALESCE(p.not_out, false))::int AS not_outs,
+      SUM(COALESCE(p.runs, 0))::int AS runs,
+      SUM(COALESCE(p.balls, 0))::int AS balls_faced,
+      SUM(COALESCE(p.dot_balls_faced, 0))::int AS dot_balls_faced,
+      SUM(COALESCE(p.fours, 0))::int AS fours,
+      SUM(COALESCE(p.sixes, 0))::int AS sixes,
+      MAX(CASE WHEN p.batted THEN COALESCE(p.runs, 0) ELSE NULL END)::int AS high_score,
+      COUNT(*) FILTER (WHERE p.bowled)::int AS bowl_inns,
+      MAX(NULLIF(trim(COALESCE(p.bowling_type, '')), '')) AS bowling_type,
+      SUM(COALESCE(p.balls_bowled, 0))::int AS balls_bowled,
+      SUM(COALESCE(p.dot_balls_bowled, 0))::int AS dot_balls_bowled,
+      SUM(COALESCE(p.runs_conceded, 0))::int AS runs_conceded,
+      SUM(COALESCE(p.wickets, 0))::int AS wickets,
+      SUM(COALESCE(p.wides, 0))::int AS wides,
+      SUM(COALESCE(p.no_balls, 0))::int AS no_balls,
+      SUM(COALESCE(p.catches, 0) + COALESCE(p.catches_wk, 0) + COALESCE(p.run_outs, 0) + COALESCE(p.stumpings, 0))::int AS fielding_plays
+    FROM public.player_match_stats p
+    JOIN cohort_matches cm ON cm.id = p.match_key
+    WHERE lower(trim(p.team)) = lower(trim(${teamLit}))
+    GROUP BY p.player_name
+    ORDER BY runs DESC, wickets DESC
+    LIMIT 60
+  `;
+
+  // Q3: Cohort Batting Order Efficiency + Dismissal DNA + Cohort Fielding & Player Medians
+  const qOrderAndDismissals = `
+    WITH cohort_matches AS (
+      SELECT DISTINCT m.id
+      FROM public.matches m
+      WHERE ${cohortWhere}
+    ),
+    base AS (
+      SELECT
+        p.match_key,
+        p.team,
+        (lower(trim(p.team)) = lower(trim(${teamLit}))) AS is_my_team,
+        p.batted,
+        p.batting_order,
+        COALESCE(p.runs, 0) AS runs,
+        COALESCE(p.balls, 0) AS balls,
+        COALESCE(p.dot_balls_faced, 0) AS dots_f,
+        COALESCE(p.not_out, false) AS not_out,
+        lower(trim(COALESCE(p.dismissal_type, ''))) AS dismissal_type,
+        p.bowled,
+        COALESCE(p.balls_bowled, 0) AS balls_b,
+        COALESCE(p.dot_balls_bowled, 0) AS dots_b,
+        COALESCE(p.runs_conceded, 0) AS runs_c,
+        COALESCE(p.wickets, 0) AS wkts,
+        COALESCE(p.catches, 0) + COALESCE(p.catches_wk, 0) + COALESCE(p.run_outs, 0) + COALESCE(p.stumpings, 0) AS fld
+      FROM public.player_match_stats p
+      JOIN cohort_matches cm ON cm.id = p.match_key
+    ),
+    order_agg AS (
+      SELECT
+        is_my_team,
+        CASE
+          WHEN batting_order BETWEEN 1 AND 2 THEN '1-2 Openers'
+          WHEN batting_order BETWEEN 3 AND 4 THEN '3-4 Top'
+          WHEN batting_order BETWEEN 5 AND 7 THEN '5-7 Middle'
+          ELSE '8+ Lower'
+        END AS slot,
+        COUNT(*)::int AS inns,
+        COUNT(*) FILTER (WHERE NOT not_out)::int AS outs,
+        SUM(runs)::int AS runs,
+        SUM(balls)::int AS balls,
+        SUM(dots_f)::int AS dots
+      FROM base
+      WHERE batted AND batting_order IS NOT NULL AND batting_order > 0
+      GROUP BY is_my_team, slot
+    ),
+    dism_agg AS (
+      SELECT
+        is_my_team,
+        CASE
+          WHEN dismissal_type IN ('bowled', 'b') THEN 'Bowled'
+          WHEN dismissal_type = 'lbw' THEN 'LBW'
+          WHEN dismissal_type LIKE '%caught behind%' OR dismissal_type = 'c wk' THEN 'Caught Behind'
+          WHEN dismissal_type LIKE '%caught%' OR dismissal_type = 'c' THEN 'Caught Field'
+          WHEN dismissal_type LIKE '%run out%' THEN 'Run Out'
+          WHEN dismissal_type LIKE '%stump%' THEN 'Stumped'
+          ELSE 'Other'
+        END AS mode,
+        COUNT(*)::int AS cnt
+      FROM base
+      WHERE batted AND NOT not_out AND dismissal_type <> '' AND dismissal_type NOT LIKE '%retired%'
+      GROUP BY is_my_team, mode
+    ),
+    fld_team AS (
+      SELECT
+        team,
+        COUNT(DISTINCT match_key)::int AS m_cnt,
+        SUM(fld)::int AS fld_total,
+        SUM(dots_f)::int AS dots_f,
+        SUM(balls)::int AS balls_f,
+        SUM(dots_b)::int AS dots_b,
+        SUM(balls_b)::int AS balls_b
+      FROM base
+      WHERE team IS NOT NULL AND trim(team) <> ''
+      GROUP BY team
+    )
+    SELECT
+      (SELECT COALESCE(json_agg(order_agg), '[]'::json) FROM order_agg) AS order_rows,
+      (SELECT COALESCE(json_agg(dism_agg), '[]'::json) FROM dism_agg) AS dism_rows,
+      (SELECT COALESCE(json_agg(fld_team), '[]'::json) FROM fld_team) AS team_fld_rows
+  `;
+
+  // Q4: Ball-by-Ball Phase Heatmap (Overs 1-5, 6-10, 11-15, 16+) + Wicket Modes taken by bowlers
+  const qPhases = `
+    WITH cohort_matches AS (
+      SELECT DISTINCT m.id
+      FROM public.matches m
+      WHERE ${cohortWhere}
+    ),
+    del AS (
+      SELECT
+        d.match_key,
+        d.innings_number,
+        (lower(trim(d.batting_team)) = lower(trim(${teamLit}))) AS is_my_bat,
+        (lower(trim(d.bowling_team)) = lower(trim(${teamLit}))) AS is_my_bowl,
+        CASE
+          WHEN d.over_number <= 5 THEN '1-5'
+          WHEN d.over_number <= 10 THEN '6-10'
+          WHEN d.over_number <= 15 THEN '11-15'
+          ELSE '16+'
+        END AS phase,
+        COALESCE(d.batter_runs, 0) AS bat_runs,
+        COALESCE(d.wide_runs, 0) AS wide_runs,
+        COALESCE(d.no_ball_runs, 0) AS nb_runs,
+        COALESCE(d.extras, 0) AS extras,
+        COALESCE(d.is_legal, true) AS is_legal,
+        COALESCE(d.is_wicket, false) AS is_wicket,
+        lower(COALESCE(d.outcome_text, '')) AS outcome_text
+      FROM public.deliveries d
+      JOIN cohort_matches cm ON cm.id = d.match_key
+      WHERE d.over_number IS NOT NULL AND d.over_number > 0
+    ),
+    phase_agg AS (
+      SELECT
+        phase,
+        -- My Team Batting
+        COUNT(*) FILTER (WHERE is_my_bat AND is_legal)::int AS my_bat_legal,
+        SUM(bat_runs + extras) FILTER (WHERE is_my_bat)::int AS my_bat_runs,
+        COUNT(*) FILTER (WHERE is_my_bat AND is_legal AND bat_runs = 0 AND extras = 0)::int AS my_bat_dots,
+        COUNT(*) FILTER (WHERE is_my_bat AND bat_runs IN (4, 6))::int AS my_bat_bdy,
+        COUNT(*) FILTER (WHERE is_my_bat AND is_wicket)::int AS my_bat_wkts,
+        -- My Team Bowling
+        COUNT(*) FILTER (WHERE is_my_bowl AND is_legal)::int AS my_bowl_legal,
+        SUM(bat_runs + extras) FILTER (WHERE is_my_bowl)::int AS my_bowl_runs,
+        COUNT(*) FILTER (WHERE is_my_bowl AND is_legal AND bat_runs = 0 AND wide_runs = 0 AND nb_runs = 0)::int AS my_bowl_dots,
+        COUNT(*) FILTER (WHERE is_my_bowl AND bat_runs IN (4, 6))::int AS my_bowl_bdy,
+        COUNT(*) FILTER (WHERE is_my_bowl AND is_wicket)::int AS my_bowl_wkts,
+        SUM(wide_runs + nb_runs) FILTER (WHERE is_my_bowl)::int AS my_bowl_extras,
+        -- Cohort All
+        COUNT(*) FILTER (WHERE is_legal)::int AS coh_legal,
+        SUM(bat_runs + extras)::int AS coh_runs,
+        COUNT(*) FILTER (WHERE is_legal AND bat_runs = 0 AND extras = 0)::int AS coh_dots,
+        COUNT(*) FILTER (WHERE bat_runs IN (4, 6))::int AS coh_bdy,
+        COUNT(*) FILTER (WHERE is_wicket)::int AS coh_wkts,
+        SUM(wide_runs + nb_runs)::int AS coh_extras
+      FROM del
+      GROUP BY phase
+    ),
+    bowl_wkt_modes AS (
+      SELECT
+        is_my_bowl,
+        CASE
+          WHEN outcome_text LIKE '%run out%' THEN 'Run Out'
+          WHEN outcome_text LIKE '%stump%' THEN 'Stumped'
+          WHEN outcome_text LIKE '%lbw%' THEN 'LBW'
+          WHEN outcome_text LIKE '%bowled%' THEN 'Bowled'
+          WHEN outcome_text LIKE '%caught%' OR outcome_text LIKE '%c %' THEN 'Caught'
+          ELSE 'Other'
+        END AS mode,
+        COUNT(*)::int AS cnt
+      FROM del
+      WHERE is_wicket
+      GROUP BY is_my_bowl, mode
+    )
+    SELECT
+      (SELECT COALESCE(json_agg(phase_agg), '[]'::json) FROM phase_agg) AS phase_rows,
+      (SELECT COALESCE(json_agg(bowl_wkt_modes), '[]'::json) FROM bowl_wkt_modes) AS bowl_wkt_rows
+  `;
+
+  // Q5: Pace vs Spin Splits (Active Team Batters + Cohort Baseline)
+  const qPaceSpin = `
+    WITH cohort_matches AS (
+      SELECT DISTINCT m.id
+      FROM public.matches m
+      WHERE ${cohortWhere}
+    ),
+    del AS (
+      SELECT
+        d.batter_name,
+        (lower(trim(d.batting_team)) = lower(trim(${teamLit}))) AS is_my_bat,
+        lower(trim(COALESCE(d.bowler_type, ''))) AS btype,
+        COALESCE(d.batter_runs, 0) AS bat_runs,
+        COALESCE(d.wide_runs, 0) AS wide_runs,
+        COALESCE(d.is_wicket, false) AS is_wicket,
+        lower(COALESCE(d.outcome_text, '')) AS outcome_text
+      FROM public.deliveries d
+      JOIN cohort_matches cm ON cm.id = d.match_key
+      WHERE lower(trim(COALESCE(d.bowler_type, ''))) IN ('pace', 'spin')
+    ),
+    batter_splits AS (
+      SELECT
+        batter_name,
+        btype,
+        COUNT(*) FILTER (WHERE wide_runs = 0)::int AS balls,
+        SUM(bat_runs)::int AS runs,
+        COUNT(*) FILTER (WHERE wide_runs = 0 AND bat_runs = 0)::int AS dots,
+        COUNT(*) FILTER (WHERE bat_runs IN (4, 6))::int AS boundaries,
+        COUNT(*) FILTER (WHERE is_wicket AND outcome_text NOT LIKE '%run out%')::int AS outs
+      FROM del
+      WHERE is_my_bat AND batter_name IS NOT NULL AND trim(batter_name) <> ''
+      GROUP BY batter_name, btype
+    ),
+    cohort_splits AS (
+      SELECT
+        btype,
+        COUNT(*) FILTER (WHERE wide_runs = 0)::int AS balls,
+        SUM(bat_runs)::int AS runs,
+        COUNT(*) FILTER (WHERE wide_runs = 0 AND bat_runs = 0)::int AS dots,
+        COUNT(*) FILTER (WHERE is_wicket AND outcome_text NOT LIKE '%run out%')::int AS outs
+      FROM del
+      GROUP BY btype
+    )
+    SELECT
+      (SELECT COALESCE(json_agg(batter_splits), '[]'::json) FROM batter_splits) AS batter_rows,
+      (SELECT COALESCE(json_agg(cohort_splits), '[]'::json) FROM cohort_splits) AS cohort_rows
+  `;
+
+  const [innsRes, playersRes, ordRes, phaseRes, psRes] = await Promise.all([
+    runExplorerReadonlySql(qCohortInnings, 200),
+    runExplorerReadonlySql(qTeamPlayers, 60),
+    runExplorerReadonlySql(qOrderAndDismissals, 1),
+    runExplorerReadonlySql(qPhases, 1),
+    runExplorerReadonlySql(qPaceSpin, 1)
+  ]);
+
+  // --- Process Q1: Cohort Innings & 6-Pillar Profile ---
+  const ordPack = (Array.isArray(ordRes) && ordRes[0]) || {};
+  const fldByTeam = new Map();
+  for (const r of (Array.isArray(ordPack.team_fld_rows) ? ordPack.team_fld_rows : [])) {
+    if (r?.team) fldByTeam.set(String(r.team).trim().toLowerCase(), r);
+  }
+
+  const cohortTeams = (Array.isArray(innsRes) ? innsRes : []).map((r) => {
+    const tName = String(r.team_name || '').trim();
+    const key = tName.toLowerCase();
+    const batInns = num(r.bat_inns);
+    const bowlInns = num(r.bowl_inns);
+    const ovBat = oversToDecimal(r.overs_batted);
+    const ovBowl = oversToDecimal(r.overs_bowled);
+    const runsFor = num(r.runs_for);
+    const wktsLost = num(r.wkts_lost);
+    const runsAgainst = num(r.runs_against);
+    const wktsTaken = num(r.wkts_taken);
+    const wides = num(r.wides);
+    const noBalls = num(r.no_balls);
+    const byes = num(r.byes);
+    const legByes = num(r.leg_byes);
+    const totalExtras = num(r.total_extras);
+    const fld = fldByTeam.get(key) || {};
+    const mCnt = Math.max(1, num(fld.m_cnt, Math.max(batInns, bowlInns, 1)));
+    const batBalls = num(fld.balls_f);
+    const bowlBalls = num(fld.balls_b);
+    return {
+      teamName: tName,
+      isMyTeam: key === cleanTeam.toLowerCase(),
+      batInns,
+      bowlInns,
+      scoringRate: ovBat > 0 ? runsFor / ovBat : null,
+      runsPerWicket: batInns > 0 ? (wktsLost > 0 ? runsFor / wktsLost : runsFor) : null,
+      bowlingEcon: ovBowl > 0 ? runsAgainst / ovBowl : null,
+      wktsPerOver: ovBowl > 0 ? wktsTaken / ovBowl : null,
+      extrasPerInn: bowlInns > 0 ? totalExtras / bowlInns : null,
+      widesPerInn: bowlInns > 0 ? wides / bowlInns : 0,
+      noBallsPerInn: bowlInns > 0 ? noBalls / bowlInns : 0,
+      byesPerInn: bowlInns > 0 ? byes / bowlInns : 0,
+      legByesPerInn: bowlInns > 0 ? legByes / bowlInns : 0,
+      fieldingPerMatch: num(fld.fld_total) / mCnt,
+      batDotPct: batBalls > 0 ? (num(fld.dots_f) / batBalls) * 100 : null,
+      bowlDotPct: bowlBalls > 0 ? (num(fld.dots_b) / bowlBalls) * 100 : null
+    };
+  }).filter((t) => t.teamName);
+
+  const myTeamRow = cohortTeams.find((t) => t.isMyTeam) || null;
+  const peers = cohortTeams.filter((t) => t.batInns > 0 || t.bowlInns > 0);
+
+  const pillars = [
+    {
+      key: 'scoringRate',
+      label: 'Scoring Rate',
+      unit: 'rpo',
+      format: (v) => v != null ? v.toFixed(2) : '—',
+      teamVal: myTeamRow?.scoringRate ?? null,
+      cohortMed: median(peers.map((p) => p.scoringRate)),
+      percentile: percentileRank(peers.map((p) => p.scoringRate), myTeamRow?.scoringRate, { lowerIsBetter: false }),
+      lowerIsBetter: false,
+      notePrompt: (t, m) => `Batting Scoring Rate is ${t.toFixed(2)} rpo vs cohort median ${m.toFixed(2)} — focus on strike rotation & gap hitting drills.`
+    },
+    {
+      key: 'runsPerWicket',
+      label: 'Wicket Preservation',
+      unit: 'runs/wkt',
+      format: (v) => v != null ? v.toFixed(1) : '—',
+      teamVal: myTeamRow?.runsPerWicket ?? null,
+      cohortMed: median(peers.map((p) => p.runsPerWicket)),
+      percentile: percentileRank(peers.map((p) => p.runsPerWicket), myTeamRow?.runsPerWicket, { lowerIsBetter: false }),
+      lowerIsBetter: false,
+      notePrompt: (t, m) => `Wicket Preservation is ${t.toFixed(1)} runs/wkt vs cohort median ${m.toFixed(1)} — run Plus-Minus Innings Builder & channel leaving.`
+    },
+    {
+      key: 'bowlingEcon',
+      label: 'Bowling Economy',
+      unit: 'rpo',
+      format: (v) => v != null ? v.toFixed(2) : '—',
+      teamVal: myTeamRow?.bowlingEcon ?? null,
+      cohortMed: median(peers.map((p) => p.bowlingEcon)),
+      percentile: percentileRank(peers.map((p) => p.bowlingEcon), myTeamRow?.bowlingEcon, { lowerIsBetter: true }),
+      lowerIsBetter: true,
+      notePrompt: (t, m) => `Bowling Economy is ${t.toFixed(2)} rpo vs cohort median ${m.toFixed(2)} — tighten Corridor of Uncertainty & field ring plans.`
+    },
+    {
+      key: 'wktsPerOver',
+      label: 'Strike Power',
+      unit: 'wkts/10ov',
+      format: (v) => v != null ? (v * 10).toFixed(1) : '—',
+      teamVal: myTeamRow?.wktsPerOver ?? null,
+      cohortMed: median(peers.map((p) => p.wktsPerOver)),
+      percentile: percentileRank(peers.map((p) => p.wktsPerOver), myTeamRow?.wktsPerOver, { lowerIsBetter: false }),
+      lowerIsBetter: false,
+      notePrompt: (t, m) => `Bowling Strike Power is ${(t * 10).toFixed(1)} wkts/10ov vs cohort ${(m * 10).toFixed(1)} — pitch fuller & attack the stumps/slip channel.`
+    },
+    {
+      key: 'extrasPerInn',
+      label: 'Low Extras Discipline',
+      unit: 'extras/inn',
+      format: (v) => v != null ? v.toFixed(1) : '—',
+      teamVal: myTeamRow?.extrasPerInn ?? null,
+      cohortMed: median(peers.map((p) => p.extrasPerInn)),
+      percentile: percentileRank(peers.map((p) => p.extrasPerInn), myTeamRow?.extrasPerInn, { lowerIsBetter: true }),
+      lowerIsBetter: true,
+      notePrompt: (t, m) => `Conceding ${t.toFixed(1)} extras/innings vs cohort median ${m.toFixed(1)} — prioritise Bowling Accuracy Relay & No-Ball Line Check.`
+    },
+    {
+      key: 'fieldingPerMatch',
+      label: 'Fielding Impact',
+      unit: 'plays/mat',
+      format: (v) => v != null ? v.toFixed(1) : '—',
+      teamVal: myTeamRow?.fieldingPerMatch ?? null,
+      cohortMed: median(peers.map((p) => p.fieldingPerMatch)),
+      percentile: percentileRank(peers.map((p) => p.fieldingPerMatch), myTeamRow?.fieldingPerMatch, { lowerIsBetter: false }),
+      lowerIsBetter: false,
+      notePrompt: (t, m) => `Fielding Impact (catches/run-outs) is ${t.toFixed(1)}/match vs cohort ${m.toFixed(1)} — increase high-catching & direct-hit volume.`
+    }
+  ];
+
+  // Auto-surfaced strengths & gaps vs cohort
+  const scoredPillars = pillars.filter((p) => p.percentile != null && p.teamVal != null && p.cohortMed != null);
+  const strengths = scoredPillars
+    .filter((p) => p.percentile >= 55)
+    .sort((a, b) => b.percentile - a.percentile)
+    .slice(0, 3);
+  const gaps = scoredPillars
+    .filter((p) => p.percentile < 55)
+    .sort((a, b) => a.percentile - b.percentile)
+    .slice(0, 3);
+
+  // --- Process Q2: Player Quadrants & Extras Leaderboard ---
+  const players = (Array.isArray(playersRes) ? playersRes : []).map((r) => {
+    const batInns = num(r.bat_inns);
+    const notOuts = num(r.not_outs);
+    const outs = Math.max(0, batInns - notOuts);
+    const runs = num(r.runs);
+    const ballsFaced = num(r.balls_faced);
+    const dotsFaced = num(r.dot_balls_faced);
+    const ballsBowled = num(r.balls_bowled);
+    const runsConceded = num(r.runs_conceded);
+    const wickets = num(r.wickets);
+    const wides = num(r.wides);
+    const noBalls = num(r.no_balls);
+    const bowlInns = num(r.bowl_inns);
+    const overs = ballsBowled / 6;
+    const totalDeliveries = ballsBowled + wides + noBalls;
+    return {
+      name: String(r.player_name || '').trim(),
+      matches: num(r.matches_played),
+      batInns,
+      notOuts,
+      runs,
+      ballsFaced,
+      batAvg: outs > 0 ? runs / outs : (batInns > 0 ? runs : null),
+      strikeRate: ballsFaced > 0 ? (runs / ballsFaced) * 100 : null,
+      batDotPct: ballsFaced > 0 ? (dotsFaced / ballsFaced) * 100 : null,
+      fours: num(r.fours),
+      sixes: num(r.sixes),
+      highScore: r.high_score != null ? num(r.high_score) : null,
+      bowlInns,
+      bowlingType: String(r.bowling_type || '').toLowerCase() || 'pace',
+      ballsBowled,
+      overs,
+      runsConceded,
+      wickets,
+      economy: overs > 0 ? runsConceded / overs : null,
+      wktsPerInn: bowlInns > 0 ? wickets / bowlInns : null,
+      bowlDotPct: ballsBowled > 0 ? (num(r.dot_balls_bowled) / ballsBowled) * 100 : null,
+      wides,
+      noBalls,
+      extrasConceded: wides + noBalls,
+      extrasPct: totalDeliveries > 0 ? ((wides + noBalls) / totalDeliveries) * 100 : 0,
+      fieldingPlays: num(r.fielding_plays)
+    };
+  }).filter((p) => p.name);
+
+  // --- Process Q3: Batting Order & Dismissals ---
+  const SLOT_ORDER = ['1-2 Openers', '3-4 Top', '5-7 Middle', '8+ Lower'];
+  const ordRows = Array.isArray(ordPack.order_rows) ? ordPack.order_rows : [];
+  const battingOrder = SLOT_ORDER.map((slot) => {
+    const mine = ordRows.find((r) => r.is_my_team && r.slot === slot) || {};
+    const coh = ordRows.filter((r) => r.slot === slot);
+    const cohInns = coh.reduce((a, r) => a + num(r.inns), 0);
+    const cohRuns = coh.reduce((a, r) => a + num(r.runs), 0);
+    const cohBalls = coh.reduce((a, r) => a + num(r.balls), 0);
+    const myInns = num(mine.inns);
+    const myRuns = num(mine.runs);
+    const myBalls = num(mine.balls);
+    return {
+      slot,
+      myInns,
+      myAvgRuns: myInns > 0 ? myRuns / myInns : null,
+      myAvgBalls: myInns > 0 ? myBalls / myInns : null,
+      mySr: myBalls > 0 ? (myRuns / myBalls) * 100 : null,
+      cohInns,
+      cohAvgRuns: cohInns > 0 ? cohRuns / cohInns : null,
+      cohAvgBalls: cohInns > 0 ? cohBalls / cohInns : null,
+      cohSr: cohBalls > 0 ? (cohRuns / cohBalls) * 100 : null
+    };
+  });
+
+  const dismRows = Array.isArray(ordPack.dism_rows) ? ordPack.dism_rows : [];
+  const DISM_MODES = ['Bowled', 'LBW', 'Caught Field', 'Caught Behind', 'Run Out', 'Stumped', 'Other'];
+  const battingDismissals = (() => {
+    const myTotal = dismRows.filter((r) => r.is_my_team).reduce((a, r) => a + num(r.cnt), 0);
+    const cohTotal = dismRows.reduce((a, r) => a + num(r.cnt), 0);
+    return DISM_MODES.map((mode) => {
+      const myCnt = dismRows.filter((r) => r.is_my_team && r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
+      const cohCnt = dismRows.filter((r) => r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
+      return {
+        mode,
+        myCnt,
+        myPct: myTotal > 0 ? (myCnt / myTotal) * 100 : 0,
+        cohCnt,
+        cohPct: cohTotal > 0 ? (cohCnt / cohTotal) * 100 : 0
+      };
+    }).filter((x) => x.myCnt > 0 || x.cohCnt > 0);
+  })();
+
+  // --- Process Q4: Innings Phases & Bowling Wicket Modes ---
+  const phasePack = (Array.isArray(phaseRes) && phaseRes[0]) || {};
+  const PHASE_ORDER = ['1-5', '6-10', '11-15', '16+'];
+  const rawPhases = Array.isArray(phasePack.phase_rows) ? phasePack.phase_rows : [];
+  const phases = PHASE_ORDER.map((ph) => {
+    const r = rawPhases.find((x) => x.phase === ph) || {};
+    const myBatOv = num(r.my_bat_legal) / 6;
+    const myBowlOv = num(r.my_bowl_legal) / 6;
+    const cohOv = num(r.coh_legal) / 6;
+    return {
+      phase: ph,
+      label: ph === '16+' ? 'Overs 16+' : `Overs ${ph}`,
+      myBat: {
+        overs: myBatOv,
+        rr: myBatOv > 0 ? num(r.my_bat_runs) / myBatOv : null,
+        dotPct: num(r.my_bat_legal) > 0 ? (num(r.my_bat_dots) / num(r.my_bat_legal)) * 100 : null,
+        bdyPct: num(r.my_bat_legal) > 0 ? (num(r.my_bat_bdy) / num(r.my_bat_legal)) * 100 : null,
+        wktsPer10: myBatOv > 0 ? (num(r.my_bat_wkts) / myBatOv) * 10 : null
+      },
+      myBowl: {
+        overs: myBowlOv,
+        rr: myBowlOv > 0 ? num(r.my_bowl_runs) / myBowlOv : null,
+        dotPct: num(r.my_bowl_legal) > 0 ? (num(r.my_bowl_dots) / num(r.my_bowl_legal)) * 100 : null,
+        bdyPct: num(r.my_bowl_legal) > 0 ? (num(r.my_bowl_bdy) / num(r.my_bowl_legal)) * 100 : null,
+        wktsPer10: myBowlOv > 0 ? (num(r.my_bowl_wkts) / myBowlOv) * 10 : null,
+        extrasPerOv: myBowlOv > 0 ? num(r.my_bowl_extras) / myBowlOv : null
+      },
+      cohort: {
+        overs: cohOv,
+        rr: cohOv > 0 ? num(r.coh_runs) / cohOv : null,
+        dotPct: num(r.coh_legal) > 0 ? (num(r.coh_dots) / num(r.coh_legal)) * 100 : null,
+        bdyPct: num(r.coh_legal) > 0 ? (num(r.coh_bdy) / num(r.coh_legal)) * 100 : null,
+        wktsPer10: cohOv > 0 ? (num(r.coh_wkts) / cohOv) * 10 : null,
+        extrasPerOv: cohOv > 0 ? num(r.coh_extras) / cohOv : null
+      }
+    };
+  }).filter((p) => p.myBat.overs > 0 || p.myBowl.overs > 0 || p.cohort.overs > 0);
+
+  const rawBowlWkts = Array.isArray(phasePack.bowl_wkt_rows) ? phasePack.bowl_wkt_rows : [];
+  const BOWL_MODES = ['Bowled', 'LBW', 'Caught', 'Run Out', 'Stumped', 'Other'];
+  const bowlingWicketModes = (() => {
+    const myTotal = rawBowlWkts.filter((r) => r.is_my_bowl).reduce((a, r) => a + num(r.cnt), 0);
+    const cohTotal = rawBowlWkts.reduce((a, r) => a + num(r.cnt), 0);
+    return BOWL_MODES.map((mode) => {
+      const myCnt = rawBowlWkts.filter((r) => r.is_my_bowl && r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
+      const cohCnt = rawBowlWkts.filter((r) => r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
+      return {
+        mode,
+        myCnt,
+        myPct: myTotal > 0 ? (myCnt / myTotal) * 100 : 0,
+        cohCnt,
+        cohPct: cohTotal > 0 ? (cohCnt / cohTotal) * 100 : 0
+      };
+    }).filter((x) => x.myCnt > 0 || x.cohCnt > 0);
+  })();
+
+  // --- Process Q5: Pace vs Spin Splits ---
+  const psPack = (Array.isArray(psRes) && psRes[0]) || {};
+  const psBatRows = Array.isArray(psPack.batter_rows) ? psPack.batter_rows : [];
+  const psCohRows = Array.isArray(psPack.cohort_rows) ? psPack.cohort_rows : [];
+  const byBatter = new Map();
+  for (const r of psBatRows) {
+    const nm = String(r.batter_name || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (!byBatter.has(key)) byBatter.set(key, { name: nm, pace: null, spin: null });
+    const balls = num(r.balls);
+    const runs = num(r.runs);
+    const dots = num(r.dots);
+    const outs = num(r.outs);
+    const entry = {
+      balls,
+      runs,
+      outs,
+      sr: balls > 0 ? (runs / balls) * 100 : null,
+      dotPct: balls > 0 ? (dots / balls) * 100 : null,
+      avg: outs > 0 ? runs / outs : (balls > 0 ? runs : null)
+    };
+    if (r.btype === 'pace') byBatter.get(key).pace = entry;
+    else if (r.btype === 'spin') byBatter.get(key).spin = entry;
+  }
+  const paceSpinBatters = Array.from(byBatter.values())
+    .filter((b) => (b.pace?.balls || 0) + (b.spin?.balls || 0) >= 6)
+    .sort((a, b) => ((b.pace?.balls || 0) + (b.spin?.balls || 0)) - ((a.pace?.balls || 0) + (a.spin?.balls || 0)))
+    .slice(0, 14);
+
+  const summarizeSplit = (rows, type) => {
+    const hit = rows.filter((r) => r.btype === type);
+    const balls = hit.reduce((a, r) => a + num(r.balls), 0);
+    const runs = hit.reduce((a, r) => a + num(r.runs), 0);
+    const dots = hit.reduce((a, r) => a + num(r.dots), 0);
+    const outs = hit.reduce((a, r) => a + num(r.outs), 0);
+    return {
+      balls,
+      runs,
+      outs,
+      sr: balls > 0 ? (runs / balls) * 100 : null,
+      dotPct: balls > 0 ? (dots / balls) * 100 : null
+    };
+  };
+
+  const paceSpinTeam = {
+    pace: summarizeSplit(psBatRows, 'pace'),
+    spin: summarizeSplit(psBatRows, 'spin')
+  };
+  const paceSpinCohort = {
+    pace: summarizeSplit(psCohRows, 'pace'),
+    spin: summarizeSplit(psCohRows, 'spin')
+  };
+
+  // --- Extras Summary (Your Team vs Cohort Average) ---
+  const validBowlPeers = peers.filter((p) => p.bowlInns > 0);
+  const avgOf = (arr, fn) => arr.length ? arr.reduce((a, x) => a + num(fn(x)), 0) / arr.length : 0;
+  const extrasSummary = {
+    myTeam: {
+      wides: myTeamRow?.widesPerInn ?? 0,
+      noBalls: myTeamRow?.noBallsPerInn ?? 0,
+      byes: myTeamRow?.byesPerInn ?? 0,
+      legByes: myTeamRow?.legByesPerInn ?? 0,
+      total: myTeamRow?.extrasPerInn ?? 0,
+      batDotPct: myTeamRow?.batDotPct ?? null,
+      bowlDotPct: myTeamRow?.bowlDotPct ?? null
+    },
+    cohort: {
+      wides: avgOf(validBowlPeers, (p) => p.widesPerInn),
+      noBalls: avgOf(validBowlPeers, (p) => p.noBallsPerInn),
+      byes: avgOf(validBowlPeers, (p) => p.byesPerInn),
+      legByes: avgOf(validBowlPeers, (p) => p.legByesPerInn),
+      total: avgOf(validBowlPeers, (p) => p.extrasPerInn),
+      batDotPct: median(peers.map((p) => p.batDotPct)),
+      bowlDotPct: median(peers.map((p) => p.bowlDotPct))
+    }
+  };
+
+  const bundle = {
+    ctx,
+    cohortTeamCount: peers.length,
+    myTeamRow,
+    pillars,
+    strengths,
+    gaps,
+    players,
+    phases,
+    extrasSummary,
+    paceSpinBatters,
+    paceSpinTeam,
+    paceSpinCohort,
+    battingOrder,
+    battingDismissals,
+    bowlingWicketModes,
+    loadedAt: new Date().toISOString()
+  };
+
+  analyticsCache.set(cacheKey, bundle);
+  return bundle;
+}

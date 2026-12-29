@@ -15,6 +15,7 @@ import {
 } from '../data/matchExplorerData.js';
 import { hasGeminiApiKey } from '../data/aiAnalysis.js';
 import { findClipsForMatchRow } from '../data/statVideoBridge.js';
+import { createTeamAnalyticsPanel } from './teamAnalyticsPanel.js';
 
 function makeSessionId() {
   return `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -58,9 +59,11 @@ export function createMatchExplorerPanel({
   getActiveTeamContext,
   onJumpToVideo,
   onOpenAiSettings,
+  onSendToPrepNotes,
   onToast
 }) {
   const mx = {
+    surface: 'visual', // 'visual' | 'ai'
     metaLoaded: false,
     loadingMeta: false,
     counts: { matches: 0, innings: 0, deliveries: 0 },
@@ -93,6 +96,13 @@ export function createMatchExplorerPanel({
       mountNode = next;
     }
   }
+
+  const analyticsPanel = createTeamAnalyticsPanel({
+    getActiveTeamContext,
+    onSendToPrepNotes,
+    onToast
+  });
+  analyticsPanel.setOnStateChange(() => rerenderInPlace());
 
   async function refreshMeta({ showFeedback = false } = {}) {
     if (mx.loadingMeta) return;
@@ -539,17 +549,53 @@ export function createMatchExplorerPanel({
     const title = document.createElement('strong');
     title.className = 'mx-title';
     title.textContent = 'Match Explorer';
-    const badge = document.createElement('span');
-    badge.className = `pill${mx.catalogText ? ' pill-accent' : ''}`;
-    badge.textContent = buildCountsBadgeText();
-    if (mx.catalogSummary) badge.title = mx.catalogSummary;
-    const refBtn = document.createElement('button');
-    refBtn.type = 'button';
-    refBtn.className = 'btn';
-    refBtn.textContent = mx.loadingMeta ? 'Syncing...' : 'Refresh';
-    refBtn.disabled = mx.loadingMeta;
-    refBtn.addEventListener('click', () => refreshMeta({ showFeedback: true }));
-    hLeft.append(title, badge, refBtn);
+
+    const surfaceSeg = document.createElement('div');
+    surfaceSeg.className = 'segmented';
+    for (const [val, lbl] of [['visual', 'Visual Insights'], ['ai', 'AI SQL Search']]) {
+      const sb = document.createElement('button');
+      sb.type = 'button';
+      sb.className = `seg-btn${mx.surface === val ? ' active' : ''}`;
+      sb.textContent = lbl;
+      sb.addEventListener('click', () => {
+        if (mx.surface === val) return;
+        mx.surface = val;
+        if (val === 'visual') analyticsPanel.ensureLoaded();
+        else ensureLoaded();
+        rerenderInPlace();
+      });
+      surfaceSeg.appendChild(sb);
+    }
+
+    hLeft.append(title, surfaceSeg);
+    if (mx.surface === 'ai') {
+      const badge = document.createElement('span');
+      badge.className = `pill${mx.catalogText ? ' pill-accent' : ''}`;
+      badge.textContent = buildCountsBadgeText();
+      if (mx.catalogSummary) badge.title = mx.catalogSummary;
+      const refBtn = document.createElement('button');
+      refBtn.type = 'button';
+      refBtn.className = 'btn';
+      refBtn.textContent = mx.loadingMeta ? 'Syncing...' : 'Refresh';
+      refBtn.disabled = mx.loadingMeta;
+      refBtn.addEventListener('click', () => refreshMeta({ showFeedback: true }));
+      hLeft.append(badge, refBtn);
+    }
+
+    if (mx.surface === 'visual') {
+      const hRightVis = document.createElement('div');
+      hRightVis.className = 'mx-header-group';
+      if (teamCtx.teamName) {
+        const ctxPill = document.createElement('span');
+        ctxPill.className = 'pill pill-accent';
+        ctxPill.textContent = `${teamCtx.teamName}${teamCtx.season && teamCtx.season !== 'all' ? ` · ${teamCtx.season}` : ''}`;
+        hRightVis.appendChild(ctxPill);
+      }
+      head.append(hLeft, hRightVis);
+      root.append(head, analyticsPanel.render());
+      mountNode = root;
+      return root;
+    }
 
     const hRight = document.createElement('div');
     hRight.className = 'mx-header-group';
@@ -816,6 +862,7 @@ export function createMatchExplorerPanel({
   }
 
   function setPrompt(text, autoRun = false) {
+    mx.surface = 'ai';
     mx.draftInput = String(text || '');
     mx.rawSqlMode = false;
     if (autoRun && mx.draftInput.trim()) {
@@ -828,6 +875,7 @@ export function createMatchExplorerPanel({
 
   function reset() {
     mx.abortController?.abort();
+    analyticsPanel.reset();
     mx.metaLoaded = false;
     mx.loadingMeta = false;
     mx.counts = { matches: 0, innings: 0, deliveries: 0 };

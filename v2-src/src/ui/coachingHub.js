@@ -297,6 +297,29 @@ export function createCoachingHub(container, {
     getActiveTeamContext,
     onJumpToVideo,
     onOpenAiSettings,
+    onSendToPrepNotes: async (noteText) => {
+      const team = getSelectedTeam();
+      const txt = String(noteText || '').trim();
+      if (!team || !txt) {
+        onToast?.('Select a team first.');
+        return;
+      }
+      const line = `[Analytics ${getTodayISO()}] ${txt}`;
+      const existing = getTeamScratchpadText(team).trim();
+      if (existing.includes(txt)) {
+        onToast?.('Already in Next Session Prep Notes');
+        return;
+      }
+      const nextPad = existing ? `${existing}\n${line}` : line;
+      try {
+        const saved = await saveTeamTrainingPlan(team, team.trainingSessions || [], nextPad);
+        upsertTeamLocal(saved);
+        ch.scratchpadDrafts.delete(team.name.toLowerCase());
+        onToast?.(`Added to ${team.name} Prep Notes`);
+      } catch (err) {
+        onToast?.(`Save failed: ${err?.message || 'Unknown error'}`);
+      }
+    },
     onToast
   });
   matchExplorer.setOnStateChange(() => {
