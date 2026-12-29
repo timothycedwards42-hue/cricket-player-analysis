@@ -3864,7 +3864,54 @@ body.stage-fs-lock {
 .coaching-drill-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 10px;
+  align-items: start;
+  gap: 8px;
+}
+
+.drill-lib-card {
+  gap: 6px;
+}
+
+.drill-lib-card.drill-collapsed {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+.drill-card-head-btn {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drill-card-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.drill-card-chev {
+  font-size: 0.78rem;
+  color: var(--muted);
+  flex-shrink: 0;
+  width: 11px;
+  text-align: center;
+}
+
+.drill-card-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.drill-lib-card.drill-collapsed .drill-card-details {
+  display: none;
 }
 
 .coaching-draft-preview {

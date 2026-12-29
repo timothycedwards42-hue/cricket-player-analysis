@@ -3479,13 +3479,29 @@ export function createCoachingHub(container, {
     const studioPlayer = ch.appState?.selectedPlayer || '';
     for (const d of filtered) {
       const card = document.createElement('div');
-      card.className = `plan-card cat-${String(d.category || 'batting').toLowerCase()}`;
+      card.className = `plan-card drill-lib-card drill-collapsed cat-${String(d.category || 'batting').toLowerCase()}`;
 
-      const head = document.createElement('div');
-      head.className = 'finding-top';
+      const hasDetails = Boolean(
+        (d.venues && d.venues.length) || d.players || d.setup || d.cues || d.cue
+      );
+
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'finding-top drill-card-head-btn';
+      head.setAttribute('aria-expanded', 'false');
+      head.title = hasDetails ? 'Tap to expand drill setup and cues' : d.title;
+
+      const titleWrap = document.createElement('span');
+      titleWrap.className = 'drill-card-title-wrap';
+      const chev = document.createElement('span');
+      chev.className = 'drill-card-chev';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.textContent = '▸';
       const title = document.createElement('span');
       title.className = 'drill-name';
       title.textContent = d.title;
+      titleWrap.append(chev, title);
+
       const badges = document.createElement('span');
       badges.className = 'finding-top-meta';
       const cm = TTP_CATEGORY_META[d.category] || { label: d.category, cls: 'pill' };
@@ -3499,9 +3515,11 @@ export function createCoachingHub(container, {
       sp.className = `pill ${d.isCustom ? 'pill-batting' : ''}`;
       sp.textContent = d.isCustom ? 'Custom' : (d.source || 'Library');
       badges.append(cp, dp, sp);
-      head.append(title, badges);
+      head.append(titleWrap, badges);
       card.appendChild(head);
 
+      const detailsBox = document.createElement('div');
+      detailsBox.className = 'drill-card-details';
       const metaBits = [
         (d.venues || []).map((v) => TTP_VENUE_LABELS[v] || v).join(' / '),
         d.players || ''
@@ -3510,19 +3528,29 @@ export function createCoachingHub(container, {
         const mt = document.createElement('div');
         mt.className = 'finding-meta';
         mt.textContent = metaBits;
-        card.appendChild(mt);
+        detailsBox.appendChild(mt);
       }
       if (d.setup) {
         const st = document.createElement('div');
         st.className = 'kpi-sub';
         st.textContent = d.setup;
-        card.appendChild(st);
+        detailsBox.appendChild(st);
       }
       if (d.cues || d.cue) {
         const cue = document.createElement('div');
         cue.className = 'plan-cue';
         cue.textContent = `Cues: ${d.cues || d.cue}`;
-        card.appendChild(cue);
+        detailsBox.appendChild(cue);
+      }
+      if (hasDetails) {
+        card.appendChild(detailsBox);
+        head.addEventListener('click', () => {
+          const isCollapsed = card.classList.toggle('drill-collapsed');
+          head.setAttribute('aria-expanded', String(!isCollapsed));
+          chev.textContent = isCollapsed ? '▸' : '▾';
+        });
+      } else {
+        chev.style.display = 'none';
       }
 
       const acts = document.createElement('div');
