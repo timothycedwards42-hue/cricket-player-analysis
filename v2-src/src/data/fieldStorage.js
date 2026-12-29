@@ -13,7 +13,13 @@ import {
   saveSessionVoiceovers,
   uploadRecordingMedia
 } from './supabaseClient.js';
-import { saveTeamTrainingPlan, saveTeamFieldPlans, saveTeamGameDays } from './coachingData.js';
+import {
+  saveTeamTrainingPlan,
+  saveTeamFieldPlans,
+  saveTeamGameDays,
+  saveTeamPlayerPlans,
+  normalizePlayerPlans
+} from './coachingData.js';
 
 export function makeOutboxId(prefix = 'ob') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -145,7 +151,8 @@ function mergeSavedTeam(teamsCache, saved, fallbackTeam) {
         rosterLoaded: Boolean(teamsCache[idx].rosterLoaded || saved.players?.length),
         isFavorite: teamsCache[idx].isFavorite,
         fieldPlans: Array.isArray(saved.fieldPlans) ? saved.fieldPlans : (teamsCache[idx].fieldPlans || []),
-        gameDays: Array.isArray(saved.gameDays) ? saved.gameDays : (teamsCache[idx].gameDays || [])
+        gameDays: Array.isArray(saved.gameDays) ? saved.gameDays : (teamsCache[idx].gameDays || []),
+        playerPlans: saved.playerPlans ? normalizePlayerPlans(saved.playerPlans) : normalizePlayerPlans(teamsCache[idx].playerPlans)
       }
     : saved;
   if (idx >= 0) teamsCache[idx] = merged;
@@ -331,6 +338,73 @@ export async function syncFieldOutbox({ teamsCache = [], onTeamUpdated = null, o
             return existing;
           })();
       const saved = await saveTeamGameDays(team, nextList);
+      const merged = mergeSavedTeam(teamsCache, saved, team);
+      onTeamUpdated?.(merged);
+    },
+
+    team_player_note: async (item) => {
+      const team = findTeamInCache(teamsCache, item.teamName);
+      if (!team) throw new Error(`Team "${item.teamName}" not found in workspace.`);
+      const playerName = String(item.playerName || '').trim();
+      const text = String(item.text || '').trim();
+      if (!playerName || !text) return;
+      const pKey = playerName.toLowerCase();
+      const plans = normalizePlayerPlans(team.playerPlans);
+      const cur = plans[pKey] || { name: playerName, focusAreas: [], drills: [], notes: [] };
+      const noteId = item.noteId || item.id;
+      const nextNotes = cur.notes.filter((n) => n && n.id !== noteId);
+      nextNotes.unshift({
+        id: noteId,
+        kind: 'text',
+        text,
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        dateKey: String(item.dateKey || new Date().toISOString().slice(0, 10)).trim(),
+        author: String(item.author || 'Field Note').trim(),
+        createdAt: item.createdAt || new Date().toISOString()
+      });
+      plans[pKey] = { ...cur, name: cur.name || playerName, notes: nextNotes };
+      const saved = await saveTeamPlayerPlans(team, plans);
+      const merged = mergeSavedTeam(teamsCache, saved, team);
+      onTeamUpdated?.(merged);
+    },
+
+    team_player_voice_memo: async (item) => {
+      if (!(item.blob instanceof Blob)) {
+        throw new Error('Voice note audio blob is missing.');
+      }
+      const team = findTeamInCache(teamsCache, item.teamName);
+      if (!team) throw new Error(`Team "${item.teamName}" not found in workspace.`);
+      const playerName = String(item.playerName || '').trim();
+      if (!playerName) throw new Error('Missing player name for voice note.');
+      const recId = item.recordingId || `vo_tp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const dateKey = String(item.dateKey || new Date().toISOString().slice(0, 10)).trim();
+      const storageInfo = await uploadRecordingMedia(recId, item.blob, {
+        playerName,
+        clipId: '',
+        dateKey,
+        fileName: item.fileName || `${recId}.webm`
+      });
+      const pKey = playerName.toLowerCase();
+      const plans = normalizePlayerPlans(team.playerPlans);
+      const cur = plans[pKey] || { name: playerName, focusAreas: [], drills: [], notes: [] };
+      const nextNotes = cur.notes.filter((n) => n && n.id !== recId);
+      nextNotes.unshift({
+        id: recId,
+        kind: 'voice',
+        title: String(item.title || 'Voice Note').trim(),
+        text: String(item.note || '').trim(),
+        tags: Array.isArray(item.tags) ? item.tags : [],
+        fileName: item.fileName || `${recId}.webm`,
+        mimeType: item.mimeType || item.blob.type || 'audio/webm',
+        durationSec: Number(item.durationSec || 0),
+        sizeBytes: item.blob.size,
+        dateKey,
+        author: String(item.author || 'Field Voice').trim(),
+        createdAt: item.createdAt || new Date().toISOString(),
+        ...storageInfo
+      });
+      plans[pKey] = { ...cur, name: cur.name || playerName, notes: nextNotes };
+      const saved = await saveTeamPlayerPlans(team, plans);
       const merged = mergeSavedTeam(teamsCache, saved, team);
       onTeamUpdated?.(merged);
     }

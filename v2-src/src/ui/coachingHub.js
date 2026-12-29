@@ -20,9 +20,13 @@ import {
   saveCoachTeam,
   deleteCoachTeam,
   saveTeamTrainingPlan,
+  saveTeamPlayerPlans,
+  normalizePlayerPlans,
+  getTeamPlayerPlan,
   saveCustomDrillLibrary,
   saveCoachingPhilosophy
 } from '../data/coachingData.js';
+import { resolveRecordingPlaybackUrl } from '../data/supabaseClient.js';
 import { generateAiTeamSessionDraft, hasGeminiApiKey } from '../data/aiAnalysis.js';
 import { findClipsForStat, findClipsForMatchDate } from '../data/statVideoBridge.js';
 import { getActiveShareToken } from '../data/authSession.js';
@@ -132,6 +136,10 @@ export function createCoachingHub(container, {
     showSeasonStats: false,
     showPrepNotes: false,
     showSessions: false,
+    showTeamRoster: false,
+    expandedTeamPlayers: new Set(),
+    teamRosterSearch: '',
+    teamRosterFilter: 'all', // 'all' | 'active'
     scratchpadDrafts: new Map(),
     moveNotesOnCreate: true,
     aiDraftDate: getTodayISO()
@@ -366,6 +374,7 @@ export function createCoachingHub(container, {
         rosterLoaded: Boolean(prev.rosterLoaded || savedTeam.players?.length),
         fieldPlans: Array.isArray(savedTeam.fieldPlans) ? savedTeam.fieldPlans : (prev.fieldPlans || []),
         gameDays: Array.isArray(savedTeam.gameDays) ? savedTeam.gameDays : (prev.gameDays || []),
+        playerPlans: savedTeam.playerPlans ? normalizePlayerPlans(savedTeam.playerPlans) : normalizePlayerPlans(prev.playerPlans),
         isFavorite: prev.isFavorite
       };
     } else {
@@ -820,6 +829,7 @@ export function createCoachingHub(container, {
           scratchpad: existingTeam?.scratchpad || '',
           fieldPlans: existingTeam?.fieldPlans || [],
           gameDays: existingTeam?.gameDays || [],
+          playerPlans: normalizePlayerPlans(existingTeam?.playerPlans),
           isPlayCricket: Boolean(ed.isPlayCricket)
         });
         upsertTeamLocal(saved);
@@ -1746,6 +1756,710 @@ export function createCoachingHub(container, {
     return card;
   }
 
+  async function mutateTeamPlayerPlan(team, playerName, mutateFn, toastMsg = '') {
+    if (!team || !playerName) return false;
+    const cleanName = String(playerName).trim();
+    const pKey = cleanName.toLowerCase();
+    const nextPlans = normalizePlayerPlans(team.playerPlans);
+    const cur = getTeamPlayerPlan(team, cleanName);
+    const copy = {
+      name: cur.name || cleanName,
+      focusAreas: [...cur.focusAreas],
+      drills: [...cur.drills],
+      notes: [...cur.notes]
+    };
+    mutateFn(copy);
+    nextPlans[pKey] = copy;
+    try {
+      const saved = await saveTeamPlayerPlans(team, nextPlans);
+      upsertTeamLocal(saved);
+      if (toastMsg) onToast?.(toastMsg);
+      render();
+      return true;
+    } catch (err) {
+      onToast?.(`Save failed: ${err?.message || 'Unknown error'}`);
+      return false;
+    }
+  }
+
+  function formatVoiceDuration(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  function renderTeamMembersDropdown(activeTeam, activeDetail, displayRoster, isDetailLoading, playerNameSet) {
+    const card = document.createElement('div');
+    card.className = 'brief-expand-panel team-roster-dropdown';
+
+    const statsByLower = new Map();
+    for (const s of (activeDetail?.playersStats || [])) {
+      if (s?.name) statsByLower.set(s.name.toLowerCase(), s);
+    }
+
+    // Union of roster + any player with saved team plans so nobody's notes/drills ever hide
+    const seen = new Set();
+    const rosterList = [];
+    const addName = (nm) => {
+      const clean = String(nm || '').trim();
+      const low = clean.toLowerCase();
+      if (!clean || seen.has(low)) return;
+      seen.add(low);
+      rosterList.push(clean);
+    };
+    for (const nm of (displayRoster || [])) addName(nm);
+    for (const plan of Object.values(activeTeam.playerPlans || {})) {
+      if (plan?.name) addName(plan.name);
+    }
+    rosterList.sort((a, b) => a.localeCompare(b));
+
+    let totalDrills = 0;
+    let totalFocus = 0;
+    let totalNotes = 0;
+    for (const pName of rosterList) {
+      const pl = getTeamPlayerPlan(activeTeam, pName);
+      totalDrills += pl.drills.filter((d) => d.status !== 'done').length;
+      totalFocus += pl.focusAreas.length;
+      totalNotes += pl.notes.length;
+    }
+
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const title = document.createElement('strong');
+    title.textContent = 'Team';
+    const cntPill = document.createElement('span');
+    cntPill.className = 'pill';
+    cntPill.textContent = `${rosterList.length} player${rosterList.length === 1 ? '' : 's'}`;
+    titleWrap.append(title, cntPill);
+    if (totalDrills > 0) {
+      const dp = document.createElement('span');
+      dp.className = 'pill pill-batting';
+      dp.textContent = `${totalDrills} drill${totalDrills === 1 ? '' : 's'}`;
+      titleWrap.appendChild(dp);
+    }
+    if (totalFocus > 0) {
+      const fp = document.createElement('span');
+      fp.className = 'pill pill-accent';
+      fp.textContent = `${totalFocus} focus`;
+      titleWrap.appendChild(fp);
+    }
+    if (totalNotes > 0) {
+      const np = document.createElement('span');
+      np.className = 'pill pill-bowling';
+      np.textContent = `${totalNotes} note${totalNotes === 1 ? '' : 's'}`;
+      titleWrap.appendChild(np);
+    }
+
+    const hActs = document.createElement('div');
+    hActs.className = 'btn-group';
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'btn';
+    toggleBtn.textContent = ch.showTeamRoster ? 'Hide' : 'Show';
+    toggleBtn.addEventListener('click', () => {
+      ch.showTeamRoster = !ch.showTeamRoster;
+      render();
+    });
+    hActs.appendChild(toggleBtn);
+    head.append(titleWrap, hActs);
+    card.appendChild(head);
+
+    if (!ch.showTeamRoster) return card;
+
+    if (!rosterList.length) {
+      const emp = document.createElement('div');
+      emp.className = 'kpi-sub';
+      emp.textContent = (activeTeam.rosterLoading || isDetailLoading)
+        ? `Loading ${activeTeam.name} squad roster from PlayCricket...`
+        : 'No players linked to this team yet — click Edit Team to add players.';
+      card.appendChild(emp);
+      return card;
+    }
+
+    // Filter toolbar
+    const filterBar = document.createElement('div');
+    filterBar.className = 'team-roster-toolbar';
+    const searchIn = document.createElement('input');
+    searchIn.type = 'search';
+    searchIn.className = 'ctrl-input';
+    searchIn.placeholder = 'Filter team members...';
+    searchIn.value = ch.teamRosterSearch;
+    searchIn.addEventListener('input', () => {
+      ch.teamRosterSearch = searchIn.value;
+      render();
+    });
+
+    const fSeg = document.createElement('div');
+    fSeg.className = 'segmented';
+    for (const [val, lbl] of [['all', 'All'], ['active', 'With Drills / Notes']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `seg-btn${ch.teamRosterFilter === val ? ' active' : ''}`;
+      b.textContent = lbl;
+      b.addEventListener('click', () => {
+        ch.teamRosterFilter = val;
+        render();
+      });
+      fSeg.appendChild(b);
+    }
+
+    const expAllBtn = document.createElement('button');
+    expAllBtn.type = 'button';
+    expAllBtn.className = 'btn';
+    const anyExpanded = rosterList.some((nm) => ch.expandedTeamPlayers.has(nm.toLowerCase()));
+    expAllBtn.textContent = anyExpanded ? 'Collapse All' : 'Expand All';
+    expAllBtn.addEventListener('click', () => {
+      if (anyExpanded) ch.expandedTeamPlayers.clear();
+      else rosterList.forEach((nm) => ch.expandedTeamPlayers.add(nm.toLowerCase()));
+      render();
+    });
+
+    filterBar.append(searchIn, fSeg, expAllBtn);
+    card.appendChild(filterBar);
+
+    const subHint = document.createElement('div');
+    subHint.className = 'kpi-sub';
+    subHint.textContent = 'Coach Portal team drills, focus areas & notes are stored per team and stay separate from Player Portal training plans.';
+    card.appendChild(subHint);
+
+    const q = ch.teamRosterSearch.trim().toLowerCase();
+    const visiblePlayers = rosterList.filter((pName) => {
+      if (q && !pName.toLowerCase().includes(q)) return false;
+      if (ch.teamRosterFilter === 'active') {
+        const pl = getTeamPlayerPlan(activeTeam, pName);
+        if (!pl.drills.length && !pl.focusAreas.length && !pl.notes.length) return false;
+      }
+      return true;
+    });
+
+    if (!visiblePlayers.length) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = ch.teamRosterFilter === 'active'
+        ? 'No team members have assigned drills, focus areas, or notes yet.'
+        : 'No team members match your filter.';
+      card.appendChild(emp);
+      return card;
+    }
+
+    const allLibraryDrills = [
+      ...(ch.customDrills || []).map((d) => ({ ...d, isCustom: true })),
+      ...COACH_TRAINING_LIBRARY
+    ];
+
+    const listWrap = document.createElement('div');
+    listWrap.className = 'team-member-list';
+
+    for (const pName of visiblePlayers) {
+      const pKey = pName.toLowerCase();
+      const isExpanded = ch.expandedTeamPlayers.has(pKey);
+      const pStats = statsByLower.get(pKey) || null;
+      const plan = getTeamPlayerPlan(activeTeam, pName);
+      const hasClips = playerNameSet.has(pKey);
+
+      const mCard = document.createElement('div');
+      mCard.className = `team-member-card${isExpanded ? ' expanded' : ''}`;
+
+      // Accordion Header
+      const mHead = document.createElement('div');
+      mHead.className = 'team-member-head';
+
+      const toggleArea = document.createElement('button');
+      toggleArea.type = 'button';
+      toggleArea.className = 'team-member-toggle';
+      toggleArea.setAttribute('aria-expanded', String(isExpanded));
+
+      const chev = document.createElement('span');
+      chev.className = 'drill-card-chev';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.textContent = isExpanded ? '▾' : '▸';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'team-member-name';
+      nameEl.textContent = pName;
+
+      const pillsWrap = document.createElement('span');
+      pillsWrap.className = 'team-member-pills';
+
+      if (pStats) {
+        if (pStats.inningsBatted > 0 || pStats.runs > 0) {
+          const batP = document.createElement('span');
+          batP.className = 'pill';
+          const avgTxt = pStats.batAvg != null ? ` · Avg ${pStats.batAvg.toFixed(1)}` : '';
+          batP.textContent = `${pStats.runs}r${avgTxt}`;
+          pillsWrap.appendChild(batP);
+        }
+        if (pStats.inningsBowled > 0 || pStats.ballsBowled > 0 || pStats.wickets > 0) {
+          const bowlP = document.createElement('span');
+          bowlP.className = 'pill';
+          const econTxt = pStats.economy != null ? ` · Ec ${pStats.economy.toFixed(1)}` : '';
+          bowlP.textContent = `${pStats.wickets}w${econTxt}`;
+          pillsWrap.appendChild(bowlP);
+        }
+      }
+
+      const activeDrillsCnt = plan.drills.filter((d) => d.status !== 'done').length;
+      if (activeDrillsCnt > 0) {
+        const dp = document.createElement('span');
+        dp.className = 'pill pill-batting';
+        dp.textContent = `${activeDrillsCnt} drill${activeDrillsCnt === 1 ? '' : 's'}`;
+        pillsWrap.appendChild(dp);
+      }
+      if (plan.focusAreas.length > 0) {
+        const fp = document.createElement('span');
+        fp.className = 'pill pill-accent';
+        fp.textContent = `${plan.focusAreas.length} focus`;
+        pillsWrap.appendChild(fp);
+      }
+      if (plan.notes.length > 0) {
+        const voiceCnt = plan.notes.filter((n) => n.kind === 'voice').length;
+        const np = document.createElement('span');
+        np.className = 'pill pill-bowling';
+        np.textContent = voiceCnt > 0
+          ? `${plan.notes.length} note${plan.notes.length === 1 ? '' : 's'} (${voiceCnt} voice)`
+          : `${plan.notes.length} note${plan.notes.length === 1 ? '' : 's'}`;
+        pillsWrap.appendChild(np);
+      }
+
+      toggleArea.append(chev, nameEl, pillsWrap);
+      toggleArea.addEventListener('click', () => {
+        if (ch.expandedTeamPlayers.has(pKey)) ch.expandedTeamPlayers.delete(pKey);
+        else ch.expandedTeamPlayers.add(pKey);
+        render();
+      });
+
+      const portalBtn = document.createElement('button');
+      portalBtn.type = 'button';
+      portalBtn.className = hasClips ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      portalBtn.textContent = 'Player Portal →';
+      portalBtn.title = hasClips
+        ? `Open ${pName} in Player Portal`
+        : `No Studio clips found for ${pName} yet`;
+      if (!hasClips) portalBtn.style.opacity = '0.6';
+      portalBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        onJumpToPlayer?.(pName);
+      });
+
+      mHead.append(toggleArea, portalBtn);
+      mCard.appendChild(mHead);
+
+      if (isExpanded) {
+        const body = document.createElement('div');
+        body.className = 'team-member-body';
+
+        // 1. Relevant Stats Bar
+        const statsRow = document.createElement('div');
+        statsRow.className = 'team-member-stats-row';
+        if (pStats) {
+          const statBits = [
+            `Matches: ${pStats.matchesCount}`,
+            pStats.inningsBatted > 0 ? `Bat: ${pStats.runs} runs (${pStats.inningsBatted} inn, Avg ${pStats.batAvg != null ? pStats.batAvg.toFixed(1) : '—'}, SR ${pStats.strikeRate != null ? pStats.strikeRate.toFixed(0) : '—'}, HS ${pStats.highScore != null ? `${pStats.highScore}${pStats.highScoreNotOut ? '*' : ''}` : '—'})` : '',
+            (pStats.inningsBowled > 0 || pStats.ballsBowled > 0) ? `Bowl: ${pStats.wickets} wkts (${pStats.oversText} ov, Econ ${pStats.economy != null ? pStats.economy.toFixed(2) : '—'}, Best ${pStats.bestFigures})` : ''
+          ].filter(Boolean);
+          for (const txt of statBits) {
+            const sp = document.createElement('span');
+            sp.className = 'pill';
+            sp.textContent = txt;
+            statsRow.appendChild(sp);
+          }
+          const logBtn = document.createElement('button');
+          logBtn.type = 'button';
+          logBtn.className = 'link-btn';
+          logBtn.textContent = 'Full Match Log →';
+          logBtn.addEventListener('click', () => focusPlayerStats(pName, false));
+          statsRow.appendChild(logBtn);
+        } else {
+          const sp = document.createElement('span');
+          sp.className = 'kpi-sub';
+          sp.textContent = 'No season match stats recorded for this selection yet.';
+          statsRow.appendChild(sp);
+        }
+        body.appendChild(statsRow);
+
+        const sectionsGrid = document.createElement('div');
+        sectionsGrid.className = 'team-member-sections';
+
+        // 2. Focus Areas Section
+        const focusSec = document.createElement('div');
+        focusSec.className = 'team-member-section';
+        const focusHdr = document.createElement('div');
+        focusHdr.className = 'team-member-sec-title';
+        focusHdr.textContent = `Focus Areas (${plan.focusAreas.length})`;
+        focusSec.appendChild(focusHdr);
+
+        if (plan.focusAreas.length) {
+          const fList = document.createElement('div');
+          fList.className = 'team-member-item-list';
+          for (const f of plan.focusAreas) {
+            const row = document.createElement('div');
+            row.className = 'team-member-item';
+            const left = document.createElement('div');
+            left.className = 'team-member-item-main';
+            if (f.category) {
+              const cp = document.createElement('span');
+              const cm = TTP_CATEGORY_META[f.category] || { label: f.category, cls: 'pill' };
+              cp.className = `pill ${cm.cls}`;
+              cp.textContent = cm.label;
+              left.appendChild(cp);
+            }
+            const tx = document.createElement('span');
+            tx.textContent = f.text || '';
+            left.appendChild(tx);
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-sm btn-danger-soft';
+            del.textContent = '×';
+            del.title = 'Remove focus area';
+            del.addEventListener('click', () => {
+              mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+                pl.focusAreas = pl.focusAreas.filter((x) => x.id !== f.id);
+              }, 'Focus area removed');
+            });
+            row.append(left, del);
+            fList.appendChild(row);
+          }
+          focusSec.appendChild(fList);
+        } else {
+          const emp = document.createElement('div');
+          emp.className = 'kpi-sub';
+          emp.textContent = 'No focus areas yet.';
+          focusSec.appendChild(emp);
+        }
+
+        const focusForm = document.createElement('div');
+        focusForm.className = 'team-member-inline-form';
+        const fCatSel = document.createElement('select');
+        fCatSel.className = 'ctrl-select';
+        for (const [val, lbl] of [['batting', 'Batting'], ['bowling', 'Bowling'], ['fielding', 'Fielding'], ['match', 'Game Sense'], ['fitness', 'Fitness']]) {
+          const o = document.createElement('option');
+          o.value = val;
+          o.textContent = lbl;
+          fCatSel.appendChild(o);
+        }
+        const fIn = document.createElement('input');
+        fIn.type = 'text';
+        fIn.className = 'ctrl-input';
+        fIn.placeholder = `Add focus area for ${pName.split(' ')[0]}...`;
+        const fAddBtn = document.createElement('button');
+        fAddBtn.type = 'button';
+        fAddBtn.className = 'btn btn-sm btn-primary';
+        fAddBtn.textContent = '+ Add';
+        const submitFocus = () => {
+          const txt = fIn.value.trim();
+          if (!txt) return;
+          mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+            pl.focusAreas.unshift({
+              id: `fa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              category: fCatSel.value,
+              text: txt,
+              createdAt: new Date().toISOString()
+            });
+          }, `Added focus area for ${pName}`);
+        };
+        fAddBtn.addEventListener('click', submitFocus);
+        fIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitFocus(); } });
+        focusForm.append(fCatSel, fIn, fAddBtn);
+        focusSec.appendChild(focusForm);
+
+        // 3. Assigned Team Drills Section (separate from Player Portal)
+        const drillSec = document.createElement('div');
+        drillSec.className = 'team-member-section';
+        const drillHdr = document.createElement('div');
+        drillHdr.className = 'team-member-sec-title';
+        drillHdr.textContent = `Team Drills (${plan.drills.length})`;
+        drillSec.appendChild(drillHdr);
+
+        if (plan.drills.length) {
+          const dList = document.createElement('div');
+          dList.className = 'team-member-item-list';
+          for (const dr of plan.drills) {
+            const isDone = dr.status === 'done';
+            const row = document.createElement('div');
+            row.className = `team-member-item${isDone ? ' is-done' : ''}`;
+            const left = document.createElement('div');
+            left.className = 'team-member-item-main';
+            const cm = TTP_CATEGORY_META[dr.category] || { label: dr.category || 'Drill', cls: 'pill' };
+            const cp = document.createElement('span');
+            cp.className = `pill ${cm.cls}`;
+            cp.textContent = cm.label;
+            const titleBox = document.createElement('div');
+            const st = document.createElement('strong');
+            st.textContent = dr.title || 'Drill';
+            titleBox.appendChild(st);
+            if (dr.cues || dr.note) {
+              const sub = document.createElement('div');
+              sub.className = 'kpi-sub';
+              sub.textContent = dr.note ? `${dr.note}${dr.cues ? ` · ${dr.cues}` : ''}` : dr.cues;
+              titleBox.appendChild(sub);
+            }
+            left.append(cp, titleBox);
+
+            const acts = document.createElement('div');
+            acts.className = 'btn-group';
+            const doneBtn = document.createElement('button');
+            doneBtn.type = 'button';
+            doneBtn.className = `btn btn-sm${isDone ? ' btn-primary' : ''}`;
+            doneBtn.textContent = isDone ? 'Done' : 'Mark Done';
+            doneBtn.addEventListener('click', () => {
+              mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+                const hit = pl.drills.find((x) => x.id === dr.id);
+                if (hit) hit.status = hit.status === 'done' ? 'active' : 'done';
+              });
+            });
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-sm btn-danger-soft';
+            del.textContent = '×';
+            del.title = 'Remove team drill';
+            del.addEventListener('click', () => {
+              mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+                pl.drills = pl.drills.filter((x) => x.id !== dr.id);
+              }, 'Team drill removed');
+            });
+            acts.append(doneBtn, del);
+            row.append(left, acts);
+            dList.appendChild(row);
+          }
+          drillSec.appendChild(dList);
+        } else {
+          const emp = document.createElement('div');
+          emp.className = 'kpi-sub';
+          emp.textContent = 'No team drills assigned yet.';
+          drillSec.appendChild(emp);
+        }
+
+        const drillForm = document.createElement('div');
+        drillForm.className = 'team-member-inline-form';
+        const dSel = document.createElement('select');
+        dSel.className = 'ctrl-select';
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = 'Custom drill (type below)...';
+        dSel.appendChild(customOpt);
+        for (const [catKey, catMeta] of Object.entries(TTP_CATEGORY_META)) {
+          const groupDrills = allLibraryDrills.filter((d) => d.category === catKey);
+          if (!groupDrills.length) continue;
+          const og = document.createElement('optgroup');
+          og.label = catMeta.label;
+          for (const libD of groupDrills) {
+            const o = document.createElement('option');
+            o.value = libD.id || libD.title;
+            o.textContent = `${libD.title} (${formatDrillAgeBadge(libD.levels)})`;
+            og.appendChild(o);
+          }
+          dSel.appendChild(og);
+        }
+        const dNoteIn = document.createElement('input');
+        dNoteIn.type = 'text';
+        dNoteIn.className = 'ctrl-input';
+        dNoteIn.placeholder = 'Custom drill name or coaching note...';
+        const dAddBtn = document.createElement('button');
+        dAddBtn.type = 'button';
+        dAddBtn.className = 'btn btn-sm btn-primary';
+        dAddBtn.textContent = '+ Assign Drill';
+        const submitDrill = () => {
+          const val = dSel.value;
+          const noteTxt = dNoteIn.value.trim();
+          if (val === '__custom__') {
+            if (!noteTxt) {
+              onToast?.('Select a library drill or type a custom drill name.');
+              dNoteIn.focus();
+              return;
+            }
+            mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+              pl.drills.unshift({
+                id: `td_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                drillId: '',
+                title: noteTxt,
+                category: 'batting',
+                durationMin: 15,
+                cues: '',
+                note: '',
+                status: 'active',
+                assignedAt: new Date().toISOString()
+              });
+            }, `Assigned "${noteTxt}" to ${pName}`);
+            return;
+          }
+          const libD = allLibraryDrills.find((x) => (x.id || x.title) === val);
+          if (!libD) return;
+          mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+            pl.drills.unshift({
+              id: `td_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              drillId: libD.id || '',
+              title: libD.title,
+              category: libD.category || 'batting',
+              durationMin: Number(libD.durationMin) || 15,
+              cues: libD.cues || libD.cue || '',
+              note: noteTxt,
+              status: 'active',
+              assignedAt: new Date().toISOString()
+            });
+          }, `Assigned "${libD.title}" to ${pName}`);
+        };
+        dAddBtn.addEventListener('click', submitDrill);
+        dNoteIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitDrill(); } });
+        drillForm.append(dSel, dNoteIn, dAddBtn);
+        drillSec.appendChild(drillForm);
+
+        // 4. Notes & Voice Memos Section (Coach Portal + Field Mode)
+        const notesSec = document.createElement('div');
+        notesSec.className = 'team-member-section team-member-section-full';
+        const notesHdr = document.createElement('div');
+        notesHdr.className = 'team-member-sec-title';
+        notesHdr.textContent = `Notes & Voice Memos (${plan.notes.length})`;
+        notesSec.appendChild(notesHdr);
+
+        if (plan.notes.length) {
+          const nList = document.createElement('div');
+          nList.className = 'team-member-item-list';
+          for (const note of plan.notes) {
+            const isVoice = note.kind === 'voice';
+            const row = document.createElement('div');
+            row.className = 'team-member-item';
+            const left = document.createElement('div');
+            left.className = 'team-member-item-main';
+            left.style.flexDirection = 'column';
+            left.style.alignItems = 'flex-start';
+
+            const metaRow = document.createElement('div');
+            metaRow.style.cssText = 'display:flex; align-items:center; gap:6px; flex-wrap:wrap;';
+            const kindPill = document.createElement('span');
+            kindPill.className = `pill ${isVoice ? 'pill-bowling' : 'pill-accent'}`;
+            kindPill.textContent = isVoice
+              ? `Voice ${note.durationSec ? `· ${formatVoiceDuration(note.durationSec)}` : ''}`.trim()
+              : (note.author || 'Note');
+            metaRow.appendChild(kindPill);
+            if (note.dateKey) {
+              const dt = document.createElement('span');
+              dt.className = 'finding-meta';
+              dt.textContent = note.dateKey;
+              metaRow.appendChild(dt);
+            }
+            if (Array.isArray(note.tags)) {
+              for (const tg of note.tags) {
+                const tp = document.createElement('span');
+                tp.className = 'pill';
+                tp.textContent = tg;
+                metaRow.appendChild(tp);
+              }
+            }
+            left.appendChild(metaRow);
+
+            if (isVoice) {
+              if (note.title) {
+                const vt = document.createElement('strong');
+                vt.textContent = note.title;
+                left.appendChild(vt);
+              }
+              if (note.text) {
+                const vc = document.createElement('div');
+                vc.className = 'kpi-sub';
+                vc.textContent = note.text;
+                left.appendChild(vc);
+              }
+              const playerSlot = document.createElement('div');
+              playerSlot.style.marginTop = '4px';
+              const playBtn = document.createElement('button');
+              playBtn.type = 'button';
+              playBtn.className = 'btn btn-sm';
+              playBtn.textContent = 'Play Voice Note';
+              playBtn.addEventListener('click', async () => {
+                playBtn.disabled = true;
+                playBtn.textContent = 'Loading audio...';
+                try {
+                  const resolved = await resolveRecordingPlaybackUrl(note);
+                  const url = resolved?.url || note.url || '';
+                  if (!url) throw new Error('Audio file unavailable');
+                  const audio = document.createElement('audio');
+                  audio.controls = true;
+                  audio.autoplay = true;
+                  audio.src = url;
+                  audio.style.maxWidth = '100%';
+                  playerSlot.innerHTML = '';
+                  playerSlot.appendChild(audio);
+                } catch (err) {
+                  playBtn.disabled = false;
+                  playBtn.textContent = 'Play Voice Note';
+                  onToast?.(err?.message || 'Could not load voice note audio');
+                }
+              });
+              playerSlot.appendChild(playBtn);
+              left.appendChild(playerSlot);
+            } else {
+              const tx = document.createElement('div');
+              tx.textContent = note.text || '';
+              left.appendChild(tx);
+            }
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-sm btn-danger-soft';
+            del.textContent = '×';
+            del.title = 'Delete note';
+            del.addEventListener('click', () => {
+              mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+                pl.notes = pl.notes.filter((x) => x.id !== note.id);
+              }, 'Note deleted');
+            });
+            row.append(left, del);
+            nList.appendChild(row);
+          }
+          notesSec.appendChild(nList);
+        } else {
+          const emp = document.createElement('div');
+          emp.className = 'kpi-sub';
+          emp.textContent = 'No notes yet — add one below or record a voice/text note in Field Mode.';
+          notesSec.appendChild(emp);
+        }
+
+        const noteForm = document.createElement('div');
+        noteForm.className = 'team-member-inline-form';
+        const nIn = document.createElement('input');
+        nIn.type = 'text';
+        nIn.className = 'ctrl-input';
+        nIn.placeholder = `Add a coach note for ${pName.split(' ')[0]}...`;
+        const nAddBtn = document.createElement('button');
+        nAddBtn.type = 'button';
+        nAddBtn.className = 'btn btn-sm btn-primary';
+        nAddBtn.textContent = '+ Add Note';
+        const submitNote = () => {
+          const txt = nIn.value.trim();
+          if (!txt) return;
+          mutateTeamPlayerPlan(activeTeam, pName, (pl) => {
+            pl.notes.unshift({
+              id: `tn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              kind: 'text',
+              text: txt,
+              tags: [],
+              dateKey: getTodayISO(),
+              author: 'Coach',
+              createdAt: new Date().toISOString()
+            });
+          }, `Saved note for ${pName}`);
+        };
+        nAddBtn.addEventListener('click', submitNote);
+        nIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitNote(); } });
+        noteForm.append(nIn, nAddBtn);
+        notesSec.appendChild(noteForm);
+
+        sectionsGrid.append(focusSec, drillSec, notesSec);
+        body.appendChild(sectionsGrid);
+        mCard.appendChild(body);
+      }
+
+      listWrap.appendChild(mCard);
+    }
+
+    card.appendChild(listWrap);
+    return card;
+  }
+
   function renderTeamsTab() {
     const main = document.createElement('div');
     main.className = 'coaching-main';
@@ -1981,39 +2695,10 @@ export function createCoachingHub(container, {
     const displayRoster = (activeTeam.isPlayCricket && activeDetail?.rosterNames?.length)
       ? activeDetail.rosterNames
       : (activeTeam.players || []);
-    if (displayRoster.length) {
-      const rHint = document.createElement('div');
-      rHint.className = 'kpi-sub';
-      rHint.textContent = activeTeam.isPlayCricket
-        ? 'Click any player to inspect season stats & match log (highlighted players also have Studio clips).'
-        : 'Click any player to inspect details (highlighted players have Studio clips).';
-      teamCard.appendChild(rHint);
-
-      const rosterRow = document.createElement('div');
-      rosterRow.className = 'coaching-roster-strip';
-      for (const pName of displayRoster) {
-        const hasClips = playerNameSet.has(pName.toLowerCase());
-        const isSel = ch.selectedStatsPlayer && ch.selectedStatsPlayer.toLowerCase() === pName.toLowerCase();
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = `pill pill-clickable${hasClips ? ' pill-batting' : ''}${isSel ? ' pill-active-player' : ''}`;
-        chip.title = hasClips
-          ? `Click to view ${pName}'s season stats (has Studio clips)`
-          : `Click to view ${pName}'s season stats`;
-        chip.textContent = pName;
-        chip.addEventListener('click', () => focusPlayerStats(pName, false));
-        rosterRow.appendChild(chip);
-      }
-      teamCard.appendChild(rosterRow);
-    } else {
-      const rEmp = document.createElement('div');
-      rEmp.className = 'kpi-sub';
-      rEmp.textContent = (activeTeam.rosterLoading || isDetailLoading)
-        ? `Loading ${activeTeam.name} squad roster from PlayCricket...`
-        : 'No players linked to this squad yet — click Edit Team to add players.';
-      teamCard.appendChild(rEmp);
-    }
     main.appendChild(teamCard);
+
+    // === COLLAPSIBLE TEAM MEMBERS DROPDOWN (STATS, DRILLS, FOCUS AREAS, NOTES, PORTAL LINK) ===
+    main.appendChild(renderTeamMembersDropdown(activeTeam, activeDetail, displayRoster, isDetailLoading, playerNameSet));
 
     // === INLINE PLAYER SEASON STATS & MATCH LOG INSPECTOR ===
     if (ch.selectedStatsPlayer) {

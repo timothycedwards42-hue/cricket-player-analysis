@@ -265,6 +265,7 @@ export async function fetchCoachingWorkspace() {
         scratchpad: String(tm.scratchpad || ''),
         fieldPlans: Array.isArray(tm.fieldPlans) ? tm.fieldPlans : [],
         gameDays: Array.isArray(tm.gameDays) ? tm.gameDays : [],
+        playerPlans: normalizePlayerPlans(tm.playerPlans),
         isPlayCricket: row.id.startsWith('team_pc_'),
         isFavorite: isFavoriteTeam(name),
         savedAt: row.saved_at || ''
@@ -328,6 +329,7 @@ export async function fetchCoachingWorkspace() {
         scratchpad: '',
         fieldPlans: [],
         gameDays: [],
+        playerPlans: {},
         isPlayCricket: true,
         isFavorite: isFavoriteTeam(entry.name),
         savedAt: ''
@@ -358,6 +360,35 @@ export async function fetchCoachingWorkspace() {
   return { teams, seasons, customDrills, philosophy };
 }
 
+export function normalizePlayerPlans(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = String(k || '').trim().toLowerCase();
+    if (!key || !v || typeof v !== 'object') continue;
+    out[key] = {
+      name: String(v.name || k || '').trim(),
+      focusAreas: Array.isArray(v.focusAreas) ? v.focusAreas.filter((x) => x && typeof x === 'object') : [],
+      drills: Array.isArray(v.drills) ? v.drills.filter((x) => x && typeof x === 'object') : [],
+      notes: Array.isArray(v.notes) ? v.notes.filter((x) => x && typeof x === 'object') : []
+    };
+  }
+  return out;
+}
+
+export function getTeamPlayerPlan(team, playerName) {
+  const cleanName = String(playerName || '').trim();
+  const key = cleanName.toLowerCase();
+  const map = team?.playerPlans && typeof team.playerPlans === 'object' ? team.playerPlans : {};
+  const existing = key ? map[key] : null;
+  return {
+    name: existing?.name || cleanName,
+    focusAreas: Array.isArray(existing?.focusAreas) ? existing.focusAreas : [],
+    drills: Array.isArray(existing?.drills) ? existing.drills : [],
+    notes: Array.isArray(existing?.notes) ? existing.notes : []
+  };
+}
+
 export async function saveCoachTeam({
   id = '',
   name,
@@ -367,6 +398,7 @@ export async function saveCoachTeam({
   scratchpad = '',
   fieldPlans = [],
   gameDays = [],
+  playerPlans = {},
   isPlayCricket = false
 }) {
   const cleanName = String(name || '').trim();
@@ -380,6 +412,7 @@ export async function saveCoachTeam({
   const cleanSessions = Array.isArray(trainingSessions) ? trainingSessions : [];
   const cleanFieldPlans = Array.isArray(fieldPlans) ? fieldPlans : [];
   const cleanGameDays = Array.isArray(gameDays) ? gameDays : [];
+  const cleanPlayerPlans = normalizePlayerPlans(playerPlans);
   const teamMeta = {
     name: cleanName,
     description: String(description || '').trim(),
@@ -387,7 +420,8 @@ export async function saveCoachTeam({
     trainingSessions: cleanSessions,
     scratchpad: String(scratchpad || ''),
     fieldPlans: cleanFieldPlans,
-    gameDays: cleanGameDays
+    gameDays: cleanGameDays,
+    playerPlans: cleanPlayerPlans
   };
 
   const payload = {
@@ -420,6 +454,7 @@ export async function saveCoachTeam({
     scratchpad: teamMeta.scratchpad,
     fieldPlans: cleanFieldPlans,
     gameDays: cleanGameDays,
+    playerPlans: cleanPlayerPlans,
     isPlayCricket: Boolean(isPlayCricket || recId.startsWith('team_pc_')),
     savedAt: nowIso
   };
@@ -445,6 +480,7 @@ export async function saveTeamTrainingPlan(team, nextSessions, nextScratchpad) {
     scratchpad: nextScratchpad !== undefined ? String(nextScratchpad || '') : String(team.scratchpad || ''),
     fieldPlans: Array.isArray(team.fieldPlans) ? team.fieldPlans : [],
     gameDays: Array.isArray(team.gameDays) ? team.gameDays : [],
+    playerPlans: normalizePlayerPlans(team.playerPlans),
     isPlayCricket: Boolean(team.isPlayCricket)
   });
 }
@@ -460,6 +496,7 @@ export async function saveTeamFieldPlans(team, nextFieldPlans) {
     scratchpad: String(team.scratchpad || ''),
     fieldPlans: Array.isArray(nextFieldPlans) ? nextFieldPlans : [],
     gameDays: Array.isArray(team.gameDays) ? team.gameDays : [],
+    playerPlans: normalizePlayerPlans(team.playerPlans),
     isPlayCricket: Boolean(team.isPlayCricket)
   });
 }
@@ -475,6 +512,23 @@ export async function saveTeamGameDays(team, nextGameDays) {
     scratchpad: String(team.scratchpad || ''),
     fieldPlans: Array.isArray(team.fieldPlans) ? team.fieldPlans : [],
     gameDays: Array.isArray(nextGameDays) ? nextGameDays : [],
+    playerPlans: normalizePlayerPlans(team.playerPlans),
+    isPlayCricket: Boolean(team.isPlayCricket)
+  });
+}
+
+export async function saveTeamPlayerPlans(team, nextPlayerPlans) {
+  if (!team || !team.name) throw new Error('Select a team first.');
+  return saveCoachTeam({
+    id: team.id || '',
+    name: team.name,
+    description: team.description || '',
+    players: team.players || [],
+    trainingSessions: Array.isArray(team.trainingSessions) ? team.trainingSessions : [],
+    scratchpad: String(team.scratchpad || ''),
+    fieldPlans: Array.isArray(team.fieldPlans) ? team.fieldPlans : [],
+    gameDays: Array.isArray(team.gameDays) ? team.gameDays : [],
+    playerPlans: normalizePlayerPlans(nextPlayerPlans),
     isPlayCricket: Boolean(team.isPlayCricket)
   });
 }
