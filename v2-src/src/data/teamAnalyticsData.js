@@ -113,11 +113,14 @@ export async function fetchTeamAnalyticsBundle({
     effectiveScope = 'season';
   }
 
+  const isStage1 = /\b(stage\s*1|s1|u\s*9|u\s*10|u\s*11)\b/i.test(`${cleanTeam} ${resolvedGrade}`);
+
   const ctx = {
     teamName: cleanTeam,
     season: resolvedSeason,
     grade: resolvedGrade,
     competitionLevel: resolvedLevel,
+    isStage1,
     requestedScope: cohortScope,
     effectiveScope,
     cohortLabel: effectiveScope === 'grade'
@@ -391,14 +394,13 @@ export async function fetchTeamAnalyticsBundle({
       SELECT
         d.batter_name,
         (lower(trim(d.batting_team)) = lower(trim(${teamLit}))) AS is_my_bat,
-        lower(trim(COALESCE(d.bowler_type, ''))) AS btype,
+        ${isStage1 ? `'pace'` : `CASE WHEN lower(trim(COALESCE(d.bowler_type, ''))) = 'spin' THEN 'spin' ELSE 'pace' END`} AS btype,
         COALESCE(d.batter_runs, 0) AS bat_runs,
         COALESCE(d.wide_runs, 0) AS wide_runs,
         COALESCE(d.is_wicket, false) AS is_wicket,
         lower(COALESCE(d.outcome_text, '')) AS outcome_text
       FROM public.deliveries d
       JOIN cohort_matches cm ON cm.id = d.match_key
-      WHERE lower(trim(COALESCE(d.bowler_type, ''))) IN ('pace', 'spin')
     ),
     batter_splits AS (
       SELECT
@@ -596,7 +598,7 @@ export async function fetchTeamAnalyticsBundle({
       sixes: num(r.sixes),
       highScore: r.high_score != null ? num(r.high_score) : null,
       bowlInns,
-      bowlingType: String(r.bowling_type || '').toLowerCase() || 'pace',
+      bowlingType: isStage1 ? 'pace' : (String(r.bowling_type || '').toLowerCase() === 'spin' ? 'spin' : 'pace'),
       ballsBowled,
       overs,
       runsConceded,

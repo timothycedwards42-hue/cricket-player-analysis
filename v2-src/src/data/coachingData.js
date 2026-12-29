@@ -1167,6 +1167,11 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
         if (bt) { bowlingType = bt; break; }
       }
     }
+    const isStage1Team = /\b(stage\s*1|s1|u\s*9|u\s*10|u\s*11)\b/i.test(`${cleanTeam} ${(matches || []).map((m) => m.grade || '').join(' ')}`);
+    if (inningsBowled > 0 || ballsBowled > 0) {
+      if (isStage1Team) bowlingType = 'Pace';
+      else if (!bowlingType) bowlingType = 'Pace';
+    }
 
     const outs = Math.max(0, inningsBatted - notOuts);
     const totalDismissals = Array.from(dismissalMap.values()).reduce((a, b) => a + b, 0);

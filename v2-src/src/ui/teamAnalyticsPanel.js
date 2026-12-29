@@ -601,7 +601,9 @@ export function createTeamAnalyticsPanel({
     bowlBox.className = 'va-subcard';
     const bowlTtl = document.createElement('div');
     bowlTtl.className = 'team-member-sec-title';
-    bowlTtl.textContent = 'Bowling Quadrant (Economy vs Wickets/Inn · Amber=Pace, Sky=Spin)';
+    bowlTtl.textContent = b.ctx.isStage1
+      ? 'Bowling Quadrant (Economy vs Wickets/Inn · Stage 1 defaults to Pace)'
+      : 'Bowling Quadrant (Economy vs Wickets/Inn · Amber=Pace, Sky=Spin)';
     bowlBox.appendChild(bowlTtl);
 
     const bowlers = b.players.filter((p) => p.ballsBowled >= 12 && p.economy != null);
@@ -899,6 +901,13 @@ export function createTeamAnalyticsPanel({
     sumWrap.append(p1, p2);
     head.append(ttl, sumWrap);
     card.appendChild(head);
+
+    if (b.ctx.isStage1) {
+      const note = document.createElement('div');
+      note.className = 'kpi-sub';
+      note.textContent = 'Stage 1 / U10 defaults all bowlers to Pace (spin auto-detection requires 4+ consecutive overs in Stage 2+ formats).';
+      card.appendChild(note);
+    }
 
     if (!b.paceSpinBatters.length) {
       const emp = document.createElement('div');
