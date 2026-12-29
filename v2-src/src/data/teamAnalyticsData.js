@@ -84,30 +84,78 @@ export async function fetchTeamAnalyticsBundle({
   const teamLit = sqlStr(cleanTeam);
   const seasonFilterM = cleanSeason !== 'all' ? `AND m.season = ${sqlStr(cleanSeason)}` : '';
 
-  // Step 1: Discover team's grade, competition_level, and played match count
+  // Step 1: Discover team's grade, competition_level, scorecard team aliases, and grade cohort size
   const metaSql = `
+    WITH my_m AS (
+      SELECT
+        m.id,
+        m.grade,
+        m.competition_level,
+        m.season,
+        lower(trim(COALESCE(m.opponent, ''))) AS opp_low
+      FROM public.matches m
+      WHERE lower(trim(m.team)) = lower(trim(${teamLit}))
+        ${seasonFilterM}
+        AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
+    ),
+    grade_summary AS (
+      SELECT grade, competition_level, season, COUNT(*)::int AS match_cnt
+      FROM my_m
+      GROUP BY grade, competition_level, season
+      ORDER BY match_cnt DESC, season DESC
+      LIMIT 1
+    ),
+    alias_hits AS (
+      SELECT i.batting_team AS sc_name, COUNT(*)::int AS cnt
+      FROM public.innings i
+      JOIN my_m ON my_m.id = i.match_key
+      WHERE i.batting_team IS NOT NULL AND trim(i.batting_team) <> ''
+        AND lower(trim(i.batting_team)) <> my_m.opp_low
+        AND (my_m.opp_low = '' OR position(my_m.opp_low IN lower(trim(i.batting_team))) = 0)
+        AND (my_m.opp_low = '' OR position(lower(trim(i.batting_team)) IN my_m.opp_low) = 0)
+      GROUP BY i.batting_team
+      ORDER BY cnt DESC
+      LIMIT 10
+    ),
+    grade_peers AS (
+      SELECT COUNT(DISTINCT lower(trim(m.team)))::int AS team_cnt
+      FROM public.matches m
+      JOIN grade_summary gs ON m.grade = gs.grade AND m.season = gs.season
+      WHERE m.team IS NOT NULL AND trim(m.team) <> ''
+        AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
+    )
     SELECT
-      m.grade,
-      m.competition_level,
-      m.season,
-      COUNT(*)::int AS match_cnt
-    FROM public.matches m
-    WHERE lower(trim(m.team)) = lower(trim(${teamLit}))
-      ${seasonFilterM}
-      AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
-    GROUP BY m.grade, m.competition_level, m.season
-    ORDER BY match_cnt DESC, m.season DESC
-    LIMIT 10
+      (SELECT row_to_json(grade_summary) FROM grade_summary) AS top_meta,
+      (SELECT COALESCE(json_agg(alias_hits), '[]'::json) FROM alias_hits) AS aliases,
+      (SELECT COALESCE(team_cnt, 0) FROM grade_peers) AS grade_team_cnt
   `;
-  const metaRows = await runExplorerReadonlySql(metaSql, 10);
-  const topMeta = metaRows[0] || {};
+  const metaRows = await runExplorerReadonlySql(metaSql, 1);
+  const metaPack = metaRows[0] || {};
+  const topMeta = metaPack.top_meta || {};
   const resolvedSeason = cleanSeason !== 'all' ? cleanSeason : (topMeta.season || 'all');
   const resolvedGrade = String(topMeta.grade || '').trim();
   const resolvedLevel = String(topMeta.competition_level || '').trim();
+  const gradeTeamCnt = num(metaPack.grade_team_cnt, 0);
 
-  // If user asked for 'grade' but team has no grade metadata, fall back cleanly
+  // Build exact set of PlayCricket scorecard team names used by this team in innings & deliveries
+  const rawAliases = Array.isArray(metaPack.aliases) ? metaPack.aliases : [];
+  const maxAliasCnt = rawAliases.length ? num(rawAliases[0]?.cnt, 1) : 0;
+  const aliasSet = new Set([cleanTeam.toLowerCase()]);
+  rawAliases.forEach((a, idx) => {
+    const nm = String(a?.sc_name || '').trim().toLowerCase();
+    const cnt = num(a?.cnt, 0);
+    if (!nm) return;
+    // Keep the top scorecard name and any variant appearing >= 2 times (or matching max count)
+    if (idx === 0 || cnt >= 2 || cnt === maxAliasCnt) {
+      aliasSet.add(nm);
+    }
+  });
+  const aliasSqlList = Array.from(aliasSet).map((s) => sqlStr(s)).join(', ');
+  const isMyTeamSql = (col) => `lower(trim(COALESCE(${col}, ''))) IN (${aliasSqlList})`;
+
+  // If user asked for 'grade' but team has no grade metadata OR the grade only contains 1 team (e.g. Rep team-specific grades), fall back to level/season
   let effectiveScope = cohortScope;
-  if (effectiveScope === 'grade' && !resolvedGrade) {
+  if (effectiveScope === 'grade' && (!resolvedGrade || gradeTeamCnt <= 1)) {
     effectiveScope = resolvedLevel ? 'level' : 'season';
   } else if (effectiveScope === 'level' && !resolvedLevel) {
     effectiveScope = 'season';
@@ -131,14 +179,21 @@ export async function fetchTeamAnalyticsBundle({
   };
 
   const cohortWhere = buildCohortWhereClause(effectiveScope, ctx, 'm');
+  const cohortMatchesCte = `
+    SELECT DISTINCT ON (COALESCE(NULLIF(trim(m.match_id), ''), m.id))
+      m.id, m.season, m.grade, m.competition_level
+    FROM public.matches m
+    WHERE ${cohortWhere}
+    ORDER BY COALESCE(NULLIF(trim(m.match_id), ''), m.id),
+      (CASE WHEN lower(trim(m.team)) = lower(trim(${teamLit})) THEN 0 ELSE 1 END),
+      m.id
+  `;
 
   // Step 2: Run 5 focused read-only queries in parallel
   // Q1: Team-level Innings & Extras across entire cohort (for Radar, Percentiles, Free Runs)
   const qCohortInnings = `
     WITH cohort_matches AS (
-      SELECT DISTINCT m.id, m.season, m.grade, m.competition_level
-      FROM public.matches m
-      WHERE ${cohortWhere}
+      ${cohortMatchesCte}
     ),
     bat_agg AS (
       SELECT
@@ -309,16 +364,14 @@ export async function fetchTeamAnalyticsBundle({
   // Q4: Ball-by-Ball Phase Heatmap (Overs 1-5, 6-10, 11-15, 16+) + Wicket Modes taken by bowlers
   const qPhases = `
     WITH cohort_matches AS (
-      SELECT DISTINCT m.id
-      FROM public.matches m
-      WHERE ${cohortWhere}
+      ${cohortMatchesCte}
     ),
     del AS (
       SELECT
         d.match_key,
         d.innings_number,
-        (lower(trim(d.batting_team)) = lower(trim(${teamLit}))) AS is_my_bat,
-        (lower(trim(d.bowling_team)) = lower(trim(${teamLit}))) AS is_my_bowl,
+        (${isMyTeamSql('d.batting_team')}) AS is_my_bat,
+        (${isMyTeamSql('d.bowling_team')}) AS is_my_bowl,
         CASE
           WHEN d.over_number <= 5 THEN '1-5'
           WHEN d.over_number <= 10 THEN '6-10'
@@ -386,14 +439,12 @@ export async function fetchTeamAnalyticsBundle({
   // Q5: Pace vs Spin Splits (Active Team Batters + Cohort Baseline)
   const qPaceSpin = `
     WITH cohort_matches AS (
-      SELECT DISTINCT m.id
-      FROM public.matches m
-      WHERE ${cohortWhere}
+      ${cohortMatchesCte}
     ),
     del AS (
       SELECT
         d.batter_name,
-        (lower(trim(d.batting_team)) = lower(trim(${teamLit}))) AS is_my_bat,
+        (${isMyTeamSql('d.batting_team')}) AS is_my_bat,
         ${isStage1 ? `'pace'` : `CASE WHEN lower(trim(COALESCE(d.bowler_type, ''))) = 'spin' THEN 'spin' ELSE 'pace' END`} AS btype,
         COALESCE(d.batter_runs, 0) AS bat_runs,
         COALESCE(d.wide_runs, 0) AS wide_runs,
@@ -444,30 +495,75 @@ export async function fetchTeamAnalyticsBundle({
   for (const r of (Array.isArray(ordPack.team_fld_rows) ? ordPack.team_fld_rows : [])) {
     if (r?.team) fldByTeam.set(String(r.team).trim().toLowerCase(), r);
   }
+  const myFldRow = fldByTeam.get(cleanTeam.toLowerCase()) || {};
 
-  const cohortTeams = (Array.isArray(innsRes) ? innsRes : []).map((r) => {
+  // Merge any scorecard alias variants belonging to our team into a single row
+  const mergedRawTeams = new Map();
+  for (const r of (Array.isArray(innsRes) ? innsRes : [])) {
     const tName = String(r.team_name || '').trim();
+    if (!tName) continue;
     const key = tName.toLowerCase();
-    const batInns = num(r.bat_inns);
-    const bowlInns = num(r.bowl_inns);
-    const ovBat = oversToDecimal(r.overs_batted);
-    const ovBowl = oversToDecimal(r.overs_bowled);
-    const runsFor = num(r.runs_for);
-    const wktsLost = num(r.wkts_lost);
-    const runsAgainst = num(r.runs_against);
-    const wktsTaken = num(r.wkts_taken);
-    const wides = num(r.wides);
-    const noBalls = num(r.no_balls);
-    const byes = num(r.byes);
-    const legByes = num(r.leg_byes);
-    const totalExtras = num(r.total_extras);
-    const fld = fldByTeam.get(key) || {};
+    const isMine = aliasSet.has(key);
+    const mapKey = isMine ? `__mine__:${cleanTeam.toLowerCase()}` : key;
+    const prev = mergedRawTeams.get(mapKey);
+    if (!prev) {
+      mergedRawTeams.set(mapKey, {
+        team_name: isMine ? cleanTeam : tName,
+        isMyTeam: isMine,
+        bat_inns: num(r.bat_inns),
+        runs_for: num(r.runs_for),
+        wkts_lost: num(r.wkts_lost),
+        overs_batted: oversToDecimal(r.overs_batted),
+        bowl_inns: num(r.bowl_inns),
+        runs_against: num(r.runs_against),
+        wkts_taken: num(r.wkts_taken),
+        overs_bowled: oversToDecimal(r.overs_bowled),
+        wides: num(r.wides),
+        no_balls: num(r.no_balls),
+        byes: num(r.byes),
+        leg_byes: num(r.leg_byes),
+        total_extras: num(r.total_extras)
+      });
+    } else {
+      prev.bat_inns += num(r.bat_inns);
+      prev.runs_for += num(r.runs_for);
+      prev.wkts_lost += num(r.wkts_lost);
+      prev.overs_batted += oversToDecimal(r.overs_batted);
+      prev.bowl_inns += num(r.bowl_inns);
+      prev.runs_against += num(r.runs_against);
+      prev.wkts_taken += num(r.wkts_taken);
+      prev.overs_bowled += oversToDecimal(r.overs_bowled);
+      prev.wides += num(r.wides);
+      prev.no_balls += num(r.no_balls);
+      prev.byes += num(r.byes);
+      prev.leg_byes += num(r.leg_byes);
+      prev.total_extras += num(r.total_extras);
+    }
+  }
+
+  const cohortTeams = Array.from(mergedRawTeams.values()).map((r) => {
+    const tName = r.team_name;
+    const key = tName.toLowerCase();
+    const batInns = r.bat_inns;
+    const bowlInns = r.bowl_inns;
+    const ovBat = r.overs_batted;
+    const ovBowl = r.overs_bowled;
+    const runsFor = r.runs_for;
+    const wktsLost = r.wkts_lost;
+    const runsAgainst = r.runs_against;
+    const wktsTaken = r.wkts_taken;
+    const wides = r.wides;
+    const noBalls = r.no_balls;
+    const byes = r.byes;
+    const legByes = r.leg_byes;
+    const totalExtras = r.total_extras;
+    const fld = r.isMyTeam ? myFldRow : (fldByTeam.get(key) || {});
     const mCnt = Math.max(1, num(fld.m_cnt, Math.max(batInns, bowlInns, 1)));
     const batBalls = num(fld.balls_f);
     const bowlBalls = num(fld.balls_b);
     return {
       teamName: tName,
-      isMyTeam: key === cleanTeam.toLowerCase(),
+      isMyTeam: r.isMyTeam,
       batInns,
       bowlInns,
       scoringRate: ovBat > 0 ? runsFor / ovBat : null,
