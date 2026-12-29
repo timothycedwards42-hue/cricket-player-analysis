@@ -1258,24 +1258,41 @@ export async function fetchCoachTeamDetail(teamName, season = '', knownPlayers =
     matchInningsMap.set(mk, { isStage1, innings: items });
   }
 
-  const playedMatchesCount = matches.filter((m) => {
-    const id = String(m.id || '');
-    const isUpcomingPlaceholder = id.includes('/upcoming-') && !String(m.result || '').trim() && !matchInningsMap.has(id);
-    return !isUpcomingPlaceholder;
-  }).length;
+  const todayIso = (() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    return `${y}-${mo}-${da}`;
+  })();
+
+  const playedMatches = matches.filter((m) => {
+    const id = String(m.id || '').trim();
+    const hasInnings = matchInningsMap.has(id);
+    const hasScorecard = matchScorecards.has(id);
+    if (hasInnings || hasScorecard) return true;
+    const res = String(m.result || '').trim();
+    const hasRealResult = Boolean(res && !/^(upcoming|scheduled|fixture|tbc|pending)$/i.test(res));
+    if (hasRealResult) return true;
+    const md = String(m.match_date || '').trim();
+    const isUpcomingPlaceholder = id.includes('/upcoming-');
+    const isFutureOrUndated = !md || md >= todayIso;
+    if (isUpcomingPlaceholder || isFutureOrUndated || !res) return false;
+    return true;
+  });
 
   const rosterNames = Array.from(new Set(playersStats.map((p) => p.name))).sort((a, b) => a.localeCompare(b));
   const detail = {
     teamName: cleanTeam,
     season: normSeason,
-    matches,
+    matches: playedMatches,
     rosterNames,
     playersStats,
     statsByPlayer,
     matchScorecards,
     matchInningsMap,
     teamSummary: {
-      matchesCount: playedMatchesCount,
+      matchesCount: playedMatches.length,
       wins,
       losses,
       draws,
