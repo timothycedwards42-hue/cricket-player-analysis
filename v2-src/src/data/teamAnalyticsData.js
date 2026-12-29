@@ -372,6 +372,8 @@ export async function fetchTeamAnalyticsBundle({
         COALESCE(p.dot_balls_bowled, 0) AS dots_b,
         COALESCE(p.runs_conceded, 0) AS runs_c,
         COALESCE(p.wickets, 0) AS wkts,
+        p.wickets_detail,
+        COALESCE(p.run_outs, 0) AS run_outs,
         COALESCE(p.catches, 0) + COALESCE(p.catches_wk, 0) + COALESCE(p.run_outs, 0) + COALESCE(p.stumpings, 0) AS fld
       FROM public.player_match_stats p
       JOIN cohort_matches cm ON cm.id = p.match_key
@@ -411,6 +413,38 @@ export async function fetchTeamAnalyticsBundle({
       WHERE batted AND NOT not_out AND dismissal_type <> '' AND dismissal_type NOT LIKE '%retired%'
       GROUP BY is_my_team, mode
     ),
+    bowl_wkt_kv AS (
+      SELECT
+        b.is_my_team,
+        CASE
+          WHEN lower(kv.key) IN ('bowled', 'b') THEN 'Bowled'
+          WHEN lower(kv.key) = 'lbw' THEN 'LBW'
+          WHEN lower(kv.key) IN ('caught_behind', 'caught behind', 'c wk') THEN 'Caught Behind'
+          WHEN lower(kv.key) IN ('caught_field', 'caught_and_bowled', 'caught', 'c') THEN 'Caught Field'
+          WHEN lower(kv.key) LIKE '%stump%' THEN 'Stumped'
+          WHEN lower(kv.key) LIKE '%run%out%' THEN 'Run Out'
+          ELSE 'Other'
+        END AS mode,
+        SUM(CASE WHEN kv.value ~ '^\d+$' THEN kv.value::int ELSE 0 END)::int AS cnt
+      FROM base b
+      CROSS JOIN LATERAL jsonb_each_text(COALESCE(b.wickets_detail, '{}'::jsonb)) kv
+      WHERE jsonb_typeof(b.wickets_detail) = 'object'
+      GROUP BY b.is_my_team, mode
+      UNION ALL
+      SELECT
+        is_my_team,
+        'Run Out' AS mode,
+        SUM(run_outs)::int AS cnt
+      FROM base
+      WHERE run_outs > 0
+      GROUP BY is_my_team
+    ),
+    bowl_wkt_agg AS (
+      SELECT is_my_team, mode, SUM(cnt)::int AS cnt
+      FROM bowl_wkt_kv
+      WHERE cnt > 0
+      GROUP BY is_my_team, mode
+    ),
     fld_team AS (
       SELECT
         team,
@@ -427,6 +461,7 @@ export async function fetchTeamAnalyticsBundle({
     SELECT
       (SELECT COALESCE(json_agg(order_agg), '[]'::json) FROM order_agg) AS order_rows,
       (SELECT COALESCE(json_agg(dism_agg), '[]'::json) FROM dism_agg) AS dism_rows,
+      (SELECT COALESCE(json_agg(bowl_wkt_agg), '[]'::json) FROM bowl_wkt_agg) AS bowl_wkt_rows,
       (SELECT COALESCE(json_agg(fld_team), '[]'::json) FROM fld_team) AS team_fld_rows
   `;
 
@@ -550,12 +585,124 @@ export async function fetchTeamAnalyticsBundle({
       (SELECT COALESCE(json_agg(cohort_splits), '[]'::json) FROM cohort_splits) AS cohort_rows
   `;
 
-  const [innsRes, playersRes, ordRes, phaseRes, psRes] = await Promise.all([
+  // Q6: Spell Management (1st vs 2nd+ Spell, and 1st 2 vs Last 2 Overs of a Spell — Team, Bowlers & Cohort)
+  const qSpellMgmt = `
+    WITH cohort_matches AS (
+      ${cohortMatchesCte}
+    ),
+    over_agg AS (
+      SELECT
+        d.match_key,
+        d.innings_number,
+        d.bowler_name,
+        (${isMyTeamSql('d.bowling_team')}) AS is_my_bowl,
+        d.over_number,
+        COUNT(*) FILTER (WHERE COALESCE(d.is_legal, true))::int AS legal_balls,
+        SUM(COALESCE(d.batter_runs, 0) + COALESCE(d.wide_runs, 0) + COALESCE(d.no_ball_runs, 0))::int AS runs,
+        COUNT(*) FILTER (WHERE COALESCE(d.is_wicket, false) AND lower(COALESCE(d.outcome_text, '')) NOT LIKE '%run out%')::int AS wkts,
+        COUNT(*) FILTER (WHERE COALESCE(d.is_legal, true) AND COALESCE(d.batter_runs, 0) = 0 AND COALESCE(d.wide_runs, 0) = 0 AND COALESCE(d.no_ball_runs, 0) = 0)::int AS dots
+      FROM public.deliveries d
+      JOIN cohort_matches cm ON cm.id = d.match_key
+      WHERE d.bowler_name IS NOT NULL AND trim(d.bowler_name) <> ''
+        AND d.over_number IS NOT NULL AND d.over_number > 0
+      GROUP BY d.match_key, d.innings_number, d.bowler_name, is_my_bowl, d.over_number
+    ),
+    with_prev AS (
+      SELECT
+        *,
+        CASE
+          WHEN LAG(over_number) OVER (PARTITION BY match_key, innings_number, bowler_name ORDER BY over_number) IS NULL THEN 1
+          WHEN over_number - LAG(over_number) OVER (PARTITION BY match_key, innings_number, bowler_name ORDER BY over_number) > 2 THEN 1
+          ELSE 0
+        END AS is_new_spell
+      FROM over_agg
+    ),
+    with_spell AS (
+      SELECT
+        *,
+        SUM(is_new_spell) OVER (PARTITION BY match_key, innings_number, bowler_name ORDER BY over_number)::int AS spell_num
+      FROM with_prev
+    ),
+    with_pos AS (
+      SELECT
+        *,
+        ROW_NUMBER() OVER (PARTITION BY match_key, innings_number, bowler_name, spell_num ORDER BY over_number)::int AS over_in_spell,
+        COUNT(*) OVER (PARTITION BY match_key, innings_number, bowler_name, spell_num)::int AS spell_len
+      FROM with_spell
+    ),
+    spell_team_agg AS (
+      SELECT
+        is_my_bowl,
+        CASE WHEN spell_num = 1 THEN '1st' ELSE '2nd+' END AS spell_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      GROUP BY is_my_bowl, spell_bucket
+    ),
+    phase_spell_agg AS (
+      SELECT
+        is_my_bowl,
+        CASE
+          WHEN over_in_spell <= 2 THEN 'first2'
+          WHEN over_in_spell >= GREATEST(3, spell_len - 1) THEN 'last2'
+          ELSE 'mid'
+        END AS pos_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      WHERE spell_len >= 3
+      GROUP BY is_my_bowl, pos_bucket
+    ),
+    bowler_spell_agg AS (
+      SELECT
+        bowler_name,
+        CASE WHEN spell_num = 1 THEN '1st' ELSE '2nd+' END AS spell_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      WHERE is_my_bowl
+      GROUP BY bowler_name, spell_bucket
+    ),
+    bowler_pos_agg AS (
+      SELECT
+        bowler_name,
+        CASE
+          WHEN over_in_spell <= 2 THEN 'first2'
+          WHEN over_in_spell >= GREATEST(3, spell_len - 1) THEN 'last2'
+          ELSE 'mid'
+        END AS pos_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      WHERE is_my_bowl AND spell_len >= 3
+      GROUP BY bowler_name, pos_bucket
+    )
+    SELECT
+      (SELECT COALESCE(json_agg(spell_team_agg), '[]'::json) FROM spell_team_agg) AS spell_team_rows,
+      (SELECT COALESCE(json_agg(phase_spell_agg), '[]'::json) FROM phase_spell_agg) AS pos_team_rows,
+      (SELECT COALESCE(json_agg(bowler_spell_agg), '[]'::json) FROM bowler_spell_agg) AS bowler_spell_rows,
+      (SELECT COALESCE(json_agg(bowler_pos_agg), '[]'::json) FROM bowler_pos_agg) AS bowler_pos_rows
+  `;
+
+  const [innsRes, playersRes, ordRes, phaseRes, psRes, spellRes] = await Promise.all([
     runExplorerReadonlySql(qCohortInnings, 200),
     runExplorerReadonlySql(qTeamPlayers, 60),
     runExplorerReadonlySql(qOrderAndDismissals, 1),
     runExplorerReadonlySql(qPhases, 1),
-    runExplorerReadonlySql(qPaceSpin, 1)
+    runExplorerReadonlySql(qPaceSpin, 1),
+    runExplorerReadonlySql(qSpellMgmt, 1)
   ]);
 
   // --- Process Q1: Cohort Innings & 6-Pillar Profile ---
@@ -859,13 +1006,13 @@ export async function fetchTeamAnalyticsBundle({
     };
   }).filter((p) => p.myBat.overs > 0 || p.myBowl.overs > 0 || p.cohort.overs > 0);
 
-  const rawBowlWkts = Array.isArray(phasePack.bowl_wkt_rows) ? phasePack.bowl_wkt_rows : [];
-  const BOWL_MODES = ['Bowled', 'LBW', 'Caught', 'Run Out', 'Stumped', 'Other'];
+  const rawBowlWkts = Array.isArray(ordPack.bowl_wkt_rows) ? ordPack.bowl_wkt_rows : [];
+  const BOWL_MODES = ['Bowled', 'LBW', 'Caught Field', 'Caught Behind', 'Run Out', 'Stumped', 'Other'];
   const bowlingWicketModes = (() => {
-    const myTotal = rawBowlWkts.filter((r) => r.is_my_bowl).reduce((a, r) => a + num(r.cnt), 0);
+    const myTotal = rawBowlWkts.filter((r) => r.is_my_team).reduce((a, r) => a + num(r.cnt), 0);
     const cohTotal = rawBowlWkts.reduce((a, r) => a + num(r.cnt), 0);
     return BOWL_MODES.map((mode) => {
-      const myCnt = rawBowlWkts.filter((r) => r.is_my_bowl && r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
+      const myCnt = rawBowlWkts.filter((r) => r.is_my_team && r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
       const cohCnt = rawBowlWkts.filter((r) => r.mode === mode).reduce((a, r) => a + num(r.cnt), 0);
       return {
         mode,
@@ -931,6 +1078,85 @@ export async function fetchTeamAnalyticsBundle({
     spin: summarizeSplit(psCohRows, 'spin')
   };
 
+  // --- Process Q6: Spell Management ---
+  const spellPack = (Array.isArray(spellRes) && spellRes[0]) || {};
+  const summarizeSpellRows = (rows) => {
+    const balls = rows.reduce((a, r) => a + num(r.balls), 0);
+    const runs = rows.reduce((a, r) => a + num(r.runs), 0);
+    const wkts = rows.reduce((a, r) => a + num(r.wkts), 0);
+    const dots = rows.reduce((a, r) => a + num(r.dots), 0);
+    const overs = balls / 6;
+    return {
+      overs,
+      balls,
+      runs,
+      wkts,
+      econ: overs > 0 ? runs / overs : null,
+      avg: wkts > 0 ? runs / wkts : null,
+      sr: wkts > 0 ? balls / wkts : null,
+      dotPct: balls > 0 ? (dots / balls) * 100 : null
+    };
+  };
+  const spTeamRows = Array.isArray(spellPack.spell_team_rows) ? spellPack.spell_team_rows : [];
+  const posTeamRows = Array.isArray(spellPack.pos_team_rows) ? spellPack.pos_team_rows : [];
+  const bwSpellRows = Array.isArray(spellPack.bowler_spell_rows) ? spellPack.bowler_spell_rows : [];
+  const bwPosRows = Array.isArray(spellPack.bowler_pos_rows) ? spellPack.bowler_pos_rows : [];
+
+  const bowlerSpellMap = new Map();
+  for (const r of bwSpellRows) {
+    const nm = String(r.bowler_name || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (!bowlerSpellMap.has(key)) bowlerSpellMap.set(key, { name: nm, first: [], second: [] });
+    if (r.spell_bucket === '1st') bowlerSpellMap.get(key).first.push(r);
+    else bowlerSpellMap.get(key).second.push(r);
+  }
+  const bowlerSpells = Array.from(bowlerSpellMap.values())
+    .map((b) => ({
+      name: b.name,
+      first: summarizeSpellRows(b.first),
+      second: summarizeSpellRows(b.second)
+    }))
+    .filter((b) => (b.first.balls + b.second.balls) >= 12)
+    .sort((a, b) => (b.first.balls + b.second.balls) - (a.first.balls + a.second.balls));
+
+  const bowlerPosMap = new Map();
+  for (const r of bwPosRows) {
+    const nm = String(r.bowler_name || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (!bowlerPosMap.has(key)) bowlerPosMap.set(key, { name: nm, first2: [], last2: [] });
+    if (r.pos_bucket === 'first2') bowlerPosMap.get(key).first2.push(r);
+    else if (r.pos_bucket === 'last2') bowlerPosMap.get(key).last2.push(r);
+  }
+  const bowlerSpellPhases = Array.from(bowlerPosMap.values())
+    .map((b) => ({
+      name: b.name,
+      first2: summarizeSpellRows(b.first2),
+      last2: summarizeSpellRows(b.last2)
+    }))
+    .filter((b) => b.first2.balls >= 6 && b.last2.balls >= 6)
+    .sort((a, b) => (b.first2.balls + b.last2.balls) - (a.first2.balls + a.last2.balls));
+
+  const spellMgmt = {
+    team: {
+      firstSpell: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl && r.spell_bucket === '1st')),
+      secondSpell: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl && r.spell_bucket === '2nd+')),
+      allSpells: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl)),
+      first2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.is_my_bowl && r.pos_bucket === 'first2')),
+      last2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.is_my_bowl && r.pos_bucket === 'last2'))
+    },
+    cohort: {
+      firstSpell: summarizeSpellRows(spTeamRows.filter((r) => r.spell_bucket === '1st')),
+      secondSpell: summarizeSpellRows(spTeamRows.filter((r) => r.spell_bucket === '2nd+')),
+      allSpells: summarizeSpellRows(spTeamRows),
+      first2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.pos_bucket === 'first2')),
+      last2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.pos_bucket === 'last2'))
+    },
+    bowlerSpells,
+    bowlerSpellPhases
+  };
+
   // --- Extras Summary (Your Team vs Cohort Average) ---
   const validBowlPeers = peers.filter((p) => p.bowlInns > 0);
   const avgOf = (arr, fn) => arr.length ? arr.reduce((a, x) => a + num(fn(x)), 0) / arr.length : 0;
@@ -971,6 +1197,7 @@ export async function fetchTeamAnalyticsBundle({
     battingOrder,
     battingDismissals,
     bowlingWicketModes,
+    spellMgmt,
     loadedAt: new Date().toISOString()
   };
 

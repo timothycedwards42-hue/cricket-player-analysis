@@ -312,6 +312,7 @@ export function createTeamAnalyticsPanel({
     viewTab: 'all', // 'all' | 'overview' | 'quadrants' | 'phases' | 'extras' | 'pacespin' | 'order' | 'dismissals'
     batQuadMode: 'avg_sr', // 'avg_sr' | 'dot_sr'
     phaseMode: 'batting', // 'batting' | 'bowling'
+    spellSubMode: 'spells', // 'spells' | 'fatigue'
     selectedBatPlayer: '',
     selectedBowlPlayer: '',
     loading: false,
@@ -1144,6 +1145,218 @@ export function createTeamAnalyticsPanel({
     return card;
   }
 
+  // --- VIEW 7: Spell Management (1st vs 2nd+ Spell & 1st 2 vs Last 2 Overs) ---
+  function renderSpellMgmtCard(b) {
+    const card = document.createElement('section');
+    card.className = 'va-card';
+    const sm = b.spellMgmt;
+
+    const head = document.createElement('div');
+    head.className = 'expand-top-row';
+    const ttl = document.createElement('strong');
+    ttl.textContent = '7. Spell Management (1st vs 2nd Spell · 1st 2 vs Last 2 Overs)';
+    const hRight = document.createElement('div');
+    hRight.className = 'btn-group';
+
+    const t1 = sm?.team?.firstSpell;
+    const t2 = sm?.team?.secondSpell;
+    const f2 = sm?.team?.first2Overs;
+    const l2 = sm?.team?.last2Overs;
+    if (t1?.econ != null && t2?.econ != null && (t2.econ - t1.econ) >= 0.7) {
+      hRight.appendChild(makePrepNoteBtn(
+        `2nd-spell bowling economy jumps to ${t2.econ.toFixed(2)} rpo (vs ${t1.econ.toFixed(2)} in 1st spells) — manage shorter return spells & death-over plans.`,
+        '+ Prep Notes (2nd Spell)'
+      ));
+    } else if (f2?.econ != null && l2?.econ != null && (l2.econ - f2.econ) >= 0.7) {
+      hRight.appendChild(makePrepNoteBtn(
+        `Late-spell fatigue: economy rises from ${f2.econ.toFixed(2)} (1st 2 overs) to ${l2.econ.toFixed(2)} (last 2 overs) — consider shorter 2–3 over bursts.`,
+        '+ Prep Notes (Spell Length)'
+      ));
+    }
+    head.append(ttl, hRight);
+    card.appendChild(head);
+
+    if (!sm || (!sm.team.allSpells.balls && !sm.cohort.allSpells.balls)) {
+      const emp = document.createElement('div');
+      emp.className = 'empty-box';
+      emp.textContent = 'No ball-by-ball bowling spell data found for this team/season yet.';
+      card.appendChild(emp);
+      return card;
+    }
+
+    const buildCompareCell = (mine, coh, { digits = 2, suffix = '', lowerIsBetter = true } = {}) => {
+      const td = document.createElement('td');
+      td.className = 'num';
+      if (mine == null) {
+        td.textContent = '—';
+        return td;
+      }
+      let cls = '';
+      if (coh != null && Math.abs(mine - coh) > 0.08) {
+        const good = lowerIsBetter ? mine < coh : mine > coh;
+        cls = good ? 'va-cell-good' : 'va-cell-bad';
+      }
+      td.className = `num ${cls}`;
+      const main = document.createElement('strong');
+      main.textContent = fmt(mine, digits, suffix);
+      td.appendChild(main);
+      if (coh != null) {
+        const sub = document.createElement('div');
+        sub.className = 'va-cell-sub';
+        sub.textContent = `coh ${fmt(coh, digits, suffix)}`;
+        td.appendChild(sub);
+      }
+      return td;
+    };
+
+    const buildSummaryTable = (title, rows) => {
+      const box = document.createElement('div');
+      box.className = 'va-subcard';
+      const t = document.createElement('div');
+      t.className = 'team-member-sec-title';
+      t.textContent = title;
+      box.appendChild(t);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'coaching-stats-wrap';
+      const tbl = document.createElement('table');
+      tbl.className = 'coaching-stats-table va-heat-table';
+      tbl.innerHTML = '<thead><tr><th>Split</th><th class="num">Overs</th><th class="num">Econ vs Coh</th><th class="num">Avg vs Coh</th><th class="num">Wkts</th><th class="num">Dot %</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const r of rows) {
+        const tr = document.createElement('tr');
+        const tdL = document.createElement('td');
+        const stEl = document.createElement('strong');
+        stEl.textContent = r.label;
+        tdL.appendChild(stEl);
+
+        const tdOv = document.createElement('td');
+        tdOv.className = 'num';
+        tdOv.textContent = r.mine.overs > 0 ? r.mine.overs.toFixed(1) : '—';
+
+        const tdW = document.createElement('td');
+        tdW.className = 'num';
+        tdW.textContent = r.mine.balls > 0 ? String(r.mine.wkts) : '—';
+
+        tr.append(
+          tdL,
+          tdOv,
+          buildCompareCell(r.mine.econ, r.coh.econ, { digits: 2, lowerIsBetter: true }),
+          buildCompareCell(r.mine.avg, r.coh.avg, { digits: 1, lowerIsBetter: true }),
+          tdW,
+          buildCompareCell(r.mine.dotPct, r.coh.dotPct, { digits: 0, suffix: '%', lowerIsBetter: false })
+        );
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      box.appendChild(wrap);
+      return box;
+    };
+
+    const topGrid = document.createElement('div');
+    topGrid.className = 'va-two-col';
+    topGrid.append(
+      buildSummaryTable('1st Spell vs 2nd+ Spell (Team vs All Cohort)', [
+        { label: '1st Spell', mine: sm.team.firstSpell, coh: sm.cohort.firstSpell },
+        { label: '2nd+ Spell', mine: sm.team.secondSpell, coh: sm.cohort.secondSpell },
+        { label: 'All Spells', mine: sm.team.allSpells, coh: sm.cohort.allSpells }
+      ]),
+      buildSummaryTable('1st 2 Overs vs Last 2 Overs of a Spell (3+ Over Spells)', [
+        { label: '1st 2 Overs', mine: sm.team.first2Overs, coh: sm.cohort.first2Overs },
+        { label: 'Last 2 Overs', mine: sm.team.last2Overs, coh: sm.cohort.last2Overs }
+      ])
+    );
+    card.appendChild(topGrid);
+
+    // Per-Bowler Spell Breakdown
+    const bwCard = document.createElement('div');
+    bwCard.className = 'va-subcard';
+    const bwHead = document.createElement('div');
+    bwHead.className = 'expand-top-row';
+    const bwTitle = document.createElement('div');
+    bwTitle.className = 'team-member-sec-title';
+    bwTitle.textContent = 'Per-Bowler Spell Breakdown';
+    const bwSeg = document.createElement('div');
+    bwSeg.className = 'segmented';
+    for (const [val, lbl] of [['spells', '1st vs 2nd Spell'], ['fatigue', '1st 2 vs Last 2 Overs']]) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `seg-btn${st.spellSubMode === val ? ' active' : ''}`;
+      btn.textContent = lbl;
+      btn.addEventListener('click', () => {
+        st.spellSubMode = val;
+        notify();
+      });
+      bwSeg.appendChild(btn);
+    }
+    bwHead.append(bwTitle, bwSeg);
+    bwCard.appendChild(bwHead);
+
+    const isFatigue = st.spellSubMode === 'fatigue';
+    const rows = isFatigue ? sm.bowlerSpellPhases : sm.bowlerSpells;
+    if (!rows.length) {
+      const emp = document.createElement('div');
+      emp.className = 'kpi-sub';
+      emp.textContent = isFatigue
+        ? 'No bowlers have 3+ over spells yet (common in Stage 1 / 2-over cap formats).'
+        : 'No bowlers with 2+ overs bowled yet.';
+      bwCard.appendChild(emp);
+    } else {
+      const wrap = document.createElement('div');
+      wrap.className = 'coaching-stats-wrap';
+      const tbl = document.createElement('table');
+      tbl.className = 'coaching-stats-table';
+      tbl.innerHTML = isFatigue
+        ? '<thead><tr><th>Bowler</th><th class="num">1st 2 Ov (Econ / Avg)</th><th class="num">Last 2 Ov (Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>'
+        : '<thead><tr><th>Bowler</th><th class="num">1st Spell (Ov · Econ / Avg)</th><th class="num">2nd+ Spell (Ov · Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      for (const bw of rows) {
+        const a = isFatigue ? bw.first2 : bw.first;
+        const b2 = isFatigue ? bw.last2 : bw.second;
+        const tr = document.createElement('tr');
+
+        const tdN = document.createElement('td');
+        const stEl = document.createElement('strong');
+        stEl.textContent = bw.name;
+        tdN.appendChild(stEl);
+
+        const fmtSplit = (s) => s.balls > 0
+          ? `${s.overs.toFixed(1)} ov · ${fmt(s.econ, 2)} / ${s.avg != null ? fmt(s.avg, 1) : '—'} (${s.wkts}w)`
+          : '—';
+
+        const tdA = document.createElement('td');
+        tdA.className = 'num';
+        tdA.textContent = fmtSplit(a);
+
+        const tdB = document.createElement('td');
+        tdB.className = 'num';
+        tdB.textContent = fmtSplit(b2);
+
+        const tdD = document.createElement('td');
+        tdD.className = 'num';
+        if (a.econ != null && b2.econ != null) {
+          const d = b2.econ - a.econ;
+          const p = document.createElement('span');
+          p.className = `pill ${d <= -0.4 ? 'va-good' : (d >= 0.6 ? 'va-bad' : 'va-mid')}`;
+          p.textContent = `${d >= 0 ? '+' : ''}${d.toFixed(2)} rpo`;
+          tdD.appendChild(p);
+        } else {
+          tdD.textContent = '—';
+        }
+
+        tr.append(tdN, tdA, tdB, tdD);
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      bwCard.appendChild(wrap);
+    }
+
+    card.appendChild(bwCard);
+    return card;
+  }
+
   function render() {
     ensureLoaded();
     const ctx = getActiveTeamContext?.() || {};
@@ -1202,14 +1415,15 @@ export function createTeamAnalyticsPanel({
     const tabRow = document.createElement('div');
     tabRow.className = 'va-view-tabs';
     const tabs = [
-      ['all', 'All 6 Views'],
+      ['all', 'All 7 Views'],
       ['overview', 'Cohort Profile'],
       ['quadrants', '1. Quadrants'],
       ['phases', '2. Phases'],
       ['extras', '3. Free Runs & Extras'],
       ['pacespin', '4. Pace vs Spin'],
       ['order', '5. Batting Order'],
-      ['dismissals', '6. Dismissal DNA']
+      ['dismissals', '6. Dismissal DNA'],
+      ['spells', '7. Spell Management']
     ];
     for (const [id, lbl] of tabs) {
       const b = document.createElement('button');
@@ -1251,6 +1465,7 @@ export function createTeamAnalyticsPanel({
     if (show('pacespin')) wrap.appendChild(renderPaceSpinCard(b));
     if (show('order')) wrap.appendChild(renderBattingOrderCard(b));
     if (show('dismissals')) wrap.appendChild(renderDismissalsCard(b));
+    if (show('spells')) wrap.appendChild(renderSpellMgmtCard(b));
 
     return wrap;
   }
