@@ -652,7 +652,7 @@ export function createTeamAnalyticsPanel({
     const head = document.createElement('div');
     head.className = 'expand-top-row';
     const ttl = document.createElement('strong');
-    ttl.textContent = '2. Innings Phase Heatmap (Overs 1–5 · 6–10 · 11–15 · 16+)';
+    ttl.textContent = `2. Innings Phase Heatmap (${b.ctx.phaseSubtitle || 'Overs 1–5 · 6–10 · 11–15 · 16+'})`;
     const seg = document.createElement('div');
     seg.className = 'segmented';
     for (const [val, lbl] of [['batting', 'Our Batting'], ['bowling', 'Our Bowling']]) {

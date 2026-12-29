@@ -123,11 +123,33 @@ export async function fetchTeamAnalyticsBundle({
       JOIN grade_summary gs ON m.grade = gs.grade AND m.season = gs.season
       WHERE m.team IS NOT NULL AND trim(m.team) <> ''
         AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
+    ),
+    match_max_ov AS (
+      SELECT my_m.id, MAX(COALESCE(i.total_overs, 0))::numeric AS max_ov
+      FROM my_m
+      JOIN public.innings i ON i.match_key = my_m.id
+      GROUP BY my_m.id
+    ),
+    format_hits AS (
+      SELECT
+        CASE
+          WHEN max_ov >= 45 THEN 50
+          WHEN max_ov >= 35 THEN 40
+          WHEN max_ov >= 25 THEN 30
+          ELSE 20
+        END AS fmt_overs,
+        COUNT(*)::int AS cnt
+      FROM match_max_ov
+      WHERE max_ov > 0
+      GROUP BY fmt_overs
+      ORDER BY cnt DESC, fmt_overs DESC
+      LIMIT 1
     )
     SELECT
       (SELECT row_to_json(grade_summary) FROM grade_summary) AS top_meta,
       (SELECT COALESCE(json_agg(alias_hits), '[]'::json) FROM alias_hits) AS aliases,
-      (SELECT COALESCE(team_cnt, 0) FROM grade_peers) AS grade_team_cnt
+      (SELECT COALESCE(team_cnt, 0) FROM grade_peers) AS grade_team_cnt,
+      (SELECT COALESCE(fmt_overs, 20) FROM format_hits) AS dominant_overs
   `;
   const metaRows = await runExplorerReadonlySql(metaSql, 1);
   const metaPack = metaRows[0] || {};
@@ -136,6 +158,51 @@ export async function fetchTeamAnalyticsBundle({
   const resolvedGrade = String(topMeta.grade || '').trim();
   const resolvedLevel = String(topMeta.competition_level || '').trim();
   const gradeTeamCnt = num(metaPack.grade_team_cnt, 0);
+  const dominantOvers = num(metaPack.dominant_overs, 20);
+
+  const phaseSchema = dominantOvers >= 50
+    ? {
+        formatOvers: 50,
+        subtitle: '50-Over Format · Overs 1–10 · 11–25 · 26–40 · 41+',
+        buckets: [
+          { key: '1-10', label: 'Overs 1–10', max: 10 },
+          { key: '11-25', label: 'Overs 11–25', max: 25 },
+          { key: '26-40', label: 'Overs 26–40', max: 40 },
+          { key: '41+', label: 'Overs 41+', max: null }
+        ]
+      }
+    : dominantOvers >= 40
+      ? {
+          formatOvers: 40,
+          subtitle: '40-Over Format · Overs 1–8 · 9–20 · 21–32 · 33+',
+          buckets: [
+            { key: '1-8', label: 'Overs 1–8', max: 8 },
+            { key: '9-20', label: 'Overs 9–20', max: 20 },
+            { key: '21-32', label: 'Overs 21–32', max: 32 },
+            { key: '33+', label: 'Overs 33+', max: null }
+          ]
+        }
+      : dominantOvers >= 30
+        ? {
+            formatOvers: 30,
+            subtitle: '30-Over Format · Overs 1–6 · 7–15 · 16–24 · 25+',
+            buckets: [
+              { key: '1-6', label: 'Overs 1–6', max: 6 },
+              { key: '7-15', label: 'Overs 7–15', max: 15 },
+              { key: '16-24', label: 'Overs 16–24', max: 24 },
+              { key: '25+', label: 'Overs 25+', max: null }
+            ]
+          }
+        : {
+            formatOvers: 20,
+            subtitle: '20-Over Format · Overs 1–5 · 6–10 · 11–15 · 16+',
+            buckets: [
+              { key: '1-5', label: 'Overs 1–5', max: 5 },
+              { key: '6-10', label: 'Overs 6–10', max: 10 },
+              { key: '11-15', label: 'Overs 11–15', max: 15 },
+              { key: '16+', label: 'Overs 16+', max: null }
+            ]
+          };
 
   // Build exact set of PlayCricket scorecard team names used by this team in innings & deliveries
   const rawAliases = Array.isArray(metaPack.aliases) ? metaPack.aliases : [];
@@ -169,6 +236,8 @@ export async function fetchTeamAnalyticsBundle({
     grade: resolvedGrade,
     competitionLevel: resolvedLevel,
     isStage1,
+    formatOvers: phaseSchema.formatOvers,
+    phaseSubtitle: phaseSchema.subtitle,
     requestedScope: cohortScope,
     effectiveScope,
     cohortLabel: effectiveScope === 'grade'
@@ -361,7 +430,12 @@ export async function fetchTeamAnalyticsBundle({
       (SELECT COALESCE(json_agg(fld_team), '[]'::json) FROM fld_team) AS team_fld_rows
   `;
 
-  // Q4: Ball-by-Ball Phase Heatmap (Overs 1-5, 6-10, 11-15, 16+) + Wicket Modes taken by bowlers
+  // Q4: Ball-by-Ball Phase Heatmap (dynamic to team's dominant match format: 20/30/40/50 overs) + Wicket Modes
+  const phaseCaseSql = `CASE ${phaseSchema.buckets.map((bk) => (
+    bk.max != null
+      ? `WHEN d.over_number <= ${bk.max} THEN ${sqlStr(bk.key)}`
+      : `ELSE ${sqlStr(bk.key)}`
+  )).join(' ')} END`;
   const qPhases = `
     WITH cohort_matches AS (
       ${cohortMatchesCte}
@@ -372,12 +446,7 @@ export async function fetchTeamAnalyticsBundle({
         d.innings_number,
         (${isMyTeamSql('d.batting_team')}) AS is_my_bat,
         (${isMyTeamSql('d.bowling_team')}) AS is_my_bowl,
-        CASE
-          WHEN d.over_number <= 5 THEN '1-5'
-          WHEN d.over_number <= 10 THEN '6-10'
-          WHEN d.over_number <= 15 THEN '11-15'
-          ELSE '16+'
-        END AS phase,
+        ${phaseCaseSql} AS phase,
         COALESCE(d.batter_runs, 0) AS bat_runs,
         COALESCE(d.wide_runs, 0) AS wide_runs,
         COALESCE(d.no_ball_runs, 0) AS nb_runs,
@@ -755,16 +824,15 @@ export async function fetchTeamAnalyticsBundle({
 
   // --- Process Q4: Innings Phases & Bowling Wicket Modes ---
   const phasePack = (Array.isArray(phaseRes) && phaseRes[0]) || {};
-  const PHASE_ORDER = ['1-5', '6-10', '11-15', '16+'];
   const rawPhases = Array.isArray(phasePack.phase_rows) ? phasePack.phase_rows : [];
-  const phases = PHASE_ORDER.map((ph) => {
-    const r = rawPhases.find((x) => x.phase === ph) || {};
+  const phases = phaseSchema.buckets.map((bk) => {
+    const r = rawPhases.find((x) => x.phase === bk.key) || {};
     const myBatOv = num(r.my_bat_legal) / 6;
     const myBowlOv = num(r.my_bowl_legal) / 6;
     const cohOv = num(r.coh_legal) / 6;
     return {
-      phase: ph,
-      label: ph === '16+' ? 'Overs 16+' : `Overs ${ph}`,
+      phase: bk.key,
+      label: bk.label,
       myBat: {
         overs: myBatOv,
         rr: myBatOv > 0 ? num(r.my_bat_runs) / myBatOv : null,
