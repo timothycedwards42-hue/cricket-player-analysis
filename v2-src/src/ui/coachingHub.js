@@ -3572,7 +3572,7 @@ export function createCoachingHub(container, {
         // Auto-infer Top / Mid / Low batting roles from PlayCricket match batting orders if available
         const inferredRoles = {};
         const orderSums = new Map();
-        const detail = getActiveDetail(activeTeam);
+        const detail = activeDetail;
         for (const match of (detail?.matches || [])) {
           for (const b of (match?.batting || [])) {
             const nm = String(b?.name || '').trim();
