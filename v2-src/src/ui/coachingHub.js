@@ -3585,16 +3585,21 @@ export function createCoachingHub(container, {
           }
         }
         const savedMeta = activeSess.battingScheduleMeta || {};
-        const rosterPool = Array.from(new Set([
+        const rawPool = Array.from(new Set([
           ...(Array.isArray(savedMeta.players) ? savedMeta.players : []),
           ...(Array.isArray(activeTeam.players) ? activeTeam.players : [])
         ].map((x) => String(x || '').trim()).filter(Boolean)));
+
+        const avgOrderOf = (nm) => (orderSums.has(nm) ? (orderSums.get(nm).sum / orderSums.get(nm).cnt) : 99);
+        const rosterPool = Array.isArray(savedMeta.players) && savedMeta.players.length
+          ? rawPool
+          : [...rawPool].sort((a, b) => avgOrderOf(a) - avgOrderOf(b) || a.localeCompare(b));
 
         rosterPool.forEach((nm, idx) => {
           if (savedMeta.roles?.[nm]) {
             inferredRoles[nm] = savedMeta.roles[nm];
           } else if (orderSums.has(nm)) {
-            const avgOrd = orderSums.get(nm).sum / orderSums.get(nm).cnt;
+            const avgOrd = avgOrderOf(nm);
             inferredRoles[nm] = avgOrd <= 3.5 ? 'top' : (avgOrd <= 6.5 ? 'middle' : 'lower');
           } else {
             const frac = rosterPool.length ? idx / rosterPool.length : 0.5;
@@ -3632,6 +3637,19 @@ export function createCoachingHub(container, {
             renderSessSchedBody();
           });
 
+          const shufSessBtn = document.createElement('button');
+          shufSessBtn.type = 'button';
+          shufSessBtn.className = 'btn btn-sm';
+          shufSessBtn.textContent = 'Shuffle Within Roles';
+          shufSessBtn.title = 'Randomise batting order within Top / Mid / Low groups so different players open each week';
+          shufSessBtn.addEventListener('click', () => {
+            for (let k = schedAllPlayers.length - 1; k > 0; k--) {
+              const j = Math.floor(Math.random() * (k + 1));
+              [schedAllPlayers[k], schedAllPlayers[j]] = [schedAllPlayers[j], schedAllPlayers[k]];
+            }
+            renderSessSchedBody();
+          });
+
           const stintSel = document.createElement('select');
           stintSel.className = 'ctrl-select';
           for (const [val, lbl] of [[0, 'Target Stint: Auto (10–15m)'], [8, 'Target Stint: 8m'], [10, 'Target Stint: 10m'], [12, 'Target Stint: 12m'], [15, 'Target Stint: 15m']]) {
@@ -3660,7 +3678,7 @@ export function createCoachingHub(container, {
             renderSessSchedBody();
           });
 
-          ctrls.append(netSel, stintSel, leadSel);
+          ctrls.append(netSel, stintSel, leadSel, shufSessBtn);
           panel.appendChild(ctrls);
 
           const hint = document.createElement('div');
@@ -4058,6 +4076,17 @@ export function createCoachingHub(container, {
             const rotBody = document.createElement('div');
             rotBody.className = 'rot-panel';
 
+            const otherStints = new Map();
+            mods.forEach((om, oIdx) => {
+              if (oIdx === idx || !om?.rotationPlan?.rounds?.length) return;
+              for (const r of om.rotationPlan.rounds) {
+                for (const bName of (r.batters || [])) {
+                  const k = String(bName || '').trim().toLowerCase();
+                  if (k) otherStints.set(k, (otherStints.get(k) || 0) + 1);
+                }
+              }
+            });
+
             const squadPool = Array.from(new Set([
               ...(Array.isArray(activeTeam.players) ? activeTeam.players : []),
               ...(Array.isArray(m.rotationPlan?.players) ? m.rotationPlan.players : [])
@@ -4065,7 +4094,9 @@ export function createCoachingHub(container, {
 
             let draftMode = m.rotationPlan?.mode || (String(m.category || '').toLowerCase() === 'match' ? 'pairs' : 'nets');
             let draftNets = m.rotationPlan?.nets || 2;
-            let draftOrder = hasSavedRot ? [...m.rotationPlan.players] : [...squadPool];
+            let draftOrder = hasSavedRot
+              ? [...m.rotationPlan.players]
+              : [...squadPool].sort((a, b) => (otherStints.get(a.toLowerCase()) || 0) - (otherStints.get(b.toLowerCase()) || 0));
             const selectedSet = new Set(draftOrder);
             let editingRot = !hasSavedRot;
 

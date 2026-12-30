@@ -46,6 +46,9 @@ export function isBattingOpportunityModule(mod) {
   const cat = String(mod?.category || '').toLowerCase();
   if (cat === 'batting' || cat === 'match') return true;
   if (String(mod?.kit || '').toLowerCase() === 'full_kit' && cat !== 'fielding') return true;
+  if (cat === 'bowling' && /\bbatter|\bnets?\b|3[\s-]*ball|yorker|corridor|seam[\s-]*up/i.test(`${mod?.title || ''} ${mod?.setup || ''}`)) {
+    return true;
+  }
   return false;
 }
 
