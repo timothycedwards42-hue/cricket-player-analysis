@@ -1,6 +1,12 @@
-// Net & Centre-Wicket Player Rotation & Staggered Pad-Up Schedule Engine
-// Plans exactly who is batting, who needs to pad up on-deck, who is bowling/fielding,
-// and who is stripping pads for every round of a training block.
+// Session-Wide & Per-Block Batting, Bowling & Staggered Pad-Up Schedule Engine
+// Allocates players across ALL batting/match blocks in a training session by batting role
+// (Top / Middle / Lower order), targeting 10-15 min stints across available nets with a 3-min pad-up lead.
+
+export const BATTING_ORDER_ROLES = {
+  top: { label: 'Top', fullLabel: 'Opener / Top Order', next: 'middle' },
+  middle: { label: 'Mid', fullLabel: 'Middle Order', next: 'lower' },
+  lower: { label: 'Low', fullLabel: 'Lower Order', next: 'top' }
+};
 
 export function shortPlayerLabel(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -16,88 +22,78 @@ export function formatMmSs(totalSec) {
 }
 
 /**
- * Generates a balanced rotation & pad-up schedule for a training module.
- *
- * @param {object} opts
- * @param {string[]} opts.players - Ordered list of attending player names
- * @param {number} opts.durationMin - Total module duration in minutes
- * @param {'nets'|'pairs'} opts.mode - 'nets' (1 batter per net) or 'pairs' (2 batters at crease)
- * @param {number} opts.nets - Number of nets (1-4) when mode === 'nets'
- * @returns {object} rotationPlan
+ * Classifies which batting order group best fits a training module's scenario.
+ * Returns 'top' | 'middle' | 'lower' | 'any'.
  */
-export function buildNetRotationSchedule({
-  players = [],
-  durationMin = 25,
-  mode = 'nets',
-  nets = 2
-} = {}) {
-  const cleanPlayers = [];
-  const seen = new Set();
-  for (const raw of (Array.isArray(players) ? players : [])) {
-    const nm = String(raw || '').trim();
-    if (!nm) continue;
-    const key = nm.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    cleanPlayers.push(nm);
+export function classifyBlockOrderRole(mod) {
+  const hay = `${mod?.title || ''} ${mod?.setup || ''}`.toLowerCase();
+  if (/powerplay|new\s+ball|opening|opener|off[\s-]*stump\s+channel|leave\s+or\s+play|seam[\s-]*up|swing|straight\s+drive/.test(hay)) {
+    return 'top';
   }
+  if (/death[\s-]*over|range\s+hitting|the\s+chase|40\s+off|45\s+off|super\s+over|do[\s-]*or[\s-]*die|yorker|finisher|lower\s+order/.test(hay)) {
+    return 'lower';
+  }
+  if (/spin|sweep|paddle|collapse|rebuild|gap\s+game|target\s+zone|battlezone|strike\s+rotation|plus[\s-]*minus|back[\s-]*foot|3[\s-]*strikes|middle\s+order/.test(hay)) {
+    return 'middle';
+  }
+  return 'any';
+}
 
-  const safeDur = Math.max(5, Number(durationMin) || 25);
+/**
+ * Determines whether a module is a batting/crease opportunity in the session.
+ */
+export function isBattingOpportunityModule(mod) {
+  const cat = String(mod?.category || '').toLowerCase();
+  if (cat === 'batting' || cat === 'match') return true;
+  if (String(mod?.kit || '').toLowerCase() === 'full_kit' && cat !== 'fielding') return true;
+  return false;
+}
+
+/**
+ * Builds a single-block rotation plan from explicit round batter lists.
+ */
+function buildBlockPlanFromSlots({
+  slots,
+  allPlayers,
+  durationMin,
+  mode = 'nets',
+  nets = 2,
+  padUpLeadMin = 3,
+  blockRole = 'any'
+}) {
+  const safeDur = Math.max(5, Number(durationMin) || 20);
   const cleanMode = mode === 'pairs' ? 'pairs' : 'nets';
   const safeNets = cleanMode === 'pairs' ? 1 : Math.max(1, Math.min(4, Math.round(Number(nets) || 2)));
-  const battersPerRound = cleanMode === 'pairs' ? 2 : safeNets;
-
-  if (!cleanPlayers.length) {
-    return {
-      mode: cleanMode,
-      nets: safeNets,
-      battersPerRound,
-      durationMin: safeDur,
-      players: [],
-      preBlockPadUp: [],
-      roundDurationSec: safeDur * 60,
-      rounds: [],
-      summary: 'Select attending players to generate a rotation schedule.'
-    };
-  }
-
-  // Group players into batting slots so everyone bats once (when possible)
-  const slots = [];
-  for (let i = 0; i < cleanPlayers.length; i += battersPerRound) {
-    slots.push(cleanPlayers.slice(i, i + battersPerRound));
-  }
+  const leadMin = Math.max(2, Math.min(8, Number(padUpLeadMin) || 3));
+  const leadSec = leadMin * 60;
   const roundCount = slots.length;
   const totalSec = safeDur * 60;
-  const roundDurationSec = Math.max(60, Math.floor(totalSec / roundCount));
+  const roundDurationSec = roundCount ? Math.max(60, Math.floor(totalSec / roundCount)) : totalSec;
 
   const rounds = slots.map((batters, idx) => {
     const startSec = idx * roundDurationSec;
     const endSec = idx === roundCount - 1 ? totalSec : (idx + 1) * roundDurationSec;
     const nextBatters = idx + 1 < roundCount ? slots[idx + 1] : [];
     const prevBatters = idx > 0 ? slots[idx - 1] : [];
+    const padUpTriggerSec = Math.max(startSec, endSec - leadSec);
 
     const batSet = new Set(batters.map((p) => p.toLowerCase()));
     const padSet = new Set(nextBatters.map((p) => p.toLowerCase()));
     const stripSet = new Set(prevBatters.map((p) => p.toLowerCase()));
 
-    // Active bowlers/fielders: everyone not currently batting or padding up for next round
-    // (Players who just finished batting strip pads for ~1-2m then rejoin bowling/fielding)
-    const activeBowlers = cleanPlayers.filter((p) => {
+    const activeBowlers = allPlayers.filter((p) => {
       const k = p.toLowerCase();
       return !batSet.has(k) && !padSet.has(k) && !stripSet.has(k);
     });
-    // If squad is small so activeBowlers is thin, include stripping players in bowling note
-    const bowlingAll = cleanPlayers.filter((p) => {
+    const bowlingAll = allPlayers.filter((p) => {
       const k = p.toLowerCase();
       return !batSet.has(k) && !padSet.has(k);
     });
 
-    // Assign batters to named stations (Net 1, Net 2... or Crease Pair)
     const battingAssignments = cleanMode === 'pairs'
       ? [{ station: 'Crease Pair', batters }]
       : batters.map((b, bIdx) => ({ station: `Net ${bIdx + 1}`, batters: [b] }));
 
-    // Distribute bowlers evenly across active nets
     const bowlingAssignments = [];
     const pool = activeBowlers.length >= safeNets ? activeBowlers : bowlingAll;
     if (cleanMode === 'pairs') {
@@ -116,6 +112,8 @@ export function buildNetRotationSchedule({
       roundNum: idx + 1,
       startSec,
       endSec,
+      padUpTriggerSec,
+      padUpTriggerLabel: formatMmSs(padUpTriggerSec),
       timeLabel: `${formatMmSs(startSec)}–${formatMmSs(endSec)}`,
       batters,
       battingAssignments,
@@ -128,18 +126,265 @@ export function buildNetRotationSchedule({
 
   const roundMinTxt = (roundDurationSec / 60).toFixed(roundDurationSec % 60 === 0 ? 0 : 1);
   const preBlockPadUp = slots[0] || [];
-  const summary = `${cleanPlayers.length} players · ${roundCount} round${roundCount === 1 ? '' : 's'} (~${roundMinTxt}m each) · Every player bats & bowls`;
+  const uniqueBatters = new Set(slots.flat().map((p) => p.toLowerCase())).size;
+  const roleTag = blockRole !== 'any' ? ` · ${BATTING_ORDER_ROLES[blockRole]?.fullLabel || blockRole}` : '';
+  const summary = `${uniqueBatters} batters in ${roundCount} round${roundCount === 1 ? '' : 's'} (~${roundMinTxt}m each · ${cleanMode === 'pairs' ? 'Pairs' : `${safeNets} net${safeNets > 1 ? 's' : ''}`} · ${leadMin}m pad-up)${roleTag}`;
 
   return {
     mode: cleanMode,
     nets: safeNets,
-    battersPerRound,
+    battersPerRound: cleanMode === 'pairs' ? 2 : safeNets,
     durationMin: safeDur,
-    players: cleanPlayers,
+    padUpLeadMin: leadMin,
+    blockRole,
+    players: allPlayers,
     preBlockPadUp,
     roundDurationSec,
     rounds,
     summary
+  };
+}
+
+/**
+ * Generates a single-block rotation schedule (respecting targetStintMin so it doesn't cram 13 kids into 2-minute turns).
+ */
+export function buildNetRotationSchedule({
+  players = [],
+  durationMin = 20,
+  mode = 'nets',
+  nets = 2,
+  targetStintMin = 10,
+  padUpLeadMin = 3
+} = {}) {
+  const cleanPlayers = [];
+  const seen = new Set();
+  for (const raw of (Array.isArray(players) ? players : [])) {
+    const nm = String(raw || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleanPlayers.push(nm);
+  }
+
+  const safeDur = Math.max(5, Number(durationMin) || 20);
+  const cleanMode = mode === 'pairs' ? 'pairs' : 'nets';
+  const safeNets = cleanMode === 'pairs' ? 1 : Math.max(1, Math.min(4, Math.round(Number(nets) || 2)));
+  const battersPerRound = cleanMode === 'pairs' ? 2 : safeNets;
+
+  if (!cleanPlayers.length) {
+    return {
+      mode: cleanMode,
+      nets: safeNets,
+      battersPerRound,
+      durationMin: safeDur,
+      padUpLeadMin,
+      players: [],
+      preBlockPadUp: [],
+      roundDurationSec: safeDur * 60,
+      rounds: [],
+      summary: 'Select attending players to generate a rotation schedule.'
+    };
+  }
+
+  // Respect realistic stint length (at least 5m, default ~10m) instead of cramming everyone into 2m turns
+  const safeStint = Math.max(5, Math.min(safeDur, Number(targetStintMin) || 10));
+  const maxRoundsByTime = Math.max(1, Math.round(safeDur / safeStint));
+  const neededRoundsForAll = Math.ceil(cleanPlayers.length / battersPerRound);
+  const roundCount = Math.min(neededRoundsForAll, maxRoundsByTime);
+
+  const slots = [];
+  let cursor = 0;
+  for (let r = 0; r < roundCount; r++) {
+    const group = [];
+    for (let s = 0; s < battersPerRound; s++) {
+      if (cleanPlayers.length === 0) break;
+      const candidate = cleanPlayers[cursor % cleanPlayers.length];
+      if (!group.includes(candidate)) {
+        group.push(candidate);
+      }
+      cursor += 1;
+    }
+    slots.push(group);
+  }
+
+  return buildBlockPlanFromSlots({
+    slots,
+    allPlayers: cleanPlayers,
+    durationMin: safeDur,
+    mode: cleanMode,
+    nets: safeNets,
+    padUpLeadMin
+  });
+}
+
+/**
+ * Session-wide Batting, Role & Pad-Up Scheduler.
+ * Spreads batting turns fairly across ALL batting/match blocks in the session,
+ * targeting 10-15 min stints across all available nets, matching Openers/Middle/Lower order
+ * to the right scenario blocks, and leaving a 3-min pad-up lead before every turn.
+ */
+export function buildSessionBattingSchedule({
+  modules = [],
+  players = [],
+  playerRoles = {},
+  nets = 2,
+  targetStintMin = 0, // 0 = auto (aim for 10-15m based on total session batting time)
+  padUpLeadMin = 3
+} = {}) {
+  const mods = Array.isArray(modules) ? modules : [];
+  const cleanPlayers = [];
+  const seen = new Set();
+  for (const raw of (Array.isArray(players) ? players : [])) {
+    const nm = String(raw || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleanPlayers.push(nm);
+  }
+
+  const safeNets = Math.max(1, Math.min(4, Math.round(Number(nets) || 2)));
+  const leadMin = Math.max(2, Math.min(8, Number(padUpLeadMin) || 3));
+
+  const battingBlocks = [];
+  let totalBatterMin = 0;
+  mods.forEach((m, idx) => {
+    if (!isBattingOpportunityModule(m)) return;
+    const dur = Math.max(5, Number(m?.durationMin) || 15);
+    const isPairs = String(m?.category || '').toLowerCase() === 'match' && /centre[\s-]*wicket|super\s+over|collapse|chase|powerplay|battlezone|do[\s-]*or[\s-]*die|plus[\s-]*minus/i.test(`${m?.title || ''} ${m?.setup || ''}`);
+    const mode = isPairs ? 'pairs' : 'nets';
+    const battersPerRound = mode === 'pairs' ? 2 : safeNets;
+    const blockRole = classifyBlockOrderRole(m);
+    totalBatterMin += dur * battersPerRound;
+    battingBlocks.push({ idx, mod: m, dur, mode, nets: mode === 'pairs' ? 1 : safeNets, battersPerRound, blockRole });
+  });
+
+  if (!cleanPlayers.length || !battingBlocks.length) {
+    return {
+      blockPlans: {},
+      playerStats: [],
+      totalBatterMin,
+      chosenStintMin: 0,
+      nets: safeNets,
+      padUpLeadMin: leadMin,
+      summary: !battingBlocks.length
+        ? 'No batting or match-sim blocks in this session yet.'
+        : 'Select attending players to build the session batting schedule.',
+      warnings: []
+    };
+  }
+
+  // Compute ideal stint duration (aim for 10-15m per batter when session time allows, never below 6m)
+  let chosenStintMin = Number(targetStintMin) || 0;
+  if (!chosenStintMin) {
+    const rawPerPlayer = totalBatterMin / cleanPlayers.length;
+    if (rawPerPlayer >= 10) {
+      chosenStintMin = Math.min(15, Math.max(10, Math.round(rawPerPlayer)));
+    } else {
+      // Not enough total batter-minutes for 10m each -> keep stints at 8-10m so kids still get quality time
+      chosenStintMin = Math.max(8, Math.min(12, Math.round(rawPerPlayer >= 8 ? rawPerPlayer : 10)));
+    }
+  }
+
+  // Determine how many rounds fit cleanly in each block without shrinking stints below ~7m
+  const blockSpecs = battingBlocks.map((b) => {
+    const rounds = Math.max(1, Math.min(Math.floor(b.dur / Math.max(6, chosenStintMin - 2)) || 1, Math.round(b.dur / chosenStintMin) || 1));
+    const roundMin = b.dur / rounds;
+    return { ...b, rounds, roundMin };
+  });
+
+  // Track cumulative batting minutes & stint count per player across the whole session
+  const roleOf = (nm) => {
+    const r = String(playerRoles?.[nm] || 'middle').toLowerCase();
+    return (r === 'top' || r === 'middle' || r === 'lower') ? r : 'middle';
+  };
+  const state = cleanPlayers.map((name, orderIdx) => ({
+    name,
+    role: roleOf(name),
+    orderIdx,
+    totalMin: 0,
+    stints: 0,
+    blocks: []
+  }));
+
+  const roleAffinity = (playerRole, blockRole) => {
+    if (blockRole === 'any') {
+      return playerRole === 'top' ? 1 : (playerRole === 'middle' ? 2 : 3);
+    }
+    if (playerRole === blockRole) return 0; // Exact match!
+    if (blockRole === 'top') return playerRole === 'middle' ? 1 : 2;
+    if (blockRole === 'lower') return playerRole === 'middle' ? 1 : 2;
+    return 1; // middle block accepts top/lower equally as backup
+  };
+
+  const blockPlans = {};
+  for (const spec of blockSpecs) {
+    const slots = [];
+    const usedInBlock = new Set();
+
+    for (let r = 0; r < spec.rounds; r++) {
+      const roundBatters = [];
+      for (let s = 0; s < spec.battersPerRound; s++) {
+        // Pick the best available player:
+        // 1. Fewest stints so far across the whole session (everyone bats once before anyone bats twice)
+        // 2. Not already batting in this round (and prefer not already batting in this block)
+        // 3. Best role match for this block (Top / Mid / Low)
+        // 4. Fewest total batting minutes so far
+        const candidates = state
+          .filter((p) => !roundBatters.includes(p.name))
+          .sort((a, b) => {
+            const aBlockUsed = usedInBlock.has(a.name) ? 1 : 0;
+            const bBlockUsed = usedInBlock.has(b.name) ? 1 : 0;
+            if (a.stints !== b.stints) return a.stints - b.stints;
+            if (aBlockUsed !== bBlockUsed) return aBlockUsed - bBlockUsed;
+            const affA = roleAffinity(a.role, spec.blockRole);
+            const affB = roleAffinity(b.role, spec.blockRole);
+            if (affA !== affB) return affA - affB;
+            if (Math.abs(a.totalMin - b.totalMin) > 0.5) return a.totalMin - b.totalMin;
+            return a.orderIdx - b.orderIdx;
+          });
+        if (!candidates.length) break;
+        const pick = candidates[0];
+        pick.stints += 1;
+        pick.totalMin += spec.roundMin;
+        pick.blocks.push(`${spec.mod.title} (R${r + 1})`);
+        usedInBlock.add(pick.name);
+        roundBatters.push(pick.name);
+      }
+      slots.push(roundBatters);
+    }
+
+    blockPlans[spec.idx] = buildBlockPlanFromSlots({
+      slots,
+      allPlayers: cleanPlayers,
+      durationMin: spec.dur,
+      mode: spec.mode,
+      nets: spec.nets,
+      padUpLeadMin: leadMin,
+      blockRole: spec.blockRole
+    });
+  }
+
+  const battedCount = state.filter((p) => p.stints > 0).length;
+  const unbatted = state.filter((p) => p.stints === 0).map((p) => p.name);
+  const avgMin = battedCount ? (state.reduce((acc, p) => acc + p.totalMin, 0) / battedCount) : 0;
+  const warnings = [];
+  if (unbatted.length) {
+    warnings.push(`${unbatted.length} player${unbatted.length > 1 ? 's' : ''} (${unbatted.map(shortPlayerLabel).join(', ')}) don't have a batting slot at ${chosenStintMin}m/stint — add batting time, add a net, or lower stint length.`);
+  }
+
+  const summary = `${battedCount}/${cleanPlayers.length} players bat across ${blockSpecs.length} block${blockSpecs.length === 1 ? '' : 's'} · Avg ${avgMin.toFixed(1)}m each · ${safeNets} net${safeNets > 1 ? 's' : ''} · ${leadMin}m pad-up lead`;
+
+  return {
+    blockPlans,
+    playerStats: state,
+    totalBatterMin,
+    chosenStintMin,
+    nets: safeNets,
+    padUpLeadMin: leadMin,
+    summary,
+    warnings
   };
 }
 
@@ -150,14 +395,17 @@ export function getActiveRotationRound(plan, elapsedSec = 0) {
   const rounds = Array.isArray(plan?.rounds) ? plan.rounds : [];
   if (!rounds.length) return null;
   const e = Math.max(0, Number(elapsedSec) || 0);
+  const leadSec = Math.max(120, (Number(plan?.padUpLeadMin) || 3) * 60);
   for (let i = 0; i < rounds.length; i++) {
     const r = rounds[i];
     if (e < r.endSec || i === rounds.length - 1) {
+      const remInRound = Math.max(0, Math.round(r.endSec - e));
       return {
         round: r,
         index: i,
         totalRounds: rounds.length,
-        remainingInRoundSec: Math.max(0, Math.round(r.endSec - e))
+        remainingInRoundSec: remInRound,
+        padUpNowUrgent: Boolean(r.padUpNext?.length && remInRound <= leadSec)
       };
     }
   }
@@ -165,7 +413,8 @@ export function getActiveRotationRound(plan, elapsedSec = 0) {
     round: rounds[rounds.length - 1],
     index: rounds.length - 1,
     totalRounds: rounds.length,
-    remainingInRoundSec: 0
+    remainingInRoundSec: 0,
+    padUpNowUrgent: false
   };
 }
 
@@ -175,16 +424,17 @@ export function getActiveRotationRound(plan, elapsedSec = 0) {
 export function formatRotationScheduleText(plan) {
   const rounds = Array.isArray(plan?.rounds) ? plan.rounds : [];
   if (!rounds.length) return [];
+  const leadMin = Number(plan?.padUpLeadMin) || 3;
   const lines = [];
   if (plan.preBlockPadUp?.length) {
-    lines.push(`  Pre-Block (-5m): Pad Up -> ${plan.preBlockPadUp.map(shortPlayerLabel).join(', ')}`);
+    lines.push(`  Pre-Block (-${leadMin}m): Pad Up -> ${plan.preBlockPadUp.map(shortPlayerLabel).join(', ')}`);
   }
   for (const r of rounds) {
     const batTxt = r.battingAssignments
       .map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`)
       .join(' | ');
     const padTxt = r.padUpNext.length
-      ? ` | Pad Up: ${r.padUpNext.map(shortPlayerLabel).join(', ')}`
+      ? ` | At ${r.padUpTriggerLabel} (-${leadMin}m) Pad Up: ${r.padUpNext.map(shortPlayerLabel).join(', ')}`
       : ' | Last round (strip pads in debrief)';
     lines.push(`  R${r.roundNum} (${r.timeLabel}) Bat [${batTxt}]${padTxt}`);
   }

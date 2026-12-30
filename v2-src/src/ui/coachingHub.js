@@ -37,7 +37,10 @@ import { getActiveShareToken } from '../data/authSession.js';
 import { createMatchExplorerPanel } from './matchExplorerPanel.js';
 import { buildDrillVisualAid } from './drillDiagrams.js';
 import {
+  BATTING_ORDER_ROLES,
   buildNetRotationSchedule,
+  buildSessionBattingSchedule,
+  isBattingOpportunityModule,
   formatRotationScheduleText,
   shortPlayerLabel
 } from '../data/netRotationEngine.js';
@@ -3537,9 +3540,9 @@ export function createCoachingHub(container, {
         sheet.appendChild(kfBar);
       }
 
-      const saveModules = async (nextMods, msg = 'Session updated') => {
+      const saveModules = async (nextMods, msg = 'Session updated', extraSessFields = null) => {
         const nextSessions = activeTeam.trainingSessions.map((s) => (
-          s.id === activeSess.id ? { ...s, modules: nextMods } : s
+          s.id === activeSess.id ? { ...s, ...(extraSessFields || {}), modules: nextMods } : s
         ));
         try {
           const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
@@ -3550,6 +3553,220 @@ export function createCoachingHub(container, {
           onToast?.(`Save failed: ${err.message}`);
         }
       };
+
+      const battingOppCount = mods.filter((m) => isBattingOpportunityModule(m)).length;
+      if (battingOppCount > 0) {
+        const sessSchedDet = document.createElement('details');
+        sessSchedDet.className = 'drill-session-diagram';
+        const plannedBlocksCount = mods.filter((m) => m.rotationPlan?.rounds?.length).length;
+        const sessSchedSum = document.createElement('summary');
+        sessSchedSum.className = 'drill-session-diagram-sum';
+        sessSchedSum.textContent = plannedBlocksCount
+          ? `Session-Wide Batting & Pad-Up Schedule (${plannedBlocksCount}/${battingOppCount} blocks planned)`
+          : `Plan Session-Wide Batting & Pad-Up Schedule (${battingOppCount} batting block${battingOppCount === 1 ? '' : 's'})`;
+        sessSchedDet.appendChild(sessSchedSum);
+
+        const panel = document.createElement('div');
+        panel.className = 'rot-panel';
+
+        // Auto-infer Top / Mid / Low batting roles from PlayCricket match batting orders if available
+        const inferredRoles = {};
+        const orderSums = new Map();
+        const detail = getActiveDetail(activeTeam);
+        for (const match of (detail?.matches || [])) {
+          for (const b of (match?.batting || [])) {
+            const nm = String(b?.name || '').trim();
+            const ord = Number(b?.battingOrder);
+            if (!nm || !Number.isFinite(ord) || ord <= 0 || ord > 12) continue;
+            if (!orderSums.has(nm)) orderSums.set(nm, { sum: 0, cnt: 0 });
+            const rec = orderSums.get(nm);
+            rec.sum += ord;
+            rec.cnt += 1;
+          }
+        }
+        const savedMeta = activeSess.battingScheduleMeta || {};
+        const rosterPool = Array.from(new Set([
+          ...(Array.isArray(savedMeta.players) ? savedMeta.players : []),
+          ...(Array.isArray(activeTeam.players) ? activeTeam.players : [])
+        ].map((x) => String(x || '').trim()).filter(Boolean)));
+
+        rosterPool.forEach((nm, idx) => {
+          if (savedMeta.roles?.[nm]) {
+            inferredRoles[nm] = savedMeta.roles[nm];
+          } else if (orderSums.has(nm)) {
+            const avgOrd = orderSums.get(nm).sum / orderSums.get(nm).cnt;
+            inferredRoles[nm] = avgOrd <= 3.5 ? 'top' : (avgOrd <= 6.5 ? 'middle' : 'lower');
+          } else {
+            const frac = rosterPool.length ? idx / rosterPool.length : 0.5;
+            inferredRoles[nm] = frac < 0.32 ? 'top' : (frac < 0.72 ? 'middle' : 'lower');
+          }
+        });
+
+        let schedNets = Number(savedMeta.nets) || 2;
+        let schedStint = Number(savedMeta.targetStintMin) || 0; // 0 = auto 10-15m
+        let schedLead = Number(savedMeta.padUpLeadMin) || 3;
+        const schedRoles = { ...inferredRoles };
+        const schedSelected = new Set(
+          Array.isArray(savedMeta.attending) && savedMeta.attending.length
+            ? savedMeta.attending
+            : rosterPool
+        );
+        const schedAllPlayers = [...rosterPool];
+
+        const renderSessSchedBody = () => {
+          panel.innerHTML = '';
+          const ctrls = document.createElement('div');
+          ctrls.className = 'rot-controls-row';
+
+          const netSel = document.createElement('select');
+          netSel.className = 'ctrl-select';
+          for (const n of [1, 2, 3, 4]) {
+            const o = document.createElement('option');
+            o.value = String(n);
+            o.textContent = `${n} Net${n > 1 ? 's' : ''} / Lane${n > 1 ? 's' : ''}`;
+            if (schedNets === n) o.selected = true;
+            netSel.appendChild(o);
+          }
+          netSel.addEventListener('change', () => {
+            schedNets = Number(netSel.value) || 2;
+            renderSessSchedBody();
+          });
+
+          const stintSel = document.createElement('select');
+          stintSel.className = 'ctrl-select';
+          for (const [val, lbl] of [[0, 'Target Stint: Auto (10–15m)'], [8, 'Target Stint: 8m'], [10, 'Target Stint: 10m'], [12, 'Target Stint: 12m'], [15, 'Target Stint: 15m']]) {
+            const o = document.createElement('option');
+            o.value = String(val);
+            o.textContent = lbl;
+            if (schedStint === val) o.selected = true;
+            stintSel.appendChild(o);
+          }
+          stintSel.addEventListener('change', () => {
+            schedStint = Number(stintSel.value) || 0;
+            renderSessSchedBody();
+          });
+
+          const leadSel = document.createElement('select');
+          leadSel.className = 'ctrl-select';
+          for (const [val, lbl] of [[3, 'Pad-Up Lead: 3m'], [4, 'Pad-Up Lead: 4m'], [5, 'Pad-Up Lead: 5m']]) {
+            const o = document.createElement('option');
+            o.value = String(val);
+            o.textContent = lbl;
+            if (schedLead === val) o.selected = true;
+            leadSel.appendChild(o);
+          }
+          leadSel.addEventListener('change', () => {
+            schedLead = Number(leadSel.value) || 3;
+            renderSessSchedBody();
+          });
+
+          ctrls.append(netSel, stintSel, leadSel);
+          panel.appendChild(ctrls);
+
+          const hint = document.createElement('div');
+          hint.className = 'kpi-sub';
+          hint.textContent = `Attending Squad (${schedSelected.size} selected) — tap name to toggle attendance, tap Top/Mid/Low to change batting order role:`;
+          panel.appendChild(hint);
+
+          const chips = document.createElement('div');
+          chips.className = 'rot-chips';
+          for (const nm of schedAllPlayers) {
+            const on = schedSelected.has(nm);
+            const roleKey = schedRoles[nm] || 'middle';
+            const rMeta = BATTING_ORDER_ROLES[roleKey] || BATTING_ORDER_ROLES.middle;
+            const chip = document.createElement('span');
+            chip.className = `rot-role-chip${on ? ' active' : ''}`;
+            const nmBtn = document.createElement('button');
+            nmBtn.type = 'button';
+            nmBtn.className = 'rot-role-name-btn';
+            nmBtn.textContent = shortPlayerLabel(nm);
+            nmBtn.title = on ? `${nm} (attending — click to mark away)` : `${nm} (away — click to include)`;
+            nmBtn.addEventListener('click', () => {
+              if (schedSelected.has(nm)) schedSelected.delete(nm);
+              else schedSelected.add(nm);
+              renderSessSchedBody();
+            });
+            const roleBtn = document.createElement('button');
+            roleBtn.type = 'button';
+            roleBtn.className = `rot-role-tag role-${roleKey}`;
+            roleBtn.textContent = rMeta.label;
+            roleBtn.title = `${rMeta.fullLabel} — click to cycle Top -> Mid -> Low`;
+            roleBtn.addEventListener('click', () => {
+              schedRoles[nm] = rMeta.next;
+              renderSessSchedBody();
+            });
+            chip.append(nmBtn, roleBtn);
+            chips.appendChild(chip);
+          }
+          panel.appendChild(chips);
+
+          const activeAttending = schedAllPlayers.filter((p) => schedSelected.has(p));
+          const sessPlan = buildSessionBattingSchedule({
+            modules: mods,
+            players: activeAttending,
+            playerRoles: schedRoles,
+            nets: schedNets,
+            targetStintMin: schedStint,
+            padUpLeadMin: schedLead
+          });
+
+          const sumEl = document.createElement('div');
+          sumEl.className = 'kpi-sub';
+          sumEl.style.fontWeight = '700';
+          sumEl.textContent = sessPlan.summary;
+          panel.appendChild(sumEl);
+
+          for (const w of sessPlan.warnings) {
+            const wb = document.createElement('div');
+            wb.className = 'rot-warn-box';
+            wb.textContent = w;
+            panel.appendChild(wb);
+          }
+
+          if (sessPlan.playerStats.length) {
+            const strip = document.createElement('div');
+            strip.className = 'rot-minutes-strip';
+            for (const ps of sessPlan.playerStats) {
+              const p = document.createElement('span');
+              p.className = `pill ${ps.stints > 0 ? 'pill-accent' : ''}`;
+              const rLbl = BATTING_ORDER_ROLES[ps.role]?.label || 'Mid';
+              p.textContent = `${shortPlayerLabel(ps.name)} (${rLbl}): ${Math.round(ps.totalMin)}m`;
+              p.title = ps.blocks.length ? ps.blocks.join(' · ') : 'Bowling/fielding only in this plan';
+              strip.appendChild(p);
+            }
+            panel.appendChild(strip);
+          }
+
+          const actRow = document.createElement('div');
+          actRow.className = 'btn-group';
+          const applyBtn = document.createElement('button');
+          applyBtn.type = 'button';
+          applyBtn.className = 'btn btn-primary btn-sm';
+          applyBtn.textContent = `Apply Across All ${battingOppCount} Batting Block${battingOppCount === 1 ? '' : 's'}`;
+          applyBtn.disabled = !Object.keys(sessPlan.blockPlans).length;
+          applyBtn.addEventListener('click', async () => {
+            const nextMods = mods.map((m, i) => (
+              sessPlan.blockPlans[i] ? { ...m, rotationPlan: sessPlan.blockPlans[i] } : m
+            ));
+            await saveModules(nextMods, `Applied session-wide schedule (${sessPlan.summary})`, {
+              battingScheduleMeta: {
+                nets: schedNets,
+                targetStintMin: schedStint,
+                padUpLeadMin: schedLead,
+                roles: schedRoles,
+                attending: activeAttending,
+                players: schedAllPlayers
+              }
+            });
+          });
+          actRow.appendChild(applyBtn);
+          panel.appendChild(actRow);
+        };
+
+        renderSessSchedBody();
+        sessSchedDet.appendChild(panel);
+        sheet.appendChild(sessSchedDet);
+      }
 
       const modActs = document.createElement('div');
       modActs.className = 'btn-group';
@@ -3782,12 +3999,13 @@ export function createCoachingHub(container, {
 
           if (kitFlow.padUpPromptIndices.has(idx)) {
             const nextMod = mods[idx + 1];
+            const leadM = Number(nextMod?.rotationPlan?.padUpLeadMin) || 3;
             const namedFirst = nextMod?.rotationPlan?.preBlockPadUp?.length
               ? nextMod.rotationPlan.preBlockPadUp.map(shortPlayerLabel).join(', ')
               : 'Pair 1 (2–4 batters)';
             const stag = document.createElement('div');
             stag.className = 'kit-stagger-callout';
-            stag.textContent = `Staggered Pad-Up: Send ${namedFirst} to pad up 5m before this block ends`;
+            stag.textContent = `Staggered Pad-Up: Send ${namedFirst} to pad up ${leadM}m before this block ends`;
             card.appendChild(stag);
           }
 
@@ -3833,8 +4051,8 @@ export function createCoachingHub(container, {
             const rotSum = document.createElement('summary');
             rotSum.className = 'drill-session-diagram-sum';
             rotSum.textContent = hasSavedRot
-              ? `Rotation & Pad-Up Schedule (${m.rotationPlan.rounds.length} rounds · ${m.rotationPlan.players.length} players)`
-              : 'Plan Batting & Pad-Up Rotation';
+              ? `Rotation & Pad-Up Schedule (${m.rotationPlan.rounds.length} round${m.rotationPlan.rounds.length === 1 ? '' : 's'})`
+              : 'Plan Block Rotation';
             rotDet.appendChild(rotSum);
 
             const rotBody = document.createElement('div');
@@ -3852,16 +4070,17 @@ export function createCoachingHub(container, {
             let editingRot = !hasSavedRot;
 
             const buildTableEl = (plan) => {
+              const leadM = Number(plan.padUpLeadMin) || 3;
               const wrapT = document.createElement('div');
               wrapT.className = 'rot-table-wrap';
               const tbl = document.createElement('table');
               tbl.className = 'rot-table';
-              tbl.innerHTML = '<thead><tr><th>Round & Time</th><th>Batting Now</th><th>Pad Up NOW (Next)</th><th>Bowling / Fielding</th><th>Strip Pads</th></tr></thead>';
+              tbl.innerHTML = `<thead><tr><th>Round & Time</th><th>Batting Now</th><th>Pad Up (${leadM}m Early)</th><th>Bowling / Fielding</th><th>Strip Pads</th></tr></thead>`;
               const tb = document.createElement('tbody');
               if (plan.preBlockPadUp?.length) {
                 const tr0 = document.createElement('tr');
                 tr0.className = 'rot-pre-row';
-                tr0.innerHTML = `<td><strong>Pre-Block (-5m)</strong></td><td>—</td><td class="rot-pad-cell"></td><td>Finish previous drill</td><td>—</td>`;
+                tr0.innerHTML = `<td><strong>Pre-Block (-${leadM}m)</strong></td><td>—</td><td class="rot-pad-cell"></td><td>Finish previous drill</td><td>—</td>`;
                 tr0.children[2].textContent = plan.preBlockPadUp.map(shortPlayerLabel).join(', ');
                 tb.appendChild(tr0);
               }
@@ -3874,7 +4093,9 @@ export function createCoachingHub(container, {
                 tdBat.textContent = r.battingAssignments.map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`).join(' · ');
                 const tdPad = document.createElement('td');
                 tdPad.className = 'rot-pad-cell';
-                tdPad.textContent = r.padUpNext.length ? r.padUpNext.map(shortPlayerLabel).join(', ') : 'Done (strip in debrief)';
+                tdPad.textContent = r.padUpNext.length
+                  ? `${r.padUpTriggerLabel ? `At ${r.padUpTriggerLabel}: ` : ''}${r.padUpNext.map(shortPlayerLabel).join(', ')}`
+                  : 'Done (strip in debrief)';
                 const tdBowl = document.createElement('td');
                 tdBowl.textContent = r.bowlingAssignments
                   .filter((a) => a.bowlers.length)

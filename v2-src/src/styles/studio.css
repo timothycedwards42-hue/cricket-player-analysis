@@ -4129,6 +4129,63 @@ body.stage-fs-lock {
   color: var(--muted);
 }
 
+.rot-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px 3px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--muted);
+}
+
+.rot-role-chip.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #e0f2fe;
+}
+
+.rot-role-name-btn {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.rot-role-tag {
+  border: none;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+  text-transform: uppercase;
+}
+
+.rot-role-tag.role-top { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
+.rot-role-tag.role-middle { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+.rot-role-tag.role-lower { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+
+.rot-minutes-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.rot-warn-box {
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
 .coaching-draft-preview {
   display: flex;
   flex-direction: column;

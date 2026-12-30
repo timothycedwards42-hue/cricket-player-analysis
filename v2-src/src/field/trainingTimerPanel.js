@@ -340,15 +340,16 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       const kitFlow = analyzeSessionKitFlow(modules);
       const nextMod = modules[local.activeIdx + 1] || null;
       if (nextMod && kitFlow.padUpPromptIndices.has(local.activeIdx)) {
-        const triggerNow = rem <= 300;
+        const leadMin = Number(nextMod?.rotationPlan?.padUpLeadMin) || 3;
+        const triggerNow = rem <= leadMin * 60;
         const namedFirst = nextMod?.rotationPlan?.preBlockPadUp?.length
           ? nextMod.rotationPlan.preBlockPadUp.map(shortPlayerLabel).join(', ')
           : 'Pair 1 (2–4 batters)';
         padUpBannerEl.style.display = 'block';
         padUpBannerEl.classList.toggle('padup-now', triggerNow);
         padUpBannerEl.textContent = triggerNow
-          ? `ON-DECK PAD-UP NOW: Send ${namedFirst} to pad up for "${nextMod.title}"!`
-          : `Next up is Full Kit ("${nextMod.title}") — alert triggers at 05:00 left to send ${namedFirst} to pad up.`;
+          ? `ON-DECK PAD-UP NOW (${leadMin}m): Send ${namedFirst} to pad up for "${nextMod.title}"!`
+          : `Next up is Full Kit ("${nextMod.title}") — alert triggers at 0${leadMin}:00 left to send ${namedFirst} to pad up.`;
       } else {
         padUpBannerEl.style.display = 'none';
       }
@@ -360,8 +361,13 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
         const cur = getActiveRotationRound(plan, elapsed);
         if (cur) {
           const r = cur.round;
+          const leadM = Number(plan.padUpLeadMin) || 3;
           const batTxt = r.battingAssignments.map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`).join(' · ');
-          const padTxt = r.padUpNext.length ? r.padUpNext.map(shortPlayerLabel).join(', ') : 'Final round (strip pads in debrief)';
+          const padTxt = r.padUpNext.length
+            ? (cur.padUpNowUrgent
+                ? `SEND NOW (${leadM}m left): ${r.padUpNext.map(shortPlayerLabel).join(', ')}`
+                : `${r.padUpTriggerLabel ? `At ${r.padUpTriggerLabel}: ` : ''}${r.padUpNext.map(shortPlayerLabel).join(', ')}`)
+            : 'Final round (strip pads in debrief)';
           const bowlTxt = r.bowlingAssignments
             .filter((a) => a.bowlers.length)
             .map((a) => (plan.mode === 'pairs' ? a.bowlers.map(shortPlayerLabel).join(', ') : `${a.station}: ${a.bowlers.map(shortPlayerLabel).join(', ')}`))
@@ -392,7 +398,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
             liveRotCardEl.appendChild(row);
           };
           addRow('Batting Now', batTxt, 'live-rot-bat');
-          addRow('Pad Up Now', padTxt, 'live-rot-pad');
+          addRow(cur.padUpNowUrgent ? 'PAD UP NOW' : 'Pad Up Next', padTxt, 'live-rot-pad');
           addRow('Bowl / Field', bowlTxt, 'live-rot-bowl');
           if (stripTxt) addRow('Strip Pads', stripTxt, 'live-rot-strip');
         }
