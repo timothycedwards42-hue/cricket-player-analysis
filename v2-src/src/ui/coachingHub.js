@@ -3614,9 +3614,17 @@ export function createCoachingHub(container, {
           const r = getTeamPlayerPlan(activeTeam, nm).battingRole;
           return r === 'top' ? 1 : (r === 'middle' ? 2 : (r === 'lower' ? 3 : 4));
         };
+        const shuffleCopy = (arr) => {
+          const copy = [...arr];
+          for (let k = copy.length - 1; k > 0; k--) {
+            const j = Math.floor(Math.random() * (k + 1));
+            [copy[k], copy[j]] = [copy[j], copy[k]];
+          }
+          return copy;
+        };
         const rosterPool = Array.isArray(savedMeta.players) && savedMeta.players.length
           ? rawPool
-          : [...rawPool].sort((a, b) => centralRoleRank(a) - centralRoleRank(b) || avgOrderOf(a) - avgOrderOf(b) || a.localeCompare(b));
+          : shuffleCopy(rawPool).sort((a, b) => centralRoleRank(a) - centralRoleRank(b));
 
         rosterPool.forEach((nm, idx) => {
           const centralRole = getTeamPlayerPlan(activeTeam, nm).battingRole;
@@ -4149,9 +4157,14 @@ export function createCoachingHub(container, {
 
             let draftMode = m.rotationPlan?.mode || (String(m.category || '').toLowerCase() === 'match' ? 'pairs' : 'nets');
             let draftNets = m.rotationPlan?.nets || 2;
+            const shuffledSquad = [...squadPool];
+            for (let k = shuffledSquad.length - 1; k > 0; k--) {
+              const j = Math.floor(Math.random() * (k + 1));
+              [shuffledSquad[k], shuffledSquad[j]] = [shuffledSquad[j], shuffledSquad[k]];
+            }
             let draftOrder = hasSavedRot
               ? [...m.rotationPlan.players]
-              : [...squadPool].sort((a, b) => (otherStints.get(a.toLowerCase()) || 0) - (otherStints.get(b.toLowerCase()) || 0));
+              : shuffledSquad.sort((a, b) => (otherStints.get(a.toLowerCase()) || 0) - (otherStints.get(b.toLowerCase()) || 0));
             const selectedSet = new Set(draftOrder);
             let editingRot = !hasSavedRot;
 
