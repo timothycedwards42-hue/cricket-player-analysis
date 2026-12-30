@@ -688,12 +688,48 @@ export async function fetchTeamAnalyticsBundle({
       FROM with_pos
       WHERE is_my_bowl AND spell_len >= 3
       GROUP BY bowler_name, pos_bucket
+    ),
+    first_last_team_agg AS (
+      SELECT
+        is_my_bowl,
+        CASE
+          WHEN over_in_spell = 1 THEN 'first1'
+          WHEN over_in_spell = spell_len THEN 'last1'
+          ELSE 'mid'
+        END AS fl_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      WHERE spell_len >= 2
+      GROUP BY is_my_bowl, fl_bucket
+    ),
+    bowler_fl_agg AS (
+      SELECT
+        bowler_name,
+        CASE
+          WHEN over_in_spell = 1 THEN 'first1'
+          WHEN over_in_spell = spell_len THEN 'last1'
+          ELSE 'mid'
+        END AS fl_bucket,
+        COUNT(*)::int AS overs_cnt,
+        SUM(legal_balls)::int AS balls,
+        SUM(runs)::int AS runs,
+        SUM(wkts)::int AS wkts,
+        SUM(dots)::int AS dots
+      FROM with_pos
+      WHERE is_my_bowl AND spell_len >= 2
+      GROUP BY bowler_name, fl_bucket
     )
     SELECT
       (SELECT COALESCE(json_agg(spell_team_agg), '[]'::json) FROM spell_team_agg) AS spell_team_rows,
       (SELECT COALESCE(json_agg(phase_spell_agg), '[]'::json) FROM phase_spell_agg) AS pos_team_rows,
       (SELECT COALESCE(json_agg(bowler_spell_agg), '[]'::json) FROM bowler_spell_agg) AS bowler_spell_rows,
-      (SELECT COALESCE(json_agg(bowler_pos_agg), '[]'::json) FROM bowler_pos_agg) AS bowler_pos_rows
+      (SELECT COALESCE(json_agg(bowler_pos_agg), '[]'::json) FROM bowler_pos_agg) AS bowler_pos_rows,
+      (SELECT COALESCE(json_agg(first_last_team_agg), '[]'::json) FROM first_last_team_agg) AS fl_team_rows,
+      (SELECT COALESCE(json_agg(bowler_fl_agg), '[]'::json) FROM bowler_fl_agg) AS bowler_fl_rows
   `;
 
   const [innsRes, playersRes, ordRes, phaseRes, psRes, spellRes] = await Promise.all([
@@ -1099,8 +1135,10 @@ export async function fetchTeamAnalyticsBundle({
   };
   const spTeamRows = Array.isArray(spellPack.spell_team_rows) ? spellPack.spell_team_rows : [];
   const posTeamRows = Array.isArray(spellPack.pos_team_rows) ? spellPack.pos_team_rows : [];
+  const flTeamRows = Array.isArray(spellPack.fl_team_rows) ? spellPack.fl_team_rows : [];
   const bwSpellRows = Array.isArray(spellPack.bowler_spell_rows) ? spellPack.bowler_spell_rows : [];
   const bwPosRows = Array.isArray(spellPack.bowler_pos_rows) ? spellPack.bowler_pos_rows : [];
+  const bwFlRows = Array.isArray(spellPack.bowler_fl_rows) ? spellPack.bowler_fl_rows : [];
 
   const bowlerSpellMap = new Map();
   for (const r of bwSpellRows) {
@@ -1138,11 +1176,31 @@ export async function fetchTeamAnalyticsBundle({
     .filter((b) => b.first2.balls >= 6 && b.last2.balls >= 6)
     .sort((a, b) => (b.first2.balls + b.last2.balls) - (a.first2.balls + a.last2.balls));
 
+  const bowlerFlMap = new Map();
+  for (const r of bwFlRows) {
+    const nm = String(r.bowler_name || '').trim();
+    if (!nm) continue;
+    const key = nm.toLowerCase();
+    if (!bowlerFlMap.has(key)) bowlerFlMap.set(key, { name: nm, first1: [], last1: [] });
+    if (r.fl_bucket === 'first1') bowlerFlMap.get(key).first1.push(r);
+    else if (r.fl_bucket === 'last1') bowlerFlMap.get(key).last1.push(r);
+  }
+  const bowlerFirstLast = Array.from(bowlerFlMap.values())
+    .map((b) => ({
+      name: b.name,
+      first1: summarizeSpellRows(b.first1),
+      last1: summarizeSpellRows(b.last1)
+    }))
+    .filter((b) => b.first1.balls >= 6 && b.last1.balls >= 6)
+    .sort((a, b) => (b.first1.balls + b.last1.balls) - (a.first1.balls + a.last1.balls));
+
   const spellMgmt = {
     team: {
       firstSpell: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl && r.spell_bucket === '1st')),
       secondSpell: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl && r.spell_bucket === '2nd+')),
       allSpells: summarizeSpellRows(spTeamRows.filter((r) => r.is_my_bowl)),
+      firstOver: summarizeSpellRows(flTeamRows.filter((r) => r.is_my_bowl && r.fl_bucket === 'first1')),
+      lastOver: summarizeSpellRows(flTeamRows.filter((r) => r.is_my_bowl && r.fl_bucket === 'last1')),
       first2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.is_my_bowl && r.pos_bucket === 'first2')),
       last2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.is_my_bowl && r.pos_bucket === 'last2'))
     },
@@ -1150,10 +1208,13 @@ export async function fetchTeamAnalyticsBundle({
       firstSpell: summarizeSpellRows(spTeamRows.filter((r) => r.spell_bucket === '1st')),
       secondSpell: summarizeSpellRows(spTeamRows.filter((r) => r.spell_bucket === '2nd+')),
       allSpells: summarizeSpellRows(spTeamRows),
+      firstOver: summarizeSpellRows(flTeamRows.filter((r) => r.fl_bucket === 'first1')),
+      lastOver: summarizeSpellRows(flTeamRows.filter((r) => r.fl_bucket === 'last1')),
       first2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.pos_bucket === 'first2')),
       last2Overs: summarizeSpellRows(posTeamRows.filter((r) => r.pos_bucket === 'last2'))
     },
     bowlerSpells,
+    bowlerFirstLast,
     bowlerSpellPhases
   };
 

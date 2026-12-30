@@ -1154,18 +1154,25 @@ export function createTeamAnalyticsPanel({
     const head = document.createElement('div');
     head.className = 'expand-top-row';
     const ttl = document.createElement('strong');
-    ttl.textContent = '7. Spell Management (1st vs 2nd Spell · 1st 2 vs Last 2 Overs)';
+    ttl.textContent = '7. Spell Management (1st vs 2nd Spell · 1st vs Last Over · 1st 2 vs Last 2)';
     const hRight = document.createElement('div');
     hRight.className = 'btn-group';
 
     const t1 = sm?.team?.firstSpell;
     const t2 = sm?.team?.secondSpell;
+    const f1 = sm?.team?.firstOver;
+    const l1 = sm?.team?.lastOver;
     const f2 = sm?.team?.first2Overs;
     const l2 = sm?.team?.last2Overs;
     if (t1?.econ != null && t2?.econ != null && (t2.econ - t1.econ) >= 0.7) {
       hRight.appendChild(makePrepNoteBtn(
         `2nd-spell bowling economy jumps to ${t2.econ.toFixed(2)} rpo (vs ${t1.econ.toFixed(2)} in 1st spells) — manage shorter return spells & death-over plans.`,
         '+ Prep Notes (2nd Spell)'
+      ));
+    } else if (f1?.econ != null && l1?.econ != null && (l1.econ - f1.econ) >= 0.7) {
+      hRight.appendChild(makePrepNoteBtn(
+        `Last over of spells leaks ${l1.econ.toFixed(2)} rpo vs ${f1.econ.toFixed(2)} in the 1st over — tighten spell-closing focus or shorten spells by 1 over.`,
+        '+ Prep Notes (Last Over)'
       ));
     } else if (f2?.econ != null && l2?.econ != null && (l2.econ - f2.econ) >= 0.7) {
       hRight.appendChild(makePrepNoteBtn(
@@ -1262,12 +1269,19 @@ export function createTeamAnalyticsPanel({
         { label: '2nd+ Spell', mine: sm.team.secondSpell, coh: sm.cohort.secondSpell },
         { label: 'All Spells', mine: sm.team.allSpells, coh: sm.cohort.allSpells }
       ]),
+      buildSummaryTable('1st Over vs Last Over of a Spell (2+ Over Spells)', [
+        { label: '1st Over', mine: sm.team.firstOver, coh: sm.cohort.firstOver },
+        { label: 'Last Over', mine: sm.team.lastOver, coh: sm.cohort.lastOver }
+      ])
+    );
+    card.appendChild(topGrid);
+
+    card.appendChild(
       buildSummaryTable('1st 2 Overs vs Last 2 Overs of a Spell (3+ Over Spells)', [
         { label: '1st 2 Overs', mine: sm.team.first2Overs, coh: sm.cohort.first2Overs },
         { label: 'Last 2 Overs', mine: sm.team.last2Overs, coh: sm.cohort.last2Overs }
       ])
     );
-    card.appendChild(topGrid);
 
     // Per-Bowler Spell Breakdown
     const bwCard = document.createElement('div');
@@ -1279,7 +1293,7 @@ export function createTeamAnalyticsPanel({
     bwTitle.textContent = 'Per-Bowler Spell Breakdown';
     const bwSeg = document.createElement('div');
     bwSeg.className = 'segmented';
-    for (const [val, lbl] of [['spells', '1st vs 2nd Spell'], ['fatigue', '1st 2 vs Last 2 Overs']]) {
+    for (const [val, lbl] of [['spells', '1st vs 2nd Spell'], ['first_last', '1st vs Last Over'], ['fatigue', '1st 2 vs Last 2 Overs']]) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `seg-btn${st.spellSubMode === val ? ' active' : ''}`;
@@ -1294,13 +1308,18 @@ export function createTeamAnalyticsPanel({
     bwCard.appendChild(bwHead);
 
     const isFatigue = st.spellSubMode === 'fatigue';
-    const rows = isFatigue ? sm.bowlerSpellPhases : sm.bowlerSpells;
+    const isFirstLast = st.spellSubMode === 'first_last';
+    const rows = isFatigue
+      ? sm.bowlerSpellPhases
+      : (isFirstLast ? (sm.bowlerFirstLast || []) : sm.bowlerSpells);
     if (!rows.length) {
       const emp = document.createElement('div');
       emp.className = 'kpi-sub';
       emp.textContent = isFatigue
         ? 'No bowlers have 3+ over spells yet (common in Stage 1 / 2-over cap formats).'
-        : 'No bowlers with 2+ overs bowled yet.';
+        : (isFirstLast
+            ? 'No bowlers have 2+ over spells yet.'
+            : 'No bowlers with 2+ overs bowled yet.');
       bwCard.appendChild(emp);
     } else {
       const wrap = document.createElement('div');
@@ -1309,11 +1328,13 @@ export function createTeamAnalyticsPanel({
       tbl.className = 'coaching-stats-table';
       tbl.innerHTML = isFatigue
         ? '<thead><tr><th>Bowler</th><th class="num">1st 2 Ov (Econ / Avg)</th><th class="num">Last 2 Ov (Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>'
-        : '<thead><tr><th>Bowler</th><th class="num">1st Spell (Ov · Econ / Avg)</th><th class="num">2nd+ Spell (Ov · Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>';
+        : (isFirstLast
+            ? '<thead><tr><th>Bowler</th><th class="num">1st Over (Ov · Econ / Avg)</th><th class="num">Last Over (Ov · Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>'
+            : '<thead><tr><th>Bowler</th><th class="num">1st Spell (Ov · Econ / Avg)</th><th class="num">2nd+ Spell (Ov · Econ / Avg)</th><th class="num">Econ Shift</th></tr></thead>');
       const tbody = document.createElement('tbody');
       for (const bw of rows) {
-        const a = isFatigue ? bw.first2 : bw.first;
-        const b2 = isFatigue ? bw.last2 : bw.second;
+        const a = isFatigue ? bw.first2 : (isFirstLast ? bw.first1 : bw.first);
+        const b2 = isFatigue ? bw.last2 : (isFirstLast ? bw.last1 : bw.second);
         const tr = document.createElement('tr');
 
         const tdN = document.createElement('td');
