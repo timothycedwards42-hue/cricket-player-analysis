@@ -31,6 +31,7 @@ import { generateAiTeamSessionDraft, hasGeminiApiKey } from '../data/aiAnalysis.
 import { findClipsForStat, findClipsForMatchDate } from '../data/statVideoBridge.js';
 import { getActiveShareToken } from '../data/authSession.js';
 import { createMatchExplorerPanel } from './matchExplorerPanel.js';
+import { buildDrillVisualAid } from './drillDiagrams.js';
 
 function makeId(prefix = 'id') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -701,13 +702,15 @@ export function createCoachingHub(container, {
     }
     const newMod = {
       id: makeId('mod'),
+      sourceDrillId: drill.sourceDrillId || drill.id || '',
       title: drill.title,
       category: drill.category || 'batting',
       durationMin: Math.max(5, Number(drill.durationMin) || 15),
       players: drill.players || 'Full squad',
       equipment: drill.equipment || '',
       setup: drill.setup || '',
-      cues: drill.cues || ''
+      cues: drill.cues || '',
+      mediaUrl: drill.mediaUrl || ''
     };
     const nextSessions = sessions.map((s) => (
       s.id === activeSess.id
@@ -4082,7 +4085,18 @@ export function createCoachingHub(container, {
       cul.textContent = 'Coaching Cues';
       cuw.append(cul, cuIn);
 
-      fg.append(tw, cw, dw, pw, ew, cuw);
+      const mIn = document.createElement('input');
+      mIn.type = 'url';
+      mIn.className = 'ctrl-input';
+      mIn.placeholder = 'https://... (diagram image or YouTube/video link)';
+      const mw = document.createElement('label');
+      mw.className = 'ai-field';
+      const ml = document.createElement('span');
+      ml.className = 'section-label';
+      ml.textContent = 'Visual / Video URL (optional)';
+      mw.append(ml, mIn);
+
+      fg.append(tw, cw, dw, pw, ew, cuw, mw);
 
       const sTa = document.createElement('textarea');
       sTa.className = 'comment-textarea';
@@ -4135,6 +4149,7 @@ export function createCoachingHub(container, {
           equipment: eqIn.value.trim(),
           setup: sTa.value.trim(),
           cues: cuIn.value.trim(),
+          mediaUrl: mIn.value.trim(),
           venues: Array.from(venueSet),
           levels: Array.from(levelSet),
           source: 'Custom',
@@ -4191,14 +4206,14 @@ export function createCoachingHub(container, {
       card.className = `plan-card drill-lib-card drill-collapsed cat-${String(d.category || 'batting').toLowerCase()}`;
 
       const hasDetails = Boolean(
-        (d.venues && d.venues.length) || d.players || d.equipment || d.setup || d.cues || d.cue
+        (d.venues && d.venues.length) || d.players || d.equipment || d.setup || d.cues || d.cue || d.mediaUrl
       );
 
       const head = document.createElement('button');
       head.type = 'button';
       head.className = 'finding-top drill-card-head-btn';
       head.setAttribute('aria-expanded', 'false');
-      head.title = hasDetails ? 'Tap to expand drill setup and cues' : d.title;
+      head.title = hasDetails ? 'Tap to expand drill diagram, setup and cues' : d.title;
 
       const titleWrap = document.createElement('span');
       titleWrap.className = 'drill-card-title-wrap';
@@ -4233,6 +4248,9 @@ export function createCoachingHub(container, {
 
       const detailsBox = document.createElement('div');
       detailsBox.className = 'drill-card-details';
+      const visualSlot = document.createElement('div');
+      visualSlot.className = 'drill-visual-slot';
+      let visualMounted = false;
       const metaBits = [
         (d.levels || []).map((lv) => TTP_LEVEL_LABELS[lv] || lv).join(' · '),
         (d.venues || []).map((v) => TTP_VENUE_LABELS[v] || v).join(' / '),
@@ -4244,6 +4262,7 @@ export function createCoachingHub(container, {
         mt.textContent = metaBits;
         detailsBox.appendChild(mt);
       }
+      detailsBox.appendChild(visualSlot);
       if (d.equipment) {
         const eq = document.createElement('div');
         eq.className = 'finding-meta';
@@ -4268,6 +4287,11 @@ export function createCoachingHub(container, {
           const isCollapsed = card.classList.toggle('drill-collapsed');
           head.setAttribute('aria-expanded', String(!isCollapsed));
           chev.textContent = isCollapsed ? '▸' : '▾';
+          if (!isCollapsed && !visualMounted) {
+            visualMounted = true;
+            const aid = buildDrillVisualAid(d);
+            if (aid) visualSlot.appendChild(aid);
+          }
         });
       } else {
         chev.style.display = 'none';

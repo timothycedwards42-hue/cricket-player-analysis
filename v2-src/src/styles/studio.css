@@ -3914,6 +3914,42 @@ body.stage-fs-lock {
   display: none;
 }
 
+.drill-visual-aid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 4px;
+}
+
+.drill-diagram-svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+.drill-media-img-link {
+  display: inline-block;
+  max-width: 440px;
+}
+
+.drill-media-img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.drill-media-link {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
 .coaching-draft-preview {
   display: flex;
   flex-direction: column;

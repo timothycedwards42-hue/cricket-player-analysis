@@ -1,5 +1,6 @@
 import { TTP_CATEGORY_META, TTP_VENUE_LABELS, TTP_LEVEL_LABELS } from '../data/teamDrillLibrary.js';
 import { confirmDialog } from '../ui/dialogs.js';
+import { buildDrillVisualAid } from '../ui/drillDiagrams.js';
 
 const TIMER_STORAGE_KEY = 'cpa_v2_field_timer_state';
 
@@ -646,6 +647,10 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
         }
         panel.appendChild(metaRow);
       }
+      const visualAid = buildDrillVisualAid(mod);
+      if (visualAid) {
+        panel.appendChild(visualAid);
+      }
       if (mod.setup) {
         const sP = document.createElement('p');
         sP.className = 'drill-detail-row';
@@ -662,7 +667,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
         cP.append(ct, document.createTextNode(mod.cues));
         panel.appendChild(cP);
       }
-      if (!hasMeta && !mod.setup && !mod.cues) {
+      if (!hasMeta && !visualAid && !mod.setup && !mod.cues) {
         const empty = document.createElement('p');
         empty.className = 'muted';
         empty.style.margin = '0';

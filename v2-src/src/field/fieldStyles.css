@@ -649,6 +649,40 @@ a.btn:hover {
   font-weight: 700;
 }
 
+.drill-visual-aid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 4px;
+}
+
+.drill-diagram-svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  border-radius: 10px;
+}
+
+.drill-media-img-link {
+  display: inline-block;
+  max-width: 420px;
+}
+
+.drill-media-img {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.drill-media-link {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
 .chip-grid {
   display: flex;
   flex-wrap: wrap;
