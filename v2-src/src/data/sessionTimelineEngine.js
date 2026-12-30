@@ -435,12 +435,16 @@ export function buildPlayerItineraries(timeline, squadPlayers = []) {
               kind: 'padup'
             });
           } else if ((r.bowlers || []).some((x) => x.toLowerCase() === pLow)) {
+            const shortNm = shortPlayerLabel(playerName).toLowerCase();
+            const netStation = rot.mode === 'nets'
+              ? (r.bowlingAssignments || []).find((a) => (a.bowlers || []).some((b) => String(b).toLowerCase().startsWith(shortNm)))?.station || 'Nets'
+              : '';
             slots.push({
               startMin: rStart,
               endMin: rEnd,
               timeLabel: `${fmtMinLabel(rStart)}–${fmtMinLabel(rEnd)}`,
-              activity: `Bowl/Field · ${it.title}`,
-              station: COACH_TRACK_META[it.track]?.short || 'All',
+              activity: rot.mode === 'nets' ? `Bowl (${netStation}) · ${it.title}` : `Bowl/Field · ${it.title}`,
+              station: rot.mode === 'nets' ? netStation : (COACH_TRACK_META[it.track]?.short || 'All'),
               kind: 'bowl'
             });
           }

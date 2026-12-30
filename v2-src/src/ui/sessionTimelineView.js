@@ -250,7 +250,8 @@ export function renderGanttAndScrubber({
         batLine.textContent = `Batting: ${am.battingText}`;
         const bowlLine = document.createElement('div');
         bowlLine.className = 'stl-snap-line';
-        bowlLine.textContent = `Bowl / Field: ${am.bowlingText || '—'}`;
+        const isPairsMode = am.item?.mod?.rotationPlan?.mode === 'pairs';
+        bowlLine.textContent = `${isPairsMode ? 'Bowl / Field' : 'Bowling'}: ${am.bowlingText || '—'}`;
         sc.append(rLine, batLine, bowlLine);
       } else {
         const podLine = document.createElement('div');

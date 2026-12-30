@@ -368,10 +368,11 @@ export function normalizePlayerPlans(raw) {
     if (!key || !v || typeof v !== 'object') continue;
     const rawRole = String(v.battingRole || '').trim().toLowerCase();
     const rawBowl = String(v.bowlingRole || '').trim().toLowerCase();
+    const validBowl = (b) => ['opener', 'change', 'pace', 'spin', 'wk', 'field'].includes(b);
     out[key] = {
       name: String(v.name || k || '').trim(),
       battingRole: (rawRole === 'top' || rawRole === 'middle' || rawRole === 'lower') ? rawRole : '',
-      bowlingRole: (rawBowl === 'pace' || rawBowl === 'spin' || rawBowl === 'wk' || rawBowl === 'field') ? rawBowl : '',
+      bowlingRole: validBowl(rawBowl) ? rawBowl : '',
       focusAreas: Array.isArray(v.focusAreas) ? v.focusAreas.filter((x) => x && typeof x === 'object') : [],
       drills: Array.isArray(v.drills) ? v.drills.filter((x) => x && typeof x === 'object') : [],
       notes: Array.isArray(v.notes) ? v.notes.filter((x) => x && typeof x === 'object') : []
@@ -390,7 +391,7 @@ export function getTeamPlayerPlan(team, playerName) {
   return {
     name: existing?.name || cleanName,
     battingRole: (rawRole === 'top' || rawRole === 'middle' || rawRole === 'lower') ? rawRole : '',
-    bowlingRole: (rawBowl === 'pace' || rawBowl === 'spin' || rawBowl === 'wk' || rawBowl === 'field') ? rawBowl : '',
+    bowlingRole: ['opener', 'change', 'pace', 'spin', 'wk', 'field'].includes(rawBowl) ? rawBowl : '',
     focusAreas: Array.isArray(existing?.focusAreas) ? existing.focusAreas : [],
     drills: Array.isArray(existing?.drills) ? existing.drills : [],
     notes: Array.isArray(existing?.notes) ? existing.notes : []

@@ -2123,11 +2123,11 @@ export function createCoachingHub(container, {
       }
       bowlRolePill.textContent = bowlMeta ? bowlMeta.label : 'Bowl?';
       bowlRolePill.title = bowlMeta
-        ? `Central bowling role: ${bowlMeta.fullLabel} — click to cycle Pace -> Spin -> WK -> Field`
-        : 'Set central bowling role (Pace / Spin / WK / Field)';
+        ? `Central bowling role: ${bowlMeta.fullLabel} — click to cycle Opener -> Change -> Pace -> Spin -> WK -> Field`
+        : 'Set central bowling role (Opener / Change / Pace / Spin / WK / Field)';
       bowlRolePill.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const nextBowl = bowlMeta ? bowlMeta.next : 'pace';
+        const nextBowl = bowlMeta ? bowlMeta.next : 'opener';
         mutateTeamPlayerPlan(
           activeTeam,
           pName,
@@ -2201,7 +2201,7 @@ export function createCoachingHub(container, {
         bowlLbl.className = 'kpi-sub';
         bowlLbl.textContent = 'Bowling:';
         bowlGroup.appendChild(bowlLbl);
-        for (const bKey of ['pace', 'spin', 'wk', 'field']) {
+        for (const bKey of ['opener', 'change', 'pace', 'spin', 'wk', 'field']) {
           const bm = BOWLING_ROLES[bKey];
           const b = document.createElement('button');
           b.type = 'button';
@@ -3892,7 +3892,7 @@ export function createCoachingHub(container, {
               ...cur,
               name: cur.name || nm,
               battingRole: ['top', 'middle', 'lower'].includes(batVal) ? batVal : cur.battingRole,
-              bowlingRole: ['pace', 'spin', 'wk', 'field'].includes(bowlVal) ? bowlVal : cur.bowlingRole
+              bowlingRole: ['opener', 'change', 'pace', 'spin', 'wk', 'field'].includes(bowlVal) ? bowlVal : cur.bowlingRole
             };
           }
           return merged;
@@ -3975,7 +3975,7 @@ export function createCoachingHub(container, {
 
           const hint = document.createElement('div');
           hint.className = 'kpi-sub';
-          hint.textContent = `Attending Squad (${schedSelected.size} selected) — tap name for attendance, tap Top/Mid/Low (batting) or Pace/Spin/WK/Field (bowling) to update central team roles:`;
+          hint.textContent = `Attending Squad (${schedSelected.size} selected) — tap name for attendance, tap Top/Mid/Low (batting) or Opener/Change/Pace/Spin/WK/Field (bowling — Field still bowls in nets) to update central team roles:`;
           panel.appendChild(hint);
 
           const chips = document.createElement('div');
@@ -4011,7 +4011,7 @@ export function createCoachingHub(container, {
             bowlBtn.type = 'button';
             bowlBtn.className = `rot-role-tag bowl-${bowlKey}`;
             bowlBtn.textContent = bMeta.label;
-            bowlBtn.title = `${bMeta.fullLabel} — click to cycle Pace -> Spin -> WK -> Field`;
+            bowlBtn.title = `${bMeta.fullLabel} — click to cycle Opener -> Change -> Pace -> Spin -> WK -> Field`;
             bowlBtn.addEventListener('click', () => {
               schedBowlRoles[nm] = bMeta.next;
               renderSessSchedBody();

@@ -9,15 +9,19 @@ export const BATTING_ORDER_ROLES = {
 };
 
 export const BOWLING_ROLES = {
+  opener: { label: 'Opener', short: 'Op', fullLabel: 'Opening Bowler', next: 'change' },
+  change: { label: 'Change', short: 'Ch', fullLabel: 'Change Bowler', next: 'pace' },
   pace: { label: 'Pace', short: 'P', fullLabel: 'Pace / Seam Bowler', next: 'spin' },
   spin: { label: 'Spin', short: 'S', fullLabel: 'Spin Bowler', next: 'wk' },
   wk: { label: 'WK', short: 'WK', fullLabel: 'Wicketkeeper', next: 'field' },
-  field: { label: 'Field', short: 'F', fullLabel: 'Fielder / Occasional', next: 'pace' }
+  field: { label: 'Field', short: 'F', fullLabel: 'Fielder (Bowls in Nets)', next: 'opener' }
 };
+
+export const VALID_BOWLING_ROLES = ['opener', 'change', 'pace', 'spin', 'wk', 'field'];
 
 export function shortPlayerLabel(name) {
   const s = String(name || '').trim();
-  const tagMatch = s.match(/\s*(\([A-Z]{1,3}\))$/);
+  const tagMatch = s.match(/\s*(\([A-Za-z]{1,3}\))$/);
   const tag = tagMatch ? ` ${tagMatch[1]}` : '';
   const base = tagMatch ? s.slice(0, tagMatch.index).trim() : s;
   const parts = base.split(/\s+/).filter(Boolean);
@@ -102,8 +106,10 @@ function buildBlockPlanFromSlots({
 
   const bowlRoleOf = (nm) => {
     const r = String(bowlerRoles?.[nm] || '').toLowerCase();
-    return (r === 'pace' || r === 'spin' || r === 'wk' || r === 'field') ? r : '';
+    return VALID_BOWLING_ROLES.includes(r) ? r : '';
   };
+
+  const isSeamRole = (r) => r === 'opener' || r === 'change' || r === 'pace';
 
   const formatBowlerName = (nm) => {
     const r = bowlRoleOf(nm);
@@ -112,17 +118,20 @@ function buildBlockPlanFromSlots({
   };
 
   const sortPoolByFocus = (list) => {
+    const openers = list.filter((p) => bowlRoleOf(p) === 'opener');
+    const change = list.filter((p) => bowlRoleOf(p) === 'change');
     const pace = list.filter((p) => bowlRoleOf(p) === 'pace');
+    const seam = [...openers, ...change, ...pace];
     const spin = list.filter((p) => bowlRoleOf(p) === 'spin');
     const field = list.filter((p) => bowlRoleOf(p) === 'field' || !bowlRoleOf(p));
     const wk = list.filter((p) => bowlRoleOf(p) === 'wk');
-    if (bowlingFocus === 'spin') return [...spin, ...pace, ...field, ...wk];
-    if (bowlingFocus === 'pace') return [...pace, ...spin, ...field, ...wk];
-    // Mixed: interleave Pace and Spin so each net gets a balanced Pace + Spin attack
+    if (bowlingFocus === 'spin') return [...spin, ...seam, ...field, ...wk];
+    if (bowlingFocus === 'pace') return [...openers, ...change, ...pace, ...spin, ...field, ...wk];
+    // Mixed: interleave Seam (Opener -> Change -> Pace) and Spin, then Field (still bowl in nets) & WK
     const mixed = [];
-    const maxLen = Math.max(pace.length, spin.length);
+    const maxLen = Math.max(seam.length, spin.length);
     for (let i = 0; i < maxLen; i++) {
-      if (i < pace.length) mixed.push(pace[i]);
+      if (i < seam.length) mixed.push(seam[i]);
       if (i < spin.length) mixed.push(spin[i]);
     }
     return [...mixed, ...field, ...wk];
@@ -162,13 +171,20 @@ function buildBlockPlanFromSlots({
       for (let n = 0; n < activeNetCount; n++) {
         bowlingAssignments.push({ station: `Net ${n + 1}`, bowlers: [] });
       }
-      // Distribute Pace evenly, then Spin evenly, then Field/WK so every net gets balanced Pace+Spin
+      // Distribute Opening/Change/Pace, Spin, and Field (who still bowl in nets) evenly across every net
       const groups = bowlingFocus === 'spin'
-        ? [pool.filter((p) => bowlRoleOf(p) === 'spin'), pool.filter((p) => bowlRoleOf(p) !== 'spin')]
-        : [
-            pool.filter((p) => bowlRoleOf(p) === 'pace'),
+        ? [
             pool.filter((p) => bowlRoleOf(p) === 'spin'),
-            pool.filter((p) => bowlRoleOf(p) !== 'pace' && bowlRoleOf(p) !== 'spin')
+            pool.filter((p) => isSeamRole(bowlRoleOf(p))),
+            pool.filter((p) => bowlRoleOf(p) === 'field' || !bowlRoleOf(p)),
+            pool.filter((p) => bowlRoleOf(p) === 'wk')
+          ]
+        : [
+            pool.filter((p) => bowlRoleOf(p) === 'opener'),
+            pool.filter((p) => bowlRoleOf(p) === 'change' || bowlRoleOf(p) === 'pace'),
+            pool.filter((p) => bowlRoleOf(p) === 'spin'),
+            pool.filter((p) => bowlRoleOf(p) === 'field' || !bowlRoleOf(p)),
+            pool.filter((p) => bowlRoleOf(p) === 'wk')
           ];
       let netCursor = 0;
       for (const grp of groups) {
