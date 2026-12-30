@@ -1135,6 +1135,65 @@ const LIB_SEARCH_INDEX = COACH_TRAINING_LIBRARY.map((d) => ({
   tokens: new Set(titleTokens(d.title))
 }));
 
+const KEYWORD_RULES = [
+  { id: 'lib_bat_bobble_timing', re: /\bbobble\b/i },
+  { id: 'lib_bat_cone_tap_footwork', re: /cone[\s-]*tap|line[\s-]*and[\s-]*go/i },
+  { id: 'lib_bat_drop_feed_gates', re: /drop[\s-]*feed|straight[\s-]*drive[\s-]*gate/i },
+  { id: 'lib_bat_two_bounce_wait', re: /two[\s-]*bounce|back[\s-]*foot[\s-]*punch/i },
+  { id: 'lib_bat_hit_call_run', re: /slide\s+the\s+bat|hit,?\s*call/i },
+  { id: 'lib_bat_gap_zones', re: /target\s+zone|gap\s+game|scoring\s+gap/i },
+  { id: 'lib_bat_channel_leave', re: /leave\s+or\s+play|off[\s-]*stump\s+channel|leave\s+channel/i },
+  { id: 'lib_bat_backfoot_pull_cut', re: /\bcut\b.*\bpull\b|\bpull\b.*\bcut\b|short[\s-]*outside[\s-]*off/i },
+  { id: 'lib_bat_spin_footwork', re: /spin\s+footwork|forward\s+press|back[\s-]*foot\s+depth/i },
+  { id: 'lib_bat_sweep_progression', re: /\bsweep\b|\bpaddle\b/i },
+  { id: 'lib_bat_3_strikes_net', re: /3[\s-]*strikes|three[\s-]*strikes/i },
+  { id: 'lib_bat_power_range', re: /range\s+hitting|death[\s-]*over.*bat|power\s+hitting/i },
+  { id: 'lib_bowl_windmill_hoop', re: /windmill|target\s+hoop/i },
+  { id: 'lib_bowl_accuracy_relay', re: /accuracy\s+relay|bowling\s+relay/i },
+  { id: 'lib_bowl_alignment_towel', re: /crease\s+alignment|front[\s-]*arm\s+groove|cone\s+corridor/i },
+  { id: 'lib_bowl_pairs_oval', re: /oval\s+pairs|pairs\s+target\s+bowl/i },
+  { id: 'lib_bowl_spin_rope_loop', re: /over\s+the\s+rope|rope.*spin|spin.*rope/i },
+  { id: 'lib_bowl_noball_line', re: /no[\s-]*ball|front[\s-]*foot.*line|popping\s+crease/i },
+  { id: 'lib_bowl_corridor_target', re: /corridor|top[\s-]*of[\s-]*off|4th[\s-]*5th\s+stump/i },
+  { id: 'lib_bowl_seam_swing_gate', re: /seam[\s-]*up|swing\s+gate|outswing|inswing/i },
+  { id: 'lib_bowl_spin_flight_drift', re: /flight.*drift|turn\s+gate|drift.*turn/i },
+  { id: 'lib_bowl_3ball_variation', re: /3[\s-]*ball|three[\s-]*ball|variation/i },
+  { id: 'lib_bowl_yorker_death', re: /\byorker\b|death\s+bowl|wide[\s-]*line/i },
+  { id: 'lib_fld_catching_ladder', re: /catching\s+ladder|soft[\s-]*hands\s+catch/i },
+  { id: 'lib_fld_pentagon_gather', re: /pentagon|5[\s-]*cone/i },
+  { id: 'lib_fld_pickup_stumps', re: /pick[\s-]*up\s*(&|and)\s*hit|2m\s*\/\s*5m\s*\/\s*10m/i },
+  { id: 'lib_fld_long_barrier', re: /long\s+barrier/i },
+  { id: 'lib_fld_4corner_divots', re: /four[\s-]*corner|4[\s-]*corner|\bdivots\b/i },
+  { id: 'lib_fld_high_catching', re: /skier|high\s+catch/i },
+  { id: 'lib_fld_wk_junior_basics', re: /standing[\s-]*back|rotating\s+keeper/i },
+  { id: 'lib_fld_slip_reflex', re: /slip\s+cordon|slip\s+catch|gully\s+reaction/i },
+  { id: 'lib_fld_wk_glove_go', re: /standing[\s-]*up|stumping|wicketkeep/i },
+  { id: 'lib_fld_dive_progression', re: /\bdive\b|diving/i },
+  { id: 'lib_fld_runout_pressure', re: /direct[\s-]*hit|run[\s-]*out/i },
+  { id: 'lib_fld_3station_relay', re: /boundary\s+relay|rope\s+catch|19\.5\.2/i },
+  { id: 'lib_fit_dynamic_pulse', re: /dynamic\s+warm|shoulder\s+prep|mobility\s+warm/i },
+  { id: 'lib_fit_multiball_circle', re: /multi[\s-]*ball|ignition\s+circle/i },
+  { id: 'lib_fit_catch_volleyball', re: /volleyball/i },
+  { id: 'lib_fit_run_between_wickets', re: /running\s+between|turning\s+technique/i },
+  { id: 'lib_fit_agility_gates', re: /agility|first[\s-]*step|reaction\s+gate/i },
+  { id: 'lib_fit_hit_run_relay', re: /hit\s*(&|and)\s*run/i },
+  { id: 'lib_fit_cooldown_debrief', re: /cool[\s-]*down|static\s+stretch/i },
+  { id: 'lib_mat_diamond_cricket', re: /diamond\s+cricket/i },
+  { id: 'lib_mat_kwik_countdown', re: /12[\s-]*ball\s+rotation|stage\s*1\s+modified|kwik/i },
+  { id: 'lib_mat_continuous_cricket', re: /continuous\s+cricket/i },
+  { id: 'lib_mat_super_over', re: /super\s+over/i },
+  { id: 'lib_mat_battlezone', re: /battlezone|battle\s+zone/i },
+  { id: 'lib_mat_do_or_die_chase', re: /do[\s-]*or[\s-]*die|escalating\s+over/i },
+  { id: 'lib_mat_plus_minus_innings', re: /plus[\s-]*minus|value\s+your\s+wicket/i },
+  { id: 'lib_mat_collapse_rebuild', re: /collapse|rebuild|3\/30/i },
+  { id: 'lib_mat_target_chase', re: /the\s+chase|40\s+off\s+4|45\s+off\s+5/i },
+  { id: 'lib_mat_powerplay_battle', re: /powerplay/i },
+  { id: 'lib_mat_active_field_setting', re: /field[\s-]*shift|active\s+field|shot\s+clock/i },
+  { id: 'lib_ref_weekend_review', re: /weekend.*game|reflect\s+on/i },
+  { id: 'lib_ref_match_plan_cards', re: /pre[\s-]*ball|superpower|match\s+role/i },
+  { id: 'lib_ref_weekend_inspire', re: /inspired|closing\s+huddle/i }
+];
+
 export function resolveDrillDiagramId(drill) {
   if (!drill) return '';
   if (drill.sourceDrillId && DRILL_DRAWERS[drill.sourceDrillId]) return drill.sourceDrillId;
@@ -1143,26 +1202,112 @@ export function resolveDrillDiagramId(drill) {
   if (!t) return '';
   if (TITLE_TO_ID.has(t)) return TITLE_TO_ID.get(t);
 
-  // Fuzzy match for previously created or AI-drafted session drills
-  const qTokens = titleTokens(t);
-  if (qTokens.length < 2) return '';
-  const qCat = String(drill.category || '').toLowerCase();
-  let bestId = '';
-  let bestScore = 0;
-  for (const item of LIB_SEARCH_INDEX) {
-    if (qCat && item.category && qCat !== item.category) continue;
-    let hits = 0;
-    for (const tok of qTokens) {
-      if (item.tokens.has(tok)) hits += 1;
-    }
-    if (hits < 2) continue;
-    const score = hits / Math.min(qTokens.length, item.tokens.size);
-    if (score >= 0.6 && score > bestScore) {
-      bestScore = score;
-      bestId = item.id;
-    }
+  // 1. Keyword match on title + setup (catches AI-drafted & older session titles)
+  const hay = `${t} ${String(drill.setup || '').toLowerCase()}`;
+  for (const rule of KEYWORD_RULES) {
+    if (rule.re.test(hay)) return rule.id;
   }
-  return bestId;
+
+  // 2. Fuzzy token-overlap match within same category
+  const qTokens = titleTokens(t);
+  if (qTokens.length >= 2) {
+    const qCat = String(drill.category || '').toLowerCase();
+    let bestId = '';
+    let bestScore = 0;
+    for (const item of LIB_SEARCH_INDEX) {
+      if (qCat && item.category && qCat !== item.category) continue;
+      let hits = 0;
+      for (const tok of qTokens) {
+        if (item.tokens.has(tok)) hits += 1;
+      }
+      if (hits < 2) continue;
+      const score = hits / Math.min(qTokens.length, item.tokens.size);
+      if (score >= 0.5 && score > bestScore) {
+        bestScore = score;
+        bestId = item.id;
+      }
+    }
+    if (bestId) return bestId;
+  }
+  return '';
+}
+
+function buildCategoryFallbackDiagram(drill) {
+  const cat = String(drill?.category || '').toLowerCase();
+  const shortTitle = String(drill?.title || 'Training Drill').slice(0, 44);
+  if (cat === 'batting') {
+    const g = createBoard({ caption: shortTitle });
+    g.pitchH(45, 72, 270, 42);
+    g.stumps(62, 93);
+    g.player(90, 93, 'B', 'batter', 'Batter');
+    g.player(292, 93, 'F', 'feeder', 'Feeder / Bowler');
+    g.gate(218, 52, 218, 134, '#34d399', 'Target Zone');
+    g.arrow(280, 93, 104, 93, 'ball');
+    g.arrow(102, 93, 230, 82, 'green', false);
+    g.badge(180, 26, shortTitle, '#38bdf8');
+    g.footer('Batting station · Follow setup & coaching cues below');
+    return g.svg;
+  }
+  if (cat === 'bowling') {
+    const g = createBoard({ caption: shortTitle });
+    g.pitchH(45, 72, 270, 42);
+    g.stumps(298, 93);
+    g.player(66, 93, 'BW', 'bowler', 'Bowler');
+    g.zone(216, 74, 40, 24, 'TARGET', '#34d399');
+    g.arrow(80, 93, 232, 86, 'ball');
+    g.arrow(240, 86, 290, 90, 'green', false);
+    g.badge(180, 26, shortTitle, '#f59e0b');
+    g.footer('Bowling target station · Respect stage pitch length & workload caps');
+    return g.svg;
+  }
+  if (cat === 'fielding') {
+    const g = createBoard({ caption: shortTitle });
+    g.stumps(298, 92);
+    g.player(66, 92, 'F', 'feeder', 'Feed');
+    g.player(190, 92, 'FD', 'fielder', 'Fielder');
+    g.arrow(80, 92, 176, 92, 'ball');
+    g.arrow(204, 92, 286, 92, 'throw');
+    g.badge(180, 28, shortTitle, '#34d399');
+    g.footer('Fielding station · Low base, soft hands, sharp release');
+    return g.svg;
+  }
+  if (cat === 'fitness') {
+    const g = createBoard({ caption: shortTitle });
+    g.gate(64, 52, 64, 132, '#38bdf8', 'Start');
+    g.gate(296, 52, 296, 132, '#34d399', 'Finish');
+    g.arrow(78, 76, 282, 76, 'run');
+    g.arrow(282, 108, 78, 108, 'green');
+    g.badge(180, 28, shortTitle, '#38bdf8');
+    g.footer('Movement & conditioning shuttle · Scale distance to age stage');
+    return g.svg;
+  }
+  if (cat === 'match') {
+    const g = createBoard({ caption: shortTitle });
+    g.oval(180, 90, 150, 74, 72, 40);
+    g.pitchH(132, 80, 96, 20);
+    g.player(154, 90, 'B1', 'batter');
+    g.player(206, 90, 'B2', 'batter');
+    g.player(108, 90, 'WK', 'wk');
+    for (const [x, y] of [[126, 46], [234, 46], [276, 90], [234, 134], [126, 134]]) {
+      g.player(x, y, 'F', 'fielder');
+    }
+    g.badge(180, 26, shortTitle, '#facc15');
+    g.footer('Match simulation · Rotate roles & keep stage safety rings');
+    return g.svg;
+  }
+  if (cat === 'reflection') {
+    const g = createBoard({ bg: 'huddle', caption: shortTitle });
+    g.ring(180, 90, 44, 'rgba(56,189,248,0.55)', 'rgba(56,189,248,0.08)');
+    for (let i = 0; i < 6; i++) {
+      const a = (i * 2 * Math.PI) / 6;
+      g.player(180 + 44 * Math.cos(a), 90 + 44 * Math.sin(a), `P${i + 1}`, 'batter');
+    }
+    g.label(180, 93, 'Squad Huddle', '#38bdf8', 8.5);
+    g.badge(180, 24, shortTitle, '#a78bfa');
+    g.footer('Player-led reflection & match-focus huddle');
+    return g.svg;
+  }
+  return null;
 }
 
 function isSafeHttpOrDataImage(url) {
@@ -1185,20 +1330,24 @@ function extractYouTubeId(url) {
 
 /**
  * Builds a compact visual aid block (tactical SVG diagram + optional custom mediaUrl preview/link).
- * Returns null if the drill has neither a built-in diagram nor a custom mediaUrl.
+ * Falls back to a clean category whiteboard for custom/AI drills when allowCategoryFallback is true.
  */
-export function buildDrillVisualAid(drill) {
+export function buildDrillVisualAid(drill, { allowCategoryFallback = true } = {}) {
   const diagId = resolveDrillDiagramId(drill);
   const mediaUrl = String(drill?.mediaUrl || '').trim();
   const hasValidMedia = isSafeHttpOrDataImage(mediaUrl);
-  if (!diagId && !hasValidMedia) return null;
+  const fallbackSvg = (!diagId && !hasValidMedia && allowCategoryFallback)
+    ? buildCategoryFallbackDiagram(drill)
+    : null;
+  if (!diagId && !hasValidMedia && !fallbackSvg) return null;
 
   const wrap = document.createElement('div');
   wrap.className = 'drill-visual-aid';
 
   if (diagId && DRILL_DRAWERS[diagId]) {
-    const svg = DRILL_DRAWERS[diagId]();
-    wrap.appendChild(svg);
+    wrap.appendChild(DRILL_DRAWERS[diagId]());
+  } else if (fallbackSvg) {
+    wrap.appendChild(fallbackSvg);
   }
 
   if (hasValidMedia) {

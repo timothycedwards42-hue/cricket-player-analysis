@@ -3951,16 +3951,30 @@ body.stage-fs-lock {
 }
 
 .drill-session-diagram {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .drill-session-diagram-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   cursor: pointer;
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--accent);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 6px;
   user-select: none;
-  padding: 2px 0;
+  padding: 4px 10px;
+}
+
+.drill-session-diagram-sum:hover {
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.drill-session-diagram[open] .drill-session-diagram-sum {
+  margin-bottom: 6px;
 }
 
 .coaching-draft-preview {
