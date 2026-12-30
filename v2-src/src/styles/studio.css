@@ -4320,13 +4320,13 @@ body.stage-fs-lock {
   z-index: 4;
 }
 
-.stl-bar.cat-batting { background: rgba(14, 165, 233, 0.72); }
-.stl-bar.cat-bowling { background: rgba(245, 158, 11, 0.72); }
-.stl-bar.cat-fielding { background: rgba(16, 185, 129, 0.72); }
-.stl-bar.cat-fitness { background: rgba(100, 116, 139, 0.75); }
-.stl-bar.cat-match { background: rgba(139, 92, 246, 0.75); }
-.stl-bar.cat-transition { background: rgba(168, 85, 247, 0.52); }
-.stl-bar.cat-reflection { background: rgba(71, 85, 105, 0.75); }
+.stl-bar.cat-batting { background: rgba(16, 185, 129, 0.78); }
+.stl-bar.cat-bowling { background: rgba(245, 158, 11, 0.78); }
+.stl-bar.cat-fielding { background: rgba(56, 189, 248, 0.76); }
+.stl-bar.cat-fitness { background: rgba(167, 139, 250, 0.76); }
+.stl-bar.cat-match { background: rgba(34, 211, 238, 0.76); }
+.stl-bar.cat-transition { background: rgba(192, 132, 252, 0.58); }
+.stl-bar.cat-reflection { background: rgba(148, 163, 184, 0.68); }
 
 .stl-bar-txt {
   overflow: hidden;
@@ -4430,6 +4430,14 @@ body.stage-fs-lock {
   gap: 4px;
 }
 
+.stl-snap-card.cat-batting { border-left-color: var(--cat-batting); background: linear-gradient(90deg, rgba(16, 185, 129, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-bowling { border-left-color: var(--cat-bowling); background: linear-gradient(90deg, rgba(245, 158, 11, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-fielding { border-left-color: var(--cat-fielding); background: linear-gradient(90deg, rgba(56, 189, 248, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-fitness { border-left-color: var(--cat-fitness); background: linear-gradient(90deg, rgba(167, 139, 250, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-match { border-left-color: var(--cat-match); background: linear-gradient(90deg, rgba(34, 211, 238, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-transition { border-left-color: #c084fc; background: linear-gradient(90deg, rgba(192, 132, 252, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+.stl-snap-card.cat-reflection { border-left-color: var(--cat-reflection); background: linear-gradient(90deg, rgba(148, 163, 184, 0.11), rgba(30, 41, 59, 0.68) 32%); }
+
 .stl-snap-card-top {
   display: flex;
   align-items: center;
@@ -4445,7 +4453,7 @@ body.stage-fs-lock {
 }
 
 .stl-snap-line.stl-bat {
-  color: #7dd3fc;
+  color: #6ee7b7;
   font-weight: 600;
 }
 
@@ -4479,7 +4487,7 @@ body.stage-fs-lock {
 }
 
 .coaching-module-card.stl-expanded {
-  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 0 0 1px rgba(248, 250, 252, 0.14);
 }
 
 .stl-extract-grid {
@@ -5262,6 +5270,7 @@ body.stage-fs-lock {
 .coaching-module-card.cat-fielding { border-left: 3px solid var(--cat-fielding); background: linear-gradient(90deg, rgba(56, 189, 248, 0.06), var(--surface-2) 28%); }
 .coaching-module-card.cat-fitness { border-left: 3px solid var(--cat-fitness); background: linear-gradient(90deg, rgba(167, 139, 250, 0.06), var(--surface-2) 28%); }
 .coaching-module-card.cat-match { border-left: 3px solid var(--cat-match); background: linear-gradient(90deg, rgba(34, 211, 238, 0.06), var(--surface-2) 28%); }
+.coaching-module-card.cat-transition { border-left: 3px solid #c084fc; background: linear-gradient(90deg, rgba(192, 132, 252, 0.06), var(--surface-2) 28%); }
 .coaching-module-card.cat-reflection { border-left: 3px solid var(--cat-reflection); background: linear-gradient(90deg, rgba(148, 163, 184, 0.06), var(--surface-2) 28%); }
 
 .coaching-drill-grid .plan-card.cat-batting { border-top: 2px solid var(--cat-batting); }
