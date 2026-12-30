@@ -1,10 +1,10 @@
 {
-  "version": "v-f4d4f98952",
+  "version": "v-5788abf938",
   "urls": [
-    "./assets/authGate-BGxtUTHz.js",
-    "./assets/coach-portal-DvggAT5h.js",
+    "./assets/authGate-eiA3ShSS.js",
+    "./assets/coach-portal-D6X8097G.js",
+    "./assets/field-CXEOl8_z.js",
     "./assets/field-PYRbD8yY.css",
-    "./assets/field-uBR59-kX.js",
     "./assets/vendor-Cgi6DKmr.js",
     "./assets/vendor-supabase-CGga-ZSU.js",
     "./field/",

@@ -3950,6 +3950,19 @@ body.stage-fs-lock {
   text-decoration: none;
 }
 
+.drill-session-diagram {
+  margin-top: 2px;
+}
+
+.drill-session-diagram-sum {
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  user-select: none;
+  padding: 2px 0;
+}
+
 .coaching-draft-preview {
   display: flex;
   flex-direction: column;

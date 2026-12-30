@@ -3735,6 +3735,16 @@ export function createCoachingHub(container, {
             cue.textContent = `Cues: ${m.cues}`;
             card.appendChild(cue);
           }
+          const modAid = buildDrillVisualAid(m);
+          if (modAid) {
+            const det = document.createElement('details');
+            det.className = 'drill-session-diagram';
+            const sum = document.createElement('summary');
+            sum.className = 'drill-session-diagram-sum';
+            sum.textContent = 'Show Tactical Diagram';
+            det.append(sum, modAid);
+            card.appendChild(det);
+          }
 
           const acts = document.createElement('div');
           acts.className = 'plan-card-actions';

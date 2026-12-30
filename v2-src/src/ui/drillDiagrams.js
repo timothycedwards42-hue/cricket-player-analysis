@@ -1114,17 +1114,55 @@ const DRILL_DRAWERS = {
 };
 
 // Map normalised title -> library id so saved session modules (without sourceDrillId) also get their diagram
+const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'into', 'from', 'your', 'this', 'that', 'drill', 'game', 'circuit', 'stage', 'junior', 'youth', 'over', 'overs']);
+
+function titleTokens(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
 const TITLE_TO_ID = new Map(
   COACH_TRAINING_LIBRARY.map((d) => [String(d.title || '').trim().toLowerCase(), d.id])
 );
+
+const LIB_SEARCH_INDEX = COACH_TRAINING_LIBRARY.map((d) => ({
+  id: d.id,
+  category: String(d.category || '').toLowerCase(),
+  tokens: new Set(titleTokens(d.title))
+}));
 
 export function resolveDrillDiagramId(drill) {
   if (!drill) return '';
   if (drill.sourceDrillId && DRILL_DRAWERS[drill.sourceDrillId]) return drill.sourceDrillId;
   if (drill.id && DRILL_DRAWERS[drill.id]) return drill.id;
   const t = String(drill.title || '').trim().toLowerCase();
-  if (t && TITLE_TO_ID.has(t)) return TITLE_TO_ID.get(t);
-  return '';
+  if (!t) return '';
+  if (TITLE_TO_ID.has(t)) return TITLE_TO_ID.get(t);
+
+  // Fuzzy match for previously created or AI-drafted session drills
+  const qTokens = titleTokens(t);
+  if (qTokens.length < 2) return '';
+  const qCat = String(drill.category || '').toLowerCase();
+  let bestId = '';
+  let bestScore = 0;
+  for (const item of LIB_SEARCH_INDEX) {
+    if (qCat && item.category && qCat !== item.category) continue;
+    let hits = 0;
+    for (const tok of qTokens) {
+      if (item.tokens.has(tok)) hits += 1;
+    }
+    if (hits < 2) continue;
+    const score = hits / Math.min(qTokens.length, item.tokens.size);
+    if (score >= 0.6 && score > bestScore) {
+      bestScore = score;
+      bestId = item.id;
+    }
+  }
+  return bestId;
 }
 
 function isSafeHttpOrDataImage(url) {
