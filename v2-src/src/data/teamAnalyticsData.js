@@ -235,6 +235,7 @@ export async function fetchTeamAnalyticsBundle({
     season: resolvedSeason,
     grade: resolvedGrade,
     competitionLevel: resolvedLevel,
+    gradeTeamCnt,
     isStage1,
     formatOvers: phaseSchema.formatOvers,
     phaseSubtitle: phaseSchema.subtitle,

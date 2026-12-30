@@ -1389,6 +1389,11 @@ export function createTeamAnalyticsPanel({
     const bar = document.createElement('div');
     bar.className = 'va-controls-bar';
 
+    const bCtx = st.bundle?.ctx || null;
+    const gradeUnavailable = Boolean(bCtx && (!bCtx.grade || (bCtx.gradeTeamCnt != null && bCtx.gradeTeamCnt <= 1)));
+    const levelUnavailable = Boolean(bCtx && !bCtx.competitionLevel);
+    const activeScope = (!st.loading && bCtx?.effectiveScope) ? bCtx.effectiveScope : st.cohortScope;
+
     const left = document.createElement('div');
     left.className = 'va-controls-group';
     const scopeLbl = document.createElement('span');
@@ -1399,23 +1404,38 @@ export function createTeamAnalyticsPanel({
     for (const [val, lbl] of [['grade', 'Same Grade'], ['level', 'Same Level (Club/Rep)'], ['season', 'All Season Teams']]) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `seg-btn${st.cohortScope === val ? ' active' : ''}`;
+      const isDisabled = (val === 'grade' && gradeUnavailable) || (val === 'level' && levelUnavailable);
+      btn.className = `seg-btn${activeScope === val ? ' active' : ''}`;
       btn.textContent = lbl;
+      if (isDisabled) {
+        btn.disabled = true;
+        btn.style.opacity = '0.45';
+        btn.style.cursor = 'not-allowed';
+        btn.title = val === 'grade'
+          ? 'Only 1 team is synced in this grade — using Same Level instead'
+          : 'No competition level metadata available for this team';
+      }
       btn.addEventListener('click', () => {
-        if (st.cohortScope === val) return;
+        if (isDisabled || activeScope === val) return;
         st.cohortScope = val;
         load({ forceRefresh: false });
       });
       scopeSeg.appendChild(btn);
     }
     left.append(scopeLbl, scopeSeg);
+    if (gradeUnavailable && bCtx?.effectiveScope && bCtx.effectiveScope !== 'grade') {
+      const note = document.createElement('span');
+      note.className = 'kpi-sub';
+      note.textContent = `1 team synced in grade — showing ${bCtx.cohortLabel}`;
+      left.appendChild(note);
+    }
 
     const right = document.createElement('div');
     right.className = 'va-controls-group';
     const refBtn = document.createElement('button');
     refBtn.type = 'button';
     refBtn.className = 'btn btn-sm';
-    refBtn.textContent = st.loading ? 'Loading...' : 'Refresh Charts';
+    refBtn.textContent = st.loading ? 'Updating...' : 'Refresh Charts';
     refBtn.disabled = st.loading || !ctx.teamName;
     refBtn.addEventListener('click', () => {
       clearTeamAnalyticsCache();
