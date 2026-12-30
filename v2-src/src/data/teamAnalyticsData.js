@@ -402,10 +402,11 @@ export async function fetchTeamAnalyticsBundle({
         CASE
           WHEN dismissal_type IN ('bowled', 'b') THEN 'Bowled'
           WHEN dismissal_type = 'lbw' THEN 'LBW'
-          WHEN dismissal_type LIKE '%caught behind%' OR dismissal_type = 'c wk' THEN 'Caught Behind'
-          WHEN dismissal_type LIKE '%caught%' OR dismissal_type = 'c' THEN 'Caught Field'
-          WHEN dismissal_type LIKE '%run out%' THEN 'Run Out'
+          WHEN dismissal_type IN ('caught_behind', 'c wk') OR dismissal_type LIKE '%caught%behind%' THEN 'Caught Behind'
+          WHEN dismissal_type IN ('caught_field', 'caught_and_bowled', 'caught', 'c') OR dismissal_type LIKE '%caught%' THEN 'Caught Field'
+          WHEN dismissal_type = 'run_out' OR dismissal_type LIKE '%run%out%' THEN 'Run Out'
           WHEN dismissal_type LIKE '%stump%' THEN 'Stumped'
+          WHEN dismissal_type = 'hit_wicket' OR dismissal_type LIKE '%hit%wicket%' THEN 'Hit Wicket'
           ELSE 'Other'
         END AS mode,
         COUNT(*)::int AS cnt
@@ -988,7 +989,7 @@ export async function fetchTeamAnalyticsBundle({
   });
 
   const dismRows = Array.isArray(ordPack.dism_rows) ? ordPack.dism_rows : [];
-  const DISM_MODES = ['Bowled', 'LBW', 'Caught Field', 'Caught Behind', 'Run Out', 'Stumped', 'Other'];
+  const DISM_MODES = ['Bowled', 'LBW', 'Caught Field', 'Caught Behind', 'Run Out', 'Stumped', 'Hit Wicket', 'Other'];
   const battingDismissals = (() => {
     const myTotal = dismRows.filter((r) => r.is_my_team).reduce((a, r) => a + num(r.cnt), 0);
     const cohTotal = dismRows.reduce((a, r) => a + num(r.cnt), 0);

@@ -1077,6 +1077,7 @@ export function createTeamAnalyticsPanel({
       'Caught Behind': '#818cf8',
       'Run Out': '#eab308',
       Stumped: '#14b8a6',
+      'Hit Wicket': '#ec4899',
       Other: '#64748b'
     };
 
