@@ -8,6 +8,7 @@ import {
 } from '../data/teamDrillLibrary.js';
 import { confirmDialog } from '../ui/dialogs.js';
 import { buildDrillVisualAid } from '../ui/drillDiagrams.js';
+import { getActiveRotationRound, shortPlayerLabel, formatMmSs } from '../data/netRotationEngine.js';
 
 const TIMER_STORAGE_KEY = 'cpa_v2_field_timer_state';
 
@@ -165,6 +166,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
   let startBtnEl = null;
   let activeSubEl = null;
   let padUpBannerEl = null;
+  let liveRotCardEl = null;
 
   function persist() {
     writeTimerStorage({
@@ -339,13 +341,63 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       const nextMod = modules[local.activeIdx + 1] || null;
       if (nextMod && kitFlow.padUpPromptIndices.has(local.activeIdx)) {
         const triggerNow = rem <= 300;
+        const namedFirst = nextMod?.rotationPlan?.preBlockPadUp?.length
+          ? nextMod.rotationPlan.preBlockPadUp.map(shortPlayerLabel).join(', ')
+          : 'Pair 1 (2–4 batters)';
         padUpBannerEl.style.display = 'block';
         padUpBannerEl.classList.toggle('padup-now', triggerNow);
         padUpBannerEl.textContent = triggerNow
-          ? `ON-DECK PAD-UP NOW: Send Pair 1 (2–4 batters) to pad up for "${nextMod.title}"!`
-          : `Next up is Full Kit ("${nextMod.title}") — alert triggers at 05:00 left to send Pair 1 to pad up.`;
+          ? `ON-DECK PAD-UP NOW: Send ${namedFirst} to pad up for "${nextMod.title}"!`
+          : `Next up is Full Kit ("${nextMod.title}") — alert triggers at 05:00 left to send ${namedFirst} to pad up.`;
       } else {
         padUpBannerEl.style.display = 'none';
+      }
+    }
+    if (liveRotCardEl) {
+      const plan = activeMod?.rotationPlan;
+      if (plan?.rounds?.length) {
+        const elapsed = Math.max(0, dur - rem);
+        const cur = getActiveRotationRound(plan, elapsed);
+        if (cur) {
+          const r = cur.round;
+          const batTxt = r.battingAssignments.map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`).join(' · ');
+          const padTxt = r.padUpNext.length ? r.padUpNext.map(shortPlayerLabel).join(', ') : 'Final round (strip pads in debrief)';
+          const bowlTxt = r.bowlingAssignments
+            .filter((a) => a.bowlers.length)
+            .map((a) => (plan.mode === 'pairs' ? a.bowlers.map(shortPlayerLabel).join(', ') : `${a.station}: ${a.bowlers.map(shortPlayerLabel).join(', ')}`))
+            .join(' · ') || '—';
+          const stripTxt = r.stripPads.length ? r.stripPads.map(shortPlayerLabel).join(', ') : '';
+          liveRotCardEl.style.display = 'flex';
+          liveRotCardEl.innerHTML = '';
+          const hd = document.createElement('div');
+          hd.className = 'live-rot-head';
+          const hL = document.createElement('span');
+          hL.textContent = `ROUND ${r.roundNum} OF ${cur.totalRounds}`;
+          const hR = document.createElement('span');
+          hR.className = 'pill pill-accent';
+          hR.textContent = `${formatMmSs(cur.remainingInRoundSec)} left in round`;
+          hd.append(hL, hR);
+          liveRotCardEl.appendChild(hd);
+
+          const addRow = (lbl, val, cls) => {
+            const row = document.createElement('div');
+            row.className = 'live-rot-row';
+            const lEl = document.createElement('span');
+            lEl.className = 'live-rot-lbl';
+            lEl.textContent = lbl;
+            const vEl = document.createElement('span');
+            vEl.className = cls;
+            vEl.textContent = val;
+            row.append(lEl, vEl);
+            liveRotCardEl.appendChild(row);
+          };
+          addRow('Batting Now', batTxt, 'live-rot-bat');
+          addRow('Pad Up Now', padTxt, 'live-rot-pad');
+          addRow('Bowl / Field', bowlTxt, 'live-rot-bowl');
+          if (stripTxt) addRow('Strip Pads', stripTxt, 'live-rot-strip');
+        }
+      } else {
+        liveRotCardEl.style.display = 'none';
       }
     }
   }
@@ -650,7 +702,11 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     padUpBannerEl.className = 'padup-alert-banner';
     padUpBannerEl.style.display = 'none';
 
-    leftCol.append(topMeta, clockEl, track, ctrls, toggles, padUpBannerEl);
+    liveRotCardEl = document.createElement('div');
+    liveRotCardEl.className = 'live-rot-card';
+    liveRotCardEl.style.display = 'none';
+
+    leftCol.append(topMeta, clockEl, track, ctrls, toggles, padUpBannerEl, liveRotCardEl);
 
     function buildDrillDetailPanel(mod) {
       const panel = document.createElement('div');
@@ -680,6 +736,35 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       const visualAid = buildDrillVisualAid(mod);
       if (visualAid) {
         panel.appendChild(visualAid);
+      }
+      if (mod.rotationPlan?.rounds?.length) {
+        const rDet = document.createElement('details');
+        const rSum = document.createElement('summary');
+        rSum.style.cssText = 'cursor:pointer; font-weight:700; color:#7dd3fc; font-size:0.8rem;';
+        rSum.textContent = `Full Rotation & Pad-Up Schedule (${mod.rotationPlan.rounds.length} rounds)`;
+        const tWrap = document.createElement('div');
+        tWrap.className = 'field-rot-table-wrap';
+        const tbl = document.createElement('table');
+        tbl.className = 'field-rot-table';
+        tbl.innerHTML = '<thead><tr><th>Rnd</th><th>Batting</th><th>Pad Up Next</th></tr></thead>';
+        const tb = document.createElement('tbody');
+        for (const r of mod.rotationPlan.rounds) {
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          td1.textContent = `R${r.roundNum} (${r.timeLabel})`;
+          const td2 = document.createElement('td');
+          td2.className = 'live-rot-bat';
+          td2.textContent = r.battingAssignments.map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`).join(' · ');
+          const td3 = document.createElement('td');
+          td3.className = 'live-rot-pad';
+          td3.textContent = r.padUpNext.length ? r.padUpNext.map(shortPlayerLabel).join(', ') : 'Done';
+          tr.append(td1, td2, td3);
+          tb.appendChild(tr);
+        }
+        tbl.appendChild(tb);
+        tWrap.appendChild(tbl);
+        rDet.append(rSum, tWrap);
+        panel.appendChild(rDet);
       }
       if (mod.setup) {
         const sP = document.createElement('p');

@@ -36,6 +36,11 @@ import { findClipsForStat, findClipsForMatchDate } from '../data/statVideoBridge
 import { getActiveShareToken } from '../data/authSession.js';
 import { createMatchExplorerPanel } from './matchExplorerPanel.js';
 import { buildDrillVisualAid } from './drillDiagrams.js';
+import {
+  buildNetRotationSchedule,
+  formatRotationScheduleText,
+  shortPlayerLabel
+} from '../data/netRotationEngine.js';
 
 function makeId(prefix = 'id') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -70,9 +75,13 @@ function buildRunSheetText(team, session) {
   for (const m of (session.modules || [])) {
     const dur = Number(m.durationMin) || 0;
     const cat = TTP_CATEGORY_META[m.category]?.label || m.category;
-    lines.push(`${formatMinOffset(cursor)}–${formatMinOffset(cursor + dur)} (${dur}m) [${cat}] ${m.title}`);
+    const kitLbl = TTP_KIT_META[inferDrillKitLevel(m)]?.label || 'No Kit';
+    lines.push(`${formatMinOffset(cursor)}–${formatMinOffset(cursor + dur)} (${dur}m) [${cat} · ${kitLbl}] ${m.title}`);
     if (m.setup) lines.push(`  Setup: ${m.setup}`);
     if (m.cues) lines.push(`  Cues: ${m.cues}`);
+    if (m.rotationPlan?.rounds?.length) {
+      lines.push(...formatRotationScheduleText(m.rotationPlan));
+    }
     cursor += dur;
   }
   lines.push('');
@@ -3772,9 +3781,13 @@ export function createCoachingHub(container, {
           card.appendChild(top);
 
           if (kitFlow.padUpPromptIndices.has(idx)) {
+            const nextMod = mods[idx + 1];
+            const namedFirst = nextMod?.rotationPlan?.preBlockPadUp?.length
+              ? nextMod.rotationPlan.preBlockPadUp.map(shortPlayerLabel).join(', ')
+              : 'Pair 1 (2–4 batters)';
             const stag = document.createElement('div');
             stag.className = 'kit-stagger-callout';
-            stag.textContent = 'Staggered Pad-Up: Send Pair 1 (2–4 batters) to pad up 5m before this block ends';
+            stag.textContent = `Staggered Pad-Up: Send ${namedFirst} to pad up 5m before this block ends`;
             card.appendChild(stag);
           }
 
@@ -3797,6 +3810,9 @@ export function createCoachingHub(container, {
             cue.textContent = `Cues: ${m.cues}`;
             card.appendChild(cue);
           }
+
+          const toggleRow = document.createElement('div');
+          toggleRow.className = 'drill-module-toggles';
           const modAid = buildDrillVisualAid(m);
           if (modAid) {
             const det = document.createElement('details');
@@ -3805,20 +3821,273 @@ export function createCoachingHub(container, {
             sum.className = 'drill-session-diagram-sum';
             sum.textContent = 'Show Tactical Diagram';
             det.append(sum, modAid);
-            card.appendChild(det);
+            toggleRow.appendChild(det);
+          }
+
+          const showRotPlanner = ['batting', 'bowling', 'match'].includes(String(m.category || '').toLowerCase()) || kitKey === 'full_kit' || Boolean(m.rotationPlan?.rounds?.length);
+          if (showRotPlanner) {
+            const rotDet = document.createElement('details');
+            rotDet.className = 'drill-session-diagram';
+            const hasSavedRot = Boolean(m.rotationPlan?.rounds?.length);
+            if (hasSavedRot) rotDet.open = true;
+            const rotSum = document.createElement('summary');
+            rotSum.className = 'drill-session-diagram-sum';
+            rotSum.textContent = hasSavedRot
+              ? `Rotation & Pad-Up Schedule (${m.rotationPlan.rounds.length} rounds · ${m.rotationPlan.players.length} players)`
+              : 'Plan Batting & Pad-Up Rotation';
+            rotDet.appendChild(rotSum);
+
+            const rotBody = document.createElement('div');
+            rotBody.className = 'rot-panel';
+
+            const squadPool = Array.from(new Set([
+              ...(Array.isArray(activeTeam.players) ? activeTeam.players : []),
+              ...(Array.isArray(m.rotationPlan?.players) ? m.rotationPlan.players : [])
+            ].map((x) => String(x || '').trim()).filter(Boolean)));
+
+            let draftMode = m.rotationPlan?.mode || (String(m.category || '').toLowerCase() === 'match' ? 'pairs' : 'nets');
+            let draftNets = m.rotationPlan?.nets || 2;
+            let draftOrder = hasSavedRot ? [...m.rotationPlan.players] : [...squadPool];
+            const selectedSet = new Set(draftOrder);
+            let editingRot = !hasSavedRot;
+
+            const buildTableEl = (plan) => {
+              const wrapT = document.createElement('div');
+              wrapT.className = 'rot-table-wrap';
+              const tbl = document.createElement('table');
+              tbl.className = 'rot-table';
+              tbl.innerHTML = '<thead><tr><th>Round & Time</th><th>Batting Now</th><th>Pad Up NOW (Next)</th><th>Bowling / Fielding</th><th>Strip Pads</th></tr></thead>';
+              const tb = document.createElement('tbody');
+              if (plan.preBlockPadUp?.length) {
+                const tr0 = document.createElement('tr');
+                tr0.className = 'rot-pre-row';
+                tr0.innerHTML = `<td><strong>Pre-Block (-5m)</strong></td><td>—</td><td class="rot-pad-cell"></td><td>Finish previous drill</td><td>—</td>`;
+                tr0.children[2].textContent = plan.preBlockPadUp.map(shortPlayerLabel).join(', ');
+                tb.appendChild(tr0);
+              }
+              for (const r of (plan.rounds || [])) {
+                const tr = document.createElement('tr');
+                const tdR = document.createElement('td');
+                tdR.innerHTML = `<strong>R${r.roundNum}</strong> <span class="kpi-sub">(${r.timeLabel})</span>`;
+                const tdBat = document.createElement('td');
+                tdBat.className = 'rot-bat-cell';
+                tdBat.textContent = r.battingAssignments.map((a) => `${a.station}: ${a.batters.map(shortPlayerLabel).join(' & ')}`).join(' · ');
+                const tdPad = document.createElement('td');
+                tdPad.className = 'rot-pad-cell';
+                tdPad.textContent = r.padUpNext.length ? r.padUpNext.map(shortPlayerLabel).join(', ') : 'Done (strip in debrief)';
+                const tdBowl = document.createElement('td');
+                tdBowl.textContent = r.bowlingAssignments
+                  .filter((a) => a.bowlers.length)
+                  .map((a) => (plan.mode === 'pairs' ? a.bowlers.map(shortPlayerLabel).join(', ') : `${a.station}: ${a.bowlers.map(shortPlayerLabel).join(', ')}`))
+                  .join(' · ') || '—';
+                const tdStrip = document.createElement('td');
+                tdStrip.className = 'rot-strip-cell';
+                tdStrip.textContent = r.stripPads.length ? r.stripPads.map(shortPlayerLabel).join(', ') : '—';
+                tr.append(tdR, tdBat, tdPad, tdBowl, tdStrip);
+                tb.appendChild(tr);
+              }
+              tbl.appendChild(tb);
+              wrapT.appendChild(tbl);
+              return wrapT;
+            };
+
+            const renderRotBody = () => {
+              rotBody.innerHTML = '';
+              if (!editingRot && m.rotationPlan?.rounds?.length) {
+                const headR = document.createElement('div');
+                headR.className = 'rot-controls-row';
+                const sumTxt = document.createElement('span');
+                sumTxt.className = 'kpi-sub';
+                sumTxt.textContent = m.rotationPlan.summary || '';
+                const edBtn = document.createElement('button');
+                edBtn.type = 'button';
+                edBtn.className = 'btn btn-sm';
+                edBtn.textContent = 'Edit Attendance / Nets';
+                edBtn.addEventListener('click', () => {
+                  editingRot = true;
+                  renderRotBody();
+                });
+                const clrBtn = document.createElement('button');
+                clrBtn.type = 'button';
+                clrBtn.className = 'btn btn-sm btn-danger-soft';
+                clrBtn.textContent = 'Clear';
+                clrBtn.addEventListener('click', () => {
+                  const nextMods = mods.map((x, i) => (i === idx ? { ...x, rotationPlan: null } : x));
+                  saveModules(nextMods, 'Rotation schedule cleared');
+                });
+                headR.append(sumTxt, edBtn, clrBtn);
+                rotBody.append(headR, buildTableEl(m.rotationPlan));
+                return;
+              }
+
+              const ctrls = document.createElement('div');
+              ctrls.className = 'rot-controls-row';
+              const modeSel = document.createElement('select');
+              modeSel.className = 'ctrl-select';
+              modeSel.innerHTML = '<option value="nets">Nets (1 batter per net)</option><option value="pairs">Centre Wicket (Pairs)</option>';
+              modeSel.value = draftMode;
+              modeSel.addEventListener('change', () => {
+                draftMode = modeSel.value;
+                renderRotBody();
+              });
+              ctrls.appendChild(modeSel);
+
+              if (draftMode === 'nets') {
+                const netSel = document.createElement('select');
+                netSel.className = 'ctrl-select';
+                for (const n of [1, 2, 3, 4]) {
+                  const o = document.createElement('option');
+                  o.value = String(n);
+                  o.textContent = `${n} Net${n > 1 ? 's' : ''}`;
+                  if (draftNets === n) o.selected = true;
+                  netSel.appendChild(o);
+                }
+                netSel.addEventListener('change', () => {
+                  draftNets = Number(netSel.value) || 2;
+                  renderRotBody();
+                });
+                ctrls.appendChild(netSel);
+              }
+
+              const shufBtn = document.createElement('button');
+              shufBtn.type = 'button';
+              shufBtn.className = 'btn btn-sm';
+              shufBtn.textContent = 'Shuffle Batting Order';
+              shufBtn.addEventListener('click', () => {
+                for (let k = draftOrder.length - 1; k > 0; k--) {
+                  const j = Math.floor(Math.random() * (k + 1));
+                  [draftOrder[k], draftOrder[j]] = [draftOrder[j], draftOrder[k]];
+                }
+                renderRotBody();
+              });
+              ctrls.appendChild(shufBtn);
+              rotBody.appendChild(ctrls);
+
+              const attLbl = document.createElement('div');
+              attLbl.className = 'kpi-sub';
+              attLbl.textContent = `Attending Players (${Array.from(selectedSet).length} selected — tap to toggle attendance):`;
+              rotBody.appendChild(attLbl);
+
+              const chips = document.createElement('div');
+              chips.className = 'rot-chips';
+              const allKnown = Array.from(new Set([...draftOrder, ...squadPool]));
+              for (const nm of allKnown) {
+                const c = document.createElement('button');
+                c.type = 'button';
+                const on = selectedSet.has(nm);
+                c.className = `rot-chip${on ? ' active' : ''}`;
+                c.textContent = shortPlayerLabel(nm);
+                c.title = on ? `${nm} (attending — tap to mark away)` : `${nm} (away — tap to include)`;
+                c.addEventListener('click', () => {
+                  if (selectedSet.has(nm)) {
+                    selectedSet.delete(nm);
+                  } else {
+                    selectedSet.add(nm);
+                    if (!draftOrder.includes(nm)) draftOrder.push(nm);
+                  }
+                  renderRotBody();
+                });
+                chips.appendChild(c);
+              }
+              rotBody.appendChild(chips);
+
+              const guestRow = document.createElement('div');
+              guestRow.className = 'rot-controls-row';
+              const gIn = document.createElement('input');
+              gIn.type = 'text';
+              gIn.className = 'ctrl-input';
+              gIn.placeholder = 'Add player / guest name...';
+              gIn.style.maxWidth = '210px';
+              const gBtn = document.createElement('button');
+              gBtn.type = 'button';
+              gBtn.className = 'btn btn-sm';
+              gBtn.textContent = '+ Add';
+              const addGuest = () => {
+                const val = gIn.value.trim();
+                if (!val) return;
+                if (!draftOrder.includes(val)) draftOrder.push(val);
+                selectedSet.add(val);
+                gIn.value = '';
+                renderRotBody();
+              };
+              gBtn.addEventListener('click', addGuest);
+              gIn.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') { ev.preventDefault(); addGuest(); }
+              });
+              guestRow.append(gIn, gBtn);
+              rotBody.appendChild(guestRow);
+
+              const activePlayers = draftOrder.filter((p) => selectedSet.has(p));
+              const previewPlan = buildNetRotationSchedule({
+                players: activePlayers,
+                durationMin: dur,
+                mode: draftMode,
+                nets: draftNets
+              });
+              const pSum = document.createElement('div');
+              pSum.className = 'kpi-sub';
+              pSum.textContent = previewPlan.summary;
+              rotBody.appendChild(pSum);
+              if (previewPlan.rounds.length) {
+                rotBody.appendChild(buildTableEl(previewPlan));
+              }
+
+              const saveRow = document.createElement('div');
+              saveRow.className = 'btn-group';
+              const svRotBtn = document.createElement('button');
+              svRotBtn.type = 'button';
+              svRotBtn.className = 'btn btn-primary btn-sm';
+              svRotBtn.textContent = 'Save Rotation Schedule';
+              svRotBtn.disabled = !previewPlan.rounds.length;
+              svRotBtn.addEventListener('click', async () => {
+                const nextMods = mods.map((x, i) => (i === idx ? { ...x, rotationPlan: previewPlan } : x));
+                await saveModules(nextMods, `Saved ${previewPlan.rounds.length}-round rotation schedule`);
+              });
+              saveRow.appendChild(svRotBtn);
+              if (hasSavedRot) {
+                const cBtn = document.createElement('button');
+                cBtn.type = 'button';
+                cBtn.className = 'btn btn-sm';
+                cBtn.textContent = 'Cancel';
+                cBtn.addEventListener('click', () => {
+                  editingRot = false;
+                  renderRotBody();
+                });
+                saveRow.appendChild(cBtn);
+              }
+              rotBody.appendChild(saveRow);
+            };
+
+            renderRotBody();
+            rotDet.appendChild(rotBody);
+            toggleRow.appendChild(rotDet);
+          }
+
+          if (toggleRow.children.length) {
+            card.appendChild(toggleRow);
           }
 
           const acts = document.createElement('div');
           acts.className = 'plan-card-actions';
           const lActs = document.createElement('div');
           lActs.className = 'btn-group';
+          const rebuildRotForDur = (modObj, newDur) => {
+            if (!modObj?.rotationPlan?.players?.length) return modObj.rotationPlan || null;
+            return buildNetRotationSchedule({
+              players: modObj.rotationPlan.players,
+              durationMin: newDur,
+              mode: modObj.rotationPlan.mode,
+              nets: modObj.rotationPlan.nets
+            });
+          };
           const minus5 = document.createElement('button');
           minus5.type = 'button';
           minus5.className = 'btn';
           minus5.textContent = '-5m';
           minus5.disabled = dur <= 5;
           minus5.addEventListener('click', () => {
-            const nextMods = mods.map((x, i) => (i === idx ? { ...x, durationMin: Math.max(5, dur - 5) } : x));
+            const nd = Math.max(5, dur - 5);
+            const nextMods = mods.map((x, i) => (i === idx ? { ...x, durationMin: nd, rotationPlan: rebuildRotForDur(x, nd) } : x));
             saveModules(nextMods, '');
           });
           const plus5 = document.createElement('button');
@@ -3826,7 +4095,8 @@ export function createCoachingHub(container, {
           plus5.className = 'btn';
           plus5.textContent = '+5m';
           plus5.addEventListener('click', () => {
-            const nextMods = mods.map((x, i) => (i === idx ? { ...x, durationMin: Math.min(90, dur + 5) } : x));
+            const nd = Math.min(90, dur + 5);
+            const nextMods = mods.map((x, i) => (i === idx ? { ...x, durationMin: nd, rotationPlan: rebuildRotForDur(x, nd) } : x));
             saveModules(nextMods, '');
           });
           lActs.append(minus5, plus5);

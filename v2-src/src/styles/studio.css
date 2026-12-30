@@ -4034,6 +4034,101 @@ body.stage-fs-lock {
   align-self: flex-start;
 }
 
+.drill-module-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.rot-panel {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rot-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rot-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rot-chip.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+.rot-table-wrap {
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.rot-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.77rem;
+}
+
+.rot-table th,
+.rot-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.rot-table th {
+  font-size: 0.71rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.rot-pre-row td {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.rot-bat-cell {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.rot-pad-cell {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.rot-strip-cell {
+  color: var(--muted);
+}
+
 .coaching-draft-preview {
   display: flex;
   flex-direction: column;
