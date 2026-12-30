@@ -1136,62 +1136,62 @@ const LIB_SEARCH_INDEX = COACH_TRAINING_LIBRARY.map((d) => ({
 }));
 
 const KEYWORD_RULES = [
-  { id: 'lib_bat_bobble_timing', re: /\bbobble\b/i },
-  { id: 'lib_bat_cone_tap_footwork', re: /cone[\s-]*tap|line[\s-]*and[\s-]*go/i },
-  { id: 'lib_bat_drop_feed_gates', re: /drop[\s-]*feed|straight[\s-]*drive[\s-]*gate/i },
-  { id: 'lib_bat_two_bounce_wait', re: /two[\s-]*bounce|back[\s-]*foot[\s-]*punch/i },
-  { id: 'lib_bat_hit_call_run', re: /slide\s+the\s+bat|hit,?\s*call/i },
-  { id: 'lib_bat_gap_zones', re: /target\s+zone|gap\s+game|scoring\s+gap/i },
-  { id: 'lib_bat_channel_leave', re: /leave\s+or\s+play|off[\s-]*stump\s+channel|leave\s+channel/i },
-  { id: 'lib_bat_backfoot_pull_cut', re: /\bcut\b.*\bpull\b|\bpull\b.*\bcut\b|short[\s-]*outside[\s-]*off/i },
-  { id: 'lib_bat_spin_footwork', re: /spin\s+footwork|forward\s+press|back[\s-]*foot\s+depth/i },
-  { id: 'lib_bat_sweep_progression', re: /\bsweep\b|\bpaddle\b/i },
-  { id: 'lib_bat_3_strikes_net', re: /3[\s-]*strikes|three[\s-]*strikes/i },
-  { id: 'lib_bat_power_range', re: /range\s+hitting|death[\s-]*over.*bat|power\s+hitting/i },
-  { id: 'lib_bowl_windmill_hoop', re: /windmill|target\s+hoop/i },
-  { id: 'lib_bowl_accuracy_relay', re: /accuracy\s+relay|bowling\s+relay/i },
-  { id: 'lib_bowl_alignment_towel', re: /crease\s+alignment|front[\s-]*arm\s+groove|cone\s+corridor/i },
-  { id: 'lib_bowl_pairs_oval', re: /oval\s+pairs|pairs\s+target\s+bowl/i },
-  { id: 'lib_bowl_spin_rope_loop', re: /over\s+the\s+rope|rope.*spin|spin.*rope/i },
-  { id: 'lib_bowl_noball_line', re: /no[\s-]*ball|front[\s-]*foot.*line|popping\s+crease/i },
-  { id: 'lib_bowl_corridor_target', re: /corridor|top[\s-]*of[\s-]*off|4th[\s-]*5th\s+stump/i },
-  { id: 'lib_bowl_seam_swing_gate', re: /seam[\s-]*up|swing\s+gate|outswing|inswing/i },
-  { id: 'lib_bowl_spin_flight_drift', re: /flight.*drift|turn\s+gate|drift.*turn/i },
-  { id: 'lib_bowl_3ball_variation', re: /3[\s-]*ball|three[\s-]*ball|variation/i },
-  { id: 'lib_bowl_yorker_death', re: /\byorker\b|death\s+bowl|wide[\s-]*line/i },
-  { id: 'lib_fld_catching_ladder', re: /catching\s+ladder|soft[\s-]*hands\s+catch/i },
-  { id: 'lib_fld_pentagon_gather', re: /pentagon|5[\s-]*cone/i },
-  { id: 'lib_fld_pickup_stumps', re: /pick[\s-]*up\s*(&|and)\s*hit|2m\s*\/\s*5m\s*\/\s*10m/i },
-  { id: 'lib_fld_long_barrier', re: /long\s+barrier/i },
-  { id: 'lib_fld_4corner_divots', re: /four[\s-]*corner|4[\s-]*corner|\bdivots\b/i },
-  { id: 'lib_fld_high_catching', re: /skier|high\s+catch/i },
-  { id: 'lib_fld_wk_junior_basics', re: /standing[\s-]*back|rotating\s+keeper/i },
-  { id: 'lib_fld_slip_reflex', re: /slip\s+cordon|slip\s+catch|gully\s+reaction/i },
-  { id: 'lib_fld_wk_glove_go', re: /standing[\s-]*up|stumping|wicketkeep/i },
-  { id: 'lib_fld_dive_progression', re: /\bdive\b|diving/i },
-  { id: 'lib_fld_runout_pressure', re: /direct[\s-]*hit|run[\s-]*out/i },
-  { id: 'lib_fld_3station_relay', re: /boundary\s+relay|rope\s+catch|19\.5\.2/i },
-  { id: 'lib_fit_dynamic_pulse', re: /dynamic\s+warm|shoulder\s+prep|mobility\s+warm/i },
-  { id: 'lib_fit_multiball_circle', re: /multi[\s-]*ball|ignition\s+circle/i },
-  { id: 'lib_fit_catch_volleyball', re: /volleyball/i },
-  { id: 'lib_fit_run_between_wickets', re: /running\s+between|turning\s+technique/i },
-  { id: 'lib_fit_agility_gates', re: /agility|first[\s-]*step|reaction\s+gate/i },
-  { id: 'lib_fit_hit_run_relay', re: /hit\s*(&|and)\s*run/i },
-  { id: 'lib_fit_cooldown_debrief', re: /cool[\s-]*down|static\s+stretch/i },
-  { id: 'lib_mat_diamond_cricket', re: /diamond\s+cricket/i },
-  { id: 'lib_mat_kwik_countdown', re: /12[\s-]*ball\s+rotation|stage\s*1\s+modified|kwik/i },
-  { id: 'lib_mat_continuous_cricket', re: /continuous\s+cricket/i },
-  { id: 'lib_mat_super_over', re: /super\s+over/i },
-  { id: 'lib_mat_battlezone', re: /battlezone|battle\s+zone/i },
-  { id: 'lib_mat_do_or_die_chase', re: /do[\s-]*or[\s-]*die|escalating\s+over/i },
-  { id: 'lib_mat_plus_minus_innings', re: /plus[\s-]*minus|value\s+your\s+wicket/i },
-  { id: 'lib_mat_collapse_rebuild', re: /collapse|rebuild|3\/30/i },
-  { id: 'lib_mat_target_chase', re: /the\s+chase|40\s+off\s+4|45\s+off\s+5/i },
-  { id: 'lib_mat_powerplay_battle', re: /powerplay/i },
-  { id: 'lib_mat_active_field_setting', re: /field[\s-]*shift|active\s+field|shot\s+clock/i },
-  { id: 'lib_ref_weekend_review', re: /weekend.*game|reflect\s+on/i },
-  { id: 'lib_ref_match_plan_cards', re: /pre[\s-]*ball|superpower|match\s+role/i },
-  { id: 'lib_ref_weekend_inspire', re: /inspired|closing\s+huddle/i }
+  { id: 'lib_bat_bobble_timing', cat: 'batting', re: /\bbobble\b/i },
+  { id: 'lib_bat_cone_tap_footwork', cat: 'batting', re: /cone[\s-]*tap|line[\s-]*and[\s-]*go/i },
+  { id: 'lib_bat_drop_feed_gates', cat: 'batting', re: /drop[\s-]*feed|straight[\s-]*drive[\s-]*gate/i },
+  { id: 'lib_bat_two_bounce_wait', cat: 'batting', re: /two[\s-]*bounce|back[\s-]*foot[\s-]*punch/i },
+  { id: 'lib_bat_hit_call_run', cat: 'batting', re: /slide\s+the\s+bat|hit,?\s*call/i },
+  { id: 'lib_bat_gap_zones', cat: 'batting', re: /target\s+zone|gap\s+game|scoring\s+gap/i },
+  { id: 'lib_bat_channel_leave', cat: 'batting', re: /leave\s+or\s+play|off[\s-]*stump\s+channel|leave\s+channel/i },
+  { id: 'lib_bat_backfoot_pull_cut', cat: 'batting', re: /\bcut\b.*\bpull\b|\bpull\b.*\bcut\b|short[\s-]*outside[\s-]*off/i },
+  { id: 'lib_bat_spin_footwork', cat: 'batting', re: /spin\s+footwork|forward\s+press|back[\s-]*foot\s+depth/i },
+  { id: 'lib_bat_sweep_progression', cat: 'batting', re: /\bsweep\b|\bpaddle\b/i },
+  { id: 'lib_bat_3_strikes_net', cat: 'batting', re: /3[\s-]*strikes|three[\s-]*strikes/i },
+  { id: 'lib_bat_power_range', cat: 'batting', re: /range\s+hitting|death[\s-]*over.*bat|power\s+hitting/i },
+  { id: 'lib_bowl_windmill_hoop', cat: 'bowling', re: /windmill|target\s+hoop/i },
+  { id: 'lib_bowl_accuracy_relay', cat: 'bowling', re: /accuracy\s+relay|bowling\s+relay/i },
+  { id: 'lib_bowl_alignment_towel', cat: 'bowling', re: /crease\s+alignment|front[\s-]*arm\s+groove|cone\s+corridor/i },
+  { id: 'lib_bowl_pairs_oval', cat: 'bowling', re: /oval\s+pairs|pairs\s+target\s+bowl/i },
+  { id: 'lib_bowl_spin_rope_loop', cat: 'bowling', re: /over\s+the\s+rope|rope.*spin|spin.*rope/i },
+  { id: 'lib_bowl_noball_line', cat: 'bowling', re: /no[\s-]*ball|front[\s-]*foot.*line|popping\s+crease/i },
+  { id: 'lib_bowl_corridor_target', cat: 'bowling', re: /corridor|top[\s-]*of[\s-]*off|4th[\s-]*5th\s+stump/i },
+  { id: 'lib_bowl_seam_swing_gate', cat: 'bowling', re: /seam[\s-]*up|swing\s+gate|outswing|inswing/i },
+  { id: 'lib_bowl_spin_flight_drift', cat: 'bowling', re: /flight.*drift|turn\s+gate|drift.*turn/i },
+  { id: 'lib_bowl_3ball_variation', cat: 'bowling', re: /3[\s-]*ball|three[\s-]*ball|variation/i },
+  { id: 'lib_bowl_yorker_death', cat: 'bowling', re: /\byorker\b|death\s+bowl|wide[\s-]*line/i },
+  { id: 'lib_fld_catching_ladder', cat: 'fielding', re: /catching\s+ladder|soft[\s-]*hands\s+catch/i },
+  { id: 'lib_fld_pentagon_gather', cat: 'fielding', re: /pentagon|5[\s-]*cone/i },
+  { id: 'lib_fld_pickup_stumps', cat: 'fielding', re: /pick[\s-]*up\s*(&|and)\s*hit|2m\s*\/\s*5m\s*\/\s*10m/i },
+  { id: 'lib_fld_long_barrier', cat: 'fielding', re: /long\s+barrier/i },
+  { id: 'lib_fld_4corner_divots', cat: 'fielding', re: /four[\s-]*corner|4[\s-]*corner|\bdivots\b/i },
+  { id: 'lib_fld_high_catching', cat: 'fielding', re: /skier|high\s+catch/i },
+  { id: 'lib_fld_wk_junior_basics', cat: 'fielding', re: /standing[\s-]*back|rotating\s+keeper/i },
+  { id: 'lib_fld_slip_reflex', cat: 'fielding', re: /slip\s+cordon|slip\s+catch|gully\s+reaction/i },
+  { id: 'lib_fld_wk_glove_go', cat: 'fielding', re: /standing[\s-]*up|stumping|wicketkeep/i },
+  { id: 'lib_fld_dive_progression', cat: 'fielding', re: /\bdive\b|diving/i },
+  { id: 'lib_fld_runout_pressure', cat: 'fielding', re: /direct[\s-]*hit|run[\s-]*out/i },
+  { id: 'lib_fld_3station_relay', cat: 'fielding', re: /boundary\s+relay|rope\s+catch|19\.5\.2/i },
+  { id: 'lib_fit_agility_gates', cat: 'fitness', re: /cone[\s-]*gate|reaction[\s-]*(gate|warm)|agility|first[\s-]*step/i },
+  { id: 'lib_fit_dynamic_pulse', cat: 'fitness', re: /dynamic\s+warm|shoulder\s+prep|mobility\s+warm/i },
+  { id: 'lib_fit_multiball_circle', cat: 'fitness', re: /multi[\s-]*ball|ignition\s+circle/i },
+  { id: 'lib_fit_catch_volleyball', cat: 'fitness', re: /volleyball/i },
+  { id: 'lib_fit_run_between_wickets', cat: 'fitness', re: /running\s+between|turning\s+technique/i },
+  { id: 'lib_fit_hit_run_relay', cat: 'fitness', re: /hit\s*(&|and)\s*run/i },
+  { id: 'lib_fit_cooldown_debrief', cat: 'fitness', re: /cool[\s-]*down|static\s+stretch/i },
+  { id: 'lib_mat_diamond_cricket', cat: 'match', re: /diamond\s+cricket/i },
+  { id: 'lib_mat_kwik_countdown', cat: 'match', re: /12[\s-]*ball\s+rotation|stage\s*1\s+modified|kwik/i },
+  { id: 'lib_mat_continuous_cricket', cat: 'match', re: /continuous\s+cricket/i },
+  { id: 'lib_mat_super_over', cat: 'match', re: /super\s+over/i },
+  { id: 'lib_mat_battlezone', cat: 'match', re: /battlezone|battle\s+zone/i },
+  { id: 'lib_mat_do_or_die_chase', cat: 'match', re: /do[\s-]*or[\s-]*die|escalating\s+over/i },
+  { id: 'lib_mat_plus_minus_innings', cat: 'match', re: /plus[\s-]*minus|value\s+your\s+wicket/i },
+  { id: 'lib_mat_collapse_rebuild', cat: 'match', re: /collapse|rebuild|3\/30/i },
+  { id: 'lib_mat_target_chase', cat: 'match', re: /the\s+chase|40\s+off\s+4|45\s+off\s+5/i },
+  { id: 'lib_mat_powerplay_battle', cat: 'match', re: /powerplay/i },
+  { id: 'lib_mat_active_field_setting', cat: 'match', re: /field[\s-]*shift|active\s+field|shot\s+clock/i },
+  { id: 'lib_ref_weekend_review', cat: 'reflection', re: /weekend.*game|reflect\s+on/i },
+  { id: 'lib_ref_match_plan_cards', cat: 'reflection', re: /pre[\s-]*ball|superpower|match\s+role/i },
+  { id: 'lib_ref_weekend_inspire', cat: 'reflection', re: /inspired|closing\s+huddle/i }
 ];
 
 export function resolveDrillDiagramId(drill) {
@@ -1202,16 +1202,23 @@ export function resolveDrillDiagramId(drill) {
   if (!t) return '';
   if (TITLE_TO_ID.has(t)) return TITLE_TO_ID.get(t);
 
-  // 1. Keyword match on title + setup (catches AI-drafted & older session titles)
+  const qCat = String(drill.category || '').toLowerCase();
+  const sameCatRules = qCat ? KEYWORD_RULES.filter((r) => r.cat === qCat) : KEYWORD_RULES;
+
+  // 1. Keyword match on TITLE within same category
+  for (const rule of sameCatRules) {
+    if (rule.re.test(t)) return rule.id;
+  }
+
+  // 2. Keyword match on TITLE + SETUP within same category (never cross-category!)
   const hay = `${t} ${String(drill.setup || '').toLowerCase()}`;
-  for (const rule of KEYWORD_RULES) {
+  for (const rule of sameCatRules) {
     if (rule.re.test(hay)) return rule.id;
   }
 
-  // 2. Fuzzy token-overlap match within same category
+  // 3. Fuzzy token-overlap match on TITLE within same category
   const qTokens = titleTokens(t);
   if (qTokens.length >= 2) {
-    const qCat = String(drill.category || '').toLowerCase();
     let bestId = '';
     let bestScore = 0;
     for (const item of LIB_SEARCH_INDEX) {
@@ -1228,6 +1235,13 @@ export function resolveDrillDiagramId(drill) {
       }
     }
     if (bestId) return bestId;
+  }
+
+  // 4. Only if category was missing, allow title-only cross-category keyword match
+  if (!qCat) {
+    for (const rule of KEYWORD_RULES) {
+      if (rule.re.test(t)) return rule.id;
+    }
   }
   return '';
 }
