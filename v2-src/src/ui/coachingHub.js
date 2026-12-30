@@ -3834,6 +3834,7 @@ export function createCoachingHub(container, {
             players: activeAttending,
             playerRoles: schedRoles,
             bowlerRoles: schedBowlRoles,
+            venue: activeSess.venue || 'nets',
             nets: schedNets,
             targetStintMin: schedStint,
             padUpLeadMin: schedLead

@@ -302,6 +302,7 @@ export function buildSessionBattingSchedule({
   players = [],
   playerRoles = {},
   bowlerRoles = {},
+  venue = 'nets',
   nets = 2,
   targetStintMin = 0, // 0 = auto (aim for 10-15m based on total session batting time)
   padUpLeadMin = 3
@@ -320,13 +321,17 @@ export function buildSessionBattingSchedule({
 
   const safeNets = Math.max(1, Math.min(4, Math.round(Number(nets) || 2)));
   const leadMin = Math.max(2, Math.min(8, Number(padUpLeadMin) || 3));
+  const isCentreVenue = String(venue || '').toLowerCase() === 'centre_wicket';
 
   const battingBlocks = [];
   let totalBatterMin = 0;
   mods.forEach((m, idx) => {
     if (!isBattingOpportunityModule(m)) return;
     const dur = Math.max(5, Number(m?.durationMin) || 15);
-    const isPairs = String(m?.category || '').toLowerCase() === 'match' && /centre[\s-]*wicket|super\s+over|collapse|chase|powerplay|battlezone|do[\s-]*or[\s-]*die|plus[\s-]*minus/i.test(`${m?.title || ''} ${m?.setup || ''}`);
+    const textHay = `${m?.title || ''} ${m?.setup || ''}`;
+    const isPairs = isCentreVenue
+      || /centre[\s-]*wicket/i.test(textHay)
+      || (String(m?.category || '').toLowerCase() === 'match' && /super\s+over|collapse|chase|powerplay|battlezone|do[\s-]*or[\s-]*die|plus[\s-]*minus|12[\s-]*ball|modified/i.test(textHay));
     const mode = isPairs ? 'pairs' : 'nets';
     const battersPerRound = mode === 'pairs' ? 2 : safeNets;
     const blockRole = classifyBlockOrderRole(m);
