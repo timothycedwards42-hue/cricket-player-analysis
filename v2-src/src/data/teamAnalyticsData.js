@@ -425,7 +425,7 @@ export async function fetchTeamAnalyticsBundle({
           WHEN lower(kv.key) LIKE '%run%out%' THEN 'Run Out'
           ELSE 'Other'
         END AS mode,
-        SUM(CASE WHEN kv.value ~ '^\d+$' THEN kv.value::int ELSE 0 END)::int AS cnt
+        SUM(CASE WHEN kv.value ~ '^[0-9]+$' THEN kv.value::int ELSE 0 END)::int AS cnt
       FROM base b
       CROSS JOIN LATERAL jsonb_each_text(COALESCE(b.wickets_detail, '{}'::jsonb)) kv
       WHERE jsonb_typeof(b.wickets_detail) = 'object'
