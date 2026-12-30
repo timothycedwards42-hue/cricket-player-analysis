@@ -244,6 +244,7 @@ export function createCoachingHub(container, {
     addingCustomBlock: false,
     customBlockDefaults: null,
     editingModuleId: '',
+    drillPicker: null, // null | { mode: 'swap' | 'insert_after', targetModId, targetIdx, search, category, matchVenue, keepDuration }
     sessionViewMode: 'timeline', // 'timeline' | 'coach' | 'player'
     scrubMinute: 0,
     expandedModules: new Set(),
@@ -4530,14 +4531,232 @@ export function createCoachingHub(container, {
       };
 
       if (ch.sessionViewMode === 'timeline' && ch.addingCustomBlock) {
+        const insertAfterIdx = Number.isInteger(ch.customBlockDefaults?.insertAfterIdx)
+          ? ch.customBlockDefaults.insertAfterIdx
+          : -1;
         sheet.appendChild(renderModuleForm(ch.customBlockDefaults || null, async (mod) => {
+          const { insertAfterIdx: _dropIdx, ...cleanMod } = mod;
           ch.addingCustomBlock = false;
           ch.customBlockDefaults = null;
-          const needsMoreCoaches = mod.track && mod.track !== 'all' && timeline.coachesCount < 2;
-          ch.expandedModules.add(mod.id);
-          await saveModules([...mods, mod], `Added "${mod.title}"`, needsMoreCoaches ? { coachesCount: 2 } : null);
+          const needsMoreCoaches = cleanMod.track && cleanMod.track !== 'all' && timeline.coachesCount < 2;
+          ch.expandedModules.add(cleanMod.id);
+          const nextMods = insertAfterIdx >= 0 && insertAfterIdx < mods.length
+            ? [...mods.slice(0, insertAfterIdx + 1), cleanMod, ...mods.slice(insertAfterIdx + 1)]
+            : [...mods, cleanMod];
+          await saveModules(nextMods, `Added "${cleanMod.title}"`, needsMoreCoaches ? { coachesCount: 2 } : null);
         }));
       }
+
+      const renderInlineDrillPicker = (picker, tlItem, targetIdx) => {
+        const isSwap = picker.mode === 'swap';
+        const box = document.createElement('div');
+        box.className = 'stl-picker-panel';
+
+        const hdr = document.createElement('div');
+        hdr.className = 'stl-picker-head';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = isSwap
+          ? `Swap "${tlItem.title}" with Library Drill`
+          : `Insert Library Drill After "${tlItem.title}"`;
+        const hBtns = document.createElement('div');
+        hBtns.className = 'btn-group';
+        const customHereBtn = document.createElement('button');
+        customHereBtn.type = 'button';
+        customHereBtn.className = 'btn btn-sm';
+        customHereBtn.textContent = '+ Custom Drill Here';
+        customHereBtn.addEventListener('click', () => {
+          ch.drillPicker = null;
+          ch.addingCustomBlock = true;
+          ch.editingModuleId = '';
+          ch.customBlockDefaults = {
+            insertAfterIdx: targetIdx,
+            startMin: tlItem.track !== 'all' ? tlItem.endMin : undefined,
+            durationMin: 15,
+            track: tlItem.track || 'all',
+            pod: tlItem.pod || 'All',
+            category: tlItem.category || 'batting'
+          };
+          render();
+        });
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-sm';
+        closeBtn.textContent = 'Close';
+        closeBtn.addEventListener('click', () => {
+          ch.drillPicker = null;
+          render();
+        });
+        hBtns.append(customHereBtn, closeBtn);
+        hdr.append(titleEl, hBtns);
+        box.appendChild(hdr);
+
+        const filtRow = document.createElement('div');
+        filtRow.className = 'stl-picker-filters';
+        const sIn = document.createElement('input');
+        sIn.type = 'search';
+        sIn.className = 'ctrl-input';
+        sIn.placeholder = 'Search drills by name, skill, or setup...';
+        sIn.value = picker.search || '';
+
+        const catSel = document.createElement('select');
+        catSel.className = 'ctrl-select';
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = 'All Categories';
+        catSel.appendChild(allOpt);
+        for (const [ck, cm] of Object.entries(TTP_CATEGORY_META)) {
+          if (ck === 'transition') continue;
+          const o = document.createElement('option');
+          o.value = ck;
+          o.textContent = cm.label;
+          if (picker.category === ck) o.selected = true;
+          catSel.appendChild(o);
+        }
+        filtRow.append(sIn, catSel);
+
+        if (activeSess.venue) {
+          const venLbl = document.createElement('label');
+          venLbl.className = 'split-check-label';
+          const venChk = document.createElement('input');
+          venChk.type = 'checkbox';
+          venChk.checked = Boolean(picker.matchVenue);
+          venChk.addEventListener('change', () => {
+            picker.matchVenue = venChk.checked;
+            renderPickerList();
+          });
+          venLbl.append(venChk, document.createTextNode(`${TTP_VENUE_LABELS[activeSess.venue] || activeSess.venue} drills only`));
+          filtRow.appendChild(venLbl);
+        }
+
+        if (isSwap) {
+          const durLbl = document.createElement('label');
+          durLbl.className = 'split-check-label';
+          const durChk = document.createElement('input');
+          durChk.type = 'checkbox';
+          durChk.checked = picker.keepDuration !== false;
+          durChk.addEventListener('change', () => {
+            picker.keepDuration = durChk.checked;
+          });
+          durLbl.append(durChk, document.createTextNode(`Keep slot duration (${tlItem.durationMin}m)`));
+          filtRow.appendChild(durLbl);
+        }
+        box.appendChild(filtRow);
+
+        const listEl = document.createElement('div');
+        listEl.className = 'stl-picker-list';
+        box.appendChild(listEl);
+
+        const allDrills = [
+          ...(ch.customDrills || []).map((d) => ({ ...d, isCustom: true })),
+          ...COACH_TRAINING_LIBRARY
+        ];
+
+        const renderPickerList = () => {
+          listEl.innerHTML = '';
+          const q = String(picker.search || '').trim().toLowerCase();
+          const sessVenue = String(activeSess.venue || '').toLowerCase();
+          const filtered = allDrills.filter((d) => {
+            if (picker.category && picker.category !== 'all' && d.category !== picker.category) return false;
+            if (picker.matchVenue && sessVenue && Array.isArray(d.venues) && d.venues.length && !d.venues.includes(sessVenue)) return false;
+            if (q) {
+              const hay = `${d.title || ''} ${d.setup || ''} ${d.cues || ''} ${d.equipment || ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+
+          if (!filtered.length) {
+            const emp = document.createElement('div');
+            emp.className = 'kpi-sub';
+            emp.style.padding = '8px 4px';
+            emp.textContent = 'No matching drills found. Try clearing filters or unchecking venue filter.';
+            listEl.appendChild(emp);
+            return;
+          }
+
+          for (const d of filtered.slice(0, 40)) {
+            const row = document.createElement('div');
+            row.className = 'stl-picker-row';
+            const info = document.createElement('div');
+            info.className = 'stl-picker-info';
+            const rTop = document.createElement('div');
+            rTop.className = 'stl-picker-top';
+            const nm = document.createElement('strong');
+            nm.textContent = d.title;
+            const cMeta = TTP_CATEGORY_META[d.category] || { label: d.category, cls: 'pill' };
+            const cp = document.createElement('span');
+            cp.className = `pill ${cMeta.cls}`;
+            cp.textContent = cMeta.label;
+            const kMeta = TTP_KIT_META[inferDrillKitLevel(d)] || TTP_KIT_META.none;
+            const kp = document.createElement('span');
+            kp.className = `pill ${kMeta.cls}`;
+            kp.textContent = kMeta.label;
+            const dp = document.createElement('span');
+            dp.className = 'pill';
+            dp.textContent = `${Math.max(3, Number(d.durationMin) || 15)}m`;
+            rTop.append(nm, cp, kp, dp);
+            info.appendChild(rTop);
+            if (d.setup) {
+              const sub = document.createElement('div');
+              sub.className = 'kpi-sub';
+              sub.textContent = d.setup.length > 130 ? `${d.setup.slice(0, 127)}...` : d.setup;
+              info.appendChild(sub);
+            }
+
+            const pickBtn = document.createElement('button');
+            pickBtn.type = 'button';
+            pickBtn.className = 'btn btn-primary btn-sm';
+            pickBtn.textContent = isSwap ? 'Swap In' : 'Insert';
+            pickBtn.addEventListener('click', async () => {
+              const orig = mods[targetIdx];
+              const newId = isSwap ? (orig?.id || makeId('mod')) : makeId('mod');
+              const built = {
+                id: newId,
+                sourceDrillId: d.sourceDrillId || d.id || '',
+                title: d.title,
+                category: d.category || 'batting',
+                kit: inferDrillKitLevel(d),
+                durationMin: (isSwap && picker.keepDuration !== false)
+                  ? tlItem.durationMin
+                  : Math.max(3, Number(d.durationMin) || 15),
+                players: d.players || 'Full squad',
+                equipment: d.equipment || '',
+                setup: d.setup || '',
+                cues: d.cues || '',
+                mediaUrl: d.mediaUrl || '',
+                track: tlItem.track || 'all',
+                pod: tlItem.pod || 'All',
+                startMin: isSwap
+                  ? (orig?.startMin != null ? orig.startMin : (tlItem.track !== 'all' ? tlItem.startMin : undefined))
+                  : (tlItem.track !== 'all' ? tlItem.endMin : undefined)
+              };
+              ch.drillPicker = null;
+              ch.expandedModules.add(built.id);
+              const nextMods = isSwap
+                ? mods.map((x, i) => (i === targetIdx ? built : x))
+                : [...mods.slice(0, targetIdx + 1), built, ...mods.slice(targetIdx + 1)];
+              await saveModules(
+                nextMods,
+                isSwap ? `Swapped in "${d.title}"` : `Inserted "${d.title}" after "${tlItem.title}"`
+              );
+            });
+
+            row.append(info, pickBtn);
+            listEl.appendChild(row);
+          }
+        };
+
+        sIn.addEventListener('input', () => {
+          picker.search = sIn.value;
+          renderPickerList();
+        });
+        catSel.addEventListener('change', () => {
+          picker.category = catSel.value;
+          renderPickerList();
+        });
+        renderPickerList();
+        return box;
+      };
 
       if (ch.sessionViewMode === 'timeline' && !mods.length) {
         const emp = document.createElement('div');
@@ -5071,12 +5290,56 @@ export function createCoachingHub(container, {
             lActs.append(qTrk, qPod);
           }
 
+          const isPickerSwap = ch.drillPicker?.targetModId === m.id && ch.drillPicker?.mode === 'swap';
+          const isPickerInsert = ch.drillPicker?.targetModId === m.id && ch.drillPicker?.mode === 'insert_after';
+
+          const swapBtn = document.createElement('button');
+          swapBtn.type = 'button';
+          swapBtn.className = `btn${isPickerSwap ? ' btn-primary' : ''}`;
+          swapBtn.textContent = isPickerSwap ? 'Close Swap' : 'Swap Drill';
+          swapBtn.title = `Replace "${m.title}" in place with another drill from the library`;
+          swapBtn.addEventListener('click', () => {
+            ch.addingCustomBlock = false;
+            ch.editingModuleId = '';
+            ch.drillPicker = isPickerSwap ? null : {
+              mode: 'swap',
+              targetModId: m.id,
+              targetIdx: idx,
+              search: '',
+              category: m.category && m.category !== 'transition' ? m.category : 'all',
+              matchVenue: Boolean(activeSess.venue),
+              keepDuration: true
+            };
+            render();
+          });
+
+          const insBtn = document.createElement('button');
+          insBtn.type = 'button';
+          insBtn.className = `btn${isPickerInsert ? ' btn-primary' : ''}`;
+          insBtn.textContent = isPickerInsert ? 'Close Insert' : '+ Insert After';
+          insBtn.title = `Insert a library or custom drill immediately after "${m.title}"`;
+          insBtn.addEventListener('click', () => {
+            ch.addingCustomBlock = false;
+            ch.editingModuleId = '';
+            ch.drillPicker = isPickerInsert ? null : {
+              mode: 'insert_after',
+              targetModId: m.id,
+              targetIdx: idx,
+              search: '',
+              category: 'all',
+              matchVenue: Boolean(activeSess.venue),
+              keepDuration: false
+            };
+            render();
+          });
+
           const parBtn = document.createElement('button');
           parBtn.type = 'button';
           parBtn.className = 'btn';
           parBtn.textContent = '+ Run Parallel';
           parBtn.title = `Add another coach station starting at ${startStr} alongside "${m.title}"`;
           parBtn.addEventListener('click', () => {
+            ch.drillPicker = null;
             ch.addingCustomBlock = true;
             ch.editingModuleId = '';
             ch.customBlockDefaults = {
@@ -5088,7 +5351,7 @@ export function createCoachingHub(container, {
             };
             render();
           });
-          lActs.appendChild(parBtn);
+          lActs.append(swapBtn, insBtn, parBtn);
 
           const rActs = document.createElement('div');
           rActs.className = 'btn-group';
@@ -5121,6 +5384,7 @@ export function createCoachingHub(container, {
           edBtn.className = 'btn';
           edBtn.textContent = 'Edit';
           edBtn.addEventListener('click', () => {
+            ch.drillPicker = null;
             ch.editingModuleId = m.id;
             ch.addingCustomBlock = false;
             render();
@@ -5130,11 +5394,15 @@ export function createCoachingHub(container, {
           rmBtn.className = 'btn btn-danger-soft';
           rmBtn.textContent = 'Remove';
           rmBtn.addEventListener('click', () => {
+            if (ch.drillPicker?.targetModId === m.id) ch.drillPicker = null;
             saveModules(mods.filter((_, i) => i !== idx), 'Block removed');
           });
           rActs.append(up, dn, edBtn, rmBtn);
           acts.append(lActs, rActs);
           card.appendChild(acts);
+          if (ch.drillPicker && ch.drillPicker.targetModId === m.id) {
+            card.appendChild(renderInlineDrillPicker(ch.drillPicker, tlItem, idx));
+          }
           winContainer.appendChild(card);
         });
         }
