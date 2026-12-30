@@ -1,4 +1,11 @@
-import { TTP_CATEGORY_META, TTP_VENUE_LABELS, TTP_LEVEL_LABELS } from '../data/teamDrillLibrary.js';
+import {
+  TTP_CATEGORY_META,
+  TTP_KIT_META,
+  inferDrillKitLevel,
+  analyzeSessionKitFlow,
+  TTP_VENUE_LABELS,
+  TTP_LEVEL_LABELS
+} from '../data/teamDrillLibrary.js';
 import { confirmDialog } from '../ui/dialogs.js';
 import { buildDrillVisualAid } from '../ui/drillDiagrams.js';
 
@@ -157,6 +164,7 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
   let totalRemEl = null;
   let startBtnEl = null;
   let activeSubEl = null;
+  let padUpBannerEl = null;
 
   function persist() {
     writeTimerStorage({
@@ -325,6 +333,20 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
     }
     if (activeSubEl && modules.length) {
       activeSubEl.textContent = `Drill ${local.activeIdx + 1} of ${modules.length}`;
+    }
+    if (padUpBannerEl) {
+      const kitFlow = analyzeSessionKitFlow(modules);
+      const nextMod = modules[local.activeIdx + 1] || null;
+      if (nextMod && kitFlow.padUpPromptIndices.has(local.activeIdx)) {
+        const triggerNow = rem <= 300;
+        padUpBannerEl.style.display = 'block';
+        padUpBannerEl.classList.toggle('padup-now', triggerNow);
+        padUpBannerEl.textContent = triggerNow
+          ? `ON-DECK PAD-UP NOW: Send Pair 1 (2–4 batters) to pad up for "${nextMod.title}"!`
+          : `Next up is Full Kit ("${nextMod.title}") — alert triggers at 05:00 left to send Pair 1 to pad up.`;
+      } else {
+        padUpBannerEl.style.display = 'none';
+      }
     }
   }
 
@@ -624,29 +646,37 @@ export function createTrainingTimerPanel(container, { getState, onSaveSessionUpd
       makeToggle('Keep Awake', local.wakeOn, (v) => { local.wakeOn = v; persist(); syncWakeLock(); })
     );
 
-    leftCol.append(topMeta, clockEl, track, ctrls, toggles);
+    padUpBannerEl = document.createElement('div');
+    padUpBannerEl.className = 'padup-alert-banner';
+    padUpBannerEl.style.display = 'none';
+
+    leftCol.append(topMeta, clockEl, track, ctrls, toggles, padUpBannerEl);
 
     function buildDrillDetailPanel(mod) {
       const panel = document.createElement('div');
       panel.className = 'drill-detail-panel';
-      const hasMeta = Boolean(mod.players || mod.equipment);
-      if (hasMeta) {
-        const metaRow = document.createElement('div');
-        metaRow.className = 'drill-meta-grid';
-        if (mod.players) {
-          const p = document.createElement('span');
-          p.className = 'pill';
-          p.textContent = `Players: ${mod.players}`;
-          metaRow.appendChild(p);
-        }
-        if (mod.equipment) {
-          const e = document.createElement('span');
-          e.className = 'pill';
-          e.textContent = `Equipment: ${mod.equipment}`;
-          metaRow.appendChild(e);
-        }
-        panel.appendChild(metaRow);
+      const kitKey = inferDrillKitLevel(mod);
+      const kitMeta = TTP_KIT_META[kitKey] || TTP_KIT_META.none;
+      const metaRow = document.createElement('div');
+      metaRow.className = 'drill-meta-grid';
+      const kPill = document.createElement('span');
+      kPill.className = `pill ${kitMeta.cls}`;
+      kPill.textContent = kitMeta.label;
+      metaRow.appendChild(kPill);
+      if (mod.players) {
+        const p = document.createElement('span');
+        p.className = 'pill';
+        p.textContent = `Players: ${mod.players}`;
+        metaRow.appendChild(p);
       }
+      if (mod.equipment) {
+        const e = document.createElement('span');
+        e.className = 'pill';
+        e.textContent = `Equipment: ${mod.equipment}`;
+        metaRow.appendChild(e);
+      }
+      panel.appendChild(metaRow);
+      const hasMeta = true;
       const visualAid = buildDrillVisualAid(mod);
       if (visualAid) {
         panel.appendChild(visualAid);

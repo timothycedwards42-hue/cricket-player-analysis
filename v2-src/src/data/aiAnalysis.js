@@ -1055,18 +1055,23 @@ Stage & Safety Guidelines: ${stageRules}
 Total Target Duration: ${safeTarget} minutes
 ${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${teamScratchpad ? `\nTeam Training Plan Notes & Ongoing Scratchpad:\n${teamScratchpad}\n` : ''}${teamStatsContext ? `\nTeam Match Results & Season Stats Context:\n${teamStatsContext}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
 RULES:
-1. Build 4 to 7 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes.
+1. Build 4 to 8 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes (including any short 3–5 min Pad-Up / Drinks transition block).
 2. Every drill MUST realistically work at the specified venue (${venueLabel}) and strictly obey the Stage & Safety Guidelines above for ${levelLabel} (pitch length, ball type, fielding exclusion zones, and junior bowling workload caps).
-3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "reflection".
-4. Where Team Notes, Previous Review, or Match/Stats trends highlight specific issues (e.g. frequent bowled/LBW dismissals, high wides/no-balls, or recent match weaknesses), tailor drills and coaching cues directly to address them.
-5. Return ONLY valid JSON with this exact shape:
+3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "transition", "reflection".
+4. GEAR & PAD-UP EFFICIENCY (CRITICAL FOR JUNIORS):
+   - Batch all "none" / "bat_gloves" drills (Warm-Up, Fielding, Soft-Ball / Incrediball) FIRST, and group all "full_kit" drills (Hard-Ball Nets, Centre-Wicket, Hard-Ball Match Sim) into ONE SINGLE contiguous block so there is AT MOST 1 gear change per session (never ping-pong Full Kit -> No Kit -> Full Kit).
+   - Before any "full_kit" block, either include a short 3–5 min "transition" module ("Drinks & Staggered Pad-Up") OR instruct in the previous drill's setup/cues to send Pair 1 (first 2–4 batters) to pad up 5 minutes early while the rest finish fielding, with Pair 2 padding up on-deck once Pair 1 starts batting.
+   - Finish with a Cool-Down / Reflection huddle where batters strip pads during the debrief (zero wasted minutes).
+5. Where Team Notes, Previous Review, or Match/Stats trends highlight specific issues (e.g. frequent bowled/LBW dismissals, high wides/no-balls, or recent match weaknesses), tailor drills and coaching cues directly to address them.
+6. Return ONLY valid JSON with this exact shape:
 {
   "title": "Short punchy session title (3-6 words)",
   "focusSummary": "1-2 sentence session theme explaining why this plan fits tonight",
   "modules": [
     {
       "title": "Drill / Block name",
-      "category": "batting | bowling | fielding | fitness | match | reflection",
+      "category": "batting | bowling | fielding | fitness | match | transition | reflection",
+      "kit": "none | bat_gloves | full_kit",
       "durationMin": 15,
       "players": "e.g. Full squad or Pairs",
       "equipment": "Cones, stumps, balls",
@@ -1081,17 +1086,24 @@ RULES:
     temperature: 0.4
   });
 
-  const validCats = new Set(['batting', 'bowling', 'fielding', 'fitness', 'match', 'reflection']);
-  const modules = (Array.isArray(parsed?.modules) ? parsed.modules : []).map((m) => ({
-    id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    title: String(m?.title || 'Training Block').trim(),
-    category: validCats.has(String(m?.category || '').toLowerCase()) ? String(m.category).toLowerCase() : 'batting',
-    durationMin: Math.max(5, Math.min(90, Math.round(Number(m?.durationMin) || 15))),
-    players: String(m?.players || 'Full squad').trim(),
-    equipment: String(m?.equipment || '').trim(),
-    setup: String(m?.setup || '').trim(),
-    cues: String(m?.cues || '').trim()
-  }));
+  const validCats = new Set(['batting', 'bowling', 'fielding', 'fitness', 'match', 'transition', 'reflection']);
+  const validKits = new Set(['none', 'bat_gloves', 'full_kit']);
+  const modules = (Array.isArray(parsed?.modules) ? parsed.modules : []).map((m) => {
+    const cat = validCats.has(String(m?.category || '').toLowerCase()) ? String(m.category).toLowerCase() : 'batting';
+    const rawKit = String(m?.kit || '').toLowerCase();
+    const minDur = cat === 'transition' ? 3 : 5;
+    return {
+      id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: String(m?.title || 'Training Block').trim(),
+      category: cat,
+      kit: validKits.has(rawKit) ? rawKit : undefined,
+      durationMin: Math.max(minDur, Math.min(90, Math.round(Number(m?.durationMin) || 15))),
+      players: String(m?.players || 'Full squad').trim(),
+      equipment: String(m?.equipment || '').trim(),
+      setup: String(m?.setup || '').trim(),
+      cues: String(m?.cues || '').trim()
+    };
+  });
 
   return {
     title: String(parsed?.title || 'Team Session').trim(),

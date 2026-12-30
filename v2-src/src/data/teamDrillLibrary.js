@@ -4,8 +4,117 @@ export const TTP_CATEGORY_META = {
   fielding: { label: 'Fielding', cls: 'pill-accent' },
   fitness: { label: 'Fitness & Warm-Up', cls: 'pill' },
   match: { label: 'Match Sim', cls: 'pill-accent' },
+  transition: { label: 'Pad-Up / Drinks', cls: 'pill-kit-transition' },
   reflection: { label: 'Reflection', cls: 'pill' }
 };
+
+export const TTP_KIT_META = {
+  none: { label: 'No Kit', cls: 'pill-kit-none', next: 'bat_gloves' },
+  bat_gloves: { label: 'Bat / Gloves', cls: 'pill-kit-light', next: 'full_kit' },
+  full_kit: { label: 'Full Kit', cls: 'pill-kit-full', next: 'none' }
+};
+
+export const PAD_UP_TRANSITION_TEMPLATE = {
+  title: 'Drinks & Staggered Pad-Up Transition',
+  category: 'transition',
+  kit: 'none',
+  durationMin: 5,
+  players: 'Full squad (Pair 1 pads up)',
+  equipment: 'Drinks, batting kits ready behind nets/boundary',
+  setup: 'Quick water break while Pair 1 (first 2–4 batters) straps on pads, box, gloves & helmet. Remaining players set up cones/stumps for the next block so zero time is lost. Pair 2 pads up on the sideline once Pair 1 starts batting.',
+  cues: 'Pair 1 padded in 3m · Pair 2 on-deck · Everyone else sets up next station'
+};
+
+export function inferDrillKitLevel(drill) {
+  if (!drill || typeof drill !== 'object') return 'none';
+  const explicit = String(drill.kit || '').trim().toLowerCase();
+  if (explicit === 'none' || explicit === 'bat_gloves' || explicit === 'full_kit') {
+    return explicit;
+  }
+  const cat = String(drill.category || '').trim().toLowerCase();
+  const hay = `${drill.id || ''} ${drill.title || ''} ${drill.equipment || ''} ${drill.setup || ''}`.toLowerCase();
+  const levels = Array.isArray(drill.levels) ? drill.levels : [];
+  const juniorOnly = levels.length === 1 && levels[0] === 'junior';
+
+  if (cat === 'transition' || cat === 'reflection' || cat === 'bowling') return 'none';
+  if (cat === 'fitness') {
+    return /carrying\s+bats|running\s+between|slide\s+the\s+bat/.test(hay) ? 'bat_gloves' : 'none';
+  }
+  if (cat === 'fielding') {
+    return /standing[\s-]*up|mandatory\s+helmet|wk_glove_go/.test(hay) ? 'full_kit' : 'none';
+  }
+  if (cat === 'match') {
+    if (juniorOnly || /diamond\s+cricket|12[\s-]*ball\s+rotation|stage\s*1\s+modified|continuous\s+cricket|incrediball/.test(hay)) {
+      return 'bat_gloves';
+    }
+    return 'full_kit';
+  }
+  if (cat === 'batting') {
+    if (/\bfull\s+kit\b|\bhelmet\b|\bleather\b|3[\s-]*strikes|leave\s+channel|backfoot_pull_cut|spin_footwork|sweep_progression|power_range|side[\s-]*arm\s+throwdown/.test(hay)) {
+      return 'full_kit';
+    }
+    if (juniorOnly || /\bbobble\b|batting\s+tee|drop[\s-]*feed|two[\s-]*bounce|cone[\s-]*tap|incrediball|tennis/.test(hay)) {
+      return 'bat_gloves';
+    }
+    return 'full_kit';
+  }
+  return 'none';
+}
+
+export function analyzeSessionKitFlow(modules) {
+  const mods = Array.isArray(modules) ? modules : [];
+  let activeMin = 0;
+  let transitionMin = 0;
+  let fullKitRunCount = 0;
+  let inFullKitRun = false;
+  let unbufferedPadUpMin = 0;
+  const padUpPromptIndices = new Set();
+
+  const isTransitionMod = (m) => {
+    const cat = String(m?.category || '').toLowerCase();
+    return cat === 'transition' || /pad[\s-]*up|gear\s+change|kit\s+change|drinks\s*(&|and)\s*pad/i.test(String(m?.title || ''));
+  };
+
+  for (let i = 0; i < mods.length; i++) {
+    const m = mods[i];
+    const dur = Math.max(1, Number(m?.durationMin) || 0);
+    const isTrans = isTransitionMod(m);
+    const kit = inferDrillKitLevel(m);
+    if (isTrans) {
+      transitionMin += dur;
+    } else {
+      activeMin += dur;
+    }
+
+    if (kit === 'full_kit') {
+      if (!inFullKitRun) {
+        fullKitRunCount += 1;
+        inFullKitRun = true;
+        if (i > 0) {
+          const prev = mods[i - 1];
+          if (!isTransitionMod(prev)) {
+            unbufferedPadUpMin += 5;
+            padUpPromptIndices.add(i - 1);
+          }
+        }
+      }
+    } else if (!isTrans) {
+      inFullKitRun = false;
+    }
+  }
+
+  const pingPonging = fullKitRunCount >= 2;
+  const effectiveTotalMin = activeMin + transitionMin + unbufferedPadUpMin;
+  return {
+    activeMin,
+    transitionMin,
+    unbufferedPadUpMin,
+    effectiveTotalMin,
+    fullKitRunCount,
+    pingPonging,
+    padUpPromptIndices
+  };
+}
 
 export const TTP_VENUE_LABELS = {
   nets: 'Nets',

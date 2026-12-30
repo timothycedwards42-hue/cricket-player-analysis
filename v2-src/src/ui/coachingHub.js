@@ -1,6 +1,10 @@
 import { confirmDialog } from './dialogs.js';
 import {
   TTP_CATEGORY_META,
+  TTP_KIT_META,
+  PAD_UP_TRANSITION_TEMPLATE,
+  inferDrillKitLevel,
+  analyzeSessionKitFlow,
   TTP_VENUE_LABELS,
   TTP_LEVEL_LABELS,
   TTP_PHASE_GUIDES,
@@ -705,7 +709,8 @@ export function createCoachingHub(container, {
       sourceDrillId: drill.sourceDrillId || drill.id || '',
       title: drill.title,
       category: drill.category || 'batting',
-      durationMin: Math.max(5, Number(drill.durationMin) || 15),
+      kit: inferDrillKitLevel(drill),
+      durationMin: Math.max(3, Number(drill.durationMin) || 15),
       players: drill.players || 'Full squad',
       equipment: drill.equipment || '',
       setup: drill.setup || '',
@@ -3501,6 +3506,42 @@ export function createCoachingHub(container, {
         sheet.appendChild(prepCallout);
       }
 
+      const kitFlow = analyzeSessionKitFlow(mods);
+      if (mods.length) {
+        const kfBar = document.createElement('div');
+        kfBar.className = `kit-flow-banner${kitFlow.pingPonging ? ' kit-flow-warn' : ''}`;
+        const kfLeft = document.createElement('span');
+        const bits = [`Active drills: ${kitFlow.activeMin}m`];
+        if (kitFlow.transitionMin > 0) bits.push(`Pad-Up / Drinks: ${kitFlow.transitionMin}m`);
+        if (kitFlow.unbufferedPadUpMin > 0) {
+          bits.push(`Est. staggered pad-up buffer: +${kitFlow.unbufferedPadUpMin}m (Real time ~${kitFlow.effectiveTotalMin}m)`);
+        }
+        kfLeft.textContent = bits.join(' · ');
+        const kfRight = document.createElement('span');
+        kfRight.className = 'kpi-sub';
+        kfRight.textContent = kitFlow.pingPonging
+          ? `Heads-up: ${kitFlow.fullKitRunCount} separate Full-Kit blocks — group them together to avoid padding up twice`
+          : (kitFlow.fullKitRunCount === 1
+              ? 'Clean 1-transition kit flow (batch No-Kit first, strip pads in debrief)'
+              : 'No Full-Kit pad-up needed in this plan');
+        kfBar.append(kfLeft, kfRight);
+        sheet.appendChild(kfBar);
+      }
+
+      const saveModules = async (nextMods, msg = 'Session updated') => {
+        const nextSessions = activeTeam.trainingSessions.map((s) => (
+          s.id === activeSess.id ? { ...s, modules: nextMods } : s
+        ));
+        try {
+          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+          upsertTeamLocal(saved);
+          if (msg) onToast?.(msg);
+          render();
+        } catch (err) {
+          onToast?.(`Save failed: ${err.message}`);
+        }
+      };
+
       const modActs = document.createElement('div');
       modActs.className = 'btn-group';
       const fromLibBtn = document.createElement('button');
@@ -3520,22 +3561,25 @@ export function createCoachingHub(container, {
         ch.editingModuleId = '';
         render();
       });
-      modActs.append(fromLibBtn, addBlkBtn);
-      sheet.appendChild(modActs);
-
-      const saveModules = async (nextMods, msg = 'Session updated') => {
-        const nextSessions = activeTeam.trainingSessions.map((s) => (
-          s.id === activeSess.id ? { ...s, modules: nextMods } : s
-        ));
-        try {
-          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
-          upsertTeamLocal(saved);
-          if (msg) onToast?.(msg);
-          render();
-        } catch (err) {
-          onToast?.(`Save failed: ${err.message}`);
+      const addPadBtn = document.createElement('button');
+      addPadBtn.type = 'button';
+      addPadBtn.className = 'btn';
+      addPadBtn.textContent = '+ 5m Pad-Up / Drinks';
+      addPadBtn.title = 'Insert a timed 5-minute Drinks & Staggered Pad-Up transition block';
+      addPadBtn.addEventListener('click', async () => {
+        const newTrans = { id: makeId('mod'), ...PAD_UP_TRANSITION_TEMPLATE };
+        // Smart placement: insert right before the first full_kit block if one exists and isn't already preceded by a transition
+        const firstFullIdx = mods.findIndex((x) => inferDrillKitLevel(x) === 'full_kit');
+        let nextMods;
+        if (firstFullIdx > 0 && mods[firstFullIdx - 1]?.category !== 'transition') {
+          nextMods = [...mods.slice(0, firstFullIdx), newTrans, ...mods.slice(firstFullIdx)];
+        } else {
+          nextMods = [...mods, newTrans];
         }
-      };
+        await saveModules(nextMods, 'Added 5m Pad-Up / Drinks transition block');
+      });
+      modActs.append(fromLibBtn, addBlkBtn, addPadBtn);
+      sheet.appendChild(modActs);
 
       const renderModuleForm = (initial = null, onDone) => {
         const form = document.createElement('form');
@@ -3709,12 +3753,30 @@ export function createCoachingHub(container, {
           const catPill = document.createElement('span');
           catPill.className = `pill ${catMeta.cls}`;
           catPill.textContent = catMeta.label;
+          const kitKey = inferDrillKitLevel(m);
+          const kitMeta = TTP_KIT_META[kitKey] || TTP_KIT_META.none;
+          const kitBtn = document.createElement('button');
+          kitBtn.type = 'button';
+          kitBtn.className = `pill pill-clickable ${kitMeta.cls}`;
+          kitBtn.textContent = kitMeta.label;
+          kitBtn.title = 'Click to cycle kit level (No Kit -> Bat / Gloves -> Full Kit)';
+          kitBtn.addEventListener('click', () => {
+            const nextMods = mods.map((x, i) => (i === idx ? { ...x, kit: kitMeta.next } : x));
+            saveModules(nextMods, '');
+          });
           const titleEl = document.createElement('span');
           titleEl.className = 'drill-name';
           titleEl.textContent = m.title;
-          left.append(timeBadge, catPill, titleEl);
+          left.append(timeBadge, catPill, kitBtn, titleEl);
           top.appendChild(left);
           card.appendChild(top);
+
+          if (kitFlow.padUpPromptIndices.has(idx)) {
+            const stag = document.createElement('div');
+            stag.className = 'kit-stagger-callout';
+            stag.textContent = 'Staggered Pad-Up: Send Pair 1 (2–4 batters) to pad up 5m before this block ends';
+            card.appendChild(stag);
+          }
 
           const metaBits = [m.players, m.equipment ? `Gear: ${m.equipment}` : ''].filter(Boolean).join(' · ');
           if (metaBits) {
@@ -4242,6 +4304,10 @@ export function createCoachingHub(container, {
       const cp = document.createElement('span');
       cp.className = `pill ${cm.cls}`;
       cp.textContent = cm.label;
+      const km = TTP_KIT_META[inferDrillKitLevel(d)] || TTP_KIT_META.none;
+      const kp = document.createElement('span');
+      kp.className = `pill ${km.cls}`;
+      kp.textContent = km.label;
       const ap = document.createElement('span');
       ap.className = 'pill';
       ap.textContent = formatDrillAgeBadge(d.levels);
@@ -4252,7 +4318,7 @@ export function createCoachingHub(container, {
       const sp = document.createElement('span');
       sp.className = `pill ${d.isCustom ? 'pill-batting' : ''}`;
       sp.textContent = d.isCustom ? 'Custom' : (d.source || 'Library');
-      badges.append(cp, ap, dp, sp);
+      badges.append(cp, kp, ap, dp, sp);
       head.append(titleWrap, badges);
       card.appendChild(head);
 

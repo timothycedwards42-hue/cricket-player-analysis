@@ -1309,6 +1309,17 @@ function buildCategoryFallbackDiagram(drill) {
     g.footer('Match simulation · Rotate roles & keep stage safety rings');
     return g.svg;
   }
+  if (cat === 'transition') {
+    const g = createBoard({ bg: 'huddle', caption: shortTitle });
+    g.step(64, 88, 1, 'Pair 1 Pads', '2-4 batters (3-5m)');
+    g.step(180, 88, 2, 'Squad Sets Up', 'Cones, stumps, drinks');
+    g.step(296, 88, 3, 'Pair 2 On-Deck', 'Pads while Pair 1 bats');
+    g.arrow(114, 88, 128, 88, 'green', false);
+    g.arrow(230, 88, 244, 88, 'green', false);
+    g.badge(180, 26, 'Staggered Pad-Up · Zero Whole-Squad Dead Time', '#facc15');
+    g.footer('Strip pads during final debrief huddle · Max 1 full-kit block per session');
+    return g.svg;
+  }
   if (cat === 'reflection') {
     const g = createBoard({ bg: 'huddle', caption: shortTitle });
     g.ring(180, 90, 44, 'rgba(56,189,248,0.55)', 'rgba(56,189,248,0.08)');
