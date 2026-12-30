@@ -2067,7 +2067,26 @@ export function createCoachingHub(container, {
         pillsWrap.appendChild(np);
       }
 
-      toggleArea.append(chev, nameEl, pillsWrap);
+      const curRoleKey = plan.battingRole || '';
+      const roleMeta = curRoleKey ? BATTING_ORDER_ROLES[curRoleKey] : null;
+      const rolePill = document.createElement('button');
+      rolePill.type = 'button';
+      rolePill.className = `rot-role-tag ${curRoleKey ? `role-${curRoleKey}` : ''}`;
+      if (!curRoleKey) {
+        rolePill.style.background = 'rgba(148, 163, 184, 0.16)';
+        rolePill.style.color = 'var(--muted)';
+      }
+      rolePill.textContent = roleMeta ? roleMeta.label : 'Pos?';
+      rolePill.title = roleMeta
+        ? `Central batting position: ${roleMeta.fullLabel} — click to cycle Top -> Mid -> Low`
+        : 'Set central batting position (Top / Mid / Low)';
+      rolePill.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const nextRole = roleMeta ? roleMeta.next : 'top';
+        saveSinglePlayerPlan(pName, (cur) => ({ ...cur, battingRole: nextRole }), `${pName} set to ${BATTING_ORDER_ROLES[nextRole].fullLabel}`);
+      });
+
+      toggleArea.append(chev, nameEl, rolePill, pillsWrap);
       toggleArea.addEventListener('click', () => {
         if (ch.expandedTeamPlayers.has(pKey)) ch.expandedTeamPlayers.delete(pKey);
         else ch.expandedTeamPlayers.add(pKey);
@@ -3540,12 +3559,12 @@ export function createCoachingHub(container, {
         sheet.appendChild(kfBar);
       }
 
-      const saveModules = async (nextMods, msg = 'Session updated', extraSessFields = null) => {
+      const saveModules = async (nextMods, msg = 'Session updated', extraSessFields = null, nextPlayerPlans = null) => {
         const nextSessions = activeTeam.trainingSessions.map((s) => (
           s.id === activeSess.id ? { ...s, ...(extraSessFields || {}), modules: nextMods } : s
         ));
         try {
-          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad, nextPlayerPlans);
           upsertTeamLocal(saved);
           if (msg) onToast?.(msg);
           render();
@@ -3569,7 +3588,7 @@ export function createCoachingHub(container, {
         const panel = document.createElement('div');
         panel.className = 'rot-panel';
 
-        // Auto-infer Top / Mid / Low batting roles from PlayCricket match batting orders if available
+        // Auto-infer Top / Mid / Low batting roles: Central Team setting -> Session meta -> PlayCricket match batting order
         const inferredRoles = {};
         const orderSums = new Map();
         const detail = activeDetail;
@@ -3591,12 +3610,19 @@ export function createCoachingHub(container, {
         ].map((x) => String(x || '').trim()).filter(Boolean)));
 
         const avgOrderOf = (nm) => (orderSums.has(nm) ? (orderSums.get(nm).sum / orderSums.get(nm).cnt) : 99);
+        const centralRoleRank = (nm) => {
+          const r = getTeamPlayerPlan(activeTeam, nm).battingRole;
+          return r === 'top' ? 1 : (r === 'middle' ? 2 : (r === 'lower' ? 3 : 4));
+        };
         const rosterPool = Array.isArray(savedMeta.players) && savedMeta.players.length
           ? rawPool
-          : [...rawPool].sort((a, b) => avgOrderOf(a) - avgOrderOf(b) || a.localeCompare(b));
+          : [...rawPool].sort((a, b) => centralRoleRank(a) - centralRoleRank(b) || avgOrderOf(a) - avgOrderOf(b) || a.localeCompare(b));
 
         rosterPool.forEach((nm, idx) => {
-          if (savedMeta.roles?.[nm]) {
+          const centralRole = getTeamPlayerPlan(activeTeam, nm).battingRole;
+          if (centralRole) {
+            inferredRoles[nm] = centralRole;
+          } else if (savedMeta.roles?.[nm]) {
             inferredRoles[nm] = savedMeta.roles[nm];
           } else if (orderSums.has(nm)) {
             const avgOrd = avgOrderOf(nm);
@@ -3606,6 +3632,18 @@ export function createCoachingHub(container, {
             inferredRoles[nm] = frac < 0.32 ? 'top' : (frac < 0.72 ? 'middle' : 'lower');
           }
         });
+
+        const mergeCentralRolesIntoPlayerPlans = (rolesMap) => {
+          const merged = normalizePlayerPlans(activeTeam.playerPlans);
+          for (const [nm, roleVal] of Object.entries(rolesMap || {})) {
+            if (!['top', 'middle', 'lower'].includes(roleVal)) continue;
+            const key = String(nm || '').trim().toLowerCase();
+            if (!key) continue;
+            const cur = getTeamPlayerPlan(activeTeam, nm);
+            merged[key] = { ...cur, name: cur.name || nm, battingRole: roleVal };
+          }
+          return merged;
+        };
 
         let schedNets = Number(savedMeta.nets) || 2;
         let schedStint = Number(savedMeta.targetStintMin) || 0; // 0 = auto 10-15m
@@ -3683,7 +3721,7 @@ export function createCoachingHub(container, {
 
           const hint = document.createElement('div');
           hint.className = 'kpi-sub';
-          hint.textContent = `Attending Squad (${schedSelected.size} selected) — tap name to toggle attendance, tap Top/Mid/Low to change batting order role:`;
+          hint.textContent = `Attending Squad (${schedSelected.size} selected) — tap name to toggle attendance, tap Top/Mid/Low to update central team batting positions:`;
           panel.appendChild(hint);
 
           const chips = document.createElement('div');
@@ -3766,7 +3804,8 @@ export function createCoachingHub(container, {
             const nextMods = mods.map((m, i) => (
               sessPlan.blockPlans[i] ? { ...m, rotationPlan: sessPlan.blockPlans[i] } : m
             ));
-            await saveModules(nextMods, `Applied session-wide schedule (${sessPlan.summary})`, {
+            const nextPlayerPlans = mergeCentralRolesIntoPlayerPlans(schedRoles);
+            await saveModules(nextMods, `Applied schedule & saved central batting positions (${sessPlan.summary})`, {
               battingScheduleMeta: {
                 nets: schedNets,
                 targetStintMin: schedStint,
@@ -3775,9 +3814,25 @@ export function createCoachingHub(container, {
                 attending: activeAttending,
                 players: schedAllPlayers
               }
-            });
+            }, nextPlayerPlans);
           });
-          actRow.appendChild(applyBtn);
+          const saveRolesBtn = document.createElement('button');
+          saveRolesBtn.type = 'button';
+          saveRolesBtn.className = 'btn btn-sm';
+          saveRolesBtn.textContent = 'Save Positions to Team';
+          saveRolesBtn.title = 'Save Top / Mid / Low batting positions centrally on this team for all future sessions';
+          saveRolesBtn.addEventListener('click', async () => {
+            try {
+              const nextPlayerPlans = mergeCentralRolesIntoPlayerPlans(schedRoles);
+              const saved = await saveTeamPlayerPlans(activeTeam, nextPlayerPlans);
+              upsertTeamLocal(saved);
+              onToast?.(`Saved central batting positions for ${activeTeam.name}`);
+              render();
+            } catch (err) {
+              onToast?.(`Could not save positions: ${err.message}`);
+            }
+          });
+          actRow.append(applyBtn, saveRolesBtn);
           panel.appendChild(actRow);
         };
 
