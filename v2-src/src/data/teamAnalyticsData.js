@@ -46,13 +46,45 @@ export function clearTeamAnalyticsCache() {
   analyticsCache.clear();
 }
 
+function canonicalGradeSql(alias = 'm') {
+  const txt = `lower(trim(COALESCE(${alias}.grade, '') || ' ' || COALESCE(${alias}.team, '')))`;
+  const isRep = `lower(trim(COALESCE(${alias}.competition_level, ''))) = 'rep'`;
+  return `(CASE
+    WHEN ${isRep} AND (
+      ${txt} ~ '(creak|creek)'
+      OR (${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*13s?|13s)($|[^a-z0-9])|(^|[^a-z0-9])13[/-]' AND ${txt} ~ '(div[[:space:]]*2|[/-][[:space:]]*2($|[^0-9]))')
+    ) THEN 'U13 Rep Div 2 (Creak Shield)'
+    WHEN ${isRep} AND (
+      ${txt} ~ '(^|[^a-z0-9])gee($|[^a-z0-9])'
+      OR ${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*13s?|13s)($|[^a-z0-9])|(^|[^a-z0-9])13[/-]'
+    ) THEN 'U13 Rep Div 1 (Gee Shield)'
+    WHEN ${isRep} AND (
+      ${txt} ~ 'colin[[:space:]]+cooper'
+      OR ${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*11s?|11s)($|[^a-z0-9])|(^|[^a-z0-9])11[/-]'
+    ) THEN 'U11 Rep (Colin Cooper Cup)'
+    WHEN ${isRep} AND (
+      ${txt} ~ 'cawsey'
+      OR ${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*12s?|12s)($|[^a-z0-9])|(^|[^a-z0-9])12[/-]'
+    ) THEN 'U12 Rep (Cawsey Shield)'
+    WHEN ${isRep} AND (
+      ${txt} ~ '(^|[^a-z0-9])moore($|[^a-z0-9])'
+      OR ${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*14s?|14s)($|[^a-z0-9])|(^|[^a-z0-9])14[/-]'
+    ) THEN 'U14 Rep (Moore Shield)'
+    WHEN ${isRep} AND (
+      ${txt} ~ 'weblin'
+      OR ${txt} ~ '(^|[^a-z0-9])(u[[:space:]]*15s?|15s)($|[^a-z0-9])|(^|[^a-z0-9])15[/-]'
+    ) THEN 'U15 Rep (Weblin Shield)'
+    ELSE COALESCE(${alias}.grade, '')
+  END)`;
+}
+
 function buildCohortWhereClause(scope, ctx, alias = 'm') {
   const parts = [];
   if (ctx.season && ctx.season !== 'all') {
     parts.push(`${alias}.season = ${sqlStr(ctx.season)}`);
   }
   if (scope === 'grade' && ctx.grade) {
-    parts.push(`${alias}.grade = ${sqlStr(ctx.grade)}`);
+    parts.push(`${canonicalGradeSql(alias)} = ${sqlStr(ctx.grade)}`);
   } else if (scope === 'level' && ctx.competitionLevel) {
     parts.push(`${alias}.competition_level = ${sqlStr(ctx.competitionLevel)}`);
   }
@@ -83,13 +115,14 @@ export async function fetchTeamAnalyticsBundle({
 
   const teamLit = sqlStr(cleanTeam);
   const seasonFilterM = cleanSeason !== 'all' ? `AND m.season = ${sqlStr(cleanSeason)}` : '';
+  const canonGradeM = canonicalGradeSql('m');
 
-  // Step 1: Discover team's grade, competition_level, scorecard team aliases, and grade cohort size
+  // Step 1: Discover team's grade (fuzzy-normalized for Rep shields), competition_level, scorecard team aliases, and grade cohort size
   const metaSql = `
     WITH my_m AS (
       SELECT
         m.id,
-        m.grade,
+        ${canonGradeM} AS grade,
         m.competition_level,
         m.season,
         lower(trim(COALESCE(m.opponent, ''))) AS opp_low
@@ -120,7 +153,7 @@ export async function fetchTeamAnalyticsBundle({
     grade_peers AS (
       SELECT COUNT(DISTINCT lower(trim(m.team)))::int AS team_cnt
       FROM public.matches m
-      JOIN grade_summary gs ON m.grade = gs.grade AND m.season = gs.season
+      JOIN grade_summary gs ON ${canonGradeM} = gs.grade AND m.season = gs.season
       WHERE m.team IS NOT NULL AND trim(m.team) <> ''
         AND EXISTS (SELECT 1 FROM public.innings i WHERE i.match_key = m.id)
     ),
