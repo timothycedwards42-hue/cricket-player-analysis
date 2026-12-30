@@ -1826,6 +1826,8 @@ export function createCoachingHub(container, {
     const cur = getTeamPlayerPlan(team, cleanName);
     const copy = {
       name: cur.name || cleanName,
+      battingRole: cur.battingRole || '',
+      bowlingRole: cur.bowlingRole || '',
       focusAreas: [...cur.focusAreas],
       drills: [...cur.drills],
       notes: [...cur.notes]
@@ -2095,14 +2097,19 @@ export function createCoachingHub(container, {
         rolePill.style.background = 'rgba(148, 163, 184, 0.16)';
         rolePill.style.color = 'var(--muted)';
       }
-      rolePill.textContent = roleMeta ? roleMeta.label : 'Pos?';
+      rolePill.textContent = roleMeta ? roleMeta.label : 'Bat?';
       rolePill.title = roleMeta
         ? `Central batting position: ${roleMeta.fullLabel} — click to cycle Top -> Mid -> Low`
         : 'Set central batting position (Top / Mid / Low)';
       rolePill.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const nextRole = roleMeta ? roleMeta.next : 'top';
-        saveSinglePlayerPlan(pName, (cur) => ({ ...cur, battingRole: nextRole }), `${pName} set to ${BATTING_ORDER_ROLES[nextRole].fullLabel}`);
+        mutateTeamPlayerPlan(
+          activeTeam,
+          pName,
+          (copy) => { copy.battingRole = nextRole; },
+          `${pName} set to ${BATTING_ORDER_ROLES[nextRole].fullLabel}`
+        );
       });
 
       const curBowlKey = plan.bowlingRole || '';
@@ -2121,15 +2128,24 @@ export function createCoachingHub(container, {
       bowlRolePill.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const nextBowl = bowlMeta ? bowlMeta.next : 'pace';
-        saveSinglePlayerPlan(pName, (cur) => ({ ...cur, bowlingRole: nextBowl }), `${pName} set to ${BOWLING_ROLES[nextBowl].fullLabel}`);
+        mutateTeamPlayerPlan(
+          activeTeam,
+          pName,
+          (copy) => { copy.bowlingRole = nextBowl; },
+          `${pName} set to ${BOWLING_ROLES[nextBowl].fullLabel}`
+        );
       });
 
-      toggleArea.append(chev, nameEl, rolePill, bowlRolePill, pillsWrap);
+      toggleArea.append(chev, nameEl, pillsWrap);
       toggleArea.addEventListener('click', () => {
         if (ch.expandedTeamPlayers.has(pKey)) ch.expandedTeamPlayers.delete(pKey);
         else ch.expandedTeamPlayers.add(pKey);
         render();
       });
+
+      const roleControls = document.createElement('div');
+      roleControls.className = 'team-member-role-pills';
+      roleControls.append(rolePill, bowlRolePill);
 
       const portalBtn = document.createElement('button');
       portalBtn.type = 'button';
@@ -2144,12 +2160,67 @@ export function createCoachingHub(container, {
         onJumpToPlayer?.(pName);
       });
 
-      mHead.append(toggleArea, portalBtn);
+      mHead.append(toggleArea, roleControls, portalBtn);
       mCard.appendChild(mHead);
 
       if (isExpanded) {
         const body = document.createElement('div');
         body.className = 'team-member-body';
+
+        // 0. Central Batting & Bowling Role Pickers
+        const rolesBar = document.createElement('div');
+        rolesBar.className = 'team-member-roles-bar';
+
+        const batGroup = document.createElement('div');
+        batGroup.className = 'team-member-role-group';
+        const batLbl = document.createElement('span');
+        batLbl.className = 'kpi-sub';
+        batLbl.textContent = 'Batting:';
+        batGroup.appendChild(batLbl);
+        for (const rKey of ['top', 'middle', 'lower']) {
+          const rm = BATTING_ORDER_ROLES[rKey];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `rot-role-tag ${curRoleKey === rKey ? `role-${rKey}` : 'role-unselected'}`;
+          b.textContent = rm.label;
+          b.title = `Set ${pName} batting order to ${rm.fullLabel}`;
+          b.addEventListener('click', () => {
+            mutateTeamPlayerPlan(
+              activeTeam,
+              pName,
+              (copy) => { copy.battingRole = rKey; },
+              `${pName} set to ${rm.fullLabel}`
+            );
+          });
+          batGroup.appendChild(b);
+        }
+
+        const bowlGroup = document.createElement('div');
+        bowlGroup.className = 'team-member-role-group';
+        const bowlLbl = document.createElement('span');
+        bowlLbl.className = 'kpi-sub';
+        bowlLbl.textContent = 'Bowling:';
+        bowlGroup.appendChild(bowlLbl);
+        for (const bKey of ['pace', 'spin', 'wk', 'field']) {
+          const bm = BOWLING_ROLES[bKey];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `rot-role-tag ${curBowlKey === bKey ? `bowl-${bKey}` : 'role-unselected'}`;
+          b.textContent = bm.label;
+          b.title = `Set ${pName} bowling role to ${bm.fullLabel}`;
+          b.addEventListener('click', () => {
+            mutateTeamPlayerPlan(
+              activeTeam,
+              pName,
+              (copy) => { copy.bowlingRole = bKey; },
+              `${pName} set to ${bm.fullLabel}`
+            );
+          });
+          bowlGroup.appendChild(b);
+        }
+
+        rolesBar.append(batGroup, bowlGroup);
+        body.appendChild(rolesBar);
 
         // 1. Relevant Stats Bar
         const statsRow = document.createElement('div');

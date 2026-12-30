@@ -4158,22 +4158,32 @@ body.stage-fs-lock {
 }
 
 .rot-role-tag {
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  padding: 1px 6px;
-  font-size: 0.68rem;
+  padding: 2px 8px;
+  font-size: 0.7rem;
   font-weight: 800;
   cursor: pointer;
   text-transform: uppercase;
+  transition: filter 120ms ease, transform 80ms ease, border-color 120ms ease;
 }
 
-.rot-role-tag.role-top { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
-.rot-role-tag.role-middle { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
-.rot-role-tag.role-lower { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
-.rot-role-tag.bowl-pace { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
-.rot-role-tag.bowl-spin { background: rgba(167, 139, 250, 0.22); color: #c4b5fd; }
-.rot-role-tag.bowl-wk { background: rgba(251, 191, 36, 0.22); color: #fde68a; }
-.rot-role-tag.bowl-field { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+.rot-role-tag:hover {
+  filter: brightness(1.18);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.rot-role-tag:active {
+  transform: scale(0.96);
+}
+
+.rot-role-tag.role-top { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.38); }
+.rot-role-tag.role-middle { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.38); }
+.rot-role-tag.role-lower { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border-color: rgba(245, 158, 11, 0.38); }
+.rot-role-tag.bowl-pace { background: rgba(248, 113, 113, 0.2); color: #fca5a5; border-color: rgba(248, 113, 113, 0.38); }
+.rot-role-tag.bowl-spin { background: rgba(167, 139, 250, 0.22); color: #c4b5fd; border-color: rgba(167, 139, 250, 0.38); }
+.rot-role-tag.bowl-wk { background: rgba(251, 191, 36, 0.22); color: #fde68a; border-color: rgba(251, 191, 36, 0.38); }
+.rot-role-tag.bowl-field { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
 
 .rot-minutes-strip {
   display: flex;
@@ -6398,6 +6408,38 @@ dialog::backdrop {
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+
+.team-member-role-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.team-member-roles-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid var(--border);
+}
+
+.team-member-role-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rot-role-tag.role-unselected {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--muted);
+  border-color: rgba(148, 163, 184, 0.22);
 }
 
 .team-member-body {
