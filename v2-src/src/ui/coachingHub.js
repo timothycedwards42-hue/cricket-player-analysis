@@ -45,6 +45,18 @@ import {
   formatRotationScheduleText,
   shortPlayerLabel
 } from '../data/netRotationEngine.js';
+import {
+  COACH_TRACK_META,
+  POD_OPTIONS,
+  fmtMinLabel,
+  getAvailableTracks,
+  computeSessionTimeline
+} from '../data/sessionTimelineEngine.js';
+import {
+  renderGanttAndScrubber,
+  renderByCoachView,
+  renderByPlayerView
+} from './sessionTimelineView.js';
 
 function makeId(prefix = 'id') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -69,27 +81,28 @@ function combinePrepNotes(inboxText, memoText) {
 
 function buildRunSheetText(team, session) {
   const lines = [];
+  const tl = computeSessionTimeline(session);
   lines.push(`${team.name} — ${session.title || 'Training Session'}`);
-  lines.push(`Date: ${session.date} · Venue: ${TTP_VENUE_LABELS[session.venue] || session.venue || 'Nets'} · Level: ${TTP_LEVEL_LABELS[session.level] || session.level || 'Youth'}`);
+  lines.push(`Date: ${session.date} · Venue: ${TTP_VENUE_LABELS[session.venue] || session.venue || 'Nets'} · Level: ${TTP_LEVEL_LABELS[session.level] || session.level || 'Youth'} · Coaches: ${tl.coachesCount}`);
   if (session.prepNotes) {
     lines.push(`Prep Notes: ${session.prepNotes}`);
   }
   lines.push('');
-  let cursor = 0;
-  for (const m of (session.modules || [])) {
-    const dur = Number(m.durationMin) || 0;
+  const ordered = [...tl.items].sort((a, b) => a.startMin - b.startMin || a.track.localeCompare(b.track) || a.idx - b.idx);
+  for (const it of ordered) {
+    const m = it.mod;
     const cat = TTP_CATEGORY_META[m.category]?.label || m.category;
-    const kitLbl = TTP_KIT_META[inferDrillKitLevel(m)]?.label || 'No Kit';
-    lines.push(`${formatMinOffset(cursor)}–${formatMinOffset(cursor + dur)} (${dur}m) [${cat} · ${kitLbl}] ${m.title}`);
+    const kitLbl = TTP_KIT_META[it.kit]?.label || 'No Kit';
+    const trackLbl = it.track !== 'all' ? `${COACH_TRACK_META[it.track]?.label || it.track} (${it.pod}) · ` : '';
+    lines.push(`${fmtMinLabel(it.startMin)}–${fmtMinLabel(it.endMin)} (${it.durationMin}m) [${trackLbl}${cat} · ${kitLbl}] ${m.title}`);
     if (m.setup) lines.push(`  Setup: ${m.setup}`);
     if (m.cues) lines.push(`  Cues: ${m.cues}`);
     if (m.rotationPlan?.rounds?.length) {
       lines.push(...formatRotationScheduleText(m.rotationPlan));
     }
-    cursor += dur;
   }
   lines.push('');
-  lines.push(`Total Scheduled: ${cursor} min (Target: ${session.targetMin || 90} min)`);
+  lines.push(`Total Timeline Span: ${tl.maxEndMin} min (Target: ${session.targetMin || 90} min)`);
   if (session.reviewNotes) {
     lines.push('');
     lines.push(`Review Notes: ${session.reviewNotes}`);
@@ -128,10 +141,15 @@ export function createCoachingHub(container, {
       venue: 'nets',
       level: 'youth',
       targetMin: 90,
+      coachesCount: 1,
       memo: ''
     },
     addingCustomBlock: false,
+    customBlockDefaults: null,
     editingModuleId: '',
+    sessionViewMode: 'timeline', // 'timeline' | 'coach' | 'player'
+    scrubMinute: 0,
+    expandedModules: new Set(),
     // Drill library filters
     libSearch: '',
     libCategory: 'all',
@@ -3090,7 +3108,22 @@ export function createCoachingHub(container, {
       lLbl.textContent = 'Level';
       lWrap.append(lLbl, lSel);
 
-      fGrid.append(dWrap, tWrap, mWrap, vWrap, lWrap);
+      const cSelNew = document.createElement('select');
+      cSelNew.className = 'ctrl-select';
+      for (const n of [1, 2, 3, 4]) {
+        const o = document.createElement('option');
+        o.value = String(n);
+        o.textContent = `${n} Coach${n > 1 ? 'es' : ''}`;
+        cSelNew.appendChild(o);
+      }
+      const cWrapNew = document.createElement('label');
+      cWrapNew.className = 'ai-field';
+      const cLblNew = document.createElement('span');
+      cLblNew.className = 'section-label';
+      cLblNew.textContent = 'Coaches';
+      cWrapNew.append(cLblNew, cSelNew);
+
+      fGrid.append(dWrap, tWrap, mWrap, vWrap, lWrap, cWrapNew);
       form.appendChild(fGrid);
 
       if (getTeamScratchpadText(activeTeam).trim()) {
@@ -3127,6 +3160,7 @@ export function createCoachingHub(container, {
           targetMin: Number(mSel.value) || 90,
           venue: vSel.value,
           level: lSel.value,
+          coachesCount: Math.max(1, Math.min(4, Number(cSelNew.value) || 1)),
           modules: [],
           prepNotes: shouldMove ? inboxNotes : '',
           reviewNotes: ''
@@ -3222,7 +3256,24 @@ export function createCoachingHub(container, {
       durLbl.textContent = 'Target Duration';
       durWrap.append(durLbl, durSel);
 
-      g.append(phWrap, vWrap, lWrap, durWrap);
+      const aiCoachSel = document.createElement('select');
+      aiCoachSel.className = 'ctrl-select';
+      for (const n of [1, 2, 3, 4]) {
+        const o = document.createElement('option');
+        o.value = String(n);
+        o.textContent = n === 1 ? '1 Coach (Sequential)' : `${n} Coaches (Parallel Stations)`;
+        if (Number(ch.aiDraftInputs.coachesCount || 1) === n) o.selected = true;
+        aiCoachSel.appendChild(o);
+      }
+      aiCoachSel.addEventListener('change', () => { ch.aiDraftInputs.coachesCount = Number(aiCoachSel.value) || 1; });
+      const aiCoachWrap = document.createElement('label');
+      aiCoachWrap.className = 'ai-field';
+      const aiCoachLbl = document.createElement('span');
+      aiCoachLbl.className = 'section-label';
+      aiCoachLbl.textContent = 'Coaches Available';
+      aiCoachWrap.append(aiCoachLbl, aiCoachSel);
+
+      g.append(phWrap, vWrap, lWrap, durWrap, aiCoachWrap);
 
       const memoTa = document.createElement('textarea');
       memoTa.className = 'comment-textarea';
@@ -3281,6 +3332,7 @@ export function createCoachingHub(container, {
             venue: ch.aiDraftInputs.venue,
             level: ch.aiDraftInputs.level,
             targetMin: ch.aiDraftInputs.targetMin,
+            coachesCount: ch.aiDraftInputs.coachesCount || 1,
             memo: ch.aiDraftInputs.memo,
             previousReview: prevReview,
             teamScratchpad,
@@ -3301,13 +3353,13 @@ export function createCoachingHub(container, {
 
       if (ch.aiDraftResult) {
         const res = ch.aiDraftResult;
+        const draftTl = computeSessionTimeline(res);
         const preview = document.createElement('div');
         preview.className = 'coaching-draft-preview';
         const pHead = document.createElement('div');
         pHead.className = 'expand-top-row';
         const pTitle = document.createElement('strong');
-        const tot = res.modules.reduce((acc, m) => acc + (Number(m.durationMin) || 0), 0);
-        pTitle.textContent = `Draft: ${res.title} (${tot}m · ${res.modules.length} blocks)`;
+        pTitle.textContent = `Draft: ${res.title} (${draftTl.maxEndMin}m timeline · ${res.modules.length} blocks · ${res.coachesCount || 1} coach${(res.coachesCount || 1) > 1 ? 'es' : ''})`;
         pHead.appendChild(pTitle);
         preview.appendChild(pHead);
         if (res.focusSummary) {
@@ -3318,10 +3370,12 @@ export function createCoachingHub(container, {
         }
         const ul = document.createElement('div');
         ul.className = 'drill-list';
-        for (const m of res.modules) {
+        for (const it of draftTl.items) {
+          const m = it.mod;
           const row = document.createElement('div');
           row.className = 'finding-meta';
-          row.textContent = `[${m.durationMin}m · ${TTP_CATEGORY_META[m.category]?.label || m.category}] ${m.title}`;
+          const trk = it.track !== 'all' ? `${COACH_TRACK_META[it.track]?.short || it.track} (${it.pod}) · ` : '';
+          row.textContent = `[${fmtMinLabel(it.startMin)}–${fmtMinLabel(it.endMin)} · ${trk}${TTP_CATEGORY_META[m.category]?.label || m.category}] ${m.title}`;
           ul.appendChild(row);
         }
         preview.appendChild(ul);
@@ -3375,6 +3429,7 @@ export function createCoachingHub(container, {
             targetMin: res.targetMin,
             venue: res.venue,
             level: res.level,
+            coachesCount: res.coachesCount || ch.aiDraftInputs.coachesCount || 1,
             modules: res.modules,
             prepNotes: mergedPrep,
             reviewNotes: ''
@@ -3408,6 +3463,7 @@ export function createCoachingHub(container, {
                   targetMin: res.targetMin,
                   venue: res.venue,
                   level: res.level,
+                  coachesCount: res.coachesCount || ch.aiDraftInputs.coachesCount || s.coachesCount || 1,
                   modules: res.modules,
                   prepNotes: incomingPrep ? combinePrepNotes(s.prepNotes, incomingPrep) : (s.prepNotes || '')
                 }
@@ -3438,9 +3494,12 @@ export function createCoachingHub(container, {
       sheet.className = 'brief-expand-panel';
 
       const mods = Array.isArray(activeSess.modules) ? activeSess.modules : [];
-      const schedMin = mods.reduce((acc, m) => acc + (Number(m.durationMin) || 0), 0);
-      const targetMin = Math.max(15, Number(activeSess.targetMin) || 90);
-      const pct = Math.min(100, Math.round((schedMin / targetMin) * 100));
+      const timeline = computeSessionTimeline(activeSess);
+      const schedMin = timeline.maxEndMin;
+      const targetMin = timeline.targetMin;
+      const squadForViews = (Array.isArray(activeSess.battingScheduleMeta?.attending) && activeSess.battingScheduleMeta.attending.length)
+        ? activeSess.battingScheduleMeta.attending
+        : (Array.isArray(activeTeam.players) ? activeTeam.players : []);
 
       const shHead = document.createElement('div');
       shHead.className = 'expand-top-row';
@@ -3461,6 +3520,33 @@ export function createCoachingHub(container, {
         lp.textContent = TTP_LEVEL_LABELS[activeSess.level] || activeSess.level;
         shLeft.appendChild(lp);
       }
+      const coachSelHdr = document.createElement('select');
+      coachSelHdr.className = 'ctrl-select';
+      coachSelHdr.style.cssText = 'padding:3px 8px; font-size:0.78rem; width:auto;';
+      coachSelHdr.title = 'Number of coaches available for this session (unlocks parallel tracks)';
+      for (const n of [1, 2, 3, 4]) {
+        const o = document.createElement('option');
+        o.value = String(n);
+        o.textContent = `${n} Coach${n > 1 ? 'es' : ''}`;
+        if (timeline.coachesCount === n) o.selected = true;
+        coachSelHdr.appendChild(o);
+      }
+      coachSelHdr.addEventListener('change', async () => {
+        const nextCoaches = Math.max(1, Math.min(4, Number(coachSelHdr.value) || 1));
+        const nextSessions = activeTeam.trainingSessions.map((s) => (
+          s.id === activeSess.id ? { ...s, coachesCount: nextCoaches } : s
+        ));
+        try {
+          const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, activeTeam.scratchpad);
+          upsertTeamLocal(saved);
+          onToast?.(`Session updated to ${nextCoaches} coach${nextCoaches > 1 ? 'es' : ''}`);
+          render();
+        } catch (err) {
+          onToast?.(`Save failed: ${err.message}`);
+        }
+      });
+      shLeft.appendChild(coachSelHdr);
+
       const durPill = document.createElement('span');
       durPill.className = `pill ${schedMin > targetMin ? 'pill-risk' : 'pill-accent'}`;
       durPill.textContent = `${schedMin} / ${targetMin} min`;
@@ -3510,42 +3596,78 @@ export function createCoachingHub(container, {
       shHead.append(shLeft, shActs);
       sheet.appendChild(shHead);
 
-      // Colour-coded segmented session timeline
-      const tBar = document.createElement('div');
-      tBar.className = 'coaching-timeline-bar';
-      const catMins = new Map();
-      for (const m of mods) {
-        const dur = Math.max(1, Number(m.durationMin) || 0);
-        const cat = String(m.category || 'batting').toLowerCase();
-        catMins.set(cat, (catMins.get(cat) || 0) + dur);
-        const seg = document.createElement('div');
-        seg.className = `coaching-timeline-seg cat-${cat}`;
-        seg.style.flex = String(dur);
-        seg.title = `${m.title} (${TTP_CATEGORY_META[cat]?.label || cat} · ${dur}m)`;
-        tBar.appendChild(seg);
+      // View Mode Switcher (Timeline & Outline | By Coach | By Player)
+      const viewRow = document.createElement('div');
+      viewRow.className = 'stl-view-bar';
+      const viewSeg = document.createElement('div');
+      viewSeg.className = 'segmented';
+      for (const [vk, vlbl] of [
+        ['timeline', 'Timeline & Outline'],
+        ['coach', `By Coach (${timeline.coachesCount})`],
+        ['player', `By Player (${squadForViews.length})`]
+      ]) {
+        const vb = document.createElement('button');
+        vb.type = 'button';
+        vb.className = `seg-btn${ch.sessionViewMode === vk ? ' active' : ''}`;
+        vb.textContent = vlbl;
+        vb.addEventListener('click', () => {
+          ch.sessionViewMode = vk;
+          render();
+        });
+        viewSeg.appendChild(vb);
       }
-      if (schedMin < targetMin) {
-        const rem = document.createElement('div');
-        rem.className = 'coaching-timeline-rem';
-        rem.style.flex = String(Math.max(1, targetMin - schedMin));
-        rem.title = `${targetMin - schedMin} min unscheduled`;
-        tBar.appendChild(rem);
-      }
-      sheet.appendChild(tBar);
+      viewRow.appendChild(viewSeg);
 
-      if (catMins.size > 0) {
-        const tLeg = document.createElement('div');
-        tLeg.className = 'coaching-timeline-legend';
-        for (const [cat, mins] of catMins.entries()) {
-          const item = document.createElement('span');
-          item.className = 'coaching-legend-item';
-          const dot = document.createElement('span');
-          dot.className = `coaching-legend-dot cat-${cat}`;
-          const lbl = TTP_CATEGORY_META[cat]?.label || cat;
-          item.append(dot, document.createTextNode(`${lbl} ${mins}m`));
-          tLeg.appendChild(item);
-        }
-        sheet.appendChild(tLeg);
+      if (ch.sessionViewMode === 'timeline' && mods.length > 0) {
+        const expRow = document.createElement('div');
+        expRow.className = 'btn-group';
+        const expAllBtn = document.createElement('button');
+        expAllBtn.type = 'button';
+        expAllBtn.className = 'btn btn-sm';
+        const allOpen = mods.every((m) => ch.expandedModules.has(m.id));
+        expAllBtn.textContent = allOpen ? 'Collapse All' : 'Expand All';
+        expAllBtn.addEventListener('click', () => {
+          if (allOpen) ch.expandedModules.clear();
+          else mods.forEach((m) => ch.expandedModules.add(m.id));
+          render();
+        });
+        expRow.appendChild(expAllBtn);
+        viewRow.appendChild(expRow);
+      }
+      sheet.appendChild(viewRow);
+
+      if (mods.length > 0 && ch.sessionViewMode === 'timeline') {
+        sheet.appendChild(renderGanttAndScrubber({
+          timeline,
+          squadPlayers: squadForViews,
+          scrubMinute: ch.scrubMinute,
+          selectedModuleId: ch.editingModuleId || Array.from(ch.expandedModules)[0] || '',
+          onScrubChange: (m) => { ch.scrubMinute = m; },
+          onSelectModule: (modId) => {
+            if (ch.expandedModules.has(modId)) ch.expandedModules.delete(modId);
+            else {
+              ch.expandedModules.clear();
+              ch.expandedModules.add(modId);
+            }
+            render();
+            requestAnimationFrame(() => {
+              const elTarget = sheet.querySelector(`[data-mod-id="${modId}"]`);
+              elTarget?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
+          }
+        }));
+      } else if (ch.sessionViewMode === 'coach') {
+        sheet.appendChild(renderByCoachView({
+          timeline,
+          session: activeSess,
+          teamName: activeTeam.name,
+          onToast
+        }));
+      } else if (ch.sessionViewMode === 'player') {
+        sheet.appendChild(renderByPlayerView({
+          timeline,
+          squadPlayers: squadForViews
+        }));
       }
 
       if (activeSess.prepNotes && activeSess.prepNotes.trim()) {
@@ -3933,7 +4055,29 @@ export function createCoachingHub(container, {
       addBlkBtn.textContent = ch.addingCustomBlock ? 'Cancel Block' : '+ Add Custom Block';
       addBlkBtn.addEventListener('click', () => {
         ch.addingCustomBlock = !ch.addingCustomBlock;
+        ch.customBlockDefaults = null;
         ch.editingModuleId = '';
+        render();
+      });
+      const splitBtn = document.createElement('button');
+      splitBtn.type = 'button';
+      splitBtn.className = 'btn';
+      splitBtn.textContent = '+ Parallel Station';
+      splitBtn.title = 'Add a concurrent drill on Coach 2 track running alongside an existing block';
+      splitBtn.addEventListener('click', () => {
+        const refItem = timeline.items.find((it) => ch.scrubMinute >= it.startMin && ch.scrubMinute < it.endMin)
+          || timeline.items[timeline.items.length - 1]
+          || null;
+        ch.sessionViewMode = 'timeline';
+        ch.addingCustomBlock = true;
+        ch.editingModuleId = '';
+        ch.customBlockDefaults = {
+          startMin: refItem ? refItem.startMin : 0,
+          durationMin: refItem ? refItem.durationMin : 20,
+          track: 'coach_2',
+          pod: 'Pod B -> A',
+          category: 'fielding'
+        };
         render();
       });
       const addPadBtn = document.createElement('button');
@@ -3943,7 +4087,6 @@ export function createCoachingHub(container, {
       addPadBtn.title = 'Insert a timed 5-minute Drinks & Staggered Pad-Up transition block';
       addPadBtn.addEventListener('click', async () => {
         const newTrans = { id: makeId('mod'), ...PAD_UP_TRANSITION_TEMPLATE };
-        // Smart placement: insert right before the first full_kit block if one exists and isn't already preceded by a transition
         const firstFullIdx = mods.findIndex((x) => inferDrillKitLevel(x) === 'full_kit');
         let nextMods;
         if (firstFullIdx > 0 && mods[firstFullIdx - 1]?.category !== 'transition') {
@@ -3953,8 +4096,10 @@ export function createCoachingHub(container, {
         }
         await saveModules(nextMods, 'Added 5m Pad-Up / Drinks transition block');
       });
-      modActs.append(fromLibBtn, addBlkBtn, addPadBtn);
-      sheet.appendChild(modActs);
+      modActs.append(fromLibBtn, addBlkBtn, splitBtn, addPadBtn);
+      if (ch.sessionViewMode === 'timeline') {
+        sheet.appendChild(modActs);
+      }
 
       const renderModuleForm = (initial = null, onDone) => {
         const form = document.createElement('form');
@@ -3991,9 +4136,24 @@ export function createCoachingHub(container, {
         cl.textContent = 'Category';
         cw.append(cl, cSel);
 
+        const stIn = document.createElement('input');
+        stIn.type = 'number';
+        stIn.min = '0';
+        stIn.max = '240';
+        stIn.step = '5';
+        stIn.className = 'ctrl-input';
+        stIn.placeholder = 'Auto';
+        stIn.value = (initial?.startMin !== undefined && initial?.startMin !== null && initial?.startMin !== '') ? String(initial.startMin) : '';
+        const stw = document.createElement('label');
+        stw.className = 'ai-field';
+        const stl = document.createElement('span');
+        stl.className = 'section-label';
+        stl.textContent = 'Start Min (blank = auto)';
+        stw.append(stl, stIn);
+
         const dIn = document.createElement('input');
         dIn.type = 'number';
-        dIn.min = '5';
+        dIn.min = '3';
         dIn.max = '90';
         dIn.step = '5';
         dIn.className = 'ctrl-input';
@@ -4004,6 +4164,39 @@ export function createCoachingHub(container, {
         dl.className = 'section-label';
         dl.textContent = 'Duration (min)';
         dw.append(dl, dIn);
+
+        const trkSel = document.createElement('select');
+        trkSel.className = 'ctrl-select';
+        const availTracks = getAvailableTracks(Math.max(timeline.coachesCount, initial?.track && initial.track !== 'all' ? 2 : 1));
+        for (const tk of availTracks) {
+          const o = document.createElement('option');
+          o.value = tk;
+          o.textContent = COACH_TRACK_META[tk]?.label || tk;
+          if ((initial?.track || 'all') === tk) o.selected = true;
+          trkSel.appendChild(o);
+        }
+        const trkw = document.createElement('label');
+        trkw.className = 'ai-field';
+        const trkl = document.createElement('span');
+        trkl.className = 'section-label';
+        trkl.textContent = 'Coach Track';
+        trkw.append(trkl, trkSel);
+
+        const podSel = document.createElement('select');
+        podSel.className = 'ctrl-select';
+        for (const pk of POD_OPTIONS) {
+          const o = document.createElement('option');
+          o.value = pk;
+          o.textContent = pk;
+          if ((initial?.pod || 'All') === pk) o.selected = true;
+          podSel.appendChild(o);
+        }
+        const podw = document.createElement('label');
+        podw.className = 'ai-field';
+        const podl = document.createElement('span');
+        podl.className = 'section-label';
+        podl.textContent = 'Squad / Pod';
+        podw.append(podl, podSel);
 
         const pIn = document.createElement('input');
         pIn.type = 'text';
@@ -4041,7 +4234,7 @@ export function createCoachingHub(container, {
         cul.textContent = 'Cues';
         cuw.append(cul, cuIn);
 
-        fg.append(tw, cw, dw, pw, ew, cuw);
+        fg.append(tw, cw, stw, dw, trkw, podw, pw, ew, cuw);
 
         const sTa = document.createElement('textarea');
         sTa.className = 'comment-textarea';
@@ -4054,13 +4247,14 @@ export function createCoachingHub(container, {
         const sv = document.createElement('button');
         sv.type = 'submit';
         sv.className = 'btn btn-primary';
-        sv.textContent = initial ? 'Save Block' : 'Add Block';
+        sv.textContent = initial?.id ? 'Save Block' : 'Add Block';
         const cn = document.createElement('button');
         cn.type = 'button';
         cn.className = 'btn';
         cn.textContent = 'Cancel';
         cn.addEventListener('click', () => {
           ch.addingCustomBlock = false;
+          ch.customBlockDefaults = null;
           ch.editingModuleId = '';
           render();
         });
@@ -4069,11 +4263,17 @@ export function createCoachingHub(container, {
         form.addEventListener('submit', async (ev) => {
           ev.preventDefault();
           if (!titleIn.value.trim()) return;
+          const rawSt = stIn.value.trim();
+          const parsedStart = rawSt !== '' && Number.isFinite(Number(rawSt)) ? Math.max(0, Math.round(Number(rawSt))) : undefined;
           await onDone({
+            ...(initial || {}),
             id: initial?.id || makeId('mod'),
             title: titleIn.value.trim(),
             category: cSel.value,
-            durationMin: Math.max(5, Number(dIn.value) || 15),
+            startMin: parsedStart,
+            durationMin: Math.max(3, Number(dIn.value) || 15),
+            track: trkSel.value || 'all',
+            pod: podSel.value || 'All',
             players: pIn.value.trim(),
             equipment: eqIn.value.trim(),
             setup: sTa.value.trim(),
@@ -4083,44 +4283,80 @@ export function createCoachingHub(container, {
         return form;
       };
 
-      if (ch.addingCustomBlock) {
-        sheet.appendChild(renderModuleForm(null, async (mod) => {
+      if (ch.sessionViewMode === 'timeline' && ch.addingCustomBlock) {
+        sheet.appendChild(renderModuleForm(ch.customBlockDefaults || null, async (mod) => {
           ch.addingCustomBlock = false;
-          await saveModules([...mods, mod], `Added "${mod.title}"`);
+          ch.customBlockDefaults = null;
+          const needsMoreCoaches = mod.track && mod.track !== 'all' && timeline.coachesCount < 2;
+          ch.expandedModules.add(mod.id);
+          await saveModules([...mods, mod], `Added "${mod.title}"`, needsMoreCoaches ? { coachesCount: 2 } : null);
         }));
       }
 
-      if (!mods.length) {
+      if (ch.sessionViewMode === 'timeline' && !mods.length) {
         const emp = document.createElement('div');
         emp.className = 'empty-box';
         emp.textContent = 'No blocks in this session yet — click "+ Add from Drill Library", "+ Add Custom Block", or "AI Draft Session".';
         sheet.appendChild(emp);
-      } else {
+      } else if (ch.sessionViewMode === 'timeline') {
         const modList = document.createElement('div');
         modList.className = 'coaching-module-list';
-        let cursor = 0;
-        mods.forEach((m, idx) => {
-          const dur = Number(m.durationMin) || 0;
-          const startStr = formatMinOffset(cursor);
-          const endStr = formatMinOffset(cursor + dur);
-          cursor += dur;
+
+        for (const win of timeline.windows) {
+          const winContainer = win.isParallel ? document.createElement('div') : modList;
+          if (win.isParallel) {
+            winContainer.className = 'stl-window-group';
+            const wHead = document.createElement('div');
+            wHead.className = 'stl-window-head';
+            const wL = document.createElement('span');
+            wL.innerHTML = `<strong>${fmtMinLabel(win.startMin)}–${fmtMinLabel(win.endMin)}</strong> · Split Stations (${win.items.length} parallel drills)`;
+            wHead.appendChild(wL);
+            if (win.overlays.length) {
+              const ovP = document.createElement('span');
+              ovP.className = 'pill pill-kit-full';
+              ovP.textContent = `${win.overlays.length} Pad-Up Overlap${win.overlays.length > 1 ? 's' : ''}`;
+              wHead.appendChild(ovP);
+            }
+            winContainer.appendChild(wHead);
+            modList.appendChild(winContainer);
+          }
+
+          win.items.forEach((tlItem) => {
+          const m = tlItem.mod;
+          const idx = tlItem.idx;
+          const dur = tlItem.durationMin;
+          const startStr = fmtMinLabel(tlItem.startMin);
+          const endStr = fmtMinLabel(tlItem.endMin);
+          const isExpanded = ch.expandedModules.has(m.id) || ch.editingModuleId === m.id;
 
           const card = document.createElement('div');
-          card.className = `coaching-module-card cat-${String(m.category || 'batting').toLowerCase()}`;
+          card.className = `coaching-module-card cat-${String(m.category || 'batting').toLowerCase()}${isExpanded ? ' stl-expanded' : ' stl-collapsed'}`;
+          card.dataset.modId = m.id;
           if (ch.editingModuleId === m.id) {
-            card.appendChild(renderModuleForm(m, async (updated) => {
+            card.appendChild(renderModuleForm({ ...m, startMin: tlItem.startMin, track: tlItem.track, pod: tlItem.pod }, async (updated) => {
               ch.editingModuleId = '';
               const nextMods = mods.map((x, i) => (i === idx ? updated : x));
               await saveModules(nextMods, 'Block updated');
             }));
-            modList.appendChild(card);
+            winContainer.appendChild(card);
             return;
           }
 
           const top = document.createElement('div');
-          top.className = 'finding-top';
+          top.className = 'finding-top stl-mod-summary';
+          top.title = isExpanded ? 'Click to collapse drill details' : 'Click to expand drill diagram, setup, rotation & controls';
+          top.addEventListener('click', (ev) => {
+            if (ev.target.closest('button, select, input')) return;
+            if (ch.expandedModules.has(m.id)) ch.expandedModules.delete(m.id);
+            else ch.expandedModules.add(m.id);
+            ch.scrubMinute = tlItem.startMin;
+            render();
+          });
           const left = document.createElement('div');
-          left.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+          left.style.cssText = 'display:flex; align-items:center; gap:7px; flex-wrap:wrap;';
+          const chevEl = document.createElement('span');
+          chevEl.className = 'drill-card-chev';
+          chevEl.textContent = isExpanded ? '▾' : '▸';
           const timeBadge = document.createElement('span');
           timeBadge.className = 'coaching-module-time';
           timeBadge.textContent = `${startStr}–${endStr} · ${dur}m`;
@@ -4135,16 +4371,37 @@ export function createCoachingHub(container, {
           kitBtn.className = `pill pill-clickable ${kitMeta.cls}`;
           kitBtn.textContent = kitMeta.label;
           kitBtn.title = 'Click to cycle kit level (No Kit -> Bat / Gloves -> Full Kit)';
-          kitBtn.addEventListener('click', () => {
+          kitBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
             const nextMods = mods.map((x, i) => (i === idx ? { ...x, kit: kitMeta.next } : x));
             saveModules(nextMods, '');
           });
+          left.append(chevEl, timeBadge);
+          if (timeline.coachesCount > 1 || tlItem.track !== 'all') {
+            const trkMeta = COACH_TRACK_META[tlItem.track] || COACH_TRACK_META.all;
+            const trkPill = document.createElement('span');
+            trkPill.className = 'pill';
+            trkPill.style.borderColor = trkMeta.color;
+            trkPill.textContent = tlItem.pod && tlItem.pod !== 'All' ? `${trkMeta.short} · ${tlItem.pod}` : trkMeta.label;
+            left.appendChild(trkPill);
+          }
           const titleEl = document.createElement('span');
           titleEl.className = 'drill-name';
           titleEl.textContent = m.title;
-          left.append(timeBadge, catPill, kitBtn, titleEl);
+          left.append(catPill, kitBtn, titleEl);
+          if (m.rotationPlan?.rounds?.length) {
+            const rotBadge = document.createElement('span');
+            rotBadge.className = 'pill pill-accent';
+            rotBadge.textContent = `${m.rotationPlan.rounds.length} rnd${m.rotationPlan.rounds.length > 1 ? 's' : ''}`;
+            left.appendChild(rotBadge);
+          }
           top.appendChild(left);
           card.appendChild(top);
+
+          if (!isExpanded) {
+            winContainer.appendChild(card);
+            return;
+          }
 
           if (kitFlow.padUpPromptIndices.has(idx)) {
             const nextMod = mods[idx + 1];
@@ -4489,6 +4746,66 @@ export function createCoachingHub(container, {
           });
           lActs.append(minus5, plus5);
 
+          if (timeline.coachesCount > 1 || tlItem.track !== 'all') {
+            const qTrk = document.createElement('select');
+            qTrk.className = 'ctrl-select';
+            qTrk.style.cssText = 'padding:3px 6px; font-size:0.75rem; width:auto;';
+            qTrk.title = 'Assign coach track';
+            for (const tk of getAvailableTracks(Math.max(timeline.coachesCount, 2))) {
+              const o = document.createElement('option');
+              o.value = tk;
+              o.textContent = COACH_TRACK_META[tk]?.label || tk;
+              if (tlItem.track === tk) o.selected = true;
+              qTrk.appendChild(o);
+            }
+            qTrk.addEventListener('change', () => {
+              const nextTrack = qTrk.value;
+              const nextMods = mods.map((x, i) => (i === idx ? {
+                ...x,
+                track: nextTrack,
+                startMin: nextTrack !== 'all' ? tlItem.startMin : x.startMin,
+                pod: nextTrack === 'all' ? 'All' : (x.pod && x.pod !== 'All' ? x.pod : (nextTrack === 'coach_1' ? 'Pod A -> B' : 'Pod B -> A'))
+              } : x));
+              saveModules(nextMods, '');
+            });
+
+            const qPod = document.createElement('select');
+            qPod.className = 'ctrl-select';
+            qPod.style.cssText = 'padding:3px 6px; font-size:0.75rem; width:auto;';
+            qPod.title = 'Assign squad pod';
+            for (const pk of POD_OPTIONS) {
+              const o = document.createElement('option');
+              o.value = pk;
+              o.textContent = pk;
+              if (tlItem.pod === pk) o.selected = true;
+              qPod.appendChild(o);
+            }
+            qPod.addEventListener('change', () => {
+              const nextMods = mods.map((x, i) => (i === idx ? { ...x, pod: qPod.value } : x));
+              saveModules(nextMods, '');
+            });
+            lActs.append(qTrk, qPod);
+          }
+
+          const parBtn = document.createElement('button');
+          parBtn.type = 'button';
+          parBtn.className = 'btn';
+          parBtn.textContent = '+ Run Parallel';
+          parBtn.title = `Add another coach station starting at ${startStr} alongside "${m.title}"`;
+          parBtn.addEventListener('click', () => {
+            ch.addingCustomBlock = true;
+            ch.editingModuleId = '';
+            ch.customBlockDefaults = {
+              startMin: tlItem.startMin,
+              durationMin: dur,
+              track: tlItem.track === 'coach_2' ? 'coach_1' : 'coach_2',
+              pod: tlItem.pod === 'Pod B -> A' ? 'Pod A -> B' : 'Pod B -> A',
+              category: m.category === 'batting' ? 'fielding' : 'batting'
+            };
+            render();
+          });
+          lActs.appendChild(parBtn);
+
           const rActs = document.createElement('div');
           rActs.className = 'btn-group';
           const up = document.createElement('button');
@@ -4534,8 +4851,9 @@ export function createCoachingHub(container, {
           rActs.append(up, dn, edBtn, rmBtn);
           acts.append(lActs, rActs);
           card.appendChild(acts);
-          modList.appendChild(card);
+          winContainer.appendChild(card);
         });
+        }
         sheet.appendChild(modList);
       }
 

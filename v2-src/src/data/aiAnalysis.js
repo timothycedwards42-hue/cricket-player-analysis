@@ -1024,6 +1024,7 @@ export async function generateAiTeamSessionDraft({
   venue = 'nets',
   level = 'youth',
   targetMin = 90,
+  coachesCount = 1,
   memo = '',
   previousReview = '',
   teamScratchpad = '',
@@ -1041,8 +1042,12 @@ export async function generateAiTeamSessionDraft({
     ? `${players.length} players (${players.slice(0, 18).join(', ')})`
     : 'Squad size not specified (assume 10–14 players)';
   const safeTarget = Math.max(30, Math.min(240, Number(targetMin) || 90));
+  const safeCoaches = Math.max(1, Math.min(4, Math.round(Number(coachesCount) || 1)));
+  const coachGuide = safeCoaches === 1
+    ? '1 Coach available: keep all modules sequential on track "all" (single sightline, zero unsupervised stations).'
+    : `${safeCoaches} Coaches available: open with a Whole Squad warm-up (track "all", startMin 0), then split into ${safeCoaches} CONCURRENT parallel tracks ("coach_1", "coach_2"${safeCoaches >= 3 ? ', "coach_3"' : ''}${safeCoaches >= 4 ? ', "coach_4"' : ''}) sharing the SAME startMin so pods rotate halfway (e.g. pod "Pod A -> B" on coach_1 and "Pod B -> A" on coach_2), and finish together on track "all" for Match Sim / Cool-Down & Debrief.`;
 
-  const prompt = `You are an elite Cricket Australia / ECB Level 3 head coach designing a practical, timed team training session run-sheet.
+  const prompt = `You are an elite Cricket Australia / ECB Level 3 head coach designing a practical, timed team training session timeline.
 
 Team: ${teamName}
 Squad: ${rosterTxt}
@@ -1051,17 +1056,19 @@ Recommended Mix: ${phaseGuide.mix}
 Phase Guidance: ${phaseGuide.guidance}
 Venue Available: ${venueLabel}
 Level: ${levelLabel}
+Coaches Available: ${safeCoaches}
+Multi-Coach Structure: ${coachGuide}
 Stage & Safety Guidelines: ${stageRules}
 Total Target Duration: ${safeTarget} minutes
 ${philSummary ? `\nCoaching Philosophy:\n${philSummary}\n` : ''}${teamScratchpad ? `\nTeam Training Plan Notes & Ongoing Scratchpad:\n${teamScratchpad}\n` : ''}${teamStatsContext ? `\nTeam Match Results & Season Stats Context:\n${teamStatsContext}\n` : ''}${previousReview ? `\nPrevious Session Review Notes:\n${previousReview}\n` : ''}${memo ? `\nCoach Focus / Voice Memo / Priorities:\n${memo}\n` : ''}
 RULES:
-1. Build 4 to 8 sequential, time-boxed training modules whose "durationMin" values sum closely to ${safeTarget} minutes (including any short 3–5 min Pad-Up / Drinks transition block).
+1. Build 4 to 9 time-boxed training modules whose timeline runs from startMin 0 to ~${safeTarget} minutes (parallel modules on different coach tracks share the SAME startMin and do not double-count total clock time).
 2. Every drill MUST realistically work at the specified venue (${venueLabel}) and strictly obey the Stage & Safety Guidelines above for ${levelLabel} (pitch length, ball type, fielding exclusion zones, and junior bowling workload caps).
 3. Use ONLY these categories: "batting", "bowling", "fielding", "fitness", "match", "transition", "reflection".
 4. GEAR & PAD-UP EFFICIENCY (CRITICAL FOR JUNIORS):
-   - Batch all "none" / "bat_gloves" drills (Warm-Up, Fielding, Soft-Ball / Incrediball) FIRST, and group all "full_kit" drills (Hard-Ball Nets, Centre-Wicket, Hard-Ball Match Sim) into ONE SINGLE contiguous block so there is AT MOST 1 gear change per session (never ping-pong Full Kit -> No Kit -> Full Kit).
-   - Before any "full_kit" block, either include a short 3–5 min "transition" module ("Drinks & Staggered Pad-Up") OR instruct in the previous drill's setup/cues to send Pair 1 (first 2–4 batters) to pad up 5 minutes early while the rest finish fielding, with Pair 2 padding up on-deck once Pair 1 starts batting.
-   - Finish with a Cool-Down / Reflection huddle where batters strip pads during the debrief (zero wasted minutes).
+   - Batch all "none" / "bat_gloves" drills FIRST, and group all "full_kit" drills into ONE SINGLE contiguous block (or parallel pod rotation) so there is AT MOST 1 gear change per player.
+   - Leave 3 minutes before any "full_kit" block for staggered pad-up (either via a short 3–5m "transition" module OR by instructing the first batters to pad up 3m before the previous drill ends).
+   - Finish with a Cool-Down / Reflection huddle where batters strip pads during the debrief.
 5. Where Team Notes, Previous Review, or Match/Stats trends highlight specific issues (e.g. frequent bowled/LBW dismissals, high wides/no-balls, or recent match weaknesses), tailor drills and coaching cues directly to address them.
 6. Return ONLY valid JSON with this exact shape:
 {
@@ -1072,8 +1079,11 @@ RULES:
       "title": "Drill / Block name",
       "category": "batting | bowling | fielding | fitness | match | transition | reflection",
       "kit": "none | bat_gloves | full_kit",
+      "startMin": 0,
       "durationMin": 15,
-      "players": "e.g. Full squad or Pairs",
+      "track": "all | coach_1 | coach_2 | coach_3 | coach_4",
+      "pod": "All | Pod A | Pod B | Pod C | Pod A -> B | Pod B -> A",
+      "players": "e.g. Full squad or Pod A (6 players)",
       "equipment": "Cones, stumps, balls",
       "setup": "Clear 2-3 sentence setup & constraints a coach can run straight from their phone",
       "cues": "2-3 concise external coaching cues separated by ' · '"
@@ -1088,16 +1098,28 @@ RULES:
 
   const validCats = new Set(['batting', 'bowling', 'fielding', 'fitness', 'match', 'transition', 'reflection']);
   const validKits = new Set(['none', 'bat_gloves', 'full_kit']);
+  const validTracks = new Set(['all', 'coach_1', 'coach_2', 'coach_3', 'coach_4']);
+  let cursor = 0;
   const modules = (Array.isArray(parsed?.modules) ? parsed.modules : []).map((m) => {
     const cat = validCats.has(String(m?.category || '').toLowerCase()) ? String(m.category).toLowerCase() : 'batting';
     const rawKit = String(m?.kit || '').toLowerCase();
     const minDur = cat === 'transition' ? 3 : 5;
+    const durationMin = Math.max(minDur, Math.min(90, Math.round(Number(m?.durationMin) || 15)));
+    let track = validTracks.has(String(m?.track || '').toLowerCase()) ? String(m.track).toLowerCase() : 'all';
+    if (safeCoaches === 1) track = 'all';
+    const hasStart = m?.startMin !== undefined && m?.startMin !== null && Number.isFinite(Number(m.startMin));
+    const startMin = (safeCoaches > 1 && hasStart) ? Math.max(0, Math.round(Number(m.startMin))) : (hasStart ? Math.max(0, Math.round(Number(m.startMin))) : cursor);
+    cursor = Math.max(cursor, startMin + durationMin);
+    const pod = String(m?.pod || (track === 'all' ? 'All' : (track === 'coach_1' ? 'Pod A -> B' : 'Pod B -> A'))).trim();
     return {
       id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: String(m?.title || 'Training Block').trim(),
       category: cat,
       kit: validKits.has(rawKit) ? rawKit : undefined,
-      durationMin: Math.max(minDur, Math.min(90, Math.round(Number(m?.durationMin) || 15))),
+      startMin,
+      durationMin,
+      track,
+      pod,
       players: String(m?.players || 'Full squad').trim(),
       equipment: String(m?.equipment || '').trim(),
       setup: String(m?.setup || '').trim(),
@@ -1111,6 +1133,7 @@ RULES:
     venue,
     level,
     targetMin: safeTarget,
+    coachesCount: safeCoaches,
     modules
   };
 }
