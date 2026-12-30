@@ -4170,6 +4170,10 @@ body.stage-fs-lock {
 .rot-role-tag.role-top { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
 .rot-role-tag.role-middle { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
 .rot-role-tag.role-lower { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+.rot-role-tag.bowl-pace { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+.rot-role-tag.bowl-spin { background: rgba(167, 139, 250, 0.22); color: #c4b5fd; }
+.rot-role-tag.bowl-wk { background: rgba(251, 191, 36, 0.22); color: #fde68a; }
+.rot-role-tag.bowl-field { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
 
 .rot-minutes-strip {
   display: flex;

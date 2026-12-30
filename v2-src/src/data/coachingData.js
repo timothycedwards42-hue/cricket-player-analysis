@@ -367,9 +367,11 @@ export function normalizePlayerPlans(raw) {
     const key = String(k || '').trim().toLowerCase();
     if (!key || !v || typeof v !== 'object') continue;
     const rawRole = String(v.battingRole || '').trim().toLowerCase();
+    const rawBowl = String(v.bowlingRole || '').trim().toLowerCase();
     out[key] = {
       name: String(v.name || k || '').trim(),
       battingRole: (rawRole === 'top' || rawRole === 'middle' || rawRole === 'lower') ? rawRole : '',
+      bowlingRole: (rawBowl === 'pace' || rawBowl === 'spin' || rawBowl === 'wk' || rawBowl === 'field') ? rawBowl : '',
       focusAreas: Array.isArray(v.focusAreas) ? v.focusAreas.filter((x) => x && typeof x === 'object') : [],
       drills: Array.isArray(v.drills) ? v.drills.filter((x) => x && typeof x === 'object') : [],
       notes: Array.isArray(v.notes) ? v.notes.filter((x) => x && typeof x === 'object') : []
@@ -384,9 +386,11 @@ export function getTeamPlayerPlan(team, playerName) {
   const map = team?.playerPlans && typeof team.playerPlans === 'object' ? team.playerPlans : {};
   const existing = key ? map[key] : null;
   const rawRole = String(existing?.battingRole || '').trim().toLowerCase();
+  const rawBowl = String(existing?.bowlingRole || '').trim().toLowerCase();
   return {
     name: existing?.name || cleanName,
     battingRole: (rawRole === 'top' || rawRole === 'middle' || rawRole === 'lower') ? rawRole : '',
+    bowlingRole: (rawBowl === 'pace' || rawBowl === 'spin' || rawBowl === 'wk' || rawBowl === 'field') ? rawBowl : '',
     focusAreas: Array.isArray(existing?.focusAreas) ? existing.focusAreas : [],
     drills: Array.isArray(existing?.drills) ? existing.drills : [],
     notes: Array.isArray(existing?.notes) ? existing.notes : []

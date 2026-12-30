@@ -8,10 +8,21 @@ export const BATTING_ORDER_ROLES = {
   lower: { label: 'Low', fullLabel: 'Lower Order', next: 'top' }
 };
 
+export const BOWLING_ROLES = {
+  pace: { label: 'Pace', short: 'P', fullLabel: 'Pace / Seam Bowler', next: 'spin' },
+  spin: { label: 'Spin', short: 'S', fullLabel: 'Spin Bowler', next: 'wk' },
+  wk: { label: 'WK', short: 'WK', fullLabel: 'Wicketkeeper', next: 'field' },
+  field: { label: 'Field', short: 'F', fullLabel: 'Fielder / Occasional', next: 'pace' }
+};
+
 export function shortPlayerLabel(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return parts[0] || '';
-  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+  const s = String(name || '').trim();
+  const tagMatch = s.match(/\s*(\([A-Z]{1,3}\))$/);
+  const tag = tagMatch ? ` ${tagMatch[1]}` : '';
+  const base = tagMatch ? s.slice(0, tagMatch.index).trim() : s;
+  const parts = base.split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return `${parts[0] || ''}${tag}`;
+  return `${parts[0]} ${parts[parts.length - 1][0]}.${tag}`;
 }
 
 export function formatMmSs(totalSec) {
@@ -40,6 +51,20 @@ export function classifyBlockOrderRole(mod) {
 }
 
 /**
+ * Classifies whether a block favours Spin, Pace, or Mixed bowling.
+ */
+export function classifyBlockBowlingFocus(mod) {
+  const hay = `${mod?.title || ''} ${mod?.setup || ''}`.toLowerCase();
+  if (/\bspin\b|\bsweep\b|\bpaddle\b|over\s+the\s+rope|flight.*drift|turn\s+gate/.test(hay)) {
+    return 'spin';
+  }
+  if (/seam[\s-]*up|swing\s+gate|\byorker\b|corridor|new\s+ball|powerplay|death[\s-]*over|no[\s-]*ball|windmill/.test(hay)) {
+    return 'pace';
+  }
+  return 'mixed';
+}
+
+/**
  * Determines whether a module is a batting/crease opportunity in the session.
  */
 export function isBattingOpportunityModule(mod) {
@@ -58,11 +83,13 @@ export function isBattingOpportunityModule(mod) {
 function buildBlockPlanFromSlots({
   slots,
   allPlayers,
+  bowlerRoles = {},
   durationMin,
   mode = 'nets',
   nets = 2,
   padUpLeadMin = 3,
-  blockRole = 'any'
+  blockRole = 'any',
+  bowlingFocus = 'mixed'
 }) {
   const safeDur = Math.max(5, Number(durationMin) || 20);
   const cleanMode = mode === 'pairs' ? 'pairs' : 'nets';
@@ -72,6 +99,34 @@ function buildBlockPlanFromSlots({
   const roundCount = slots.length;
   const totalSec = safeDur * 60;
   const roundDurationSec = roundCount ? Math.max(60, Math.floor(totalSec / roundCount)) : totalSec;
+
+  const bowlRoleOf = (nm) => {
+    const r = String(bowlerRoles?.[nm] || '').toLowerCase();
+    return (r === 'pace' || r === 'spin' || r === 'wk' || r === 'field') ? r : '';
+  };
+
+  const formatBowlerName = (nm) => {
+    const r = bowlRoleOf(nm);
+    const shortTag = r ? BOWLING_ROLES[r]?.short : '';
+    return shortTag ? `${shortPlayerLabel(nm)} (${shortTag})` : shortPlayerLabel(nm);
+  };
+
+  const sortPoolByFocus = (list) => {
+    const pace = list.filter((p) => bowlRoleOf(p) === 'pace');
+    const spin = list.filter((p) => bowlRoleOf(p) === 'spin');
+    const field = list.filter((p) => bowlRoleOf(p) === 'field' || !bowlRoleOf(p));
+    const wk = list.filter((p) => bowlRoleOf(p) === 'wk');
+    if (bowlingFocus === 'spin') return [...spin, ...pace, ...field, ...wk];
+    if (bowlingFocus === 'pace') return [...pace, ...spin, ...field, ...wk];
+    // Mixed: interleave Pace and Spin so each net gets a balanced Pace + Spin attack
+    const mixed = [];
+    const maxLen = Math.max(pace.length, spin.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (i < pace.length) mixed.push(pace[i]);
+      if (i < spin.length) mixed.push(spin[i]);
+    }
+    return [...mixed, ...field, ...wk];
+  };
 
   const rounds = slots.map((batters, idx) => {
     const startSec = idx * roundDurationSec;
@@ -98,17 +153,30 @@ function buildBlockPlanFromSlots({
       : batters.map((b, bIdx) => ({ station: `Net ${bIdx + 1}`, batters: [b] }));
 
     const bowlingAssignments = [];
-    const pool = activeBowlers.length >= safeNets ? activeBowlers : bowlingAll;
+    const rawPool = activeBowlers.length >= safeNets ? activeBowlers : bowlingAll;
+    const pool = sortPoolByFocus(rawPool);
     if (cleanMode === 'pairs') {
-      bowlingAssignments.push({ station: 'Bowl / Field', bowlers: pool });
+      bowlingAssignments.push({ station: 'Bowl / Field', bowlers: pool.map(formatBowlerName) });
     } else {
       const activeNetCount = Math.max(1, batters.length);
       for (let n = 0; n < activeNetCount; n++) {
         bowlingAssignments.push({ station: `Net ${n + 1}`, bowlers: [] });
       }
-      pool.forEach((p, pIdx) => {
-        bowlingAssignments[pIdx % activeNetCount].bowlers.push(p);
-      });
+      // Distribute Pace evenly, then Spin evenly, then Field/WK so every net gets balanced Pace+Spin
+      const groups = bowlingFocus === 'spin'
+        ? [pool.filter((p) => bowlRoleOf(p) === 'spin'), pool.filter((p) => bowlRoleOf(p) !== 'spin')]
+        : [
+            pool.filter((p) => bowlRoleOf(p) === 'pace'),
+            pool.filter((p) => bowlRoleOf(p) === 'spin'),
+            pool.filter((p) => bowlRoleOf(p) !== 'pace' && bowlRoleOf(p) !== 'spin')
+          ];
+      let netCursor = 0;
+      for (const grp of groups) {
+        for (const p of grp) {
+          bowlingAssignments[netCursor % activeNetCount].bowlers.push(formatBowlerName(p));
+          netCursor += 1;
+        }
+      }
     }
 
     return {
@@ -131,7 +199,8 @@ function buildBlockPlanFromSlots({
   const preBlockPadUp = slots[0] || [];
   const uniqueBatters = new Set(slots.flat().map((p) => p.toLowerCase())).size;
   const roleTag = blockRole !== 'any' ? ` · ${BATTING_ORDER_ROLES[blockRole]?.fullLabel || blockRole}` : '';
-  const summary = `${uniqueBatters} batters in ${roundCount} round${roundCount === 1 ? '' : 's'} (~${roundMinTxt}m each · ${cleanMode === 'pairs' ? 'Pairs' : `${safeNets} net${safeNets > 1 ? 's' : ''}`} · ${leadMin}m pad-up)${roleTag}`;
+  const bowlTag = bowlingFocus !== 'mixed' ? ` · ${bowlingFocus === 'spin' ? 'Spin Focus' : 'Pace Focus'}` : '';
+  const summary = `${uniqueBatters} batters in ${roundCount} round${roundCount === 1 ? '' : 's'} (~${roundMinTxt}m each · ${cleanMode === 'pairs' ? 'Pairs' : `${safeNets} net${safeNets > 1 ? 's' : ''}`} · ${leadMin}m pad-up)${roleTag}${bowlTag}`;
 
   return {
     mode: cleanMode,
@@ -140,6 +209,7 @@ function buildBlockPlanFromSlots({
     durationMin: safeDur,
     padUpLeadMin: leadMin,
     blockRole,
+    bowlingFocus,
     players: allPlayers,
     preBlockPadUp,
     roundDurationSec,
@@ -231,6 +301,7 @@ export function buildSessionBattingSchedule({
   modules = [],
   players = [],
   playerRoles = {},
+  bowlerRoles = {},
   nets = 2,
   targetStintMin = 0, // 0 = auto (aim for 10-15m based on total session batting time)
   padUpLeadMin = 3
@@ -259,8 +330,9 @@ export function buildSessionBattingSchedule({
     const mode = isPairs ? 'pairs' : 'nets';
     const battersPerRound = mode === 'pairs' ? 2 : safeNets;
     const blockRole = classifyBlockOrderRole(m);
+    const bowlingFocus = classifyBlockBowlingFocus(m);
     totalBatterMin += dur * battersPerRound;
-    battingBlocks.push({ idx, mod: m, dur, mode, nets: mode === 'pairs' ? 1 : safeNets, battersPerRound, blockRole });
+    battingBlocks.push({ idx, mod: m, dur, mode, nets: mode === 'pairs' ? 1 : safeNets, battersPerRound, blockRole, bowlingFocus });
   });
 
   if (!cleanPlayers.length || !battingBlocks.length) {
@@ -329,11 +401,6 @@ export function buildSessionBattingSchedule({
     for (let r = 0; r < spec.rounds; r++) {
       const roundBatters = [];
       for (let s = 0; s < spec.battersPerRound; s++) {
-        // Pick the best available player:
-        // 1. Fewest stints so far across the whole session (everyone bats once before anyone bats twice)
-        // 2. Not already batting in this round (and prefer not already batting in this block)
-        // 3. Best role match for this block (Top / Mid / Low)
-        // 4. Fewest total batting minutes so far
         const candidates = state
           .filter((p) => !roundBatters.includes(p.name))
           .sort((a, b) => {
@@ -361,11 +428,13 @@ export function buildSessionBattingSchedule({
     blockPlans[spec.idx] = buildBlockPlanFromSlots({
       slots,
       allPlayers: cleanPlayers,
+      bowlerRoles,
       durationMin: spec.dur,
       mode: spec.mode,
       nets: spec.nets,
       padUpLeadMin: leadMin,
-      blockRole: spec.blockRole
+      blockRole: spec.blockRole,
+      bowlingFocus: spec.bowlingFocus
     });
   }
 
