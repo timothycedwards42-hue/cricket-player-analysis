@@ -2,6 +2,8 @@
 // Allocates players across ALL batting/match blocks in a training session by batting role
 // (Top / Middle / Lower order), targeting 10-15 min stints across available nets with a 3-min pad-up lead.
 
+import { inferDrillKitLevel } from './teamDrillLibrary.js';
+
 export const BATTING_ORDER_ROLES = {
   top: { label: 'Top', fullLabel: 'Opener / Top Order', next: 'middle' },
   middle: { label: 'Mid', fullLabel: 'Middle Order', next: 'lower' },
@@ -73,9 +75,10 @@ export function classifyBlockBowlingFocus(mod) {
  */
 export function isBattingOpportunityModule(mod) {
   const cat = String(mod?.category || '').toLowerCase();
+  if (cat === 'transition' || cat === 'reflection' || cat === 'fitness') return false;
   if (cat === 'batting' || cat === 'match') return true;
-  if (String(mod?.kit || '').toLowerCase() === 'full_kit' && cat !== 'fielding') return true;
-  if (cat === 'bowling' && /\bbatter|\bnets?\b|3[\s-]*ball|yorker|corridor|seam[\s-]*up/i.test(`${mod?.title || ''} ${mod?.setup || ''}`)) {
+  if (inferDrillKitLevel(mod) === 'full_kit' && cat !== 'fielding') return true;
+  if (cat === 'bowling' && /\bbatter|\bnets?\b|centre[\s-]*wicket|3[\s-]*ball|yorker|corridor|seam[\s-]*up|battle/i.test(`${mod?.title || ''} ${mod?.setup || ''}`)) {
     return true;
   }
   return false;
@@ -239,11 +242,14 @@ function buildBlockPlanFromSlots({
  */
 export function buildNetRotationSchedule({
   players = [],
+  bowlerRoles = {},
   durationMin = 20,
   mode = 'nets',
   nets = 2,
   targetStintMin = 10,
-  padUpLeadMin = 3
+  padUpLeadMin = 3,
+  blockRole = 'any',
+  bowlingFocus = 'mixed'
 } = {}) {
   const cleanPlayers = [];
   const seen = new Set();
@@ -300,17 +306,20 @@ export function buildNetRotationSchedule({
   return buildBlockPlanFromSlots({
     slots,
     allPlayers: cleanPlayers,
+    bowlerRoles,
     durationMin: safeDur,
     mode: cleanMode,
     nets: safeNets,
-    padUpLeadMin
+    padUpLeadMin,
+    blockRole,
+    bowlingFocus
   });
 }
 
 /**
  * Session-wide Batting, Role & Pad-Up Scheduler.
  * Spreads batting turns fairly across ALL batting/match blocks in the session,
- * targeting 10-15 min stints across all available nets, matching Openers/Middle/Lower order
+ * targeting 10-15 min stints across all available nets or centre-wicket pairs, matching Openers/Middle/Lower order
  * to the right scenario blocks, and leaving a 3-min pad-up lead before every turn.
  */
 export function buildSessionBattingSchedule({
@@ -319,6 +328,7 @@ export function buildSessionBattingSchedule({
   playerRoles = {},
   bowlerRoles = {},
   venue = 'nets',
+  rotationMode = 'auto', // 'auto' | 'pairs' | 'nets'
   nets = 2,
   targetStintMin = 0, // 0 = auto (aim for 10-15m based on total session batting time)
   padUpLeadMin = 3
@@ -338,6 +348,7 @@ export function buildSessionBattingSchedule({
   const safeNets = Math.max(1, Math.min(4, Math.round(Number(nets) || 2)));
   const leadMin = Math.max(2, Math.min(8, Number(padUpLeadMin) || 3));
   const isCentreVenue = String(venue || '').toLowerCase() === 'centre_wicket';
+  const cleanRotMode = (rotationMode === 'pairs' || rotationMode === 'nets') ? rotationMode : 'auto';
 
   const battingBlocks = [];
   let totalBatterMin = 0;
@@ -345,10 +356,12 @@ export function buildSessionBattingSchedule({
     if (!isBattingOpportunityModule(m)) return;
     const dur = Math.max(5, Number(m?.durationMin) || 15);
     const textHay = `${m?.title || ''} ${m?.setup || ''}`;
-    const isPairs = isCentreVenue
+    const autoPairs = isCentreVenue
       || /centre[\s-]*wicket/i.test(textHay)
       || (String(m?.category || '').toLowerCase() === 'match' && /super\s+over|collapse|chase|powerplay|battlezone|do[\s-]*or[\s-]*die|plus[\s-]*minus|12[\s-]*ball|modified/i.test(textHay));
-    const mode = isPairs ? 'pairs' : 'nets';
+    const mode = cleanRotMode === 'pairs'
+      ? 'pairs'
+      : (cleanRotMode === 'nets' ? 'nets' : (autoPairs ? 'pairs' : 'nets'));
     const battersPerRound = mode === 'pairs' ? 2 : safeNets;
     const blockRole = classifyBlockOrderRole(m);
     const bowlingFocus = classifyBlockBowlingFocus(m);
@@ -467,7 +480,12 @@ export function buildSessionBattingSchedule({
     warnings.push(`${unbatted.length} player${unbatted.length > 1 ? 's' : ''} (${unbatted.map(shortPlayerLabel).join(', ')}) don't have a batting slot at ${chosenStintMin}m/stint — add batting time, add a net, or lower stint length.`);
   }
 
-  const summary = `${battedCount}/${cleanPlayers.length} players bat across ${blockSpecs.length} block${blockSpecs.length === 1 ? '' : 's'} · Avg ${avgMin.toFixed(1)}m each · ${safeNets} net${safeNets > 1 ? 's' : ''} · ${leadMin}m pad-up lead`;
+  const pairsCount = blockSpecs.filter((b) => b.mode === 'pairs').length;
+  const netsCount = blockSpecs.length - pairsCount;
+  const modeLabel = pairsCount === blockSpecs.length
+    ? 'Centre Wicket Pairs (2 batters)'
+    : (pairsCount > 0 ? `Pairs + ${safeNets} net${safeNets > 1 ? 's' : ''}` : `${safeNets} net${safeNets > 1 ? 's' : ''}`);
+  const summary = `${battedCount}/${cleanPlayers.length} players bat across ${blockSpecs.length} block${blockSpecs.length === 1 ? '' : 's'} · Avg ${avgMin.toFixed(1)}m each · ${modeLabel} · ${leadMin}m pad-up lead`;
 
   return {
     blockPlans,

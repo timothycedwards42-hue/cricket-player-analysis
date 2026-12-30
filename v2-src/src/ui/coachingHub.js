@@ -39,6 +39,8 @@ import { buildDrillVisualAid } from './drillDiagrams.js';
 import {
   BATTING_ORDER_ROLES,
   BOWLING_ROLES,
+  classifyBlockOrderRole,
+  classifyBlockBowlingFocus,
   buildNetRotationSchedule,
   buildSessionBattingSchedule,
   isBattingOpportunityModule,
@@ -77,6 +79,101 @@ function combinePrepNotes(inboxText, memoText) {
   const b = String(memoText || '').trim();
   if (a && b && a.toLowerCase() !== b.toLowerCase()) return `${a}\n\n${b}`;
   return a || b;
+}
+
+function stableHashInt(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function buildTeamRoleMaps(team, detail, players) {
+  const orderSums = new Map();
+  for (const match of (detail?.matches || [])) {
+    for (const b of (match?.batting || [])) {
+      const nm = String(b?.name || '').trim();
+      const ord = Number(b?.battingOrder);
+      if (!nm || !Number.isFinite(ord) || ord <= 0 || ord > 12) continue;
+      if (!orderSums.has(nm)) orderSums.set(nm, { sum: 0, cnt: 0 });
+      const rec = orderSums.get(nm);
+      rec.sum += ord;
+      rec.cnt += 1;
+    }
+  }
+  const statsByName = new Map();
+  for (const ps of (detail?.playersStats || [])) {
+    const nm = String(ps?.name || '').trim().toLowerCase();
+    if (nm) statsByName.set(nm, ps);
+  }
+  const batRoles = {};
+  const bowlRoles = {};
+  players.forEach((nm, idx) => {
+    const planRec = getTeamPlayerPlan(team, nm);
+    if (planRec.battingRole) {
+      batRoles[nm] = planRec.battingRole;
+    } else if (orderSums.has(nm)) {
+      const avgOrd = orderSums.get(nm).sum / orderSums.get(nm).cnt;
+      batRoles[nm] = avgOrd <= 3.5 ? 'top' : (avgOrd <= 6.5 ? 'middle' : 'lower');
+    } else {
+      const frac = players.length ? idx / players.length : 0.5;
+      batRoles[nm] = frac < 0.32 ? 'top' : (frac < 0.72 ? 'middle' : 'lower');
+    }
+    if (planRec.bowlingRole) {
+      bowlRoles[nm] = planRec.bowlingRole;
+    } else {
+      const st = statsByName.get(nm.toLowerCase());
+      if (st) {
+        const bType = String(st.bowlingType || '').toLowerCase();
+        const wkPlays = (Number(st.catchesWk) || 0) + (Number(st.stumpings) || 0);
+        const bowled = Number(st.ballsBowled) || 0;
+        if (bType === 'spin') bowlRoles[nm] = 'spin';
+        else if (wkPlays >= 2 && bowled === 0) bowlRoles[nm] = 'wk';
+        else if (bowled > 0) bowlRoles[nm] = 'pace';
+        else bowlRoles[nm] = 'field';
+      } else {
+        bowlRoles[nm] = 'pace';
+      }
+    }
+  });
+  return { batRoles, bowlRoles };
+}
+
+function buildAutoRotationBundle(sess, team, detail) {
+  const mods = Array.isArray(sess?.modules) ? sess.modules : [];
+  const savedMeta = sess?.battingScheduleMeta || {};
+  const rawPool = Array.from(new Set([
+    ...(Array.isArray(savedMeta.attending) && savedMeta.attending.length ? savedMeta.attending : []),
+    ...(Array.isArray(team?.players) ? team.players : [])
+  ].map((x) => String(x || '').trim()).filter(Boolean)));
+  if (rawPool.length < 2) return null;
+  const seed = String(sess?.id || sess?.date || sess?.title || 'sess');
+  const { batRoles, bowlRoles } = buildTeamRoleMaps(team, detail, rawPool);
+  const roleRank = (nm) => (batRoles[nm] === 'top' ? 1 : (batRoles[nm] === 'middle' ? 2 : 3));
+  const ordered = Array.isArray(savedMeta.attending) && savedMeta.attending.length
+    ? rawPool.filter((p) => savedMeta.attending.includes(p))
+    : [...rawPool].sort((a, b) => (roleRank(a) - roleRank(b)) || (stableHashInt(`${seed}:${a}`) - stableHashInt(`${seed}:${b}`)));
+  const finalPlayers = ordered.length >= 2 ? ordered : rawPool;
+  const plan = buildSessionBattingSchedule({
+    modules: mods,
+    players: finalPlayers,
+    playerRoles: { ...batRoles, ...(savedMeta.roles || {}) },
+    bowlerRoles: { ...bowlRoles, ...(savedMeta.bowlerRoles || {}) },
+    venue: sess?.venue || 'nets',
+    rotationMode: savedMeta.rotationMode || 'auto',
+    nets: Number(savedMeta.nets) || 2,
+    targetStintMin: Number(savedMeta.targetStintMin) || 0,
+    padUpLeadMin: Number(savedMeta.padUpLeadMin) || 3
+  });
+  return {
+    plan,
+    players: finalPlayers,
+    batRoles: { ...batRoles, ...(savedMeta.roles || {}) },
+    bowlRoles: { ...bowlRoles, ...(savedMeta.bowlerRoles || {}) }
+  };
 }
 
 function buildRunSheetText(team, session) {
@@ -3493,7 +3590,30 @@ export function createCoachingHub(container, {
           const inboxNotes = getTeamScratchpadText(activeTeam).trim();
           const shouldMove = Boolean(inboxNotes && ch.moveNotesOnCreate);
           const mergedPrep = combinePrepNotes(shouldMove ? inboxNotes : '', ch.aiDraftInputs.memo.trim());
-          const newSess = {
+          const attachAutoRotations = (sessObj) => {
+            const bundle = buildAutoRotationBundle(sessObj, activeTeam, activeDetail);
+            if (!bundle || !Object.keys(bundle.plan?.blockPlans || {}).length) return sessObj;
+            const nextM = (sessObj.modules || []).map((modItem, i) => (
+              bundle.plan.blockPlans[i] ? { ...modItem, rotationPlan: bundle.plan.blockPlans[i] } : modItem
+            ));
+            return {
+              ...sessObj,
+              modules: nextM,
+              battingScheduleMeta: {
+                ...(sessObj.battingScheduleMeta || {}),
+                rotationMode: sessObj.battingScheduleMeta?.rotationMode || 'auto',
+                nets: Number(sessObj.battingScheduleMeta?.nets) || 2,
+                targetStintMin: Number(sessObj.battingScheduleMeta?.targetStintMin) || 0,
+                padUpLeadMin: Number(sessObj.battingScheduleMeta?.padUpLeadMin) || 3,
+                roles: bundle.batRoles,
+                bowlerRoles: bundle.bowlRoles,
+                attending: bundle.players,
+                players: bundle.players
+              }
+            };
+          };
+
+          const newSess = attachAutoRotations({
             id: makeId('ttp'),
             date: ch.aiDraftDate || getTodayISO(),
             title: res.title,
@@ -3504,7 +3624,7 @@ export function createCoachingHub(container, {
             modules: res.modules,
             prepNotes: mergedPrep,
             reviewNotes: ''
-          };
+          });
           const saved = await saveTeamTrainingPlan(activeTeam, [newSess, ...activeTeam.trainingSessions], shouldMove ? '' : activeTeam.scratchpad);
           upsertTeamLocal(saved);
           if (shouldMove) ch.scratchpadDrafts.delete(teamKeyLower);
@@ -3526,20 +3646,38 @@ export function createCoachingHub(container, {
             const inboxNotes = getTeamScratchpadText(activeTeam).trim();
             const shouldMove = Boolean(inboxNotes && ch.moveNotesOnCreate);
             const incomingPrep = combinePrepNotes(shouldMove ? inboxNotes : '', ch.aiDraftInputs.memo.trim());
-            const nextSessions = activeTeam.trainingSessions.map((s) => (
-              s.id === activeSess.id
-                ? {
-                  ...s,
-                  title: s.title || res.title,
-                  targetMin: res.targetMin,
-                  venue: res.venue,
-                  level: res.level,
-                  coachesCount: res.coachesCount || ch.aiDraftInputs.coachesCount || s.coachesCount || 1,
-                  modules: res.modules,
-                  prepNotes: incomingPrep ? combinePrepNotes(s.prepNotes, incomingPrep) : (s.prepNotes || '')
+            const nextSessions = activeTeam.trainingSessions.map((s) => {
+              if (s.id !== activeSess.id) return s;
+              const updatedBase = {
+                ...s,
+                title: s.title || res.title,
+                targetMin: res.targetMin,
+                venue: res.venue,
+                level: res.level,
+                coachesCount: res.coachesCount || ch.aiDraftInputs.coachesCount || s.coachesCount || 1,
+                modules: res.modules,
+                prepNotes: incomingPrep ? combinePrepNotes(s.prepNotes, incomingPrep) : (s.prepNotes || '')
+              };
+              const bundle = buildAutoRotationBundle(updatedBase, activeTeam, activeDetail);
+              if (!bundle || !Object.keys(bundle.plan?.blockPlans || {}).length) return updatedBase;
+              return {
+                ...updatedBase,
+                modules: updatedBase.modules.map((modItem, i) => (
+                  bundle.plan.blockPlans[i] ? { ...modItem, rotationPlan: bundle.plan.blockPlans[i] } : modItem
+                )),
+                battingScheduleMeta: {
+                  ...(s.battingScheduleMeta || {}),
+                  rotationMode: s.battingScheduleMeta?.rotationMode || 'auto',
+                  nets: Number(s.battingScheduleMeta?.nets) || 2,
+                  targetStintMin: Number(s.battingScheduleMeta?.targetStintMin) || 0,
+                  padUpLeadMin: Number(s.battingScheduleMeta?.padUpLeadMin) || 3,
+                  roles: bundle.batRoles,
+                  bowlerRoles: bundle.bowlRoles,
+                  attending: bundle.players,
+                  players: bundle.players
                 }
-                : s
-            ));
+              };
+            });
             const saved = await saveTeamTrainingPlan(activeTeam, nextSessions, shouldMove ? '' : activeTeam.scratchpad);
             upsertTeamLocal(saved);
             if (shouldMove) ch.scratchpadDrafts.delete(teamKeyLower);
@@ -3565,7 +3703,17 @@ export function createCoachingHub(container, {
       sheet.className = 'brief-expand-panel';
 
       const mods = Array.isArray(activeSess.modules) ? activeSess.modules : [];
-      const timeline = computeSessionTimeline(activeSess);
+      const hasUnplannedBatBlock = mods.some((m) => isBattingOpportunityModule(m) && !m?.rotationPlan?.rounds?.length);
+      const autoBundle = hasUnplannedBatBlock ? buildAutoRotationBundle(activeSess, activeTeam, activeDetail) : null;
+      const effectiveMods = autoBundle
+        ? mods.map((m, i) => (
+            (!m?.rotationPlan?.rounds?.length && autoBundle.plan?.blockPlans?.[i])
+              ? { ...m, rotationPlan: { ...autoBundle.plan.blockPlans[i], isAutoPreview: true } }
+              : m
+          ))
+        : mods;
+      const effectiveSess = autoBundle ? { ...activeSess, modules: effectiveMods } : activeSess;
+      const timeline = computeSessionTimeline(effectiveSess);
       const schedMin = timeline.maxEndMin;
       const targetMin = timeline.targetMin;
       const squadForViews = (Array.isArray(activeSess.battingScheduleMeta?.attending) && activeSess.battingScheduleMeta.attending.length)
@@ -3630,7 +3778,7 @@ export function createCoachingHub(container, {
       copyBtn.className = 'btn';
       copyBtn.textContent = 'Copy Run-Sheet';
       copyBtn.addEventListener('click', async () => {
-        const txt = buildRunSheetText(activeTeam, activeSess);
+        const txt = buildRunSheetText(activeTeam, effectiveSess);
         try {
           await navigator.clipboard.writeText(txt);
           onToast?.('Run-sheet copied to clipboard');
@@ -3898,6 +4046,7 @@ export function createCoachingHub(container, {
           return merged;
         };
 
+        let schedRotMode = savedMeta.rotationMode || 'auto';
         let schedNets = Number(savedMeta.nets) || 2;
         let schedStint = Number(savedMeta.targetStintMin) || 0; // 0 = auto 10-15m
         let schedLead = Number(savedMeta.padUpLeadMin) || 3;
@@ -3915,19 +4064,43 @@ export function createCoachingHub(container, {
           const ctrls = document.createElement('div');
           ctrls.className = 'rot-controls-row';
 
-          const netSel = document.createElement('select');
-          netSel.className = 'ctrl-select';
-          for (const n of [1, 2, 3, 4]) {
+          const rotModeSel = document.createElement('select');
+          rotModeSel.className = 'ctrl-select';
+          const isCentreSess = String(activeSess.venue || '').toLowerCase() === 'centre_wicket';
+          for (const [val, lbl] of [
+            ['auto', isCentreSess ? 'Rotation: Auto (Centre Wicket Pairs)' : 'Rotation: Auto (Nets / Pairs)'],
+            ['pairs', 'Rotation: Centre Wicket (Pairs)'],
+            ['nets', 'Rotation: Nets (1 batter/net)']
+          ]) {
             const o = document.createElement('option');
-            o.value = String(n);
-            o.textContent = `${n} Net${n > 1 ? 's' : ''} / Lane${n > 1 ? 's' : ''}`;
-            if (schedNets === n) o.selected = true;
-            netSel.appendChild(o);
+            o.value = val;
+            o.textContent = lbl;
+            if (schedRotMode === val) o.selected = true;
+            rotModeSel.appendChild(o);
           }
-          netSel.addEventListener('change', () => {
-            schedNets = Number(netSel.value) || 2;
+          rotModeSel.addEventListener('change', () => {
+            schedRotMode = rotModeSel.value || 'auto';
             renderSessSchedBody();
           });
+          ctrls.appendChild(rotModeSel);
+
+          const showNetsPicker = schedRotMode === 'nets' || (schedRotMode === 'auto' && !isCentreSess);
+          if (showNetsPicker) {
+            const netSel = document.createElement('select');
+            netSel.className = 'ctrl-select';
+            for (const n of [1, 2, 3, 4]) {
+              const o = document.createElement('option');
+              o.value = String(n);
+              o.textContent = `${n} Net${n > 1 ? 's' : ''} / Lane${n > 1 ? 's' : ''}`;
+              if (schedNets === n) o.selected = true;
+              netSel.appendChild(o);
+            }
+            netSel.addEventListener('change', () => {
+              schedNets = Number(netSel.value) || 2;
+              renderSessSchedBody();
+            });
+            ctrls.appendChild(netSel);
+          }
 
           const shufSessBtn = document.createElement('button');
           shufSessBtn.type = 'button';
@@ -3970,7 +4143,7 @@ export function createCoachingHub(container, {
             renderSessSchedBody();
           });
 
-          ctrls.append(netSel, stintSel, leadSel, shufSessBtn);
+          ctrls.append(stintSel, leadSel, shufSessBtn);
           panel.appendChild(ctrls);
 
           const hint = document.createElement('div');
@@ -4028,6 +4201,7 @@ export function createCoachingHub(container, {
             playerRoles: schedRoles,
             bowlerRoles: schedBowlRoles,
             venue: activeSess.venue || 'nets',
+            rotationMode: schedRotMode,
             nets: schedNets,
             targetStintMin: schedStint,
             padUpLeadMin: schedLead
@@ -4075,6 +4249,7 @@ export function createCoachingHub(container, {
             const nextPlayerPlans = mergeCentralRolesIntoPlayerPlans(schedRoles, schedBowlRoles);
             await saveModules(nextMods, `Applied schedule & saved central team roles (${sessPlan.summary})`, {
               battingScheduleMeta: {
+                rotationMode: schedRotMode,
                 nets: schedNets,
                 targetStintMin: schedStint,
                 padUpLeadMin: schedLead,
@@ -4551,8 +4726,16 @@ export function createCoachingHub(container, {
               ...(Array.isArray(m.rotationPlan?.players) ? m.rotationPlan.players : [])
             ].map((x) => String(x || '').trim()).filter(Boolean)));
 
-            let draftMode = m.rotationPlan?.mode || (String(m.category || '').toLowerCase() === 'match' ? 'pairs' : 'nets');
+            const isCentreSessBlock = String(activeSess.venue || '').toLowerCase() === 'centre_wicket';
+            const isCentreText = /centre[\s-]*wicket/i.test(`${m.title || ''} ${m.setup || ''}`);
+            let draftMode = m.rotationPlan?.mode
+              || ((isCentreSessBlock || isCentreText || String(m.category || '').toLowerCase() === 'match') ? 'pairs' : 'nets');
             let draftNets = m.rotationPlan?.nets || 2;
+            const blockRoleMaps = buildTeamRoleMaps(activeTeam, activeDetail, squadPool);
+            const blockBowlerRoles = {
+              ...blockRoleMaps.bowlRoles,
+              ...(activeSess.battingScheduleMeta?.bowlerRoles || {})
+            };
             const shuffledSquad = [...squadPool];
             for (let k = shuffledSquad.length - 1; k > 0; k--) {
               const j = Math.floor(Math.random() * (k + 1));
@@ -4570,7 +4753,8 @@ export function createCoachingHub(container, {
               wrapT.className = 'rot-table-wrap';
               const tbl = document.createElement('table');
               tbl.className = 'rot-table';
-              tbl.innerHTML = `<thead><tr><th>Round & Time</th><th>Batting Now</th><th>Pad Up (${leadM}m Early)</th><th>Bowling / Fielding</th><th>Strip Pads</th></tr></thead>`;
+              const bowlColTitle = plan.mode === 'pairs' ? 'Bowling / Fielding' : 'Bowling (Nets)';
+              tbl.innerHTML = `<thead><tr><th>Round & Time</th><th>Batting Now</th><th>Pad Up (${leadM}m Early)</th><th>${bowlColTitle}</th><th>Strip Pads</th></tr></thead>`;
               const tb = document.createElement('tbody');
               if (plan.preBlockPadUp?.length) {
                 const tr0 = document.createElement('tr');
@@ -4610,28 +4794,48 @@ export function createCoachingHub(container, {
             const renderRotBody = () => {
               rotBody.innerHTML = '';
               if (!editingRot && m.rotationPlan?.rounds?.length) {
+                const isAuto = Boolean(m.rotationPlan.isAutoPreview);
                 const headR = document.createElement('div');
                 headR.className = 'rot-controls-row';
                 const sumTxt = document.createElement('span');
                 sumTxt.className = 'kpi-sub';
-                sumTxt.textContent = m.rotationPlan.summary || '';
+                sumTxt.textContent = isAuto
+                  ? `Auto Schedule · ${m.rotationPlan.summary || ''}`
+                  : (m.rotationPlan.summary || '');
+                headR.appendChild(sumTxt);
+                if (isAuto) {
+                  const lockBtn = document.createElement('button');
+                  lockBtn.type = 'button';
+                  lockBtn.className = 'btn btn-primary btn-sm';
+                  lockBtn.textContent = 'Lock / Save';
+                  lockBtn.title = 'Save this auto-generated rotation & pad-up schedule onto the session';
+                  lockBtn.addEventListener('click', () => {
+                    const { isAutoPreview, ...cleanPlan } = m.rotationPlan;
+                    const nextMods = mods.map((x, i) => (i === idx ? { ...x, rotationPlan: cleanPlan } : x));
+                    saveModules(nextMods, 'Rotation schedule locked & saved');
+                  });
+                  headR.appendChild(lockBtn);
+                }
                 const edBtn = document.createElement('button');
                 edBtn.type = 'button';
                 edBtn.className = 'btn btn-sm';
-                edBtn.textContent = 'Edit Attendance / Nets';
+                edBtn.textContent = 'Edit Attendance / Rotation';
                 edBtn.addEventListener('click', () => {
                   editingRot = true;
                   renderRotBody();
                 });
-                const clrBtn = document.createElement('button');
-                clrBtn.type = 'button';
-                clrBtn.className = 'btn btn-sm btn-danger-soft';
-                clrBtn.textContent = 'Clear';
-                clrBtn.addEventListener('click', () => {
-                  const nextMods = mods.map((x, i) => (i === idx ? { ...x, rotationPlan: null } : x));
-                  saveModules(nextMods, 'Rotation schedule cleared');
-                });
-                headR.append(sumTxt, edBtn, clrBtn);
+                headR.appendChild(edBtn);
+                if (!isAuto) {
+                  const clrBtn = document.createElement('button');
+                  clrBtn.type = 'button';
+                  clrBtn.className = 'btn btn-sm btn-danger-soft';
+                  clrBtn.textContent = 'Clear';
+                  clrBtn.addEventListener('click', () => {
+                    const nextMods = mods.map((x, i) => (i === idx ? { ...x, rotationPlan: null } : x));
+                    saveModules(nextMods, 'Rotation schedule cleared');
+                  });
+                  headR.appendChild(clrBtn);
+                }
                 rotBody.append(headR, buildTableEl(m.rotationPlan));
                 return;
               }
@@ -4736,9 +4940,13 @@ export function createCoachingHub(container, {
               const activePlayers = draftOrder.filter((p) => selectedSet.has(p));
               const previewPlan = buildNetRotationSchedule({
                 players: activePlayers,
+                bowlerRoles: blockBowlerRoles,
                 durationMin: dur,
                 mode: draftMode,
-                nets: draftNets
+                nets: draftNets,
+                padUpLeadMin: Number(activeSess.battingScheduleMeta?.padUpLeadMin) || 3,
+                blockRole: classifyBlockOrderRole(m),
+                bowlingFocus: classifyBlockBowlingFocus(m)
               });
               const pSum = document.createElement('div');
               pSum.className = 'kpi-sub';
@@ -4789,11 +4997,16 @@ export function createCoachingHub(container, {
           lActs.className = 'btn-group';
           const rebuildRotForDur = (modObj, newDur) => {
             if (!modObj?.rotationPlan?.players?.length) return modObj.rotationPlan || null;
+            const roleMaps = buildTeamRoleMaps(activeTeam, activeDetail, modObj.rotationPlan.players);
             return buildNetRotationSchedule({
               players: modObj.rotationPlan.players,
+              bowlerRoles: { ...roleMaps.bowlRoles, ...(activeSess.battingScheduleMeta?.bowlerRoles || {}) },
               durationMin: newDur,
               mode: modObj.rotationPlan.mode,
-              nets: modObj.rotationPlan.nets
+              nets: modObj.rotationPlan.nets,
+              padUpLeadMin: modObj.rotationPlan.padUpLeadMin || 3,
+              blockRole: modObj.rotationPlan.blockRole || classifyBlockOrderRole(modObj),
+              bowlingFocus: modObj.rotationPlan.bowlingFocus || classifyBlockBowlingFocus(modObj)
             });
           };
           const minus5 = document.createElement('button');

@@ -149,16 +149,36 @@ export function computeSessionTimeline(session = {}) {
           moduleId: it.id
         });
       }
-    } else if (it.kit === 'full_kit' && it.startMin > 0 && !isAlreadyBuffered(it.startMin)) {
-      const pStart = Math.max(0, it.startMin - 3);
-      padUpOverlays.push({
-        startMin: pStart,
-        endMin: it.startMin,
-        players: [],
-        label: `Staggered Pad-Up (-3m) for ${it.title}`,
-        forTitle: it.title,
-        moduleId: it.id
-      });
+    } else if (it.kit === 'full_kit') {
+      const leadMin = 3;
+      if (it.startMin > 0) {
+        const pStart = Math.max(0, it.startMin - leadMin);
+        padUpOverlays.push({
+          startMin: pStart,
+          endMin: it.startMin,
+          players: [],
+          label: `Pad Up Pair 1 (-${leadMin}m) for ${it.title}`,
+          forTitle: it.title,
+          moduleId: it.id
+        });
+      }
+      // For multi-round full-kit blocks (>= 18m), add staggered intra-block pad-up cues every ~10-12m
+      if (it.durationMin >= 18) {
+        const estRounds = Math.max(2, Math.min(4, Math.round(it.durationMin / 11)));
+        const stepMin = it.durationMin / estRounds;
+        for (let r = 1; r < estRounds; r++) {
+          const rEnd = it.startMin + (r * stepMin);
+          const pStart = Math.max(it.startMin, rEnd - leadMin);
+          padUpOverlays.push({
+            startMin: pStart,
+            endMin: rEnd,
+            players: [],
+            label: `Pad Up R${r + 1} (-${leadMin}m) · ${it.title}`,
+            forTitle: `${it.title} R${r + 1}`,
+            moduleId: it.id
+          });
+        }
+      }
     }
   }
 
