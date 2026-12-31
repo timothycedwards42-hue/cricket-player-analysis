@@ -1336,6 +1336,29 @@ export async function updateClipMetadata(
   };
 }
 
+export async function bulkUpdateClipDates(clipsToUpdate, dateKey) {
+  const cleanDate = String(dateKey || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error('Pick a valid recorded date (YYYY-MM-DD).');
+  }
+  const list = Array.isArray(clipsToUpdate) ? clipsToUpdate.filter((c) => c && c.id) : [];
+  if (!list.length) return [];
+
+  const updated = [];
+  for (const clip of list) {
+    const timeMatch = String(clip.fileStamp || '').match(/(\d{2}:\d{2})/);
+    const timePart = timeMatch ? timeMatch[1] : '12:00';
+    const nextFileStamp = `${cleanDate} ${timePart}`;
+    const { error } = await supabase
+      .from(SUPABASE_TABLE)
+      .update({ file_stamp: nextFileStamp })
+      .eq('id', clip.id);
+    if (error) throw error;
+    updated.push({ id: clip.id, dateKey: cleanDate, fileStamp: nextFileStamp });
+  }
+  return updated;
+}
+
 export async function deleteStoredClip(sessionId) {
   if (!sessionId) throw new Error('Missing clip ID.');
   const { error } = await supabase

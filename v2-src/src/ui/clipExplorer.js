@@ -256,9 +256,18 @@ function buildSparklineSvg(ratedChrono, onOpenClip) {
   return svg;
 }
 
-export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSelectDiscipline }) {
+export function createClipExplorer(container, {
+  onOpenClip,
+  onCompareSplit,
+  onSelectDiscipline,
+  onBulkUpdateClipDates,
+  onToast
+}) {
   let currentState = null;
   let lastPlayer = '';
+  let batchDateOpen = false;
+  let batchDateValue = '';
+  let batchDateBusy = false;
   const filters = {
     search: '',
     selectedFlagKey: '',
@@ -715,7 +724,101 @@ export function createClipExplorer(container, { onOpenClip, onCompareSplit, onSe
 
     controlsRow2.append(toneSeg, srcSeg, themeSel, toggleFlagged, toggleRated, toggleNotes);
 
+    if (typeof onBulkUpdateClipDates === 'function' && matching.length > 0) {
+      const fixDatesBtn = document.createElement('button');
+      fixDatesBtn.type = 'button';
+      fixDatesBtn.className = `btn${batchDateOpen ? ' btn-primary' : ''}`;
+      fixDatesBtn.textContent = batchDateOpen ? 'Close Fix Dates' : 'Fix Dates';
+      fixDatesBtn.title = 'Bulk-correct the recorded date on all currently filtered clips';
+      fixDatesBtn.addEventListener('click', () => {
+        batchDateOpen = !batchDateOpen;
+        if (batchDateOpen && !batchDateValue) {
+          batchDateValue = (filters.dateFilter !== 'all' && /^\d{4}-\d{2}-\d{2}$/.test(filters.dateFilter))
+            ? filters.dateFilter
+            : (matching[0]?.clip?.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(matching[0].clip.dateKey)
+                ? matching[0].clip.dateKey
+                : getLocalTodayDateKey());
+        }
+        render();
+      });
+      controlsRow2.appendChild(fixDatesBtn);
+    }
+
     bar.append(barTop, controls, controlsRow2);
+
+    if (batchDateOpen && typeof onBulkUpdateClipDates === 'function' && matching.length > 0) {
+      const bdRow = document.createElement('div');
+      bdRow.className = 'explorer-controls explorer-controls-sub';
+      bdRow.style.cssText = 'padding:8px 10px; border-radius:8px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.35);';
+
+      const bdLbl = document.createElement('span');
+      bdLbl.className = 'section-label';
+      bdLbl.textContent = `Set Recorded Date for ${matching.length} Shown Clip${matching.length === 1 ? '' : 's'}`;
+
+      const bdInput = document.createElement('input');
+      bdInput.type = 'date';
+      bdInput.className = 'ctrl-input';
+      bdInput.style.maxWidth = '170px';
+      bdInput.value = batchDateValue || getLocalTodayDateKey();
+      bdInput.disabled = batchDateBusy;
+      bdInput.addEventListener('input', () => {
+        batchDateValue = bdInput.value;
+      });
+
+      const fileIn = document.createElement('input');
+      fileIn.type = 'file';
+      fileIn.accept = 'video/*,.mov,.mp4,.m4v';
+      fileIn.style.display = 'none';
+      fileIn.addEventListener('change', async () => {
+        const f = fileIn.files?.[0];
+        fileIn.value = '';
+        if (!f) return;
+        const info = await extractRecordedDateFromVideoFile(f);
+        if (info?.dateKey) {
+          batchDateValue = info.dateKey;
+          bdInput.value = info.dateKey;
+          onToast?.(info.source === 'video'
+            ? `Read recorded date ${info.dateKey} from video metadata`
+            : `Inferred date ${info.dateKey} (${info.source})`);
+        }
+      });
+
+      const readVidBtn = document.createElement('button');
+      readVidBtn.type = 'button';
+      readVidBtn.className = 'btn';
+      readVidBtn.textContent = 'Read from Video';
+      readVidBtn.title = 'Pick the original iPhone .mov/.mp4 video to auto-fill its recorded date';
+      readVidBtn.disabled = batchDateBusy;
+      readVidBtn.addEventListener('click', () => fileIn.click());
+
+      const applyBdBtn = document.createElement('button');
+      applyBdBtn.type = 'button';
+      applyBdBtn.className = 'btn btn-primary';
+      applyBdBtn.textContent = batchDateBusy
+        ? 'Updating...'
+        : `Update ${matching.length} Clip${matching.length === 1 ? '' : 's'}`;
+      applyBdBtn.disabled = batchDateBusy;
+      applyBdBtn.addEventListener('click', async () => {
+        const targetDate = String(bdInput.value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+          onToast?.('Pick a valid recorded date first.');
+          return;
+        }
+        batchDateBusy = true;
+        render();
+        try {
+          await onBulkUpdateClipDates(matching.map((m) => m.clip), targetDate);
+          if (filters.dateFilter !== 'all') filters.dateFilter = targetDate;
+          batchDateOpen = false;
+        } finally {
+          batchDateBusy = false;
+          render();
+        }
+      });
+
+      bdRow.append(bdLbl, bdInput, readVidBtn, fileIn, applyBdBtn);
+      bar.appendChild(bdRow);
+    }
 
     // Compact single-row Top 5 recurring themes
     if (cloudItems.length) {

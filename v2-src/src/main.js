@@ -14,7 +14,8 @@ import {
   saveSessionAiSummary,
   savePlayerTrainingPlan,
   logDrillPractice,
-  fetchClipRowForBatch
+  fetchClipRowForBatch,
+  bulkUpdateClipDates
 } from './data/supabaseClient.js';
 import {
   resolveAccessSession,
@@ -485,7 +486,35 @@ const clipExplorer = createClipExplorer(explorerMount, {
   },
   onSelectDiscipline: (disc) => {
     handlers.onSelectDiscipline(disc);
-  }
+  },
+  onBulkUpdateClipDates: async (clipsToUpdate, newDateKey) => {
+    const caps = getAudienceCapabilities(state.audienceMode);
+    if (!caps.canEditMetadata) {
+      showToast('Switch to Coach mode to edit clip dates.');
+      return;
+    }
+    try {
+      const updatedList = await bulkUpdateClipDates(clipsToUpdate, newDateKey);
+      const byId = new Map(updatedList.map((u) => [u.id, u]));
+      for (const c of (state.workspace?.clips || [])) {
+        const hit = byId.get(c.id);
+        if (hit) {
+          c.dateKey = hit.dateKey;
+          c.fileStamp = hit.fileStamp;
+        }
+      }
+      if (state.selectedDate && state.selectedDate !== 'all') {
+        const stillHas = (state.workspace?.clips || []).some((c) => c.dateKey === state.selectedDate);
+        if (!stillHas) state.selectedDate = newDateKey;
+      }
+      recomputeFilteredClips();
+      renderAll();
+      showToast(`Updated recorded date to ${newDateKey} on ${updatedList.length} clip${updatedList.length === 1 ? '' : 's'}`);
+    } catch (err) {
+      showToast(`Failed to update clip dates: ${err?.message || err}`);
+    }
+  },
+  onToast: (msg) => showToast(msg)
 });
 
 function syncDirectoryClip(clipObj) {

@@ -14,9 +14,22 @@ export function fmtMinSecShort(sec) {
   return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
-export function inferDateFromFile(file) {
-  const name = String(file?.name || '');
-  const ymd = name.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/);
+function toLocalDateKey(dt) {
+  if (!dt || Number.isNaN(dt.getTime())) return '';
+  const y = dt.getFullYear();
+  if (y < 2000 || y > 2040) return '';
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getLocalTodayDateKey() {
+  return toLocalDateKey(new Date()) || new Date().toISOString().slice(0, 10);
+}
+
+function inferDateFromFilename(name) {
+  const s = String(name || '');
+  const ymd = s.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})/);
   if (ymd) {
     const [, y, m, d] = ymd;
     const mn = Number(m);
@@ -25,16 +38,159 @@ export function inferDateFromFile(file) {
       return `${y}-${m}-${d}`;
     }
   }
+  return '';
+}
+
+export function inferDateFromFile(file) {
+  const fromName = inferDateFromFilename(file?.name);
+  if (fromName) return fromName;
   if (file?.lastModified && Number.isFinite(file.lastModified)) {
-    const dt = new Date(file.lastModified);
-    if (!Number.isNaN(dt.getTime())) {
-      const y = dt.getFullYear();
-      const m = String(dt.getMonth() + 1).padStart(2, '0');
-      const d = String(dt.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    const fromMod = toLocalDateKey(new Date(file.lastModified));
+    if (fromMod) return fromMod;
+  }
+  return getLocalTodayDateKey();
+}
+
+function readFourCC(view, offset) {
+  return String.fromCharCode(
+    view.getUint8(offset),
+    view.getUint8(offset + 1),
+    view.getUint8(offset + 2),
+    view.getUint8(offset + 3)
+  );
+}
+
+function parseIsoCreationDateFromMoov(bytes) {
+  // Decode as latin1 so ASCII/ISO strings inside QuickTime meta/udta atoms stay intact
+  let text = '';
+  const chunk = 16384;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    text += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + chunk)));
+  }
+
+  // 1. iPhone / QuickTime explicit local creationdate (e.g. "2026-11-15T10:24:12+1100")
+  const appleIdx = text.indexOf('com.apple.quicktime.creationdate');
+  if (appleIdx >= 0) {
+    const windowStr = text.slice(appleIdx, Math.min(text.length, appleIdx + 4000));
+    const m = windowStr.match(/(20\d{2}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:?\d{2}|Z)?)/);
+    if (m) return { dateKey: m[1], rawTimestamp: `${m[1]}T${m[2]}` };
+  }
+
+  // 2. QuickTime ©day atom (\xA9day) followed shortly by an ISO timestamp
+  const dayIdx = text.indexOf('\xA9day');
+  if (dayIdx >= 0) {
+    const windowStr = text.slice(dayIdx, Math.min(text.length, dayIdx + 96));
+    const m = windowStr.match(/(20\d{2}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:?\d{2}|Z)?))?/);
+    if (m) return { dateKey: m[1], rawTimestamp: m[2] ? `${m[1]}T${m[2]}` : m[1] };
+  }
+
+  // 3. Any ISO-8601 timestamp with explicit timezone offset inside moov metadata
+  const anyIso = text.match(/(20\d{2}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}[+-]\d{2}:?\d{2})/);
+  if (anyIso) {
+    return { dateKey: anyIso[1], rawTimestamp: `${anyIso[1]}T${anyIso[2]}` };
+  }
+  return null;
+}
+
+function parseMvhdCreationDate(moovBuf) {
+  const view = new DataView(moovBuf);
+  const len = moovBuf.byteLength;
+  let pos = 8; // skip 'moov' header (8 or 16 handled below)
+  if (len >= 16 && view.getUint32(0) === 1) pos = 16;
+
+  const MAC_EPOCH_OFFSET_SEC = 2082844800; // 1904-01-01 -> 1970-01-01
+  while (pos + 8 <= len) {
+    let size = view.getUint32(pos);
+    const type = readFourCC(view, pos + 4);
+    let hdr = 8;
+    if (size === 1 && pos + 16 <= len) {
+      const hi = view.getUint32(pos + 8);
+      const lo = view.getUint32(pos + 12);
+      size = hi * 4294967296 + lo;
+      hdr = 16;
+    } else if (size === 0) {
+      size = len - pos;
+    }
+    if (size < hdr || pos + size > len) break;
+
+    if (type === 'mvhd' && pos + hdr + 12 <= len) {
+      const version = view.getUint8(pos + hdr);
+      let creationSec = 0;
+      if (version === 1 && pos + hdr + 20 <= len) {
+        const hi = view.getUint32(pos + hdr + 4);
+        const lo = view.getUint32(pos + hdr + 8);
+        creationSec = hi * 4294967296 + lo;
+      } else if (version === 0) {
+        creationSec = view.getUint32(pos + hdr + 4);
+      }
+      if (creationSec > MAC_EPOCH_OFFSET_SEC) {
+        const unixMs = (creationSec - MAC_EPOCH_OFFSET_SEC) * 1000;
+        const dt = new Date(unixMs);
+        const dk = toLocalDateKey(dt);
+        if (dk && dt.getFullYear() >= 2005 && dt.getFullYear() <= 2035) {
+          return { dateKey: dk, rawTimestamp: dt.toISOString() };
+        }
+      }
+    }
+    pos += size;
+  }
+  return null;
+}
+
+/**
+ * Reads the embedded recording date from an MP4/MOV/M4V video file's `moov` atom
+ * (QuickTime `com.apple.quicktime.creationdate`, `©day`, or `mvhd.creation_time`)
+ * without loading the full video stream into memory.
+ */
+export async function extractRecordedDateFromVideoFile(file) {
+  if (file && typeof file.slice === 'function' && file.size > 16) {
+    try {
+      let offset = 0;
+      const total = file.size;
+      let hops = 0;
+      while (offset + 8 <= total && hops < 64) {
+        hops += 1;
+        const hdrBuf = await file.slice(offset, Math.min(total, offset + 16)).arrayBuffer();
+        if (hdrBuf.byteLength < 8) break;
+        const view = new DataView(hdrBuf);
+        let boxSize = view.getUint32(0);
+        const boxType = readFourCC(view, 4);
+        if (boxSize === 1 && hdrBuf.byteLength >= 16) {
+          const hi = view.getUint32(8);
+          const lo = view.getUint32(12);
+          boxSize = hi * 4294967296 + lo;
+        } else if (boxSize === 0) {
+          boxSize = total - offset;
+        }
+        if (boxSize < 8) break;
+
+        if (boxType === 'moov') {
+          const readLen = Math.min(boxSize, 16 * 1024 * 1024);
+          const moovBuf = await file.slice(offset, offset + readLen).arrayBuffer();
+          const isoHit = parseIsoCreationDateFromMoov(new Uint8Array(moovBuf));
+          if (isoHit?.dateKey) {
+            return { dateKey: isoHit.dateKey, source: 'video', rawTimestamp: isoHit.rawTimestamp };
+          }
+          const mvhdHit = parseMvhdCreationDate(moovBuf);
+          if (mvhdHit?.dateKey) {
+            return { dateKey: mvhdHit.dateKey, source: 'video', rawTimestamp: mvhdHit.rawTimestamp };
+          }
+          break;
+        }
+        offset += boxSize;
+      }
+    } catch {
+      // Fall through to filename / lastModified
     }
   }
-  return new Date().toISOString().slice(0, 10);
+
+  const fromName = inferDateFromFilename(file?.name);
+  if (fromName) return { dateKey: fromName, source: 'filename', rawTimestamp: '' };
+  if (file?.lastModified && Number.isFinite(file.lastModified)) {
+    const fromMod = toLocalDateKey(new Date(file.lastModified));
+    if (fromMod) return { dateKey: fromMod, source: 'modified', rawTimestamp: '' };
+  }
+  return { dateKey: getLocalTodayDateKey(), source: 'today', rawTimestamp: '' };
 }
 
 export async function checkYtBridgeHealth() {

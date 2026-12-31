@@ -536,14 +536,30 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   roleField.appendChild(roleSel);
 
   const dateField = el('label', 'ai-field');
-  dateField.appendChild(el('span', 'section-label', 'Session Date'));
+  const dateLabelEl = el('span', 'section-label', 'Recorded Date');
+  dateField.appendChild(dateLabelEl);
   const dateIn = el('input', 'ctrl-input');
   dateIn.type = 'date';
-  dateIn.value = new Date().toISOString().slice(0, 10);
+  dateIn.value = getLocalTodayDateKey();
   dateIn.addEventListener('input', () => {
     saveDateUserEdited = true;
+    dateLabelEl.textContent = 'Recorded Date (manual)';
   });
   dateField.appendChild(dateIn);
+
+  function syncDateLabelForSource(src) {
+    if (saveDateUserEdited) {
+      dateLabelEl.textContent = 'Recorded Date (manual)';
+      return;
+    }
+    if (src?.dateSource === 'video') {
+      dateLabelEl.textContent = 'Recorded Date (from video)';
+    } else if (src?.dateSource === 'filename') {
+      dateLabelEl.textContent = 'Recorded Date (from filename)';
+    } else {
+      dateLabelEl.textContent = 'Recorded Date';
+    }
+  }
 
   const tagField = el('label', 'ai-field');
   tagField.appendChild(el('span', 'section-label', 'Tag / Shot (optional)'));
@@ -1213,9 +1229,11 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     videoEl.src = src.url;
     videoEl.playbackRate = Number(speedSel.value) || 1;
     videoEl.load();
-    if (!saveDateUserEdited && src.dateKey) {
+    if (src.dateKey) {
+      saveDateUserEdited = false;
       dateIn.value = src.dateKey;
     }
+    syncDateLabelForSource(src);
     renderSourcePills();
     updateTrimUi();
     updateControlsEnabled();
@@ -1273,10 +1291,20 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
         url,
         name: file.name || 'video.mp4',
         duration: 0,
-        dateKey: inferDateFromFile(file)
+        dateKey: inferDateFromFile(file),
+        dateSource: 'pending'
       };
       sources.push(src);
       if (!firstAddedId) firstAddedId = id;
+      extractRecordedDateFromVideoFile(file).then((info) => {
+        if (!info?.dateKey) return;
+        src.dateKey = info.dateKey;
+        src.dateSource = info.source || 'modified';
+        if (activeSourceId === src.id && !saveDateUserEdited) {
+          dateIn.value = src.dateKey;
+          syncDateLabelForSource(src);
+        }
+      }).catch(() => {});
     }
     renderSourcePills();
     if (firstAddedId) activateSource(firstAddedId);
@@ -1859,7 +1887,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     const result = await createStoredClip({
       playerName: targetPlayer,
       role: roleSel.value,
-      dateKey: dateIn.value || new Date().toISOString().slice(0, 10),
+      dateKey: dateIn.value || getLocalTodayDateKey(),
       sessionTag: tagIn.value.trim(),
       note: noteIn.value.trim(),
       handedness: matchesContextPlayer ? (defaultProfile?.handedness || '') : '',
@@ -2295,7 +2323,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       if (state.discipline === 'bowling' || state.discipline === 'batting') {
         roleSel.value = state.discipline;
       }
-      if (state.selectedDate && state.selectedDate !== 'all' && !saveDateUserEdited) {
+      if (state.selectedDate && state.selectedDate !== 'all' && !saveDateUserEdited && !activeSourceId) {
         dateIn.value = state.selectedDate;
       }
     } else {
