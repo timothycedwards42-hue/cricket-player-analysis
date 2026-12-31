@@ -2085,6 +2085,9 @@ export function createVideoWorkbench(container, {
     if (wb.audience.canAddFlags) stripHead.append(quickOpenFlagLink);
     stripBox.appendChild(stripHead);
 
+    const stripViewport = document.createElement('div');
+    stripViewport.className = 'filmstrip-viewport';
+
     const stripEl = document.createElement('div');
     stripEl.className = 'frame-strip';
     const visibleIndices = wb.frames
@@ -2158,7 +2161,50 @@ export function createVideoWorkbench(container, {
         stripEl.appendChild(card);
       }
     }
-    stripBox.appendChild(stripEl);
+
+    const fLeftArrow = document.createElement('button');
+    fLeftArrow.type = 'button';
+    fLeftArrow.className = 'filmstrip-nav-btn compact left hidden';
+    fLeftArrow.textContent = '‹';
+    fLeftArrow.setAttribute('aria-label', 'Scroll frames left');
+    fLeftArrow.title = 'Scroll frames left';
+
+    const fRightArrow = document.createElement('button');
+    fRightArrow.type = 'button';
+    fRightArrow.className = 'filmstrip-nav-btn compact right hidden';
+    fRightArrow.textContent = '›';
+    fRightArrow.setAttribute('aria-label', 'Scroll frames right');
+    fRightArrow.title = 'Scroll frames right';
+
+    const updateFrameStripArrows = () => {
+      const maxScroll = Math.max(0, stripEl.scrollWidth - stripEl.clientWidth);
+      const canLeft = stripEl.scrollLeft > 2;
+      const canRight = maxScroll > 2 && stripEl.scrollLeft < maxScroll - 2;
+      fLeftArrow.classList.toggle('hidden', !canLeft);
+      fRightArrow.classList.toggle('hidden', !canRight);
+    };
+
+    const scrollFrameStripBy = (dir) => {
+      const step = Math.max(280, Math.round(stripEl.clientWidth * 0.75));
+      stripEl.scrollBy({ left: dir * step, behavior: 'smooth' });
+    };
+
+    fLeftArrow.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      scrollFrameStripBy(-1);
+    });
+    fRightArrow.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      scrollFrameStripBy(1);
+    });
+    stripEl.addEventListener('scroll', updateFrameStripArrows, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const fro = new ResizeObserver(() => updateFrameStripArrows());
+      fro.observe(stripEl);
+    }
+
+    stripViewport.append(fLeftArrow, stripEl, fRightArrow);
+    stripBox.appendChild(stripViewport);
     leftPanel.appendChild(stripBox);
 
     framesToggleBtn.addEventListener('click', () => {
@@ -2166,10 +2212,16 @@ export function createVideoWorkbench(container, {
       setLocalItem('show_frame_strip', wb.showFrameStrip ? '1' : '0');
       framesToggleBtn.classList.toggle('btn-primary', wb.showFrameStrip);
       stripBox.classList.toggle('open', wb.showFrameStrip && wb.frames.length > 0);
-      if (wb.showFrameStrip) refreshActiveFrameOverlays();
+      if (wb.showFrameStrip) {
+        refreshActiveFrameOverlays();
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateFrameStripArrows);
+        else updateFrameStripArrows();
+      }
     });
 
     refreshActiveFrameOverlays();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(updateFrameStripArrows);
+    else updateFrameStripArrows();
 
     // === RIGHT: EVIDENCE-LINKED AI REPORT ===
     const rightPanel = document.createElement('div');
