@@ -3,6 +3,7 @@ import {
   DRAW_TOOL_DEFS,
   DRAW_COLORS,
   DRAW_WIDTHS,
+  mapViewportNormToImageNorm,
   pickRecorderMime,
   drawAnnotationShape,
   drawPendingAngle
@@ -234,22 +235,25 @@ export function createSplitView(container, {
     return { frameIdx: s.leftIdx, rightFrameIdx: s.rightIdx };
   }
 
-  function getNormCanvasPos(cv, ev) {
+  function getNormCanvasPos(cv, ev, surface = '') {
     const rect = cv.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
-    return {
-      x: clamp((ev.clientX - rect.left) / rect.width, 0, 1),
-      y: clamp((ev.clientY - rect.top) / rect.height, 0, 1)
-    };
+    const u = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+    const v = clamp((ev.clientY - rect.top) / rect.height, 0, 1);
+    if (surface === 'left') return mapViewportNormToImageNorm(u, v, s.leftZoom, s.leftPanX, s.leftPanY);
+    if (surface === 'right') return mapViewportNormToImageNorm(u, v, s.rightZoom, s.rightPanX, s.rightPanY);
+    return { x: u, y: v };
   }
 
   function commitDrawDraft() {
     if (!s.drawing || !s.draftShape) return;
     const d = s.draftShape;
+    const surf = d.surface;
+    const z = surf === 'left' ? Math.max(1, s.leftZoom) : (surf === 'right' ? Math.max(1, s.rightZoom) : 1);
+    const minDist = 0.005 / z;
     const valid = d.type === 'pen'
       ? (Array.isArray(d.points) && d.points.length >= 2)
-      : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > 0.005);
-    const surf = d.surface;
+      : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > minDist);
     s.drawing = false;
     s.draftShape = null;
     if (valid) {
@@ -273,7 +277,7 @@ export function createSplitView(container, {
       commitDrawDraft();
       return true;
     }
-    const p = getNormCanvasPos(cv, ev);
+    const p = getNormCanvasPos(cv, ev, surface);
     if (!p) return true;
     if (phase === 'down') {
       if (s.drawTool === 'plumb') {
@@ -804,7 +808,13 @@ export function createSplitView(container, {
     ctx.clearRect(0, 0, iw, ih);
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, iw, ih);
     const surf = isLeft ? 'split-left' : 'split-right';
+    ctx.save();
+    if (sw < iw || sh < ih) {
+      ctx.scale(iw / sw, ih / sh);
+      ctx.translate(-sx, -sy);
+    }
     drawAnnotationsForSurface(ctx, iw, ih, isLeft ? 'left' : 'right');
+    ctx.restore();
     drawLaserOnCtx(ctx, iw, ih, localLaser, surf);
     drawLaserOnCtx(ctx, iw, ih, remoteLaser, surf);
     fitCanvas(wrap, cv, img, s.mode, s.pickersCollapsed);

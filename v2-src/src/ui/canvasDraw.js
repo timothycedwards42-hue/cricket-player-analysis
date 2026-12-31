@@ -22,6 +22,23 @@ export const DRAW_WIDTHS = [
   [2.3, 'Bold']
 ];
 
+export function mapViewportNormToImageNorm(u, v, zoom = 1, panX = 0.5, panY = 0.5) {
+  const clamp01 = (val) => Math.max(0, Math.min(1, Number(val) || 0));
+  const nu = clamp01(u);
+  const nv = clamp01(v);
+  const z = Math.max(1, Number(zoom) || 1);
+  if (z <= 1) return { x: nu, y: nv };
+  const half = 0.5 / z;
+  const px = Math.max(half, Math.min(1 - half, Number.isFinite(Number(panX)) ? Number(panX) : 0.5));
+  const py = Math.max(half, Math.min(1 - half, Number.isFinite(Number(panY)) ? Number(panY) : 0.5));
+  const normSx = Math.max(0, Math.min(1 - 1 / z, px - half));
+  const normSy = Math.max(0, Math.min(1 - 1 / z, py - half));
+  return {
+    x: clamp01(normSx + nu / z),
+    y: clamp01(normSy + nv / z)
+  };
+}
+
 export function pickRecorderMime() {
   if (typeof MediaRecorder === 'undefined') return { mimeType: '', ext: 'webm' };
   const candidates = [

@@ -12,6 +12,7 @@ import { findBestModelClipForFinding, getIdealClipAutoLabel } from '../data/idea
 import { getAudienceCapabilities, isRecordingVisibleToAudience } from '../data/audience.js';
 import { renderCommentThread, createCommentId, extractLegacyClipNotes, getCommentAuthor } from './commentThread.js';
 import { renderRecordingsList } from './recordingsList.js';
+import { mapViewportNormToImageNorm } from './canvasDraw.js';
 
 function shortenFlagLabel(raw) {
   const cleaned = String(raw || '').replace(/[^\w\s/'’-]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -617,6 +618,11 @@ export function createVideoWorkbench(container, {
       ctx.restore();
     };
 
+    ctx.save();
+    if (z > 1) {
+      ctx.scale(iw / sw, ih / sh);
+      ctx.translate(-sx, -sy);
+    }
     for (const d of wb.drawings) {
       if (d.frameIdx !== null && d.frameIdx !== undefined && d.frameIdx !== wb.frameIdx) continue;
       drawShape(d, false);
@@ -639,6 +645,7 @@ export function createVideoWorkbench(container, {
         ctx.restore();
       }
     }
+    ctx.restore();
 
     const drawLaserDot = (laser) => {
       if (!laser || !laser.active) return;
@@ -1106,15 +1113,20 @@ export function createVideoWorkbench(container, {
         y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height))
       };
     };
+    const getDrawNormPos = (ev) => {
+      const vp = getNormPos(ev);
+      return mapViewportNormToImageNorm(vp.x, vp.y, wb.zoom, wb.panX, wb.panY);
+    };
     const commitDraft = () => {
       if (!wb.draftShape) {
         wb.drawing = false;
         return;
       }
       const d = wb.draftShape;
+      const minDist = 0.004 / Math.max(1, wb.zoom || 1);
       const isValid = d.type === 'pen'
         ? (Array.isArray(d.points) && d.points.length >= 2)
-        : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > 0.004);
+        : (Math.hypot((d.x2 ?? d.x1) - d.x1, (d.y2 ?? d.y1) - d.y1) > minDist);
       if (isValid) wb.drawings.push(d);
       wb.drawing = false;
       wb.draftShape = null;
@@ -1167,7 +1179,7 @@ export function createVideoWorkbench(container, {
         return;
       }
       tapStart = null;
-      const p = getNormPos(ev);
+      const p = getDrawNormPos(ev);
       const frameIdx = wb.drawScope === 'frame' ? wb.frameIdx : null;
       if (wb.drawTool === 'plumb') {
         wb.drawings.push({ type: 'plumb', x1: p.x, color: wb.drawColor, widthMul: wb.drawWidth, frameIdx });
@@ -1254,12 +1266,12 @@ export function createVideoWorkbench(container, {
         return;
       }
       if (wb.drawTool === 'angle' && wb.pendingAngle.length > 0) {
-        wb.hoverPoint = getNormPos(ev);
+        wb.hoverPoint = getDrawNormPos(ev);
         drawCanvas();
         return;
       }
       if (!wb.drawing || !wb.draftShape) return;
-      const p = getNormPos(ev);
+      const p = getDrawNormPos(ev);
       if (wb.draftShape.type === 'pen') {
         wb.draftShape.points.push(p);
       } else {
