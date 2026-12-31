@@ -5,6 +5,8 @@ import { renderTrainingPlanPanel, getDrillCategory } from './trainingPlanPanel.j
 import { renderRecordingsList } from './recordingsList.js';
 import { buildClipIndex, findClipsForStat, findClipsForDismissal } from '../data/statVideoBridge.js';
 
+let savedFilmstripScroll = { player: '', left: 0 };
+
 function formatDismissalLabel(raw) {
   const k = String(raw || '').trim().toLowerCase().replace(/\s+/g, '_');
   if (!k) return '';
@@ -1555,6 +1557,9 @@ export function renderCoachBrief(container, state, handlers) {
       : 'No clips match the current filters.';
     stripWrap.appendChild(emp);
   } else {
+    const viewport = document.createElement('div');
+    viewport.className = 'filmstrip-viewport';
+
     const strip = document.createElement('div');
     strip.className = 'filmstrip';
     for (const clip of state.filteredClips) {
@@ -1614,10 +1619,71 @@ export function renderCoachBrief(container, state, handlers) {
       metaRow.append(dt, rightGroup);
       body.append(ct, metaRow);
       btn.append(thumb, body);
-      btn.addEventListener('click', () => handlers.onSelectClip(clip.id));
+      btn.addEventListener('click', () => {
+        savedFilmstripScroll = { player: state.selectedPlayer || '', left: strip.scrollLeft };
+        handlers.onSelectClip(clip.id);
+      });
       strip.appendChild(btn);
     }
-    stripWrap.appendChild(strip);
+
+    const leftArrow = document.createElement('button');
+    leftArrow.type = 'button';
+    leftArrow.className = 'filmstrip-nav-btn left hidden';
+    leftArrow.textContent = '‹';
+    leftArrow.setAttribute('aria-label', 'Scroll clips left');
+    leftArrow.title = 'Scroll clips left';
+
+    const rightArrow = document.createElement('button');
+    rightArrow.type = 'button';
+    rightArrow.className = 'filmstrip-nav-btn right hidden';
+    rightArrow.textContent = '›';
+    rightArrow.setAttribute('aria-label', 'Scroll clips right');
+    rightArrow.title = 'Scroll clips right';
+
+    const updateArrows = () => {
+      const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      const canLeft = strip.scrollLeft > 2;
+      const canRight = maxScroll > 2 && strip.scrollLeft < maxScroll - 2;
+      leftArrow.classList.toggle('hidden', !canLeft);
+      rightArrow.classList.toggle('hidden', !canRight);
+    };
+
+    const scrollByStep = (dir) => {
+      const step = Math.max(392, Math.round(strip.clientWidth * 0.75));
+      strip.scrollBy({ left: dir * step, behavior: 'smooth' });
+    };
+
+    leftArrow.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      scrollByStep(-1);
+    });
+    rightArrow.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      scrollByStep(1);
+    });
+
+    strip.addEventListener('scroll', () => {
+      savedFilmstripScroll = { player: state.selectedPlayer || '', left: strip.scrollLeft };
+      updateArrows();
+    }, { passive: true });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateArrows());
+      ro.observe(strip);
+    }
+
+    viewport.append(leftArrow, strip, rightArrow);
+    stripWrap.appendChild(viewport);
+
+    requestAnimationFrame(() => {
+      if (savedFilmstripScroll.player === (state.selectedPlayer || '') && savedFilmstripScroll.left > 0) {
+        const prevBehavior = strip.style.scrollBehavior;
+        strip.style.scrollBehavior = 'auto';
+        strip.scrollLeft = savedFilmstripScroll.left;
+        strip.style.scrollBehavior = prevBehavior;
+      }
+      updateArrows();
+    });
   }
 
   section.appendChild(stripWrap);

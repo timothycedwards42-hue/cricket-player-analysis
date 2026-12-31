@@ -631,6 +631,10 @@ button {
   box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.7);
 }
 
+.filmstrip-viewport {
+  position: relative;
+}
+
 .filmstrip {
   display: flex;
   align-items: stretch;
@@ -638,6 +642,53 @@ button {
   overflow-x: auto;
   padding-bottom: 6px;
   scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+
+.filmstrip-nav-btn {
+  position: absolute;
+  top: calc(50% - 5px);
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 32px;
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(11, 15, 23, 0.78);
+  backdrop-filter: blur(4px);
+  color: #f8fafc;
+  font-size: 1.45rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.filmstrip-nav-btn.left {
+  left: 6px;
+}
+
+.filmstrip-nav-btn.right {
+  right: 6px;
+}
+
+.filmstrip-nav-btn:hover {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.filmstrip-nav-btn:active {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.filmstrip-nav-btn.hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .clip-tile {
