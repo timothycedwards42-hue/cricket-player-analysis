@@ -173,9 +173,72 @@ export function seekVideo(vEl, timeSec) {
   });
 }
 
-function drawScaledFrame(vEl, canvas, maxW, quality) {
+export const CAPTURE_QUALITY_PRESETS = {
+  std: { label: 'Std 760p', maxW: 760, quality: 0.78 },
+  hd: { label: 'HD 1280p', maxW: 1280, quality: 0.85 },
+  fhd: { label: 'Full HD 1920p', maxW: 1920, quality: 0.88 }
+};
+
+let webpSupportedCache = null;
+function supportsWebpEncode() {
+  if (webpSupportedCache !== null) return webpSupportedCache;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 2;
+    c.height = 2;
+    webpSupportedCache = c.toDataURL('image/webp', 0.8).startsWith('data:image/webp');
+  } catch {
+    webpSupportedCache = false;
+  }
+  return webpSupportedCache;
+}
+
+function encodeCanvasImage(canvas, quality = 0.85) {
+  if (supportsWebpEncode()) {
+    const webp = canvas.toDataURL('image/webp', quality);
+    if (webp && webp.startsWith('data:image/webp')) return webp;
+  }
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+function normalizeCropRect(crop) {
+  if (!crop || typeof crop !== 'object') return null;
+  const x = Math.max(0, Math.min(0.95, Number(crop.x) || 0));
+  const y = Math.max(0, Math.min(0.95, Number(crop.y) || 0));
+  const w = Math.max(0, Math.min(1 - x, Number(crop.w) || 0));
+  const h = Math.max(0, Math.min(1 - y, Number(crop.h) || 0));
+  if (w < 0.05 || h < 0.05) return null;
+  if (x <= 0.005 && y <= 0.005 && w >= 0.99 && h >= 0.99) return null;
+  return { x, y, w, h };
+}
+
+function drawScaledFrame(vEl, canvas, maxW, quality, crop = null, srcCanvas = null) {
   const vw = vEl.videoWidth || 1280;
   const vh = vEl.videoHeight || 720;
+  const normCrop = normalizeCropRect(crop);
+
+  if (normCrop) {
+    const fullCanvas = srcCanvas || document.createElement('canvas');
+    if (fullCanvas.width !== vw) fullCanvas.width = vw;
+    if (fullCanvas.height !== vh) fullCanvas.height = vh;
+    const fCtx = fullCanvas.getContext('2d');
+    // 5-arg drawImage avoids iOS portrait rotation clipping bug before cropping
+    fCtx.drawImage(vEl, 0, 0, vw, vh);
+
+    const sx = Math.max(0, Math.min(vw - 2, Math.round(normCrop.x * vw)));
+    const sy = Math.max(0, Math.min(vh - 2, Math.round(normCrop.y * vh)));
+    const sw = Math.max(2, Math.min(vw - sx, Math.round(normCrop.w * vw)));
+    const sh = Math.max(2, Math.min(vh - sy, Math.round(normCrop.h * vh)));
+    const scale = sw > maxW ? (maxW / sw) : 1;
+    const tw = Math.max(1, Math.round(sw * scale));
+    const th = Math.max(1, Math.round(sh * scale));
+    if (canvas.width !== tw) canvas.width = tw;
+    if (canvas.height !== th) canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, tw, th);
+    return encodeCanvasImage(canvas, quality);
+  }
+
   const scale = vw > maxW ? (maxW / vw) : 1;
   const tw = Math.max(1, Math.round(vw * scale));
   const th = Math.max(1, Math.round(vh * scale));
@@ -184,21 +247,21 @@ function drawScaledFrame(vEl, canvas, maxW, quality) {
   const ctx = canvas.getContext('2d');
   // 5-arg drawImage avoids iOS portrait rotation clipping bug
   ctx.drawImage(vEl, 0, 0, tw, th);
-  return canvas.toDataURL('image/jpeg', quality);
+  return encodeCanvasImage(canvas, quality);
 }
 
-export async function captureFrameThumb(vEl, timeSec, { maxW = 240, quality = 0.7 } = {}) {
+export async function captureFrameThumb(vEl, timeSec, { maxW = 240, quality = 0.72, crop = null } = {}) {
   if (!vEl || !vEl.videoWidth) return '';
   await seekVideo(vEl, timeSec);
   const canvas = document.createElement('canvas');
-  return drawScaledFrame(vEl, canvas, maxW, quality);
+  return drawScaledFrame(vEl, canvas, maxW, quality, crop);
 }
 
 export async function extractFramesFromWindow(
   vEl,
   startSec,
   endSec,
-  { frameCount = 30, maxW = 760, quality = 0.74, onProgress = null } = {}
+  { frameCount = 30, maxW = 1280, quality = 0.85, crop = null, onProgress = null } = {}
 ) {
   if (!vEl || !vEl.videoWidth || !Number.isFinite(vEl.duration) || vEl.duration <= 0) {
     throw new Error('Video is not loaded yet.');
@@ -208,9 +271,11 @@ export async function extractFramesFromWindow(
   const e = Math.max(s + 0.05, Math.min(dur, Number(endSec) || dur));
   const count = Math.max(2, Math.min(80, Math.round(Number(frameCount) || 30)));
   const span = Math.max(0.05, e - s);
+  const normCrop = normalizeCropRect(crop);
 
   const canvas = document.createElement('canvas');
   const thumbCanvas = document.createElement('canvas');
+  const srcCanvas = normCrop ? document.createElement('canvas') : null;
   const frames = [];
   const midIdx = Math.floor(count / 2);
   let thumbnail = '';
@@ -218,7 +283,7 @@ export async function extractFramesFromWindow(
   for (let i = 0; i < count; i++) {
     const t = count === 1 ? s : s + (span * i) / (count - 1);
     await seekVideo(vEl, t);
-    const dataUrl = drawScaledFrame(vEl, canvas, maxW, quality);
+    const dataUrl = drawScaledFrame(vEl, canvas, maxW, quality, normCrop, srcCanvas);
     const relTime = Number((t - s).toFixed(2));
     frames.push({
       dataUrl,
@@ -227,7 +292,7 @@ export async function extractFramesFromWindow(
       label: `${relTime.toFixed(2)}s`
     });
     if (i === midIdx) {
-      thumbnail = drawScaledFrame(vEl, thumbCanvas, 240, 0.7);
+      thumbnail = drawScaledFrame(vEl, thumbCanvas, 260, 0.74, normCrop, srcCanvas);
     }
     if (typeof onProgress === 'function') {
       onProgress(i + 1, count, t);

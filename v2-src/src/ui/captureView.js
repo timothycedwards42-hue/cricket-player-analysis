@@ -10,6 +10,7 @@ import {
   downloadYouTubeViaBridge,
   captureFrameThumb,
   extractFramesFromWindow,
+  CAPTURE_QUALITY_PRESETS,
   detectAudioSpikesFromFile,
   detectMotionBurstsFromVideo,
   seekVideo
@@ -39,6 +40,10 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   let zoomRangeStart = 0;
   let zoomRangeEnd = 0;
   let frameCount = 30;
+  let qualityPreset = getLocalItem('capture_quality_preset', 'hd');
+  if (!CAPTURE_QUALITY_PRESETS[qualityPreset]) qualityPreset = 'hd';
+  let cropMode = false;
+  let cropRect = null; // null | { x, y, w, h } normalized [0, 1]
   let previewStopTime = null;
   let previewRaf = 0;
   let busy = false;
@@ -194,12 +199,21 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   afBannerBtns.append(afPrevBtn, afNextBtn, afDiscardBtn);
 
   const stage = el('div', 'capture-stage');
+  const videoBox = el('div', 'capture-video-box');
   const videoEl = document.createElement('video');
   videoEl.className = 'capture-video';
   videoEl.playsInline = true;
   videoEl.preload = 'auto';
   videoEl.muted = false;
   videoEl.style.display = 'none';
+  const cropOverlay = el('div', 'capture-crop-overlay');
+  const cropBoxEl = el('div', 'capture-crop-box');
+  cropBoxEl.style.display = 'none';
+  const cropBadgeEl = el('span', 'capture-crop-badge', '');
+  cropBoxEl.appendChild(cropBadgeEl);
+  cropOverlay.appendChild(cropBoxEl);
+  videoBox.append(videoEl, cropOverlay);
+
   const stageTimeHud = el('div', 'capture-time-hud');
   stageTimeHud.style.display = 'none';
   const stageTimeMain = el('span', 'capture-time-hud-main', '0:00.00');
@@ -207,7 +221,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   const stageTimeClip = el('span', 'capture-time-hud-clip', '');
   stageTimeHud.append(stageTimeMain, stageTimeDur, stageTimeClip);
   const stageEmpty = el('div', 'stage-empty', 'Load a video file or pull one from the YouTube Bridge above to start trimming.');
-  stage.append(videoEl, stageTimeHud, stageEmpty);
+  stage.append(videoBox, stageTimeHud, stageEmpty);
 
   // Full-video timeline overview (saved portions + Auto-Find clips + zoom viewport)
   const overviewWrap = el('div', 'timeline-overview-wrap');
@@ -358,7 +372,7 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   resetTrimBtn.disabled = true;
   const frameCountSel = el('select', 'ctrl-select');
   frameCountSel.setAttribute('aria-label', 'Extracted frame count');
-  for (const [val, label] of [['24', '24f'], ['30', '30f'], ['40', '40f']]) {
+  for (const [val, label] of [['24', '24f'], ['30', '30f'], ['40', '40f'], ['50', '50f']]) {
     const o = el('option', '', label);
     o.value = val;
     if (val === '30') o.selected = true;
@@ -367,7 +381,112 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
   frameCountSel.addEventListener('change', () => {
     frameCount = Number(frameCountSel.value) || 30;
   });
-  trimRight.append(previewTrimBtn, resetTrimBtn, frameCountSel);
+
+  const qualitySel = el('select', 'ctrl-select');
+  qualitySel.setAttribute('aria-label', 'Capture image quality');
+  qualitySel.title = 'Extracted frame resolution & WebP quality (HD 1280p recommended for crisp zooming)';
+  for (const [k, cfg] of Object.entries(CAPTURE_QUALITY_PRESETS)) {
+    const o = el('option', '', cfg.label);
+    o.value = k;
+    if (k === qualityPreset) o.selected = true;
+    qualitySel.appendChild(o);
+  }
+  qualitySel.addEventListener('change', () => {
+    qualityPreset = CAPTURE_QUALITY_PRESETS[qualitySel.value] ? qualitySel.value : 'hd';
+    setLocalItem('capture_quality_preset', qualityPreset);
+  });
+
+  const cropBtn = el('button', 'btn', 'Crop');
+  cropBtn.type = 'button';
+  cropBtn.title = 'Drag a box around the player before extracting so full HD resolution focuses on the player';
+  cropBtn.disabled = true;
+
+  const clearCropBtn = el('button', 'btn btn-danger-soft', '×');
+  clearCropBtn.type = 'button';
+  clearCropBtn.title = 'Reset crop to full frame';
+  clearCropBtn.setAttribute('aria-label', 'Reset crop to full frame');
+  clearCropBtn.style.display = 'none';
+
+  function renderCropOverlay() {
+    cropOverlay.classList.toggle('active', cropMode);
+    if (cropRect && cropRect.w >= 0.05 && cropRect.h >= 0.05) {
+      cropBoxEl.style.display = '';
+      cropBoxEl.style.left = `${(cropRect.x * 100).toFixed(2)}%`;
+      cropBoxEl.style.top = `${(cropRect.y * 100).toFixed(2)}%`;
+      cropBoxEl.style.width = `${(cropRect.w * 100).toFixed(2)}%`;
+      cropBoxEl.style.height = `${(cropRect.h * 100).toFixed(2)}%`;
+      const vw = videoEl.videoWidth || 0;
+      const vh = videoEl.videoHeight || 0;
+      cropBadgeEl.textContent = (vw && vh)
+        ? `Crop ${Math.round(cropRect.w * vw)}×${Math.round(cropRect.h * vh)}`
+        : `Crop ${Math.round(cropRect.w * 100)}%×${Math.round(cropRect.h * 100)}%`;
+      cropBtn.textContent = cropMode ? 'Done Crop' : 'Cropped';
+      cropBtn.classList.toggle('btn-primary', true);
+      clearCropBtn.style.display = '';
+    } else {
+      cropBoxEl.style.display = 'none';
+      cropBtn.textContent = cropMode ? 'Drag Player...' : 'Crop';
+      cropBtn.classList.toggle('btn-primary', cropMode);
+      clearCropBtn.style.display = 'none';
+    }
+  }
+
+  let cropDrag = null;
+  cropOverlay.addEventListener('pointerdown', (ev) => {
+    if (!cropMode || !videoEl.videoWidth) return;
+    const rect = cropOverlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    ev.preventDefault();
+    const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+    cropDrag = { pointerId: ev.pointerId, startX: x, startY: y };
+    cropRect = { x, y, w: 0, h: 0 };
+    try { cropOverlay.setPointerCapture(ev.pointerId); } catch {}
+    renderCropOverlay();
+  });
+  cropOverlay.addEventListener('pointermove', (ev) => {
+    if (!cropDrag || cropDrag.pointerId !== ev.pointerId) return;
+    const rect = cropOverlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const curX = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    const curY = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+    const x = Math.min(cropDrag.startX, curX);
+    const y = Math.min(cropDrag.startY, curY);
+    const w = Math.abs(curX - cropDrag.startX);
+    const h = Math.abs(curY - cropDrag.startY);
+    cropRect = { x, y, w, h };
+    renderCropOverlay();
+  });
+  const finishCropDrag = (ev) => {
+    if (!cropDrag || cropDrag.pointerId !== ev.pointerId) return;
+    cropDrag = null;
+    if (!cropRect || cropRect.w < 0.08 || cropRect.h < 0.08) {
+      cropRect = null;
+    } else {
+      cropMode = false;
+      notify('Crop set — extracted frames will zoom to this area at full quality');
+    }
+    renderCropOverlay();
+  };
+  cropOverlay.addEventListener('pointerup', finishCropDrag);
+  cropOverlay.addEventListener('pointercancel', finishCropDrag);
+
+  cropBtn.addEventListener('click', () => {
+    cropMode = !cropMode;
+    renderCropOverlay();
+    if (cropMode) {
+      pauseVideo();
+      notify('Drag a box around the player on the video');
+    }
+  });
+  clearCropBtn.addEventListener('click', () => {
+    cropRect = null;
+    cropMode = false;
+    renderCropOverlay();
+    notify('Crop cleared (full frame)');
+  });
+
+  trimRight.append(previewTrimBtn, resetTrimBtn, frameCountSel, qualitySel, cropBtn, clearCropBtn);
   markersRow.append(startGroup, endGroup, trimRight);
   transportRow.append(transportLeft, transportTimeReadout);
 
@@ -766,6 +885,8 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     for (const b of endShiftBtns) b.disabled = !ready || lock;
     previewTrimBtn.disabled = !ready || lock;
     resetTrimBtn.disabled = !ready || lock;
+    cropBtn.disabled = !ready || lock;
+    clearCropBtn.disabled = !ready || lock;
     saveBtn.disabled = !ready || lock;
     saveAiBtn.disabled = !ready || lock;
     saveModelBtn.disabled = !ready || lock;
@@ -1081,6 +1202,9 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
     trimStart = 0;
     trimEnd = 0;
     exitClipZoom();
+    cropRect = null;
+    cropMode = false;
+    renderCropOverlay();
     taggedPhases.clear();
     autoFind.editingId = '';
     updateActiveBanner();
@@ -1704,13 +1828,15 @@ export function createCaptureView(container, { onClipSaved, onModelClipSaved, on
       throw new Error('Choose or enter a player name first.');
     }
     pauseVideo();
-    saveStatus.textContent = 'Extracting frames...';
+    const qCfg = CAPTURE_QUALITY_PRESETS[qualityPreset] || CAPTURE_QUALITY_PRESETS.hd;
+    saveStatus.textContent = `Extracting ${qCfg.label}${cropRect ? ' (cropped)' : ''} frames...`;
     const { frames, thumbnail, duration: span } = await extractFramesFromWindow(videoEl, startSec, endSec, {
       frameCount,
-      maxW: 760,
-      quality: 0.74,
+      maxW: qCfg.maxW,
+      quality: qCfg.quality,
+      crop: cropRect,
       onProgress: (i, total) => {
-        saveStatus.textContent = `Extracting frame ${i}/${total}...`;
+        saveStatus.textContent = `Extracting ${qCfg.label} frame ${i}/${total}...`;
       }
     });
     saveStatus.textContent = 'Saving to Supabase...';
