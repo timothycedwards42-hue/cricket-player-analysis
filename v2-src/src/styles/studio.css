@@ -2098,7 +2098,7 @@ body.stage-fs-lock {
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
-  max-width: min(55%, 320px);
+  max-width: min(72%, 440px);
   z-index: 5;
 }
 
@@ -2106,10 +2106,15 @@ body.stage-fs-lock {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 0.7rem;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 0.72rem;
   font-weight: 700;
+  line-height: 1.25;
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
   backdrop-filter: blur(8px);
   border: 1px solid var(--border-strong);
   background: rgba(15, 23, 42, 0.86);

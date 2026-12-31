@@ -15,12 +15,10 @@ import { renderRecordingsList } from './recordingsList.js';
 import { mapViewportNormToImageNorm } from './canvasDraw.js';
 
 function shortenFlagLabel(raw) {
-  const cleaned = String(raw || '').replace(/[^\w\s/'’-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleaned = String(raw || '').replace(/[^\w\s/'’()-]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleaned) return 'Flag';
-  const words = cleaned.split(' ');
-  const short3 = words.slice(0, 3).join(' ');
-  if (short3.length <= 28) return short3;
-  return `${cleaned.slice(0, 25).trim()}...`;
+  if (cleaned.length <= 64) return cleaned;
+  return `${cleaned.slice(0, 61).trim()}...`;
 }
 
 function normalizeFlagTone(cat) {
@@ -743,7 +741,7 @@ export function createVideoWorkbench(container, {
       if (!cf || !String(cf.label || '').trim()) return;
       const fIdx = Number(cf.frameIdx);
       if (!Number.isFinite(fIdx)) return;
-      const lbl = String(cf.label).trim().slice(0, 28);
+      const lbl = String(cf.label).trim().slice(0, 56);
       pushFlag(fIdx, {
         id: cf.id || `flg_${fIdx}_${lbl}`,
         source: 'coach',
@@ -759,7 +757,7 @@ export function createVideoWorkbench(container, {
 
   async function addCoachFlag(rawLabel, tone) {
     if (!wb.clip || !wb.frames.length) return;
-    const label = String(rawLabel || '').trim().slice(0, 28);
+    const label = String(rawLabel || '').trim().slice(0, 56);
     if (!label) {
       onToast?.('Enter a short 2–3 word flag first.');
       return;
@@ -1990,9 +1988,9 @@ export function createVideoWorkbench(container, {
 
     const flagInput = document.createElement('input');
     flagInput.type = 'text';
-    flagInput.maxLength = 28;
+    flagInput.maxLength = 56;
     flagInput.className = 'ctrl-input flag-input';
-    flagInput.placeholder = '2–3 words (e.g. Good eyes, Gully backlift)';
+    flagInput.placeholder = 'Flag label (e.g. Good eyes, Head falling off-side)';
     flagInputEl = flagInput;
 
     const addFlagBtn = document.createElement('button');
