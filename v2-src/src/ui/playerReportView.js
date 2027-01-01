@@ -8,6 +8,8 @@ import { createShareToken } from '../data/authSession.js';
 import { buildShareUrl, getAudienceCapabilities, isDrillVisibleToAudience } from '../data/audience.js';
 import { callGeminiJson, hasGeminiApiKey } from '../data/aiAnalysis.js';
 import { getLocalTodayDateKey } from '../data/videoCapture.js';
+import { COACH_TRAINING_LIBRARY } from '../data/teamDrillLibrary.js';
+import { buildDrillVisualAid } from './drillDiagrams.js';
 import { confirmDialog } from './dialogs.js';
 
 function el(tag, className = '', text = '') {
@@ -265,6 +267,9 @@ export function createPlayerReportView(container, {
   let lastShareUrl = '';
   let lastShareLabel = '';
   let expandedFramePickerClipId = '';
+  let drillLibCategory = 'all';
+  let drillLibQuery = '';
+  let addingCustomDrill = false;
 
   const framesCache = new Map(); // clipId -> { frames, loading, error }
   const statsCache = new Map(); // playerName -> { summary, loading }
@@ -324,7 +329,8 @@ export function createPlayerReportView(container, {
       featuredClips,
       includeStats: true,
       statsNote: '',
-      includeDrills: true
+      includeDrills: true,
+      proposedDrills: []
     };
   }
 
@@ -349,7 +355,18 @@ export function createPlayerReportView(container, {
         : [],
       includeStats: rep.includeStats !== false,
       statsNote: String(rep.statsNote || ''),
-      includeDrills: rep.includeDrills !== false
+      includeDrills: rep.includeDrills !== false,
+      proposedDrills: Array.isArray(rep.proposedDrills)
+        ? rep.proposedDrills.map((d) => ({
+            id: d.id || `pd_${Math.random().toString(36).slice(2, 8)}`,
+            sourceDrillId: d.sourceDrillId || '',
+            title: String(d.title || ''),
+            category: String(d.category || ''),
+            setup: String(d.setup || ''),
+            cues: String(d.cues || ''),
+            coachNote: String(d.coachNote || '')
+          }))
+        : []
     };
   }
 
@@ -425,22 +442,24 @@ export function createPlayerReportView(container, {
         };
       });
       const statsObj = statsCache.get(currentState.selectedPlayer)?.summary || null;
+      const catalog = COACH_TRAINING_LIBRARY.map((d) => ({ id: d.id, title: d.title, category: d.category }));
 
       const prompt = `You are a supportive, practical junior cricket coach writing a progress report for a young player (${currentState.selectedPlayer}) and their parents.
 Use plain, encouraging, concrete language (no jargon walls). Synthesize the clip analysis, coach notes, coach flags, and season stats below into JSON with this exact schema:
 {
   "introNote": "2-3 warm, clear sentences addressed to the player and parents summarizing where their game is at and the main takeaway",
   "strengths": ["2 to 4 concise, specific strengths"],
-  "focusAreas": ["2 to 3 clear, actionable focus areas with simple cues"]
+  "focusAreas": ["2 to 3 clear, actionable focus areas with simple cues"],
+  "suggestedDrillIds": ["1 to 3 drill IDs from drillCatalog that best target the focusAreas"]
 }
 
 Data:
-${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, seasonStats: statsObj })}`;
+${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, seasonStats: statsObj, drillCatalog: catalog })}`;
 
       const parsed = await callGeminiJson({
         prompt,
         temperature: 0.35,
-        maxOutputTokens: 900
+        maxOutputTokens: 1000
       });
 
       if (parsed && typeof parsed === 'object') {
@@ -450,6 +469,24 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
         }
         if (Array.isArray(parsed.focusAreas) && parsed.focusAreas.length) {
           editingDoc.focusAreas = parsed.focusAreas.map((s) => String(s || '').trim()).filter(Boolean);
+        }
+        if ((!editingDoc.proposedDrills || !editingDoc.proposedDrills.length) && Array.isArray(parsed.suggestedDrillIds)) {
+          const byId = new Map(COACH_TRAINING_LIBRARY.map((d) => [d.id, d]));
+          const picked = [];
+          for (const did of parsed.suggestedDrillIds.slice(0, 3)) {
+            const lib = byId.get(String(did || '').trim());
+            if (!lib) continue;
+            picked.push({
+              id: `pd_${Date.now()}_${picked.length}`,
+              sourceDrillId: lib.id,
+              title: lib.title,
+              category: lib.category || '',
+              setup: lib.setup || '',
+              cues: lib.cues || '',
+              coachNote: ''
+            });
+          }
+          if (picked.length) editingDoc.proposedDrills = picked;
         }
         onToast?.('AI draft generated — review and tweak anything before publishing.');
       }
@@ -910,12 +947,45 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       doc.appendChild(vidSec);
     }
 
-    // Next Steps / Assigned Drills
+    // Proposed Drills (curated specifically for this report)
+    const proposed = Array.isArray(rep.proposedDrills) ? rep.proposedDrills.filter((d) => d && d.title) : [];
+    if (proposed.length) {
+      const propSec = el('section', 'pr-card');
+      propSec.appendChild(el('h3', 'pr-card-heading', `Proposed Practice Drills (${proposed.length})`));
+      const pGrid = el('div', 'pr-drill-grid');
+      for (const d of proposed) {
+        const dCard = el('div', 'pr-drill-card');
+        dCard.appendChild(el('strong', 'pr-drill-title', d.title));
+        if (d.category) dCard.appendChild(el('span', 'pr-drill-tag', d.category));
+        if (d.coachNote) dCard.appendChild(el('p', 'pr-drill-coach-note', `Coach focus: ${d.coachNote}`));
+        if (d.setup) dCard.appendChild(el('p', 'pr-drill-desc', d.setup));
+        if (d.cues) dCard.appendChild(el('p', 'pr-drill-cues', `Key cues: ${d.cues}`));
+        const visual = buildDrillVisualAid({
+          id: d.sourceDrillId || d.id,
+          sourceDrillId: d.sourceDrillId || '',
+          title: d.title,
+          category: d.category || ''
+        }, { compact: true });
+        if (visual) {
+          const det = document.createElement('details');
+          det.className = 'pr-drill-diagram';
+          const sum = document.createElement('summary');
+          sum.textContent = 'Show Setup Diagram';
+          det.append(sum, visual);
+          dCard.appendChild(det);
+        }
+        pGrid.appendChild(dCard);
+      }
+      propSec.appendChild(pGrid);
+      doc.appendChild(propSec);
+    }
+
+    // Assigned Drills from Player Training Plan
     if (rep.includeDrills !== false) {
       const drills = (st.workspace?.trainingPlan || []).filter((d) => isDrillVisibleToAudience(d, getAudienceCapabilities('player')));
       if (drills.length) {
         const drillSec = el('section', 'pr-card');
-        drillSec.appendChild(el('h3', 'pr-card-heading', `Recommended Practice Drills (${drills.length})`));
+        drillSec.appendChild(el('h3', 'pr-card-heading', `Assigned Training Plan Drills (${drills.length})`));
         const dGrid = el('div', 'pr-drill-grid');
         for (const d of drills) {
           const dCard = el('div', 'pr-drill-card');
@@ -1069,6 +1139,182 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       snField.appendChild(snIn);
       wrap.appendChild(snField);
     }
+
+    // Proposed Drills (pick from Drill Library or add custom drill)
+    if (!Array.isArray(editingDoc.proposedDrills)) editingDoc.proposedDrills = [];
+    const propSec = el('div', 'pr-proposed-drills');
+    const propHead = el('div', 'pr-builder-head');
+    propHead.appendChild(el('h3', 'pr-card-heading', `Proposed Drills (${editingDoc.proposedDrills.length} added)`));
+    const customToggleBtn = el('button', 'btn', addingCustomDrill ? 'Close Custom Drill' : '+ Custom Drill');
+    customToggleBtn.type = 'button';
+    customToggleBtn.addEventListener('click', () => {
+      addingCustomDrill = !addingCustomDrill;
+      render();
+    });
+    propHead.appendChild(customToggleBtn);
+    propSec.appendChild(propHead);
+
+    // Library picker row
+    const libRow = el('div', 'pr-drill-lib-row');
+    const catSel = el('select', 'ctrl-select pr-drill-cat-sel');
+    for (const [val, lbl] of [
+      ['all', 'All Categories'],
+      ['batting', 'Batting'],
+      ['bowling', 'Bowling'],
+      ['fielding', 'Fielding'],
+      ['wicketkeeping', 'Wicketkeeping'],
+      ['warmup', 'Warm-up']
+    ]) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = lbl;
+      if (drillLibCategory === val) o.selected = true;
+      catSel.appendChild(o);
+    }
+    catSel.addEventListener('change', () => {
+      drillLibCategory = catSel.value;
+      render();
+    });
+
+    const searchIn = el('input', 'ctrl-input pr-drill-search-in');
+    searchIn.type = 'search';
+    searchIn.placeholder = 'Filter drill library...';
+    searchIn.value = drillLibQuery;
+    searchIn.addEventListener('input', () => {
+      drillLibQuery = searchIn.value;
+      render();
+    });
+
+    const qLow = drillLibQuery.trim().toLowerCase();
+    const filteredLib = COACH_TRAINING_LIBRARY.filter((d) => {
+      if (drillLibCategory !== 'all' && String(d.category || '').toLowerCase() !== drillLibCategory) return false;
+      if (qLow && !`${d.title} ${d.setup || ''} ${d.cues || ''}`.toLowerCase().includes(qLow)) return false;
+      return true;
+    });
+
+    const drillSel = el('select', 'ctrl-select pr-drill-pick-sel');
+    if (!filteredLib.length) {
+      const o = document.createElement('option');
+      o.value = '';
+      o.textContent = 'No matching drills';
+      drillSel.appendChild(o);
+    } else {
+      for (const d of filteredLib) {
+        const o = document.createElement('option');
+        o.value = d.id;
+        o.textContent = `${d.title} (${d.category})`;
+        drillSel.appendChild(o);
+      }
+    }
+
+    const addLibBtn = el('button', 'btn btn-primary', '+ Add Drill');
+    addLibBtn.type = 'button';
+    addLibBtn.disabled = !filteredLib.length;
+    addLibBtn.addEventListener('click', () => {
+      const chosen = COACH_TRAINING_LIBRARY.find((d) => d.id === drillSel.value);
+      if (!chosen) return;
+      if (editingDoc.proposedDrills.some((x) => x.sourceDrillId === chosen.id)) {
+        onToast?.('That drill is already in Proposed Drills.');
+        return;
+      }
+      editingDoc.proposedDrills.push({
+        id: `pd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sourceDrillId: chosen.id,
+        title: chosen.title,
+        category: chosen.category || '',
+        setup: chosen.setup || '',
+        cues: chosen.cues || '',
+        coachNote: ''
+      });
+      render();
+    });
+
+    libRow.append(catSel, searchIn, drillSel, addLibBtn);
+    propSec.appendChild(libRow);
+
+    // Optional inline custom drill form
+    if (addingCustomDrill) {
+      const cf = el('div', 'pr-custom-drill-form');
+      const cfGrid = el('div', 'pr-form-grid');
+      const cTitle = el('input', 'ctrl-input');
+      cTitle.type = 'text';
+      cTitle.placeholder = 'Drill title (e.g., Front-foot drop-feed check)';
+      const cCat = el('select', 'ctrl-select');
+      for (const [val, lbl] of [['batting', 'Batting'], ['bowling', 'Bowling'], ['fielding', 'Fielding'], ['wicketkeeping', 'Wicketkeeping'], ['general', 'General']]) {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = lbl;
+        cCat.appendChild(o);
+      }
+      cfGrid.append(cTitle, cCat);
+
+      const cSetup = el('textarea', 'ctrl-input pr-textarea');
+      cSetup.rows = 2;
+      cSetup.placeholder = 'How to set it up and run it (backyard or nets)...';
+      const cCues = el('input', 'ctrl-input');
+      cCues.type = 'text';
+      cCues.placeholder = 'Key cues (e.g., Head over front knee, hold shape for 2 seconds)';
+
+      const cfBtns = el('div', 'pr-builder-actions');
+      const cfSave = el('button', 'btn btn-primary', 'Add to Report');
+      cfSave.type = 'button';
+      cfSave.addEventListener('click', () => {
+        const t = cTitle.value.trim();
+        if (!t) {
+          onToast?.('Enter a drill title first.');
+          return;
+        }
+        editingDoc.proposedDrills.push({
+          id: `pd_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sourceDrillId: '',
+          title: t,
+          category: cCat.value,
+          setup: cSetup.value.trim(),
+          cues: cCues.value.trim(),
+          coachNote: ''
+        });
+        addingCustomDrill = false;
+        render();
+      });
+      cfBtns.appendChild(cfSave);
+      cf.append(cfGrid, cSetup, cCues, cfBtns);
+      propSec.appendChild(cf);
+    }
+
+    // Added proposed drills list
+    if (editingDoc.proposedDrills.length) {
+      const pList = el('div', 'pr-proposed-list');
+      for (const pd of editingDoc.proposedDrills) {
+        const item = el('div', 'pr-clip-select-item selected');
+        const pTop = el('div', 'pr-clip-select-top');
+        const pInfo = el('div', 'pr-clip-select-info');
+        pInfo.appendChild(el('strong', '', pd.title));
+        if (pd.category) {
+          const pMeta = el('div', 'pr-clip-meta');
+          pMeta.appendChild(el('span', 'pr-drill-tag', pd.category));
+          if (pd.sourceDrillId) pMeta.appendChild(el('span', 'pr-meta-txt', 'Library drill (diagram included)'));
+          pInfo.appendChild(pMeta);
+        }
+        const rmBtn = el('button', 'btn', 'Remove');
+        rmBtn.type = 'button';
+        rmBtn.addEventListener('click', () => {
+          editingDoc.proposedDrills = editingDoc.proposedDrills.filter((x) => x.id !== pd.id);
+          render();
+        });
+        pTop.append(pInfo, rmBtn);
+
+        const noteIn = el('input', 'ctrl-input pr-clip-cap-in');
+        noteIn.type = 'text';
+        noteIn.placeholder = 'Optional coach note for this player (e.g., Do 15 reps twice a week before training)';
+        noteIn.value = pd.coachNote || '';
+        noteIn.addEventListener('input', () => { pd.coachNote = noteIn.value; });
+
+        item.append(pTop, noteIn);
+        pList.appendChild(item);
+      }
+      propSec.appendChild(pList);
+    }
+    wrap.appendChild(propSec);
 
     // Featured Clips Selector
     const clipSec = el('div', 'pr-clip-picker');

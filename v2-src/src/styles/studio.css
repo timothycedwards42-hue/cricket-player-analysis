@@ -7787,3 +7787,84 @@ dialog::backdrop {
     color: #334155 !important;
   }
 }
+
+/* Proposed Drills inside Player Reports */
+.pr-proposed-drills {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.pr-drill-lib-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pr-drill-cat-sel {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 130px;
+}
+
+.pr-drill-search-in {
+  flex: 1 1 150px;
+  min-width: 140px;
+}
+
+.pr-drill-pick-sel {
+  flex: 2 1 220px;
+  min-width: 180px;
+}
+
+.pr-custom-drill-form {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.7);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-proposed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-drill-coach-note {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+.pr-drill-cues {
+  margin: 0;
+  font-size: 12px;
+  color: #fcd34d;
+}
+
+.pr-drill-diagram {
+  margin-top: 4px;
+}
+
+.pr-drill-diagram summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #38bdf8;
+  user-select: none;
+}
+
+@media print {
+  .pr-drill-coach-note {
+    color: #0369a1 !important;
+  }
+  .pr-drill-cues {
+    color: #b45309 !important;
+  }
+}
