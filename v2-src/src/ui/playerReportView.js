@@ -555,9 +555,8 @@ Data:
 ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, seasonStats: statsObj, drillCatalog: catalog })}`;
 
       const parsed = await callGeminiJson({
-        prompt,
-        temperature: 0.35,
-        maxOutputTokens: 1000
+        parts: [{ text: prompt }],
+        temperature: 0.35
       });
 
       if (parsed && typeof parsed === 'object') {
