@@ -378,7 +378,7 @@ export function createPlayerReportView(container, {
     framesCache.set(clipId, { frames: null, loading: true, error: '' });
     try {
       const res = await fetchClipFrames(clipId);
-      const frames = Array.isArray(res?.frames) ? res.frames : [];
+      const frames = Array.isArray(res) ? res : (Array.isArray(res?.frames) ? res.frames : []);
       framesCache.set(clipId, { frames, loading: false, error: '' });
       render();
       return frames;
