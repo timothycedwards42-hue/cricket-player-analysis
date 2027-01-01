@@ -40,7 +40,7 @@ export function isRecordingVisibleToAudience(rec, audience) {
   return String(rec.visibility || 'player').toLowerCase() !== 'coach';
 }
 
-export function buildShareUrl({ shareMode, token = '', playerName = '', view = 'studio', clipId = '', room = '' } = {}) {
+export function buildShareUrl({ shareMode, token = '', playerName = '', view = 'studio', clipId = '', room = '', reportId = '' } = {}) {
   const params = new URLSearchParams();
   const cleanToken = String(token || '').trim();
   if (cleanToken) {
@@ -48,6 +48,7 @@ export function buildShareUrl({ shareMode, token = '', playerName = '', view = '
     if (view && view !== 'studio') params.set('view', view);
     if (shareMode === 'coach' && playerName) params.set('player', playerName);
     if (clipId) params.set('clip', clipId);
+    if (reportId) params.set('report', reportId);
     if (room) params.set('room', room);
   } else {
     if (shareMode === 'player' || shareMode === 'coach') {
@@ -56,6 +57,7 @@ export function buildShareUrl({ shareMode, token = '', playerName = '', view = '
     if (view && view !== 'studio') params.set('view', view);
     if (playerName) params.set('player', playerName);
     if (clipId) params.set('clip', clipId);
+    if (reportId) params.set('report', reportId);
     if (room) params.set('room', room);
   }
   const hash = params.toString();

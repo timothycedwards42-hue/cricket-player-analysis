@@ -56,6 +56,7 @@ import { getAudienceCapabilities } from './data/audience.js';
 import { buildClipIndex } from './data/statVideoBridge.js';
 import { createCommandPalette } from './ui/commandPalette.js';
 import { createAiSettingsDialog } from './ui/aiSettingsDialog.js';
+import { createPlayerReportView } from './ui/playerReportView.js';
 import { createLiveSession } from './data/liveSession.js';
 import {
   gatherSessionMessageContext,
@@ -75,11 +76,12 @@ shell.className = 'shell';
 const briefMount = document.createElement('div');
 const workbenchMount = document.createElement('div');
 const explorerMount = document.createElement('div');
+const reportMount = document.createElement('div');
 const coachingMount = document.createElement('div');
 const splitMount = document.createElement('div');
 const idealMount = document.createElement('div');
 const captureMount = document.createElement('div');
-shell.append(briefMount, workbenchMount, explorerMount, coachingMount, splitMount, idealMount, captureMount);
+shell.append(briefMount, workbenchMount, explorerMount, reportMount, coachingMount, splitMount, idealMount, captureMount);
 
 const toastEl = document.createElement('div');
 toastEl.className = 'toast';
@@ -110,8 +112,9 @@ function showToast(msg, opts = {}) {
 }
 
 const state = {
-  activeView: 'studio', // 'studio' | 'explorer' | 'coaching' | 'split' | 'capture' | 'ideal'
+  activeView: 'studio', // 'studio' | 'explorer' | 'report' | 'coaching' | 'split' | 'capture' | 'ideal'
   lastPlayerView: 'studio',
+  activeReportId: '',
   activeShareToken: '',
   access: {
     status: 'loading',
@@ -223,7 +226,7 @@ function getCachedFramesForClip(clipId) {
 function parseHash() {
   const raw = (window.location.hash || '').replace(/^#/, '');
   if (isSupabaseAuthCallbackHash(raw)) {
-    return { isAuthCallback: true, view: '', player: '', clip: '', room: '', share: '', token: '' };
+    return { isAuthCallback: true, view: '', player: '', clip: '', report: '', room: '', share: '', token: '' };
   }
   const params = new URLSearchParams(raw);
   const rawShare = (params.get('share') || '').toLowerCase();
@@ -232,6 +235,7 @@ function parseHash() {
     view: params.get('view') || '',
     player: params.get('player') || '',
     clip: params.get('clip') || '',
+    report: params.get('report') || '',
     room: params.get('room') || '',
     share: rawShare === 'player' || rawShare === 'coach' ? rawShare : '',
     token: (params.get('token') || '').trim()
@@ -250,7 +254,8 @@ function updateHash() {
   if (state.selectedPlayer && !(state.activeShareToken && state.access?.role === 'player')) {
     params.set('player', state.selectedPlayer);
   }
-  if (state.activeClipId) params.set('clip', state.activeClipId);
+  if (state.activeClipId && state.activeView !== 'report') params.set('clip', state.activeClipId);
+  if (state.activeView === 'report' && state.activeReportId) params.set('report', state.activeReportId);
   if (state.live.active && state.live.roomCode) params.set('room', state.live.roomCode);
   const str = params.toString();
   window.history.replaceState(null, '', str ? `#${str}` : window.location.pathname + window.location.search);
@@ -371,6 +376,7 @@ function setPreviewAudienceMode(mode) {
     loadingFrames: false
   });
   if (state.activeView === 'explorer') clipExplorer.setContext({ state });
+  if (state.activeView === 'report') playerReportView.update(state);
   if (state.activeView === 'split') splitView.setContext({ state, leftClipId: state.activeClipId });
   if (state.activeView === 'ideal') idealLibrary.setModelClips(state.modelClips, state.audience);
 }
@@ -385,6 +391,7 @@ function preparePlayerSwitch(targetName, { resetDiscipline = true, switchFromIde
   state.workspace = null;
   state.filteredClips = [];
   state.activeClipId = '';
+  state.activeReportId = '';
   state.matchStats = null;
   state.loadingWorkspace = Boolean(targetName);
   state.loadingMatches = Boolean(targetName);
@@ -425,6 +432,7 @@ function preparePlayerSwitch(targetName, { resetDiscipline = true, switchFromIde
     loadingMessage: targetName ? `Loading ${targetName}...` : ''
   });
   if (state.activeView === 'explorer') clipExplorer.setContext({ state });
+  if (state.activeView === 'report') playerReportView.update(state);
   if (state.activeView === 'split') splitView.setContext({ state, leftClipId: '' });
   captureView.setContext({ state });
 }
@@ -450,6 +458,7 @@ function recomputeFilters() {
 function syncViewVisibility() {
   const isStudio = state.activeView === 'studio';
   const isExplorer = state.activeView === 'explorer';
+  const isReport = state.activeView === 'report';
   const isCoaching = state.activeView === 'coaching';
   const isSplit = state.activeView === 'split';
   const isCapture = state.activeView === 'capture';
@@ -458,6 +467,7 @@ function syncViewVisibility() {
   briefMount.style.display = isStudio ? '' : 'none';
   workbenchMount.style.display = isStudio ? '' : 'none';
   explorerMount.style.display = isExplorer ? '' : 'none';
+  reportMount.style.display = isReport ? '' : 'none';
   coachingMount.style.display = isCoaching ? '' : 'none';
   splitMount.style.display = isSplit ? '' : 'none';
   captureMount.style.display = isCapture ? '' : 'none';
@@ -471,6 +481,38 @@ function syncViewVisibility() {
   if (!isCapture) captureView.pause?.();
   if (!isIdeal) idealLibrary.pause?.();
 }
+
+const playerReportView = createPlayerReportView(reportMount, {
+  onReportsChanged: (entry, action) => {
+    if (!state.workspace) return;
+    if (!Array.isArray(state.workspace.playerReports)) state.workspace.playerReports = [];
+    if (action === 'delete') {
+      state.workspace.playerReports = state.workspace.playerReports.filter((r) => r.id !== entry.id);
+      if (state.activeReportId === entry.id) {
+        state.activeReportId = state.workspace.playerReports[0]?.id || '';
+      }
+    } else if (entry) {
+      const idx = state.workspace.playerReports.findIndex((r) => r.id === entry.id);
+      if (idx >= 0) state.workspace.playerReports[idx] = entry;
+      else state.workspace.playerReports.unshift(entry);
+      state.activeReportId = entry.id;
+    }
+    updateHash();
+    playerReportView.update(state);
+  },
+  onSelectReportId: (reportId) => {
+    state.activeReportId = reportId || '';
+    updateHash();
+    playerReportView.update(state);
+  },
+  onOpenClipInStudio: (clipId) => {
+    state.activeView = 'studio';
+    syncViewVisibility();
+    handlers.onSelectClip(clipId);
+    workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+  onToast: (msg) => showToast(msg)
+});
 
 const clipExplorer = createClipExplorer(explorerMount, {
   onOpenClip: (clipId, { frameIdx = null, timestamp = '' } = {}) => {
@@ -1465,11 +1507,11 @@ const handlers = {
     }
   },
   onSelectView: (view) => {
-    const allowed = ['studio', 'explorer', 'split', 'ideal'];
+    const allowed = ['studio', 'explorer', 'report', 'split', 'ideal'];
     if (state.audience.canSeeCoachingHub) allowed.push('coaching');
     if (state.audience.canUseCapture) allowed.push('capture');
     const next = allowed.includes(view) ? view : 'studio';
-    if (['studio', 'explorer', 'split', 'ideal'].includes(next)) {
+    if (['studio', 'explorer', 'report', 'split', 'ideal'].includes(next)) {
       state.lastPlayerView = next;
     }
     state.activeView = next;
@@ -1482,6 +1524,8 @@ const handlers = {
       }
     } else if (next === 'explorer') {
       clipExplorer.setContext({ state });
+    } else if (next === 'report') {
+      playerReportView.update(state);
     } else if (next === 'coaching') {
       coachingHub.setContext({ state });
     } else if (next === 'split') {
@@ -2346,6 +2390,9 @@ async function loadPlayerData(playerName, preferredClipId = '', { defaultToLates
   if (state.activeView === 'explorer') {
     clipExplorer.setContext({ state });
   }
+  if (state.activeView === 'report') {
+    playerReportView.update(state);
+  }
   if (state.activeView === 'split') {
     splitView.setContext({ state, leftClipId: state.activeClipId });
   }
@@ -2436,10 +2483,13 @@ async function bootstrap(isRefresh = false) {
     state.clipIndex = buildClipIndex(state.directoryRows);
     state.loadingIndex = false;
 
-    if (!isRefresh && ['studio', 'explorer', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
+    if (!isRefresh && ['studio', 'explorer', 'report', 'coaching', 'split', 'capture', 'ideal'].includes(hash.view)) {
       if (hash.view === 'capture' && !state.audience.canUseCapture) state.activeView = 'studio';
       else if (hash.view === 'coaching' && !state.audience.canSeeCoachingHub) state.activeView = 'studio';
       else state.activeView = hash.view;
+    }
+    if (!isRefresh && hash.report) {
+      state.activeReportId = hash.report;
     }
     syncViewVisibility();
     if (state.activeView === 'coaching') coachingHub.setContext({ state });

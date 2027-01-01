@@ -280,7 +280,8 @@ export function renderTopBar(container, state, handlers) {
     const viewTabs = [
       ['studio', 'Studio'],
       ['explorer', 'Explorer'],
-      ['split', 'Split View']
+      ['split', 'Split View'],
+      ['report', 'Reports']
     ];
 
     for (const [val, label] of viewTabs) {
@@ -333,7 +334,7 @@ export function renderTopBar(container, state, handlers) {
       filters.appendChild(locked);
     }
 
-    if (state.activeView !== 'explorer') {
+    if (state.activeView !== 'explorer' && state.activeView !== 'report') {
       const seg = document.createElement('div');
       seg.className = 'segmented';
       seg.setAttribute('role', 'group');

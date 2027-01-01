@@ -281,7 +281,7 @@ export async function fetchPlayerWorkspace(playerName) {
   const clean = String(playerName || '').trim();
   const low = normalizePlayerKey(clean);
   if (!clean) {
-    return { profile: null, trainingPlan: [], coachingSessions: [], clips: [], modelClipCount: 0 };
+    return { profile: null, trainingPlan: [], coachingSessions: [], playerReports: [], clips: [], modelClipCount: 0 };
   }
 
   let data;
@@ -326,6 +326,7 @@ export async function fetchPlayerWorkspace(playerName) {
   let profile = null;
   const planRows = [];
   const coachingSessions = [];
+  const playerReports = [];
   const clips = [];
   let modelClipCount = 0;
 
@@ -342,6 +343,17 @@ export async function fetchPlayerWorkspace(playerName) {
     }
     if (disc === 'training_plan' || rep._trainingPlan) {
       planRows.push({ id: row.id, drills: Array.isArray(rep.drills) ? rep.drills : [] });
+      continue;
+    }
+    if (disc === 'player_report' || rep._playerReport) {
+      playerReports.push({
+        id: row.id,
+        savedAt: row.saved_at,
+        dateKey: normalizeDateKey(row.file_stamp, row.saved_at),
+        playerName: row.player_name || clean,
+        title: String(rep.title || row.session_tag || 'Player Review Report').trim(),
+        report: rep
+      });
       continue;
     }
     if (disc === 'coaching_session' || rep._coachingSession) {
@@ -412,7 +424,7 @@ export async function fetchPlayerWorkspace(playerName) {
     }
   }
 
-  return { profile, trainingPlan, trainingPlanLegacyIds, coachingSessions, clips, modelClipCount };
+  return { profile, trainingPlan, trainingPlanLegacyIds, coachingSessions, playerReports, clips, modelClipCount };
 }
 
 export async function fetchClipFrames(sessionId) {
@@ -1380,3 +1392,59 @@ export async function fetchClipRowForBatch(sessionId) {
   if (error) throw error;
   return data;
 }
+
+export async function savePlayerReport(playerName, reportDoc) {
+  const cleanPlayer = String(playerName || '').trim();
+  if (!cleanPlayer) throw new Error('Missing player name.');
+  const doc = reportDoc && typeof reportDoc === 'object' ? reportDoc : {};
+  const slug = cleanPlayer.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'player';
+  const id = String(doc.id || '').trim() || `player_report_${slug}_${Date.now()}`;
+  const nowIso = new Date().toISOString();
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(String(doc.dateKey || ''))
+    ? String(doc.dateKey)
+    : nowIso.slice(0, 10);
+  const title = String(doc.title || 'Player Review Report').trim() || 'Player Review Report';
+
+  const payload = {
+    ...doc,
+    id,
+    title,
+    dateKey,
+    playerName: cleanPlayer,
+    updatedAt: nowIso,
+    createdAt: doc.createdAt || nowIso,
+    _playerReport: true
+  };
+
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .upsert({
+      id,
+      saved_at: nowIso,
+      file_stamp: `${dateKey} 12:00`,
+      player_name: cleanPlayer,
+      discipline: 'player_report',
+      session_tag: title,
+      report: payload
+    }, { onConflict: 'id' });
+
+  if (error) throw error;
+  return {
+    id,
+    savedAt: nowIso,
+    dateKey,
+    playerName: cleanPlayer,
+    title,
+    report: payload
+  };
+}
+
+export async function deletePlayerReport(reportId) {
+  if (!reportId) throw new Error('Missing report ID.');
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .delete()
+    .eq('id', reportId);
+  if (error) throw error;
+}
+
