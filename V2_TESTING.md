@@ -6,7 +6,7 @@ Manage via `/v2testing <test>`, `/v2testing` (list), `/v2testing pass <test>`, o
 
 ## Open Tests
 
-*(No open tests yet — use `/v2testing <test>` to add your first one.)*
+- [ ] **Check the building of a player report** — *Added 2027-01-01*
 
 ## Passed / Completed
 
