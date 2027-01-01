@@ -1,3 +1,8 @@
+import {
+  extractRecordedDateFromVideoFile,
+  getLocalTodayDateKey
+} from '../data/videoCapture.js';
+
 function normalizeTone(raw) {
   const c = String(raw || '').toLowerCase();
   if (c === 'strength' || c === 'positive') return 'positive';
