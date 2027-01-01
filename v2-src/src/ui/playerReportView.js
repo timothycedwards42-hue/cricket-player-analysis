@@ -231,6 +231,103 @@ function getClipFlagsSummary(clip) {
   return flags;
 }
 
+function parseTimestampSec(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const s = String(raw).trim();
+  const mmss = s.match(/^(\d+):(\d+(?:\.\d+)?)$/);
+  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
+  const num = parseFloat(s.replace(/[^0-9.\-]/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
+function findClosestFrameIndex(frames, targetSec) {
+  if (!Array.isArray(frames) || !frames.length || targetSec === null || !Number.isFinite(targetSec)) return 0;
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < frames.length; i += 1) {
+    const ts = frames[i]?.timestampSec;
+    if (ts === null || ts === undefined || !Number.isFinite(Number(ts))) continue;
+    const diff = Math.abs(Number(ts) - targetSec);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+function normalizeFlagTone(raw) {
+  const c = String(raw || '').toLowerCase();
+  if (c === 'strength' || c === 'positive') return 'positive';
+  if (c === 'risk' || c === 'injury' || c === 'injury_risk' || c === 'injury risk') return 'risk';
+  return 'issue';
+}
+
+function buildReportFrameMeta(clip, frames) {
+  const flagsMap = new Map();
+  const phaseByFrame = new Map();
+  if (!clip || !Array.isArray(frames) || !frames.length) return { flagsMap, phaseByFrame };
+
+  const pushFlag = (fIdx, flag) => {
+    const clamped = Math.max(0, Math.min(frames.length - 1, fIdx));
+    if (!flagsMap.has(clamped)) flagsMap.set(clamped, []);
+    const arr = flagsMap.get(clamped);
+    if (!arr.some((x) => x.source === flag.source && x.label === flag.label)) {
+      arr.push(flag);
+    }
+  };
+
+  const findingsList = Array.isArray(clip.report?.rankedFindings) ? clip.report.rankedFindings : [];
+  findingsList.forEach((f, idx) => {
+    const ts = parseTimestampSec(f?.timestamp);
+    if (ts === null) return;
+    const fIdx = findClosestFrameIndex(frames, ts);
+    const lbl = String(f.themeKey || f.title || 'Finding').trim().slice(0, 64);
+    const start = Math.max(0, fIdx - 1);
+    const end = Math.min(frames.length - 1, fIdx + 1);
+    for (let k = start; k <= end; k += 1) {
+      pushFlag(k, {
+        id: `ai_${idx}_${k}`,
+        source: 'ai',
+        tone: normalizeFlagTone(f.category),
+        label: lbl,
+        tooltip: f.summary || lbl
+      });
+    }
+  });
+
+  const coachPhases = Array.isArray(clip.report?._coachPhases) ? clip.report._coachPhases : [];
+  const aiPhases = Array.isArray(clip.report?.phases) ? clip.report.phases : [];
+  [...coachPhases, ...aiPhases].forEach((ph) => {
+    const ts = Number.isFinite(Number(ph?.timestampSec))
+      ? Number(ph.timestampSec)
+      : parseTimestampSec(ph?.timestamp);
+    if (ts === null) return;
+    const fIdx = findClosestFrameIndex(frames, ts);
+    if (!phaseByFrame.has(fIdx) && ph?.phase) {
+      phaseByFrame.set(fIdx, String(ph.phase).trim());
+    }
+  });
+
+  const coachFlags = Array.isArray(clip.report?._frameFlags) ? clip.report._frameFlags : [];
+  coachFlags.forEach((cf) => {
+    if (!cf || !String(cf.label || '').trim()) return;
+    const fIdx = Number(cf.frameIdx);
+    if (!Number.isFinite(fIdx)) return;
+    const lbl = String(cf.label).trim().slice(0, 56);
+    pushFlag(fIdx, {
+      id: cf.id || `flg_${fIdx}_${lbl}`,
+      source: 'coach',
+      tone: normalizeFlagTone(cf.tone),
+      label: lbl,
+      tooltip: cf.author ? `${cf.author}: ${lbl}` : lbl
+    });
+  });
+
+  return { flagsMap, phaseByFrame };
+}
+
 function createAnnotatedFrameCanvas(frameSrc, drawings, frameIdx, maxWidth = 640) {
   const canvas = document.createElement('canvas');
   canvas.className = 'pr-frame-canvas';
@@ -272,6 +369,7 @@ export function createPlayerReportView(container, {
   let addingCustomDrill = false;
 
   const framesCache = new Map(); // clipId -> { frames, loading, error }
+  const previewFrameIdxByClip = new Map(); // clipId -> frameIdx
   const statsCache = new Map(); // playerName -> { summary, loading }
   const activeTimers = new Set();
 
@@ -798,6 +896,7 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       if (!cached?.frames && !cached?.loading) {
         ensureFramesLoaded(clip.id);
       }
+      const { flagsMap, phaseByFrame } = buildReportFrameMeta(clip, cached?.frames || []);
       for (const pf of pinned) {
         const card = el('div', 'pr-kf-card');
         const fIdx = Math.max(0, Number(pf.frameIdx) || 0);
@@ -805,8 +904,22 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
         const frameSrc = typeof rawFrame === 'string'
           ? rawFrame
           : (rawFrame?.dataUrl || rawFrame?.src || clip.thumbnail || '');
-        const cnv = createAnnotatedFrameCanvas(frameSrc, drawings, fIdx, 480);
+        const cnv = createAnnotatedFrameCanvas(frameSrc, drawings, fIdx, 640);
         card.appendChild(cnv);
+
+        const frameFlags = flagsMap.get(fIdx) || [];
+        const phase = phaseByFrame.get(fIdx) || '';
+        if (phase || frameFlags.length) {
+          const tagRow = el('div', 'pr-kf-tags');
+          if (phase) tagRow.appendChild(el('span', 'pr-kf-phase', phase));
+          for (const fl of frameFlags) {
+            const pill = el('span', `flag-pill ${fl.tone}`, fl.source === 'ai' ? `AI · ${fl.label}` : fl.label);
+            if (fl.tooltip) pill.title = fl.tooltip;
+            tagRow.appendChild(pill);
+          }
+          card.appendChild(tagRow);
+        }
+
         const capRow = el('div', 'pr-kf-caption');
         capRow.appendChild(el('span', 'pr-kf-badge', `Frame #${fIdx + 1}`));
         if (pf.caption) capRow.appendChild(el('span', '', pf.caption));
@@ -1398,17 +1511,123 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
             } else if (!cached.frames?.length) {
               fpWrap.appendChild(el('div', 'kpi-sub', 'No frames available for this clip.'));
             } else {
-              fpWrap.appendChild(el('div', 'kpi-sub', 'Click any frame to pin/unpin it in the report (saved drawings are overlaid automatically):'));
-              const strip = el('div', 'pr-frame-picker-strip');
-              const drawFrames = new Set((c.report?._drawings || []).map((d) => Number(d.frameIdx)).filter(Number.isFinite));
-              const flagFrames = new Set(getClipFlagsSummary(c).map((f) => Number(f.frameIdx)).filter(Number.isFinite));
+              const frames = cached.frames;
+              const drawings = Array.isArray(c.report?._drawings) ? c.report._drawings : [];
+              const drawFrames = new Set(drawings.map((d) => Number(d.frameIdx)).filter(Number.isFinite));
+              const { flagsMap, phaseByFrame } = buildReportFrameMeta(c, frames);
               const pinnedMap = new Map((fc.pinnedFrames || []).map((pf) => [Number(pf.frameIdx), pf]));
-              const step = cached.frames.length > 36 ? 2 : 1;
-              for (let i = 0; i < cached.frames.length; i += step) {
-                const rawF = cached.frames[i];
+
+              const taggedIndices = [];
+              for (let i = 0; i < frames.length; i += 1) {
+                if (drawFrames.has(i) || flagsMap.has(i) || phaseByFrame.has(i)) taggedIndices.push(i);
+              }
+
+              let activeIdx = previewFrameIdxByClip.has(c.id)
+                ? Math.max(0, Math.min(frames.length - 1, previewFrameIdxByClip.get(c.id)))
+                : (fc.pinnedFrames?.[0]?.frameIdx ?? taggedIndices[0] ?? 0);
+              activeIdx = Math.max(0, Math.min(frames.length - 1, Number(activeIdx) || 0));
+              previewFrameIdxByClip.set(c.id, activeIdx);
+
+              // Large Preview Window
+              const previewBox = el('div', 'pr-fp-preview');
+              const stage = el('div', 'pr-fp-preview-stage');
+              const activeRaw = frames[activeIdx];
+              const activeSrc = typeof activeRaw === 'string' ? activeRaw : (activeRaw?.dataUrl || activeRaw?.src || '');
+              const previewCnv = createAnnotatedFrameCanvas(activeSrc, drawings, activeIdx, 820);
+              previewCnv.className = 'pr-fp-preview-canvas';
+              stage.appendChild(previewCnv);
+
+              // Top-left Frame + Timestamp + Phase badge
+              const tsVal = activeRaw?.timestampSec;
+              const tsStr = tsVal !== null && tsVal !== undefined && Number.isFinite(Number(tsVal)) ? ` · ${Number(tsVal).toFixed(2)}s` : '';
+              const activePhase = phaseByFrame.get(activeIdx) || '';
+              const badge = el('div', 'pr-fp-stage-badge', `F${activeIdx + 1}/${frames.length}${tsStr}${activePhase ? ` · ${activePhase}` : ''}`);
+              stage.appendChild(badge);
+
+              // Top-right AI Theme Tags + Coach Flags overlay
+              const activeFlags = flagsMap.get(activeIdx) || [];
+              if (activeFlags.length) {
+                const flagsOverlay = el('div', 'pr-fp-stage-flags');
+                for (const fl of activeFlags) {
+                  const pill = el('span', `flag-pill ${fl.tone}`, fl.source === 'ai' ? `AI · ${fl.label}` : fl.label);
+                  if (fl.tooltip) pill.title = fl.tooltip;
+                  flagsOverlay.appendChild(pill);
+                }
+                stage.appendChild(flagsOverlay);
+              }
+              previewBox.appendChild(stage);
+
+              // Preview Controls Bar
+              const ctrlBar = el('div', 'pr-fp-controls');
+              const prevBtn = el('button', 'btn', 'Prev');
+              prevBtn.type = 'button';
+              prevBtn.disabled = activeIdx <= 0;
+              prevBtn.addEventListener('click', () => {
+                previewFrameIdxByClip.set(c.id, Math.max(0, activeIdx - 1));
+                render();
+              });
+
+              const nextBtn = el('button', 'btn', 'Next');
+              nextBtn.type = 'button';
+              nextBtn.disabled = activeIdx >= frames.length - 1;
+              nextBtn.addEventListener('click', () => {
+                previewFrameIdxByClip.set(c.id, Math.min(frames.length - 1, activeIdx + 1));
+                render();
+              });
+
+              const jumpTaggedBtn = el('button', 'btn', `Next Tagged (${taggedIndices.length})`);
+              jumpTaggedBtn.type = 'button';
+              jumpTaggedBtn.disabled = !taggedIndices.length;
+              jumpTaggedBtn.title = 'Jump to next frame with an AI theme tag, coach flag, phase, or drawing';
+              jumpTaggedBtn.addEventListener('click', () => {
+                const nextTag = taggedIndices.find((idx) => idx > activeIdx) ?? taggedIndices[0];
+                if (nextTag !== undefined) {
+                  previewFrameIdxByClip.set(c.id, nextTag);
+                  render();
+                }
+              });
+
+              const scrub = document.createElement('input');
+              scrub.type = 'range';
+              scrub.min = '0';
+              scrub.max = String(Math.max(0, frames.length - 1));
+              scrub.value = String(activeIdx);
+              scrub.className = 'pr-scrubber';
+              scrub.addEventListener('change', () => {
+                previewFrameIdxByClip.set(c.id, Number(scrub.value) || 0);
+                render();
+              });
+
+              const isCurPinned = pinnedMap.has(activeIdx);
+              const pinToggleBtn = el('button', `btn${isCurPinned ? '' : ' btn-primary'}`, isCurPinned ? `Unpin Frame #${activeIdx + 1}` : `Pin Frame #${activeIdx + 1}`);
+              pinToggleBtn.type = 'button';
+              pinToggleBtn.addEventListener('click', () => {
+                if (pinnedMap.has(activeIdx)) {
+                  fc.pinnedFrames = fc.pinnedFrames.filter((p) => Number(p.frameIdx) !== activeIdx);
+                } else {
+                  const defaultCap = activeFlags.map((fl) => fl.label).slice(0, 2).join(' · ');
+                  fc.pinnedFrames.push({ frameIdx: activeIdx, caption: defaultCap });
+                  fc.pinnedFrames.sort((a, b) => a.frameIdx - b.frameIdx);
+                }
+                render();
+              });
+
+              ctrlBar.append(prevBtn, nextBtn, jumpTaggedBtn, scrub, pinToggleBtn);
+              previewBox.appendChild(ctrlBar);
+              fpWrap.appendChild(previewBox);
+
+              // Larger Filmstrip Thumbnails
+              fpWrap.appendChild(el('div', 'kpi-sub', 'Click any thumbnail to inspect it large above, or double-click to pin/unpin:'));
+              const strip = el('div', 'pr-frame-picker-strip');
+              for (let i = 0; i < frames.length; i += 1) {
+                const rawF = frames[i];
                 const fSrc = typeof rawF === 'string' ? rawF : (rawF?.dataUrl || rawF?.src || '');
                 const isPinned = pinnedMap.has(i);
-                const cell = el('button', `pr-fp-cell${isPinned ? ' pinned' : ''}${drawFrames.has(i) || flagFrames.has(i) ? ' has-mark' : ''}`);
+                const isActive = i === activeIdx;
+                const fFlags = flagsMap.get(i) || [];
+                const fPhase = phaseByFrame.get(i) || '';
+                const hasMark = drawFrames.has(i) || fFlags.length > 0 || Boolean(fPhase);
+                const cell = el('button', `pr-fp-cell${isActive ? ' active-preview' : ''}${isPinned ? ' pinned' : ''}${hasMark ? ' has-mark' : ''}`);
                 cell.type = 'button';
                 if (fSrc) {
                   const im = document.createElement('img');
@@ -1416,14 +1635,27 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
                   im.alt = `Frame ${i + 1}`;
                   cell.appendChild(im);
                 }
-                cell.appendChild(el('span', 'pr-fp-num', `#${i + 1}${drawFrames.has(i) ? ' *' : ''}`));
+                const metaLine = el('span', 'pr-fp-num', `#${i + 1}${fPhase ? ` · ${fPhase}` : ''}${isPinned ? ' · Pinned' : ''}${drawFrames.has(i) ? ' *' : ''}`);
+                cell.appendChild(metaLine);
+                if (fFlags.length) {
+                  const firstFlag = fFlags[0];
+                  const tagChip = el('span', `pr-fp-tag-chip ${firstFlag.tone}`, `${firstFlag.source === 'ai' ? 'AI: ' : ''}${firstFlag.label}`);
+                  tagChip.title = fFlags.map((fl) => (fl.source === 'ai' ? `AI · ${fl.label}` : fl.label)).join(' | ');
+                  cell.appendChild(tagChip);
+                }
                 cell.addEventListener('click', () => {
+                  previewFrameIdxByClip.set(c.id, i);
+                  render();
+                });
+                cell.addEventListener('dblclick', () => {
                   if (pinnedMap.has(i)) {
                     fc.pinnedFrames = fc.pinnedFrames.filter((p) => Number(p.frameIdx) !== i);
                   } else {
-                    fc.pinnedFrames.push({ frameIdx: i, caption: '' });
+                    const defaultCap = fFlags.map((fl) => fl.label).slice(0, 2).join(' · ');
+                    fc.pinnedFrames.push({ frameIdx: i, caption: defaultCap });
                     fc.pinnedFrames.sort((a, b) => a.frameIdx - b.frameIdx);
                   }
+                  previewFrameIdxByClip.set(c.id, i);
                   render();
                 });
                 strip.appendChild(cell);
@@ -1439,7 +1671,13 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
                   pfIn.placeholder = 'Caption for this frame (e.g., Head level at front-foot contact)';
                   pfIn.value = pf.caption || '';
                   pfIn.addEventListener('input', () => { pf.caption = pfIn.value; });
-                  pfRow.appendChild(pfIn);
+                  const unpinX = el('button', 'btn', 'Remove');
+                  unpinX.type = 'button';
+                  unpinX.addEventListener('click', () => {
+                    fc.pinnedFrames = fc.pinnedFrames.filter((p) => Number(p.frameIdx) !== Number(pf.frameIdx));
+                    render();
+                  });
+                  pfRow.append(pfIn, unpinX);
                   fpWrap.appendChild(pfRow);
                 }
               }

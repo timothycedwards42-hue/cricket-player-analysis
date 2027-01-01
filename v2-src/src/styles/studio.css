@@ -7868,3 +7868,118 @@ dialog::backdrop {
     color: #b45309 !important;
   }
 }
+
+/* Large Key-Frame Preview Window & AI Theme Tags in Player Reports */
+.pr-fp-preview {
+  border-radius: 10px;
+  overflow: hidden;
+  background: #020617;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.pr-fp-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #020617;
+  min-height: 240px;
+}
+
+.pr-fp-preview-canvas {
+  max-width: 100%;
+  max-height: 460px;
+  width: auto;
+  height: auto;
+  display: block;
+}
+
+.pr-fp-stage-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(2, 6, 23, 0.82);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.pr-fp-stage-flags {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: 65%;
+}
+
+.pr-fp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.pr-fp-cell {
+  width: 132px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.pr-fp-cell img {
+  height: 78px;
+}
+
+.pr-fp-cell.active-preview {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(248, 250, 252, 0.45);
+}
+
+.pr-fp-tag-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+
+.pr-fp-tag-chip.positive {
+  background: rgba(34, 197, 94, 0.22);
+  color: #bbf7d0;
+}
+
+.pr-fp-tag-chip.risk {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fecaca;
+}
+
+.pr-kf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+
+.pr-kf-phase {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+}
