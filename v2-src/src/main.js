@@ -511,6 +511,30 @@ const playerReportView = createPlayerReportView(reportMount, {
     handlers.onSelectClip(clipId);
     workbenchMount.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
+  onBaselineChanged: (nextProfile) => {
+    if (state.workspace) {
+      state.workspace.profile = nextProfile;
+      playerReportView.update(state);
+    }
+  },
+  onSetVoiceoverVisibility: async (sessionId, recId, nextVis) => {
+    const existingRec = (state.workspace?.coachingSessions || []).find((s) => s.id === sessionId) || null;
+    if (!existingRec || !state.selectedPlayer) return;
+    const list = Array.isArray(existingRec.sessionMeta?.coachVoiceovers) ? existingRec.sessionMeta.coachVoiceovers : [];
+    const nextList = list.map((item) => (item?.id === recId ? { ...item, visibility: nextVis } : item));
+    try {
+      const updated = await saveSessionVoiceovers(state.selectedPlayer, existingRec.sessionMeta?.dateKey || existingRec.dateKey, existingRec, nextList);
+      const sessions = [...state.workspace.coachingSessions];
+      const idx = sessions.findIndex((s) => s.id === updated.id);
+      if (idx >= 0) sessions[idx] = updated;
+      state.workspace.coachingSessions = sessions;
+      workbench.setSessionRecordings(getAllWorkspaceRecordings());
+      playerReportView.update(state);
+      showToast('Walkthrough is now visible to player/parents');
+    } catch (err) {
+      showToast(`Could not update visibility: ${err.message}`);
+    }
+  },
   onToast: (msg) => showToast(msg)
 });
 

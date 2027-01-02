@@ -1448,3 +1448,36 @@ export async function deletePlayerReport(reportId) {
   if (error) throw error;
 }
 
+export async function savePlayerBaselineClips(playerName, existingProfile, baselineClips) {
+  const cleanPlayer = String(playerName || '').trim();
+  if (!cleanPlayer) throw new Error('Missing player name.');
+  const slug = cleanPlayer.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'player';
+  const id = `player_profile_${slug}`;
+  const nowIso = new Date().toISOString();
+  const baseProf = existingProfile && typeof existingProfile === 'object' ? { ...existingProfile } : {};
+  const nextProfile = {
+    ...baseProf,
+    baselineClips: {
+      ...(baseProf.baselineClips && typeof baseProf.baselineClips === 'object' ? baseProf.baselineClips : {}),
+      ...(baselineClips && typeof baselineClips === 'object' ? baselineClips : {})
+    }
+  };
+  const { error } = await supabase
+    .from(SUPABASE_TABLE)
+    .upsert({
+      id,
+      saved_at: nowIso,
+      file_stamp: `${nowIso.slice(0, 10)} 12:00`,
+      player_name: cleanPlayer,
+      discipline: 'player_profile',
+      session_tag: 'Profile',
+      report: {
+        _playerProfile: true,
+        profile: nextProfile
+      }
+    }, { onConflict: 'id' });
+  if (error) throw error;
+  return nextProfile;
+}
+
+

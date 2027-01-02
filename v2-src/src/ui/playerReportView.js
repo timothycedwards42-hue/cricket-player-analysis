@@ -2,13 +2,21 @@ import {
   fetchClipFrames,
   fetchPlayerRecentMatches,
   savePlayerReport,
-  deletePlayerReport
+  deletePlayerReport,
+  resolveRecordingPlaybackUrl,
+  savePlayerBaselineClips
 } from '../data/supabaseClient.js';
 import { createShareToken } from '../data/authSession.js';
-import { buildShareUrl, getAudienceCapabilities, isDrillVisibleToAudience } from '../data/audience.js';
+import {
+  buildShareUrl,
+  getAudienceCapabilities,
+  isDrillVisibleToAudience,
+  isRecordingVisibleToAudience
+} from '../data/audience.js';
 import { callGeminiJson, hasGeminiApiKey } from '../data/aiAnalysis.js';
 import { getLocalTodayDateKey } from '../data/videoCapture.js';
 import { COACH_TRAINING_LIBRARY } from '../data/teamDrillLibrary.js';
+import { fetchCoachingWorkspace, getTeamPlayerPlan } from '../data/coachingData.js';
 import { buildDrillVisualAid } from './drillDiagrams.js';
 import { confirmDialog } from './dialogs.js';
 
@@ -328,6 +336,108 @@ function buildReportFrameMeta(clip, frames) {
   return { flagsMap, phaseByFrame };
 }
 
+function computeThemeTrends(clips) {
+  const analyzed = (Array.isArray(clips) ? clips : [])
+    .filter((c) => c && c.report && (
+      (Array.isArray(c.report.rankedFindings) && c.report.rankedFindings.length > 0)
+      || (Array.isArray(c.report._frameFlags) && c.report._frameFlags.length > 0)
+    ))
+    .slice()
+    .sort((a, b) => String(a.dateKey || a.savedAt || '').localeCompare(String(b.dateKey || b.savedAt || '')));
+
+  if (analyzed.length < 4) return null;
+  const splitIdx = Math.floor(analyzed.length / 2);
+  const earlier = analyzed.slice(0, splitIdx);
+  const recent = analyzed.slice(splitIdx);
+  if (!earlier.length || !recent.length) return null;
+
+  const extractThemes = (clip) => {
+    const map = new Map();
+    const findings = Array.isArray(clip.report?.rankedFindings) ? clip.report.rankedFindings : [];
+    for (const f of findings) {
+      const label = String(f?.themeKey || f?.title || '').trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (!map.has(key)) map.set(key, { label, tone: normalizeFlagTone(f.category) });
+    }
+    const cFlags = Array.isArray(clip.report?._frameFlags) ? clip.report._frameFlags : [];
+    for (const cf of cFlags) {
+      const label = String(cf?.label || '').trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (!map.has(key)) map.set(key, { label, tone: normalizeFlagTone(cf.tone) });
+    }
+    return map;
+  };
+
+  const counts = new Map();
+  for (const c of earlier) {
+    for (const [k, info] of extractThemes(c).entries()) {
+      if (!counts.has(k)) counts.set(k, { label: info.label, tone: info.tone, early: 0, recent: 0 });
+      counts.get(k).early += 1;
+    }
+  }
+  for (const c of recent) {
+    for (const [k, info] of extractThemes(c).entries()) {
+      if (!counts.has(k)) counts.set(k, { label: info.label, tone: info.tone, early: 0, recent: 0 });
+      counts.get(k).recent += 1;
+    }
+  }
+
+  const items = [];
+  for (const v of counts.values()) {
+    if (v.early + v.recent < 2) continue;
+    const earlyPct = Math.round((v.early / earlier.length) * 100);
+    const recentPct = Math.round((v.recent / recent.length) * 100);
+    const delta = recentPct - earlyPct;
+    let status = 'steady';
+    if (v.tone === 'positive') {
+      if (delta >= 15) status = 'improved';
+      else if (delta <= -15) status = 'watch';
+    } else {
+      if (delta <= -15) status = 'improved';
+      else if (delta >= 15) status = 'watch';
+    }
+    items.push({
+      label: v.label,
+      tone: v.tone,
+      earlyPct,
+      recentPct,
+      delta,
+      status,
+      total: v.early + v.recent
+    });
+  }
+
+  if (!items.length) return null;
+  items.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || b.total - a.total);
+  return {
+    earlierCount: earlier.length,
+    recentCount: recent.length,
+    earlierRange: earlier[0]?.dateKey ? formatDateNice(earlier[0].dateKey) : 'Earlier',
+    recentRange: recent[recent.length - 1]?.dateKey ? formatDateNice(recent[recent.length - 1].dateKey) : 'Recent',
+    items: items.slice(0, 6)
+  };
+}
+
+function getWorkspaceVoiceovers(st) {
+  const sessions = Array.isArray(st?.workspace?.coachingSessions) ? st.workspace.coachingSessions : [];
+  const out = [];
+  for (const s of sessions) {
+    const vos = Array.isArray(s?.sessionMeta?.coachVoiceovers) ? s.sessionMeta.coachVoiceovers : [];
+    for (const v of vos) {
+      if (!v || !v.id) continue;
+      out.push({
+        ...v,
+        sessionId: s.id,
+        sessionDate: v.dateKey || s.dateKey || ''
+      });
+    }
+  }
+  out.sort((a, b) => String(b.createdAt || b.sessionDate || '').localeCompare(String(a.createdAt || a.sessionDate || '')));
+  return out;
+}
+
 function createAnnotatedFrameCanvas(frameSrc, drawings, frameIdx, maxWidth = 640) {
   const canvas = document.createElement('canvas');
   canvas.className = 'pr-frame-canvas';
@@ -352,6 +462,8 @@ export function createPlayerReportView(container, {
   onReportsChanged,
   onSelectReportId,
   onOpenClipInStudio,
+  onBaselineChanged,
+  onSetVoiceoverVisibility,
   onToast
 } = {}) {
   let currentState = null;
@@ -367,10 +479,13 @@ export function createPlayerReportView(container, {
   let drillLibCategory = 'all';
   let drillLibQuery = '';
   let addingCustomDrill = false;
+  let showFieldNotesDrawer = false;
 
   const framesCache = new Map(); // clipId -> { frames, loading, error }
   const previewFrameIdxByClip = new Map(); // clipId -> frameIdx
   const statsCache = new Map(); // playerName -> { summary, loading }
+  const recordingUrlCache = new Map(); // recId -> { url, loading, error, isAudio }
+  const fieldNotesCache = new Map(); // playerName -> { notes: [], loading }
   const activeTimers = new Set();
 
   function clearAllTimers() {
@@ -390,6 +505,90 @@ export function createPlayerReportView(container, {
       if (hit) return hit;
     }
     return list[0];
+  }
+
+  async function ensureRecordingUrlLoaded(rec) {
+    if (!rec?.id) return null;
+    const existing = recordingUrlCache.get(rec.id);
+    if (existing?.url || existing?.loading) return existing;
+    recordingUrlCache.set(rec.id, { url: '', loading: true, error: '', isAudio: false });
+    render();
+    try {
+      const resolved = await resolveRecordingPlaybackUrl(rec);
+      if (!resolved?.url) {
+        recordingUrlCache.set(rec.id, {
+          url: '',
+          loading: false,
+          error: 'Recording is stored locally on the coach device only or unavailable.',
+          isAudio: false
+        });
+      } else {
+        const mime = String(rec.mimeType || resolved.blob?.type || '').toLowerCase();
+        recordingUrlCache.set(rec.id, {
+          url: resolved.url,
+          loading: false,
+          error: '',
+          isAudio: mime.startsWith('audio/')
+        });
+      }
+    } catch (err) {
+      recordingUrlCache.set(rec.id, {
+        url: '',
+        loading: false,
+        error: err?.message || 'Could not load voiceover recording.',
+        isAudio: false
+      });
+    }
+    render();
+    return recordingUrlCache.get(rec.id);
+  }
+
+  async function ensureFieldNotesLoaded(playerName) {
+    const clean = String(playerName || '').trim();
+    if (!clean) return [];
+    const cached = fieldNotesCache.get(clean);
+    if (cached && !cached.loading) return cached.notes;
+    if (cached?.loading) return [];
+    fieldNotesCache.set(clean, { notes: [], loading: true });
+    render();
+
+    const collected = [];
+    // 1. Session notes from workspace.coachingSessions
+    const sessions = Array.isArray(currentState?.workspace?.coachingSessions) ? currentState.workspace.coachingSessions : [];
+    for (const s of sessions) {
+      const sm = s?.sessionMeta || {};
+      const dt = s.dateKey || '';
+      if (sm.reviewNotes) collected.push({ source: 'Session Review', date: dt, text: String(sm.reviewNotes).trim() });
+      if (sm.outcomes) collected.push({ source: 'Session Outcome', date: dt, text: String(sm.outcomes).trim() });
+      if (Array.isArray(sm.comments)) {
+        for (const cm of sm.comments) {
+          const txt = String(cm?.text || cm?.body || '').trim();
+          if (txt) collected.push({ source: 'Session Note', date: dt, text: txt });
+        }
+      }
+    }
+    // 2. Field Mode / Coach Portal team player notes
+    try {
+      const ws = await fetchCoachingWorkspace();
+      const teams = Array.isArray(ws?.teams) ? ws.teams : [];
+      for (const tm of teams) {
+        const plan = getTeamPlayerPlan(tm, clean);
+        if (!plan) continue;
+        if (plan.notes && String(plan.notes).trim()) {
+          collected.push({ source: `Field Note (${tm.name || 'Team'})`, date: '', text: String(plan.notes).trim() });
+        }
+        if (Array.isArray(plan.focusAreas)) {
+          for (const fa of plan.focusAreas) {
+            const txt = String(fa || '').trim();
+            if (txt) collected.push({ source: `Team Focus (${tm.name || 'Team'})`, date: '', text: txt, isFocus: true });
+          }
+        }
+      }
+    } catch {}
+
+    fieldNotesCache.set(clean, { notes: collected, loading: false });
+    render();
+    return collected;
   }
 
   function createBlankDraft(st) {
@@ -417,6 +616,10 @@ export function createPlayerReportView(container, {
       };
     });
 
+    const baselines = st?.workspace?.profile?.baselineClips || {};
+    const firstClip = clips[0];
+    const defaultBaseId = (firstClip?.role && baselines[firstClip.role]) || baselines.batting || baselines.bowling || '';
+
     return {
       id: '',
       title: `${playerName ? `${playerName} — ` : ''}Progress & Video Review`,
@@ -425,15 +628,27 @@ export function createPlayerReportView(container, {
       strengths: [],
       focusAreas: [],
       featuredClips,
+      voiceoverIds: [],
+      comparison: {
+        enabled: false,
+        mode: defaultBaseId ? 'baseline' : 'model',
+        leftClipId: defaultBaseId || firstClip?.id || '',
+        rightClipId: defaultBaseId ? (firstClip?.id || '') : (st?.modelClips?.[0]?.id || ''),
+        caption: ''
+      },
       includeStats: true,
       statsNote: '',
+      includeTrends: true,
       includeDrills: true,
-      proposedDrills: []
+      proposedDrills: [],
+      playerReflection: { acknowledged: false, text: '', updatedAt: '' }
     };
   }
 
   function cloneReportForEdit(entry) {
     const rep = entry?.report && typeof entry.report === 'object' ? entry.report : {};
+    const cmp = rep.comparison && typeof rep.comparison === 'object' ? rep.comparison : {};
+    const refl = rep.playerReflection && typeof rep.playerReflection === 'object' ? rep.playerReflection : {};
     return {
       id: entry?.id || rep.id || '',
       createdAt: rep.createdAt || entry?.savedAt || '',
@@ -451,8 +666,17 @@ export function createPlayerReportView(container, {
               : []
           }))
         : [],
+      voiceoverIds: Array.isArray(rep.voiceoverIds) ? [...rep.voiceoverIds] : [],
+      comparison: {
+        enabled: Boolean(cmp.enabled),
+        mode: cmp.mode === 'model' ? 'model' : 'baseline',
+        leftClipId: String(cmp.leftClipId || ''),
+        rightClipId: String(cmp.rightClipId || ''),
+        caption: String(cmp.caption || '')
+      },
       includeStats: rep.includeStats !== false,
       statsNote: String(rep.statsNote || ''),
+      includeTrends: rep.includeTrends !== false,
       includeDrills: rep.includeDrills !== false,
       proposedDrills: Array.isArray(rep.proposedDrills)
         ? rep.proposedDrills.map((d) => ({
@@ -464,7 +688,12 @@ export function createPlayerReportView(container, {
             cues: String(d.cues || ''),
             coachNote: String(d.coachNote || '')
           }))
-        : []
+        : [],
+      playerReflection: {
+        acknowledged: Boolean(refl.acknowledged),
+        text: String(refl.text || ''),
+        updatedAt: String(refl.updatedAt || '')
+      }
     };
   }
 
@@ -942,6 +1171,201 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
     return wrap;
   }
 
+  function buildComparisonPlayer(leftClip, rightClip, cmp) {
+    const wrap = el('section', 'pr-card pr-cmp-card');
+    const title = cmp.mode === 'model'
+      ? `Model vs. You Comparison`
+      : `Baseline vs. Recent Comparison`;
+    wrap.appendChild(el('h3', 'pr-card-heading', title));
+    if (cmp.caption) wrap.appendChild(el('p', 'pr-clip-caption', cmp.caption));
+
+    const leftCache = framesCache.get(leftClip.id);
+    const rightCache = framesCache.get(rightClip.id);
+    const leftLabel = cmp.mode === 'model'
+      ? `${leftClip.clipType || 'Your Clip'} (${leftClip.dateKey || ''})`
+      : `Baseline · ${leftClip.clipType || 'Clip'} (${leftClip.dateKey || ''})`;
+    const rightLabel = cmp.mode === 'model'
+      ? `Model · ${rightClip.playerName || rightClip.clipType || 'Ideal Reference'}`
+      : `Recent · ${rightClip.clipType || 'Clip'} (${rightClip.dateKey || ''})`;
+
+    if (!leftCache?.frames?.length || !rightCache?.frames?.length) {
+      const posterRow = el('div', 'pr-cmp-poster-grid');
+      for (const [cl, lbl] of [[leftClip, leftLabel], [rightClip, rightLabel]]) {
+        const box = el('div', 'pr-cmp-poster');
+        if (cl.thumbnail) {
+          const im = document.createElement('img');
+          im.src = cl.thumbnail;
+          im.alt = lbl;
+          box.appendChild(im);
+        }
+        box.appendChild(el('div', 'pr-cmp-lbl', lbl));
+        posterRow.appendChild(box);
+      }
+      wrap.appendChild(posterRow);
+
+      const loadBtn = el('button', 'btn btn-primary pr-no-print', (leftCache?.loading || rightCache?.loading) ? 'Loading Comparison...' : 'Load Synchronized Comparison');
+      loadBtn.type = 'button';
+      loadBtn.disabled = Boolean(leftCache?.loading || rightCache?.loading);
+      loadBtn.addEventListener('click', () => {
+        ensureFramesLoaded(leftClip.id);
+        ensureFramesLoaded(rightClip.id);
+      });
+      wrap.appendChild(loadBtn);
+      return wrap;
+    }
+
+    const lf = leftCache.frames;
+    const rf = rightCache.frames;
+    const leftDrawings = Array.isArray(leftClip.report?._drawings) ? leftClip.report._drawings : [];
+    const rightDrawings = Array.isArray(rightClip.report?._drawings) ? rightClip.report._drawings : [];
+
+    let progress = 0; // 0..100
+    let playing = false;
+    let speed = 0.5;
+    let ghostMode = false;
+    let ghostAlpha = 0.5;
+    let timerId = null;
+
+    const stageWrap = el('div', 'pr-cmp-stage-wrap');
+    const cnvLeft = document.createElement('canvas');
+    cnvLeft.className = 'pr-cmp-canvas';
+    const cnvRight = document.createElement('canvas');
+    cnvRight.className = 'pr-cmp-canvas';
+    const cnvGhost = document.createElement('canvas');
+    cnvGhost.className = 'pr-cmp-canvas pr-cmp-ghost-canvas';
+
+    const leftPane = el('div', 'pr-cmp-pane');
+    leftPane.append(el('div', 'pr-cmp-lbl', leftLabel), cnvLeft);
+    const rightPane = el('div', 'pr-cmp-pane');
+    rightPane.append(el('div', 'pr-cmp-lbl', rightLabel), cnvRight);
+    const ghostPane = el('div', 'pr-cmp-pane pr-cmp-ghost-pane');
+    ghostPane.append(el('div', 'pr-cmp-lbl', `Ghost Overlay: ${leftLabel} + ${rightLabel}`), cnvGhost);
+    ghostPane.style.display = 'none';
+
+    stageWrap.append(leftPane, rightPane, ghostPane);
+    wrap.appendChild(stageWrap);
+
+    const imgCache = new Map();
+    const loadImg = (src, cb) => {
+      if (!src) return;
+      if (imgCache.has(src)) { cb(imgCache.get(src)); return; }
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => { imgCache.set(src, im); cb(im); };
+      im.src = src;
+    };
+
+    const drawToCanvas = (cnv, img, drawings, fIdx) => {
+      const maxW = 480;
+      const sc = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+      cnv.width = Math.max(1, Math.round(img.naturalWidth * sc));
+      cnv.height = Math.max(1, Math.round(img.naturalHeight * sc));
+      const ctx = cnv.getContext('2d');
+      ctx.drawImage(img, 0, 0, cnv.width, cnv.height);
+      drawSavedShapesOnCtx(ctx, cnv.width, cnv.height, drawings, fIdx);
+    };
+
+    const renderAt = (pct) => {
+      progress = Math.max(0, Math.min(100, pct));
+      range.value = String(Math.round(progress));
+      const li = Math.min(lf.length - 1, Math.round((progress / 100) * (lf.length - 1)));
+      const ri = Math.min(rf.length - 1, Math.round((progress / 100) * (rf.length - 1)));
+      const lSrc = typeof lf[li] === 'string' ? lf[li] : (lf[li]?.dataUrl || lf[li]?.src || '');
+      const rSrc = typeof rf[ri] === 'string' ? rf[ri] : (rf[ri]?.dataUrl || rf[ri]?.src || '');
+      if (ghostMode) {
+        loadImg(lSrc, (imL) => {
+          loadImg(rSrc, (imR) => {
+            const maxW = 680;
+            const sc = imL.naturalWidth > maxW ? (maxW / imL.naturalWidth) : 1;
+            cnvGhost.width = Math.max(1, Math.round(imL.naturalWidth * sc));
+            cnvGhost.height = Math.max(1, Math.round(imL.naturalHeight * sc));
+            const ctx = cnvGhost.getContext('2d');
+            ctx.globalAlpha = 1;
+            ctx.drawImage(imL, 0, 0, cnvGhost.width, cnvGhost.height);
+            ctx.globalAlpha = ghostAlpha;
+            ctx.drawImage(imR, 0, 0, cnvGhost.width, cnvGhost.height);
+            ctx.globalAlpha = 1;
+          });
+        });
+      } else {
+        loadImg(lSrc, (im) => drawToCanvas(cnvLeft, im, leftDrawings, li));
+        loadImg(rSrc, (im) => drawToCanvas(cnvRight, im, rightDrawings, ri));
+      }
+    };
+
+    const controls = el('div', 'pr-player-controls pr-no-print');
+    const playBtn = el('button', 'btn btn-primary', 'Play');
+    playBtn.type = 'button';
+    const speedSel = el('select', 'ctrl-select pr-speed-sel');
+    for (const [val, lbl] of [['0.25', '0.25x'], ['0.5', '0.5x'], ['1', '1x']]) {
+      const o = document.createElement('option');
+      o.value = val;
+      o.textContent = lbl;
+      if (val === '0.5') o.selected = true;
+      speedSel.appendChild(o);
+    }
+    const modeBtn = el('button', 'btn', 'Ghost Overlay');
+    modeBtn.type = 'button';
+    const alphaIn = document.createElement('input');
+    alphaIn.type = 'range';
+    alphaIn.min = '15';
+    alphaIn.max = '85';
+    alphaIn.value = '50';
+    alphaIn.className = 'pr-alpha-slider';
+    alphaIn.title = 'Overlay blend opacity';
+    alphaIn.style.display = 'none';
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.min = '0';
+    range.max = '100';
+    range.value = '0';
+    range.className = 'pr-scrubber';
+
+    const stop = () => {
+      playing = false;
+      playBtn.textContent = 'Play';
+      if (timerId) {
+        clearInterval(timerId);
+        activeTimers.delete(timerId);
+        timerId = null;
+      }
+    };
+    const start = () => {
+      stop();
+      playing = true;
+      playBtn.textContent = 'Pause';
+      const stepPct = 100 / Math.max(10, Math.max(lf.length, rf.length));
+      const intervalMs = Math.max(40, Math.round(110 / speed));
+      timerId = setInterval(() => {
+        const next = progress + stepPct;
+        renderAt(next > 100 ? 0 : next);
+      }, intervalMs);
+      activeTimers.add(timerId);
+    };
+
+    playBtn.addEventListener('click', () => (playing ? stop() : start()));
+    speedSel.addEventListener('change', () => { speed = Number(speedSel.value) || 0.5; if (playing) start(); });
+    range.addEventListener('input', () => { stop(); renderAt(Number(range.value) || 0); });
+    modeBtn.addEventListener('click', () => {
+      ghostMode = !ghostMode;
+      modeBtn.textContent = ghostMode ? 'Side-by-Side' : 'Ghost Overlay';
+      leftPane.style.display = ghostMode ? 'none' : '';
+      rightPane.style.display = ghostMode ? 'none' : '';
+      ghostPane.style.display = ghostMode ? '' : 'none';
+      alphaIn.style.display = ghostMode ? '' : 'none';
+      renderAt(progress);
+    });
+    alphaIn.addEventListener('input', () => {
+      ghostAlpha = (Number(alphaIn.value) || 50) / 100;
+      renderAt(progress);
+    });
+
+    controls.append(playBtn, speedSel, modeBtn, alphaIn, range);
+    wrap.appendChild(controls);
+    renderAt(0);
+    return wrap;
+  }
+
   function renderReportReader(st, entry) {
     const rep = entry?.report || {};
     const doc = el('article', 'pr-document');
@@ -1011,6 +1435,81 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       doc.appendChild(twoCol);
     }
 
+    // Coach Voiceover Walkthroughs (Onform-style video/audio recaps)
+    const selectedVoIds = new Set(Array.isArray(rep.voiceoverIds) ? rep.voiceoverIds : []);
+    if (selectedVoIds.size > 0) {
+      const allVos = getWorkspaceVoiceovers(st).filter((v) => selectedVoIds.has(v.id) && isRecordingVisibleToAudience(v, st.audience));
+      if (allVos.length) {
+        const voSec = el('section', 'pr-card pr-no-print');
+        voSec.appendChild(el('h3', 'pr-card-heading', `Coach Walkthrough${allVos.length === 1 ? '' : 's'} (${allVos.length})`));
+        const voGrid = el('div', 'pr-vo-grid');
+        for (const rec of allVos) {
+          const vCard = el('div', 'pr-vo-card');
+          const vHead = el('div', 'pr-clip-head');
+          vHead.appendChild(el('strong', '', rec.title || rec.fileName || 'Coach Voiceover Walkthrough'));
+          if (rec.sessionDate) vHead.appendChild(el('span', 'pr-meta-txt', formatDateNice(rec.sessionDate)));
+          vCard.appendChild(vHead);
+
+          const cachedRec = recordingUrlCache.get(rec.id);
+          if (!cachedRec) {
+            const playVoBtn = el('button', 'btn btn-primary', 'Load & Play Walkthrough');
+            playVoBtn.type = 'button';
+            playVoBtn.addEventListener('click', () => ensureRecordingUrlLoaded(rec));
+            vCard.appendChild(playVoBtn);
+          } else if (cachedRec.loading) {
+            vCard.appendChild(el('div', 'kpi-sub', 'Loading walkthrough...'));
+          } else if (cachedRec.error) {
+            vCard.appendChild(el('div', 'kpi-sub', cachedRec.error));
+          } else if (cachedRec.url) {
+            const media = document.createElement(cachedRec.isAudio ? 'audio' : 'video');
+            media.controls = true;
+            media.playsInline = true;
+            media.className = cachedRec.isAudio ? 'pr-vo-audio' : 'pr-vo-video';
+            media.src = cachedRec.url;
+            vCard.appendChild(media);
+          }
+          voGrid.appendChild(vCard);
+        }
+        voSec.appendChild(voGrid);
+        doc.appendChild(voSec);
+      }
+    }
+
+    // Progress & Theme Trends Over Time (CricVision-style trend check)
+    if (rep.includeTrends !== false) {
+      const trends = computeThemeTrends(st.workspace?.clips || []);
+      if (trends?.items?.length) {
+        const tSec = el('section', 'pr-card');
+        tSec.appendChild(el('h3', 'pr-card-heading', `Progress & Theme Trends (${trends.earlierCount} earlier vs ${trends.recentCount} recent clips)`));
+        const tList = el('div', 'pr-trend-list');
+        for (const item of trends.items) {
+          const row = el('div', 'pr-trend-row');
+          const top = el('div', 'pr-trend-top');
+          top.appendChild(el('strong', '', item.label));
+          const badgeCls = item.status === 'improved' ? 'pill-positive' : (item.status === 'watch' ? 'pill-risk' : 'pill-issue');
+          const deltaStr = `${item.earlyPct}% -> ${item.recentPct}%`;
+          const statusLbl = item.status === 'improved' ? `Improved (${deltaStr})` : (item.status === 'watch' ? `Watch (${deltaStr})` : `Steady (${deltaStr})`);
+          top.appendChild(el('span', `pill ${badgeCls}`, statusLbl));
+          row.appendChild(top);
+
+          const bars = el('div', 'pr-trend-bars');
+          const b1 = el('div', 'pr-trend-bar-track');
+          const f1 = el('div', 'pr-trend-bar-fill earlier');
+          f1.style.width = `${Math.max(4, item.earlyPct)}%`;
+          b1.appendChild(f1);
+          const b2 = el('div', 'pr-trend-bar-track');
+          const f2 = el('div', `pr-trend-bar-fill recent ${item.status}`);
+          f2.style.width = `${Math.max(4, item.recentPct)}%`;
+          b2.appendChild(f2);
+          bars.append(b1, b2);
+          row.appendChild(bars);
+          tList.appendChild(row);
+        }
+        tSec.appendChild(tList);
+        doc.appendChild(tSec);
+      }
+    }
+
     // Season Stats Snapshot
     if (rep.includeStats !== false) {
       const playerName = st.selectedPlayer || rep.playerName || '';
@@ -1043,9 +1542,20 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       }
     }
 
+    // Side-by-Side / Ghost Overlay Comparison (Baseline vs Recent OR Model vs You)
+    const clipsById = new Map((st.workspace?.clips || []).map((c) => [c.id, c]));
+    const modelsById = new Map((st.modelClips || []).map((m) => [m.id, m]));
+    const cmp = rep.comparison && typeof rep.comparison === 'object' ? rep.comparison : null;
+    if (cmp?.enabled && cmp.leftClipId && cmp.rightClipId) {
+      const leftC = clipsById.get(cmp.leftClipId) || modelsById.get(cmp.leftClipId);
+      const rightC = clipsById.get(cmp.rightClipId) || modelsById.get(cmp.rightClipId);
+      if (leftC && rightC) {
+        doc.appendChild(buildComparisonPlayer(leftC, rightC, cmp));
+      }
+    }
+
     // Video & Key Frame Breakdown
     const featured = Array.isArray(rep.featuredClips) ? rep.featuredClips : [];
-    const clipsById = new Map((st.workspace?.clips || []).map((c) => [c.id, c]));
     const resolvedFeatured = featured
       .map((fc) => ({ fc, clip: clipsById.get(fc.clipId) }))
       .filter((x) => x.clip);
@@ -1113,6 +1623,70 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
         doc.appendChild(drillSec);
       }
     }
+
+    // Player Reflection / "Got it" Check-In (GoFathom-style player ownership)
+    const refl = rep.playerReflection && typeof rep.playerReflection === 'object'
+      ? rep.playerReflection
+      : { acknowledged: false, text: '', updatedAt: '' };
+    const reflSec = el('section', 'pr-card pr-reflection-card pr-no-print');
+    reflSec.appendChild(el('h3', 'pr-card-heading', 'Player Check-In & Reflection'));
+    if (refl.acknowledged || refl.text) {
+      reflSec.appendChild(el(
+        'div',
+        'pr-refl-saved',
+        `${refl.acknowledged ? 'Checked in' : 'Note saved'}${refl.updatedAt ? ` (${formatDateNice(refl.updatedAt)})` : ''}${refl.text ? `: "${refl.text}"` : ''}`
+      ));
+    }
+    const ackLabel = el('label', 'pr-check-label');
+    const ackCb = document.createElement('input');
+    ackCb.type = 'checkbox';
+    ackCb.checked = Boolean(refl.acknowledged);
+    ackLabel.append(ackCb, document.createTextNode(' Got it — I watched my clips and read my focus areas'));
+
+    const reflIn = el('input', 'ctrl-input');
+    reflIn.type = 'text';
+    reflIn.placeholder = "What's the 1 thing you'll focus on at your next training or game?";
+    reflIn.value = refl.text || '';
+
+    const reflBtns = el('div', 'pr-builder-actions');
+    const copyReplyBtn = el('button', 'btn btn-primary', 'Copy Reply for Coach');
+    copyReplyBtn.type = 'button';
+    copyReplyBtn.addEventListener('click', async () => {
+      const note = reflIn.value.trim();
+      const msg = `Hi Coach! ${st.selectedPlayer || 'We'} watched "${rep.title || entry.title}".${note ? ` Focus for next session: ${note}` : ' Ready for next training!'}`;
+      try {
+        await navigator.clipboard.writeText(msg);
+        onToast?.('Reply copied — paste into WhatsApp or SMS to Coach.');
+      } catch {
+        onToast?.(msg);
+      }
+    });
+
+    const saveReflBtn = el('button', 'btn', 'Save Check-In');
+    saveReflBtn.type = 'button';
+    saveReflBtn.addEventListener('click', async () => {
+      const nextDoc = cloneReportForEdit(entry);
+      nextDoc.playerReflection = {
+        acknowledged: ackCb.checked,
+        text: reflIn.value.trim(),
+        updatedAt: getLocalTodayDateKey()
+      };
+      try {
+        const saved = await savePlayerReport(st.selectedPlayer || rep.playerName, nextDoc);
+        onReportsChanged?.(saved, 'save');
+        onToast?.('Check-in saved!');
+      } catch {
+        // Under Hardened RLS player tokens cannot directly write cricket_analyses — guide to 1-tap reply
+        const note = reflIn.value.trim();
+        const msg = `Hi Coach! ${st.selectedPlayer || 'We'} watched "${rep.title || entry.title}".${note ? ` Focus for next session: ${note}` : ' Ready for next training!'}`;
+        try { await navigator.clipboard.writeText(msg); } catch {}
+        onToast?.('Read-only share link — reply copied to clipboard so you can send it to Coach.');
+      }
+    });
+
+    reflBtns.append(copyReplyBtn, saveReflBtn);
+    reflSec.append(ackLabel, reflIn, reflBtns);
+    doc.appendChild(reflSec);
 
     return doc;
   }
@@ -1185,16 +1759,60 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
     basics.append(titleField, dateField);
     wrap.appendChild(basics);
 
-    // Intro note
-    const introField = el('label', 'ai-field');
-    introField.appendChild(el('span', 'section-label', 'Coach Intro Note (to Player & Parents)'));
+    // Intro note + Pull Field & Session Notes drawer
+    const introHead = el('div', 'pr-builder-head');
+    introHead.appendChild(el('span', 'section-label', 'Coach Intro Note (to Player & Parents)'));
+    const pullNotesBtn = el('button', 'btn', showFieldNotesDrawer ? 'Hide Field & Session Notes' : 'Pull Field & Session Notes');
+    pullNotesBtn.type = 'button';
+    pullNotesBtn.addEventListener('click', () => {
+      showFieldNotesDrawer = !showFieldNotesDrawer;
+      if (showFieldNotesDrawer) ensureFieldNotesLoaded(st.selectedPlayer);
+      render();
+    });
+    introHead.appendChild(pullNotesBtn);
+    wrap.appendChild(introHead);
+
+    if (showFieldNotesDrawer) {
+      const fnBox = el('div', 'pr-field-notes-drawer');
+      const fnEntry = fieldNotesCache.get(st.selectedPlayer);
+      if (!fnEntry || fnEntry.loading) {
+        fnBox.appendChild(el('div', 'kpi-sub', 'Loading Field Mode & Session Notes...'));
+      } else if (!fnEntry.notes.length) {
+        fnBox.appendChild(el('div', 'kpi-sub', 'No Field Mode or Session Notes found for this player yet.'));
+      } else {
+        fnBox.appendChild(el('div', 'kpi-sub', 'Click to pull any note into your Intro Note or Focus Areas:'));
+        for (const n of fnEntry.notes.slice(0, 12)) {
+          const nRow = el('div', 'pr-fn-row');
+          const nMeta = el('div', 'pr-fn-text');
+          nMeta.appendChild(el('span', 'pr-drill-tag', `${n.source}${n.date ? ` · ${n.date}` : ''}`));
+          nMeta.appendChild(el('span', '', n.text));
+          const nBtns = el('div', 'pr-builder-actions');
+          const toIntro = el('button', 'btn', '+ Intro');
+          toIntro.type = 'button';
+          toIntro.addEventListener('click', () => {
+            editingDoc.introNote = editingDoc.introNote ? `${editingDoc.introNote}\n${n.text}` : n.text;
+            render();
+          });
+          const toFocus = el('button', 'btn', '+ Focus');
+          toFocus.type = 'button';
+          toFocus.addEventListener('click', () => {
+            if (!editingDoc.focusAreas.includes(n.text)) editingDoc.focusAreas.push(n.text);
+            render();
+          });
+          nBtns.append(toIntro, toFocus);
+          nRow.append(nMeta, nBtns);
+          fnBox.appendChild(nRow);
+        }
+      }
+      wrap.appendChild(fnBox);
+    }
+
     const introTa = el('textarea', 'ctrl-input pr-textarea');
     introTa.rows = 3;
     introTa.placeholder = 'e.g., Great progress in the nets this month! Here are the two things working really well and one simple focus for next week...';
     introTa.value = editingDoc.introNote;
     introTa.addEventListener('input', () => { editingDoc.introNote = introTa.value; });
-    introField.appendChild(introTa);
-    wrap.appendChild(introField);
+    wrap.appendChild(introTa);
 
     // Strengths & Focus Areas
     const sfGrid = el('div', 'pr-form-grid');
@@ -1222,7 +1840,7 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
     sfGrid.append(strField, focField);
     wrap.appendChild(sfGrid);
 
-    // Toggles: Stats & Drills
+    // Toggles: Stats, Trends & Drills
     const optRow = el('div', 'pr-options-row');
     const statsToggle = el('label', 'pr-check-label');
     const statsCb = document.createElement('input');
@@ -1231,13 +1849,20 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
     statsCb.addEventListener('change', () => { editingDoc.includeStats = statsCb.checked; render(); });
     statsToggle.append(statsCb, document.createTextNode(' Include Season Stats Snapshot'));
 
+    const trendsToggle = el('label', 'pr-check-label');
+    const trendsCb = document.createElement('input');
+    trendsCb.type = 'checkbox';
+    trendsCb.checked = editingDoc.includeTrends !== false;
+    trendsCb.addEventListener('change', () => { editingDoc.includeTrends = trendsCb.checked; });
+    trendsToggle.append(trendsCb, document.createTextNode(' Include Progress & Theme Trends'));
+
     const drillsToggle = el('label', 'pr-check-label');
     const drillsCb = document.createElement('input');
     drillsCb.type = 'checkbox';
     drillsCb.checked = editingDoc.includeDrills !== false;
     drillsCb.addEventListener('change', () => { editingDoc.includeDrills = drillsCb.checked; });
     drillsToggle.append(drillsCb, document.createTextNode(' Include Assigned Practice Drills'));
-    optRow.append(statsToggle, drillsToggle);
+    optRow.append(statsToggle, trendsToggle, drillsToggle);
     wrap.appendChild(optRow);
 
     if (editingDoc.includeStats !== false) {
@@ -1251,6 +1876,138 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
       snField.appendChild(snIn);
       wrap.appendChild(snField);
     }
+
+    // Coach Voiceover Walkthroughs Picker (extends existing Studio/Split View recordings)
+    const allVos = getWorkspaceVoiceovers(st);
+    if (!Array.isArray(editingDoc.voiceoverIds)) editingDoc.voiceoverIds = [];
+    const voPicker = el('div', 'pr-proposed-drills');
+    voPicker.appendChild(el('h3', 'pr-card-heading', `Coach Voiceover Walkthroughs (${editingDoc.voiceoverIds.length} attached of ${allVos.length})`));
+    if (!allVos.length) {
+      voPicker.appendChild(el('div', 'kpi-sub', 'Record a voiceover walkthrough in Studio or Split View first and it will appear here to attach.'));
+    } else {
+      const voList = el('div', 'pr-proposed-list');
+      for (const rec of allVos.slice(0, 12)) {
+        const isChecked = editingDoc.voiceoverIds.includes(rec.id);
+        const isCoachOnly = String(rec.visibility || 'player').toLowerCase() === 'coach';
+        const row = el('div', `pr-clip-select-item${isChecked ? ' selected' : ''}`);
+        const top = el('div', 'pr-clip-select-top');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = isChecked;
+        cb.addEventListener('change', () => {
+          if (cb.checked) {
+            if (!editingDoc.voiceoverIds.includes(rec.id)) editingDoc.voiceoverIds.push(rec.id);
+          } else {
+            editingDoc.voiceoverIds = editingDoc.voiceoverIds.filter((id) => id !== rec.id);
+          }
+          render();
+        });
+        const info = el('div', 'pr-clip-select-info');
+        info.appendChild(el('strong', '', rec.title || rec.fileName || 'Voiceover Walkthrough'));
+        const meta = el('div', 'pr-clip-meta');
+        if (rec.sessionDate) meta.appendChild(el('span', 'pr-meta-txt', rec.sessionDate));
+        meta.appendChild(el('span', `pill ${isCoachOnly ? 'pill-issue' : 'pill-positive'}`, isCoachOnly ? 'Coach-only' : 'Player visible'));
+        info.appendChild(meta);
+        top.append(cb, info);
+
+        if (isChecked && isCoachOnly && typeof onSetVoiceoverVisibility === 'function') {
+          const visBtn = el('button', 'btn btn-primary', 'Make Visible to Player');
+          visBtn.type = 'button';
+          visBtn.addEventListener('click', async () => {
+            await onSetVoiceoverVisibility(rec.sessionId, rec.id, 'player');
+            render();
+          });
+          top.appendChild(visBtn);
+        }
+        row.appendChild(top);
+        voList.appendChild(row);
+      }
+      voPicker.appendChild(voList);
+    }
+    wrap.appendChild(voPicker);
+
+    // Side-by-Side / Ghost Overlay Comparison (Baseline vs Recent OR Model vs You)
+    if (!editingDoc.comparison || typeof editingDoc.comparison !== 'object') {
+      editingDoc.comparison = { enabled: false, mode: 'baseline', leftClipId: '', rightClipId: '', caption: '' };
+    }
+    const cmpCfg = editingDoc.comparison;
+    const cmpSec = el('div', 'pr-proposed-drills');
+    const cmpToggleLbl = el('label', 'pr-check-label');
+    const cmpCb = document.createElement('input');
+    cmpCb.type = 'checkbox';
+    cmpCb.checked = Boolean(cmpCfg.enabled);
+    cmpCb.addEventListener('change', () => { cmpCfg.enabled = cmpCb.checked; render(); });
+    cmpToggleLbl.append(cmpCb, document.createTextNode(' Include Side-by-Side / Ghost Overlay Comparison (Baseline vs Now or Model vs You)'));
+    cmpSec.appendChild(cmpToggleLbl);
+
+    if (cmpCfg.enabled) {
+      const cmpBox = el('div', 'pr-custom-drill-form');
+      const modeRow = el('div', 'pr-drill-lib-row');
+      const modeSel = el('select', 'ctrl-select');
+      for (const [val, lbl] of [['baseline', 'Baseline vs. Recent Clip'], ['model', 'Player Clip vs. Ideal Model']]) {
+        const o = document.createElement('option');
+        o.value = val;
+        o.textContent = lbl;
+        if (cmpCfg.mode === val) o.selected = true;
+        modeSel.appendChild(o);
+      }
+      modeSel.addEventListener('change', () => {
+        cmpCfg.mode = modeSel.value;
+        const pClips = st.workspace?.clips || [];
+        const baselines = st.workspace?.profile?.baselineClips || {};
+        if (cmpCfg.mode === 'baseline') {
+          cmpCfg.leftClipId = baselines.batting || baselines.bowling || pClips[pClips.length - 1]?.id || '';
+          cmpCfg.rightClipId = pClips[0]?.id || '';
+        } else {
+          cmpCfg.leftClipId = pClips[0]?.id || '';
+          cmpCfg.rightClipId = st.modelClips?.[0]?.id || '';
+        }
+        render();
+      });
+
+      const leftSel = el('select', 'ctrl-select pr-drill-pick-sel');
+      const pClips = st.workspace?.clips || [];
+      for (const c of pClips.slice(0, 30)) {
+        const o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = `${c.clipType || c.sessionTag || 'Clip'} (${c.dateKey || ''})`;
+        if (cmpCfg.leftClipId === c.id) o.selected = true;
+        leftSel.appendChild(o);
+      }
+      if (!cmpCfg.leftClipId && pClips[0]) cmpCfg.leftClipId = pClips[0].id;
+      leftSel.addEventListener('change', () => { cmpCfg.leftClipId = leftSel.value; });
+
+      const rightSel = el('select', 'ctrl-select pr-drill-pick-sel');
+      const rightSource = cmpCfg.mode === 'model' ? (st.modelClips || []) : pClips.slice(0, 30);
+      if (!rightSource.length) {
+        const o = document.createElement('option');
+        o.value = '';
+        o.textContent = cmpCfg.mode === 'model' ? 'No Ideal Model clips saved yet' : 'No clips available';
+        rightSel.appendChild(o);
+      } else {
+        for (const c of rightSource) {
+          const o = document.createElement('option');
+          o.value = c.id;
+          o.textContent = cmpCfg.mode === 'model'
+            ? `Model: ${c.playerName || c.clipType || 'Reference'} (${c.role || ''})`
+            : `${c.clipType || c.sessionTag || 'Clip'} (${c.dateKey || ''})`;
+          if (cmpCfg.rightClipId === c.id) o.selected = true;
+          rightSel.appendChild(o);
+        }
+        if (!cmpCfg.rightClipId && rightSource[0]) cmpCfg.rightClipId = rightSource[0].id;
+      }
+      rightSel.addEventListener('change', () => { cmpCfg.rightClipId = rightSel.value; });
+
+      modeRow.append(modeSel, leftSel, rightSel);
+      const cmpCap = el('input', 'ctrl-input');
+      cmpCap.type = 'text';
+      cmpCap.placeholder = 'Comparison note (e.g., Notice how much stiller the head is at front-foot contact compared to October)';
+      cmpCap.value = cmpCfg.caption || '';
+      cmpCap.addEventListener('input', () => { cmpCfg.caption = cmpCap.value; });
+      cmpBox.append(modeRow, cmpCap);
+      cmpSec.appendChild(cmpBox);
+    }
+    wrap.appendChild(cmpSec);
 
     // Proposed Drills (pick from Drill Library or add custom drill)
     if (!Array.isArray(editingDoc.proposedDrills)) editingDoc.proposedDrills = [];
@@ -1479,8 +2236,30 @@ ${JSON.stringify({ player: currentState.selectedPlayer, clips: clipSummaries, se
         const fCount = getClipFlagsSummary(c).length;
         if (dCount) badges.appendChild(el('span', 'pr-meta-txt', `${dCount} drawing${dCount === 1 ? '' : 's'}`));
         if (fCount) badges.appendChild(el('span', 'pr-meta-txt', `${fCount} flag${fCount === 1 ? '' : 's'}`));
+        const roleKey = c.role === 'bowling' ? 'bowling' : 'batting';
+        const isBaseline = st.workspace?.profile?.baselineClips?.[roleKey] === c.id;
+        if (isBaseline) badges.appendChild(el('span', 'pill pill-accent', 'Baseline'));
         info.appendChild(badges);
         top.appendChild(info);
+
+        const baseBtn = el('button', `btn${isBaseline ? ' btn-primary' : ''}`, isBaseline ? 'Baseline' : 'Set Baseline');
+        baseBtn.type = 'button';
+        baseBtn.title = `Pin this clip as ${st.selectedPlayer}'s ${roleKey} Baseline for Before vs Now comparisons`;
+        baseBtn.addEventListener('click', async () => {
+          const nextVal = isBaseline ? '' : c.id;
+          try {
+            const nextProf = await savePlayerBaselineClips(
+              st.selectedPlayer,
+              st.workspace?.profile || {},
+              { [roleKey]: nextVal }
+            );
+            onBaselineChanged?.(nextProf);
+            onToast?.(nextVal ? `Pinned as ${roleKey} Baseline clip.` : `Cleared ${roleKey} Baseline clip.`);
+          } catch (err) {
+            onToast?.(`Could not save baseline: ${err?.message || err}`);
+          }
+        });
+        top.appendChild(baseBtn);
 
         if (isSel) {
           const pinBtn = el('button', 'btn', expandedFramePickerClipId === c.id ? 'Hide Frames' : `Pick Key Frames (${fc.pinnedFrames?.length || 0})`);
